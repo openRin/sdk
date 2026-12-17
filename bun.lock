@@ -119,6 +119,7 @@
       "name": "@openrin/ui",
       "version": "1.0.1-alpha9",
       "dependencies": {
+        "@openrin/contracts": "workspace:*",
         "lucide-vue-next": "^1.0.0",
       },
       "devDependencies": {

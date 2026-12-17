@@ -47,6 +47,7 @@
     }
   },
   "dependencies": {
+    "@openrin/contracts": "workspace:*",
     "lucide-vue-next": "^1.0.0"
   },
   "devDependencies": {

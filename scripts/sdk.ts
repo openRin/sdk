@@ -85,7 +85,7 @@ async function buildUiPackage(pkgDir: string) {
         fileName: (_format, entryName) => `${entryName}.js`,
       },
       rollupOptions: {
-        external: ["vue", "lucide-vue-next"],
+        external: ["vue", "lucide-vue-next", "@openrin/contracts", "@openrin/contracts/lite"],
       },
     },
   });
