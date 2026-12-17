@@ -1,6 +1,9 @@
-import type { DbTables, TableName, TableRow } from "./tables.ts";
+import type { KernelDbTables } from "./tables.ts";
 
-export type { DbTables, TableName, TableRow };
+export interface DbTables extends KernelDbTables {}
+export type { KernelDbTables };
+export type TableName = keyof DbTables;
+export type TableRow<T extends TableName> = DbTables[T];
 
 export type RinDatabase = D1Database;
 export type Where<T extends TableName> = Partial<DbTables[T]>;

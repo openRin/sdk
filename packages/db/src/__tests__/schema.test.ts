@@ -11,6 +11,8 @@ import {
   prepUpdate,
   queryAll,
   sql,
+  type TableName,
+  type TableRow,
   updateRow,
 } from "../index.ts";
 
@@ -92,5 +94,13 @@ describe("@openrin/db kernel SQL migrations & Micro-DB framework", () => {
 
     await deleteRow(db, "site_settings", { key: "site.name" });
     expect(await findOne(db, "site_settings", { key: "site.name" })).toBeNull();
+
+    const kernelTable: TableName = "plugin_kv";
+    const typedUserRow: Pick<TableRow<"users">, "username" | "role"> = {
+      username: user.username,
+      role: user.role,
+    };
+    expect(kernelTable).toBe("plugin_kv");
+    expect(typedUserRow.username).toBe("admin");
   });
 });

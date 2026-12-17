@@ -1,4 +1,4 @@
-export interface DbTables {
+export interface KernelDbTables {
   users: {
     id: number;
     username: string;
@@ -60,6 +60,3 @@ export interface DbTables {
     created_at: string;
   };
 }
-
-export type TableName = keyof DbTables;
-export type TableRow<T extends TableName> = DbTables[T];
