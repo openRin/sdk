@@ -3,6 +3,8 @@ import { type SupportedLocale, SupportedLocaleSchema } from "./locales.ts";
 import type {
   AdminCreateCommentSchema,
   AdminFriendSchema,
+  AnalyticsGranularity,
+  AnalyticsGroupBy,
   ApplyFriendSchema,
   BatchCommentsSchema,
   CreateCommentSchema,
@@ -12,10 +14,6 @@ import type {
   UpsertMomentSchema,
 } from "./modules.ts";
 import * as v from "./validate.ts";
-
-export type AnalyticsGranularity = "raw" | "15m" | "1h" | "1d";
-export type AnalyticsGroupBy =
-  "none" | "path" | "country" | "device" | "browser" | "os" | "referrer";
 
 export interface AnalyticsSeriesDTO {
   id: string;
