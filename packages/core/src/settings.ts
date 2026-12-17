@@ -49,7 +49,7 @@ export const DEFAULT_I18N_SETTINGS: I18nSettings = {
 export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   initialized: false,
   siteName: "Rin",
-  siteDescription: "A fast, modular personal blog",
+  siteDescription: "A fast, modular edge site",
   siteAvatar: "",
   siteFavicon: "",
   footerHtml: "",

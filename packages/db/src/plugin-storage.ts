@@ -7,7 +7,7 @@ export interface PluginKvStoreLike {
 
 /**
  * Kernel infrastructure tables that no plugin may claim or drop.
- * Foundation blog tables (auth, entries, media) belong to their respective plugins.
+ * Foundation platform tables (auth, settings, modules) belong to their respective plugins.
  */
 export const CORE_HOST_TABLES: ReadonlySet<string> = new Set([
   "site_settings",
