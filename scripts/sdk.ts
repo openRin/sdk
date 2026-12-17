@@ -112,6 +112,10 @@ async function buildAllSdks() {
         cpSync(resolve(pkgDir, "src/docs/styles"), resolve(distDir, "docs/styles"), {
           recursive: true,
         });
+      } else if (dir === "db") {
+        cpSync(resolve(pkgDir, "migrations"), resolve(distDir, "migrations"), {
+          recursive: true,
+        });
       }
     }
 
@@ -200,6 +204,9 @@ async function verifyAllSdks() {
         readFileSync(join(pkgDest, "package.json"), "utf8"),
       ) as PublishPackageJson;
       assertExportsResolve(pkgDest, pkg);
+    }
+    if (!existsSync(join(scopeDir, "db/migrations/0000_init.sql"))) {
+      throw new Error("@openrin/db tarball is missing migrations/0000_init.sql");
     }
 
     writeFileSync(
