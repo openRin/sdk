@@ -1,15 +1,7 @@
 <script setup lang="ts">
 import { Crop, Download, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-vue-next";
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { toast } from "../toast.ts";
-import {
-  clampCropOffsets,
-  decodeImageFile,
-  drawCropStageCanvas,
-  exportCroppedImageBlob,
-  fetchImageFileFromUrl,
-  normalizeRadiusRatio,
-} from "../utils/canvas-crop.ts";
+import { computed } from "vue";
+import { useAvatarCropper } from "../composables/useAvatarCropper.ts";
 import RinButton from "./RinButton.vue";
 import RinColumn from "./RinColumn.vue";
 import RinDialog from "./RinDialog.vue";
@@ -84,250 +76,52 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
-
 const mergedLabels = computed<RinAvatarUploadLabels>(() => ({
   ...DEFAULT_LABELS,
   ...props.labels,
 }));
-const fileInputRef = ref<HTMLInputElement | null>(null);
-const cropCanvasRef = ref<HTMLCanvasElement | null>(null);
-const dragging = ref(false);
-const downloading = ref(false);
-const uploading = ref(false);
-const previewFailed = ref(false);
-const cropOpen = ref(false);
-const zoom = ref(1);
-const offsetX = ref(0);
-const offsetY = ref(0);
-
-let sourceUrl = "";
-let sourceImg: HTMLImageElement | null = null;
-let pointerActive = false;
-let pointerStartX = 0;
-let pointerStartY = 0;
-let dragOriginX = 0;
-let dragOriginY = 0;
-let decodeSeq = 0;
-
-const stageWidth = computed(() => (props.aspectRatio > 1.1 ? 320 : 280));
-const stageHeight = computed(() => Math.max(120, Math.round(stageWidth.value / props.aspectRatio)));
-const finalOutWidth = computed(() => props.outputWidth);
-const finalOutHeight = computed(() =>
-  Math.max(64, Math.round(finalOutWidth.value / props.aspectRatio)),
-);
-const effectiveRadiusRatio = computed(() => normalizeRadiusRatio(props.outputRadiusRatio));
-const dropBoxStyle = computed(() =>
-  effectiveRadiusRatio.value > 0
-    ? { borderRadius: `${Math.round(effectiveRadiusRatio.value * 100)}%` }
-    : undefined,
-);
 const isExternalUrl = computed(() => /^https?:\/\/.+/i.test(props.modelValue.trim()));
 const isRelativeUrl = computed(() => {
   const raw = props.modelValue.trim();
   return raw.startsWith("/") && !raw.startsWith("//");
 });
-const busy = computed(() => downloading.value || uploading.value);
 
-watch(
-  () => props.modelValue,
-  () => {
-    previewFailed.value = false;
-  },
-);
-watch(cropOpen, (isOpen) => {
-  if (!isOpen) cleanupSource();
-});
-watch(
+const {
+  fileInputRef,
   cropCanvasRef,
-  (canvas) => {
-    if (canvas && sourceImg) drawStage();
-  },
-  { flush: "post" },
-);
-onBeforeUnmount(() => cleanupSource());
-
-function cleanupSource() {
-  decodeSeq += 1;
-  if (sourceUrl) {
-    URL.revokeObjectURL(sourceUrl);
-    sourceUrl = "";
-  }
-  sourceImg = null;
-}
-
-function drawStage() {
-  const canvas = cropCanvasRef.value;
-  if (!canvas || !sourceImg) return;
-  drawCropStageCanvas(canvas, sourceImg, {
-    stageWidth: stageWidth.value,
-    stageHeight: stageHeight.value,
-    zoom: zoom.value,
-    offsetX: offsetX.value,
-    offsetY: offsetY.value,
-    shape: props.shape,
-    aspectRatio: props.aspectRatio,
-    outputRadiusRatio: effectiveRadiusRatio.value,
-  });
-}
-
-function triggerFilePicker() {
-  if (!props.disabled && !busy.value) fileInputRef.value?.click();
-}
-
-async function openCropperWithFile(file: File) {
-  if (file.size > props.maxSizeBytes) {
-    toast.error(mergedLabels.value.fileTooLarge);
-    return;
-  }
-  if (file.type && !file.type.startsWith("image/")) {
-    toast.error(mergedLabels.value.invalidType);
-    return;
-  }
-  if (file.type === "image/svg+xml" && props.outputFormat !== "png") {
-    uploading.value = true;
-    try {
-      emit("update:modelValue", await props.uploadFn(file));
-      toast.success(mergedLabels.value.uploaded);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : mergedLabels.value.uploadFailed);
-    } finally {
-      uploading.value = false;
-    }
-    return;
-  }
-
-  cleanupSource();
-  const seq = ++decodeSeq;
-  let decoded: { img: HTMLImageElement; objectUrl: string };
-  try {
-    decoded = await decodeImageFile(file);
-  } catch {
-    if (seq === decodeSeq) toast.error(mergedLabels.value.invalidType);
-    return;
-  }
-  if (seq !== decodeSeq) {
-    URL.revokeObjectURL(decoded.objectUrl);
-    return;
-  }
-
-  sourceUrl = decoded.objectUrl;
-  sourceImg = decoded.img;
-  zoom.value = 1;
-  offsetX.value = 0;
-  offsetY.value = 0;
-  cropOpen.value = true;
-  await nextTick();
-  requestAnimationFrame(drawStage);
-}
-
-function handleFileSelect(ev: Event) {
-  const input = ev.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (file) void openCropperWithFile(file);
-}
-
-function handleDrop(ev: DragEvent) {
-  dragging.value = false;
-  if (props.disabled || busy.value) return;
-  const file = ev.dataTransfer?.files?.[0];
-  if (file) void openCropperWithFile(file);
-}
-
-async function importFromUrl(rawOverride?: string) {
-  downloading.value = true;
-  try {
-    const file = await fetchImageFileFromUrl(rawOverride ?? props.modelValue, props.maxSizeBytes);
-    await openCropperWithFile(file);
-  } catch (err) {
-    const code = err instanceof Error ? err.message : "";
-    if (code === "INVALID_URL") toast.error(mergedLabels.value.invalidUrl);
-    else if (code === "FILE_TOO_LARGE") toast.error(mergedLabels.value.fileTooLarge);
-    else toast.error(mergedLabels.value.corsError);
-  } finally {
-    downloading.value = false;
-  }
-}
-
-function handlePointerDown(ev: PointerEvent) {
-  const canvas = cropCanvasRef.value;
-  if (!canvas) return;
-  pointerActive = true;
-  pointerStartX = ev.clientX;
-  pointerStartY = ev.clientY;
-  dragOriginX = offsetX.value;
-  dragOriginY = offsetY.value;
-  canvas.setPointerCapture(ev.pointerId);
-}
-
-function handlePointerMove(ev: PointerEvent) {
-  if (!pointerActive || !sourceImg) return;
-  const clamped = clampCropOffsets(
-    sourceImg.naturalWidth,
-    sourceImg.naturalHeight,
-    stageWidth.value,
-    stageHeight.value,
-    zoom.value,
-    dragOriginX + (ev.clientX - pointerStartX),
-    dragOriginY + (ev.clientY - pointerStartY),
-  );
-  offsetX.value = clamped.x;
-  offsetY.value = clamped.y;
-  drawStage();
-}
-
-function updateZoom(nextZoom: number) {
-  if (!sourceImg) return;
-  zoom.value = Math.min(3, Math.max(1, nextZoom));
-  const clamped = clampCropOffsets(
-    sourceImg.naturalWidth,
-    sourceImg.naturalHeight,
-    stageWidth.value,
-    stageHeight.value,
-    zoom.value,
-    offsetX.value,
-    offsetY.value,
-  );
-  offsetX.value = clamped.x;
-  offsetY.value = clamped.y;
-  drawStage();
-}
-
-function handleZoomInput(ev: Event) {
-  const val = Number.parseFloat((ev.target as HTMLInputElement).value);
-  updateZoom(Number.isFinite(val) ? val : 1);
-}
-
-function handleWheel(ev: WheelEvent) {
-  updateZoom(Number((zoom.value + (ev.deltaY < 0 ? 0.1 : -0.1)).toFixed(2)));
-}
-
-async function confirmCrop() {
-  if (!sourceImg || uploading.value) return;
-  uploading.value = true;
-  try {
-    const blob = await exportCroppedImageBlob(sourceImg, {
-      stageWidth: stageWidth.value,
-      stageHeight: stageHeight.value,
-      outputWidth: finalOutWidth.value,
-      outputHeight: finalOutHeight.value,
-      zoom: zoom.value,
-      offsetX: offsetX.value,
-      offsetY: offsetY.value,
-      outputRadiusRatio: effectiveRadiusRatio.value,
-      outputFormat: props.outputFormat,
-    });
-    const ext = blob.type === "image/webp" ? "webp" : "png";
-    const file = new File([blob], `image-${Date.now()}.${ext}`, { type: blob.type });
-    emit("update:modelValue", await props.uploadFn(file));
-    cropOpen.value = false;
-    toast.success(mergedLabels.value.uploaded);
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : mergedLabels.value.uploadFailed);
-  } finally {
-    uploading.value = false;
-  }
-}
+  dragging,
+  downloading,
+  uploading,
+  previewFailed,
+  cropOpen,
+  zoom,
+  stageWidth,
+  stageHeight,
+  dropBoxStyle,
+  busy,
+  triggerFilePicker,
+  handleFileSelect,
+  handleDrop,
+  importFromUrl,
+  handlePointerDown,
+  handlePointerMove,
+  handlePointerEnd,
+  handleZoomInput,
+  handleWheel,
+  confirmCrop,
+} = useAvatarCropper({
+  modelValue: () => props.modelValue,
+  uploadFn: props.uploadFn,
+  onUploaded: (url) => emit("update:modelValue", url),
+  shape: () => props.shape,
+  aspectRatio: () => props.aspectRatio,
+  outputWidth: () => props.outputWidth,
+  outputRadiusRatio: () => props.outputRadiusRatio,
+  outputFormat: () => props.outputFormat,
+  maxSizeBytes: () => props.maxSizeBytes,
+  disabled: () => props.disabled,
+  labels: mergedLabels,
+});
 </script>
 
 <template>
@@ -385,8 +179,8 @@ async function confirmCrop() {
             :style="{ width: `${stageWidth}px`, height: `${stageHeight}px` }"
             @pointerdown="handlePointerDown"
             @pointermove="handlePointerMove"
-            @pointerup="pointerActive = false"
-            @pointercancel="pointerActive = false"
+            @pointerup="handlePointerEnd"
+            @pointercancel="handlePointerEnd"
             @wheel.prevent="handleWheel"
           />
         </div>

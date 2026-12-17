@@ -1,27 +1,15 @@
 import type { Kernel } from "./kernel.ts";
+import {
+  buildReconcilerSnapshot,
+  collectSubsetMountTargets,
+  disposeMountedEntry,
+  EMPTY_CONFIG_OBJ,
+  hashConfig,
+  isEmptyPlainObject,
+  loadAndMountPlugins,
+  type MountedState,
+} from "./reconciler-helpers.ts";
 import type { PluginDefinition, ReconcilePluginEntry, ReconcileSnapshotEntry } from "./types.ts";
-
-interface MountedState {
-  readonly entry: ReconcilePluginEntry<unknown>;
-  readonly configHash: string;
-  readonly configRef: unknown;
-}
-
-const EMPTY_CONFIG_HASH = "{}";
-const EMPTY_CONFIG_OBJ: Record<string, unknown> = Object.freeze({});
-
-function isEmptyPlainObject(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  for (const _ in value as Record<string, unknown>) {
-    return false;
-  }
-  return true;
-}
-
-function hashConfig(config: unknown): string {
-  if (config === undefined || isEmptyPlainObject(config)) return EMPTY_CONFIG_HASH;
-  return JSON.stringify(config) ?? "{}";
-}
 
 /**
  * Epoch-keyed incremental plugin reconciler.
@@ -209,33 +197,7 @@ export class PluginReconciler {
       configHash: string;
     }[],
   ): Promise<void> {
-    if (toMount.length === 0) return;
-    const needLoad = toMount.filter((item) => !this.cachedDefs.has(item.entry.id));
-    if (needLoad.length === 1) {
-      const item = needLoad[0]!;
-      this.cachedDefs.set(item.entry.id, await item.entry.load());
-    } else if (needLoad.length > 1) {
-      await Promise.all(
-        needLoad.map(async (item) => {
-          const def = await item.entry.load();
-          this.cachedDefs.set(item.entry.id, def);
-        }),
-      );
-    }
-
-    for (let i = 0; i < toMount.length; i++) {
-      const item = toMount[i]!;
-      const def = this.cachedDefs.get(item.entry.id)!;
-      this.mounted.set(item.entry.id, {
-        entry: item.entry,
-        configHash: item.configHash,
-        configRef: item.config,
-      });
-      const pending = this.kernel.mountFast(item.entry.id, def, item.config);
-      if (pending && typeof (pending as PromiseLike<unknown>).then === "function") {
-        await pending;
-      }
-    }
+    await loadAndMountPlugins(this.kernel, this.cachedDefs, this.mounted, toMount);
   }
 
   async reconcileSubset(
@@ -306,23 +268,13 @@ export class PluginReconciler {
       }
     }
 
-    const toMount: Array<{
-      entry: ReconcilePluginEntry<unknown>;
-      config: Record<string, unknown>;
-      configHash: string;
-    }> = [];
-    const seen = new Set<string>();
-    for (let i = 0; i < targetIds.length; i++) {
-      const id = targetIds[i]!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const entry = this.registry.get(id);
-      if (!entry) continue;
-      const enabled = entry.locked ? true : (moduleStates[id] ?? entry.defaultEnabled ?? true);
-      if (!enabled || this.mounted.has(id)) continue;
-      const config = pluginConfigs[id] ?? (EMPTY_CONFIG_OBJ as Record<string, unknown>);
-      toMount.push({ entry, config, configHash: hashConfig(config) });
-    }
+    const toMount = collectSubsetMountTargets(
+      targetIds,
+      this.registry,
+      this.mounted,
+      moduleStates,
+      pluginConfigs,
+    );
 
     await this.loadAndMount(toMount);
 
@@ -332,38 +284,10 @@ export class PluginReconciler {
   }
 
   private async disposeEntry(id: string, entry: ReconcilePluginEntry<unknown>): Promise<void> {
-    const fiber = this.kernel.getFiberInstance(id);
-    if (fiber) {
-      if (entry.onDeactivate) {
-        try {
-          const ctx = fiber.getContext();
-          if (ctx) {
-            await entry.onDeactivate(ctx);
-          }
-        } catch (err) {
-          this.kernel.reportError(id, "onDeactivate", err);
-        }
-      }
-      await fiber.dispose();
-    }
-    this.mounted.delete(id);
+    await disposeMountedEntry(this.kernel, this.mounted, id, entry);
   }
 
   snapshot(moduleStates: Readonly<Record<string, boolean>>): ReconcileSnapshotEntry[] {
-    const out: ReconcileSnapshotEntry[] = [];
-    for (const [id, entry] of this.registry) {
-      const enabled = entry.locked ? true : (moduleStates[id] ?? entry.defaultEnabled ?? true);
-      const fiber = this.kernel.getFiber(id);
-      out.push({
-        id,
-        enabled,
-        state: !enabled ? "disabled" : (fiber?.state ?? "pending"),
-        ...(fiber?.error ? { error: fiber.error.message } : {}),
-        providedServices: fiber?.providedServices ?? [],
-        requiredServices: fiber?.requiredServices ?? [],
-        optionalServices: fiber?.optionalServices ?? [],
-      });
-    }
-    return out;
+    return buildReconcilerSnapshot(this.kernel, this.registry, moduleStates);
   }
 }

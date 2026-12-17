@@ -1,0 +1,233 @@
+.rin-locale-menu {
+  position: absolute;
+  top: 100%;
+  margin-top: 0.375rem;
+  z-index: 50;
+  min-width: 9rem;
+  border-radius: var(--rin-radius-md);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+  padding: 0.25rem;
+  box-shadow: var(--rin-shadow-lg);
+  color: var(--rin-text);
+
+  &[data-align="left"] {
+    left: 0;
+  }
+  &[data-align="right"] {
+    right: 0;
+  }
+}
+
+.rin-locale-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: var(--rin-radius-sm);
+  padding: 0.375rem 0.625rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  color: var(--rin-text-muted);
+  transition:
+    background-color var(--rin-motion-fast),
+    color var(--rin-motion-fast);
+
+  &:hover {
+    background: var(--rin-surface-muted);
+    color: var(--rin-text);
+  }
+
+  &[data-active="true"] {
+    background: var(--rin-surface-muted);
+    font-weight: 500;
+    color: var(--rin-text);
+  }
+}
+
+
+.rin-dropdown-content {
+  z-index: 105;
+  min-width: 9.5rem;
+  border-radius: var(--rin-radius-md);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+  padding: 0.25rem;
+  box-shadow: var(--rin-shadow-lg);
+  color: var(--rin-text);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.rin-dropdown-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--rin-radius-sm);
+  padding: 0.4375rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  color: var(--rin-text);
+  transition:
+    background-color var(--rin-motion-fast),
+    color var(--rin-motion-fast);
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: var(--rin-surface-muted);
+    outline: none;
+  }
+
+  &:disabled,
+  &[data-disabled] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  &[data-tone="danger"] {
+    color: var(--rin-danger);
+
+    &[data-highlighted] {
+      background: color-mix(in srgb, var(--rin-danger) 10%, transparent);
+    }
+  }
+}
+
+.rin-dropdown-item-icon {
+  flex-shrink: 0;
+}
+
+.rin-dropdown-separator {
+  height: 1px;
+  margin: 0.25rem 0.25rem;
+  background: var(--rin-border);
+}
+
+.rin-confirm-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--rin-danger) 12%, transparent);
+  color: var(--rin-danger);
+}
+
+.rin-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(2px);
+
+  &[data-top-layer="true"] {
+    z-index: 120;
+  }
+}
+
+.rin-dialog-content {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 81;
+  width: calc(100vw - 2rem);
+
+  &[data-top-layer="true"] {
+    z-index: 121;
+  }
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  border-radius: var(--rin-radius-lg);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+  color: var(--rin-text);
+  padding: var(--rin-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rin-space-4);
+
+  &:focus {
+    outline: none;
+  }
+
+  &[data-size="sm"] {
+    max-width: 26rem;
+  }
+  &[data-size="md"] {
+    max-width: 34rem;
+  }
+  &[data-size="lg"] {
+    max-width: 44rem;
+  }
+}
+
+.rin-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--rin-space-4);
+}
+
+.rin-dialog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.rin-dialog-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.rin-dialog-desc {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--rin-text-muted);
+}
+
+.rin-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--rin-radius-sm);
+  color: var(--rin-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:hover {
+    background: var(--rin-surface-muted);
+    color: var(--rin-text);
+  }
+}
+
+.rin-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rin-space-4);
+}
+
+.rin-popover-trigger {
+  display: inline-flex;
+}

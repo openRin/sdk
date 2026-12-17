@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "./src/ssr",
+    "outDir": "./dist/ssr",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@openrin/jsx",
+    "types": []
+  },
+  "include": ["src/ssr/**/*.ts", "src/ssr/**/*.tsx"],
+  "exclude": ["src/ssr/**/__tests__/**"]
+}

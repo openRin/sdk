@@ -1,0 +1,188 @@
+    -webkit-overflow-scrolling: touch;
+
+    > .katex {
+      white-space: nowrap;
+
+      > .katex-html {
+        position: relative;
+        display: inline-block;
+        min-width: 100%;
+      }
+    }
+  }
+
+  @media (max-width: 640px) {
+    .katex-display .tag,
+    .katex-display .eqn-num {
+      position: static;
+      display: inline-block;
+      margin-left: 0.75rem;
+    }
+  }
+
+  .rin-copy-btn {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 1;
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--rin-radius-sm);
+    border: 1px solid var(--rin-border);
+    background: color-mix(in srgb, var(--rin-surface) 90%, transparent);
+    backdrop-filter: blur(4px);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--rin-text-muted);
+    opacity: 0.82;
+    cursor: pointer;
+    transition:
+      opacity var(--rin-motion-fast),
+      color var(--rin-motion-fast),
+      border-color var(--rin-motion-fast);
+
+    &:hover {
+      opacity: 1;
+      color: var(--rin-text);
+    }
+
+    &[data-copied="true"] {
+      opacity: 1;
+      color: var(--rin-success);
+      border-color: color-mix(in srgb, var(--rin-success) 45%, var(--rin-border));
+    }
+  }
+
+  pre.shiki {
+    position: relative;
+    color: var(--shiki-light);
+    background-color: var(--shiki-light-bg, var(--rin-surface-muted));
+
+    code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+
+    span {
+      color: var(--shiki-light);
+      background-color: transparent;
+    }
+  }
+
+  .rin-code {
+    .rin-tok-comment {
+      color: #6e7781;
+      font-style: italic;
+    }
+    .rin-tok-string {
+      color: #0a3069;
+    }
+    .rin-tok-keyword {
+      color: #cf222e;
+    }
+    .rin-tok-number {
+      color: #0550ae;
+    }
+    .rin-tok-type {
+      color: #953800;
+    }
+    .rin-tok-fn {
+      color: #8250df;
+    }
+    .rin-tok-attr {
+      color: #0550ae;
+    }
+    .rin-tok-tag {
+      color: #116329;
+    }
+    .rin-tok-added {
+      color: #116329;
+    }
+    .rin-tok-deleted {
+      color: #cf222e;
+    }
+  }
+
+  .rin-callout {
+    --rin-callout-bg: #e0e7ff;
+    --rin-callout-border: #a5b4fc;
+    --rin-callout-color: #4f46e5;
+    position: relative;
+    margin: 1rem 0;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    border: 2px solid var(--rin-callout-border);
+    background: var(--rin-callout-bg);
+
+    &[data-callout="tip"] {
+      --rin-callout-bg: #dcfce7;
+      --rin-callout-border: #86efac;
+      --rin-callout-color: #16a34a;
+    }
+    &[data-callout="important"] {
+      --rin-callout-bg: #f3e8ff;
+      --rin-callout-border: #d8b4fe;
+      --rin-callout-color: #9333ea;
+    }
+    &[data-callout="warning"] {
+      --rin-callout-bg: #fef9c3;
+      --rin-callout-border: #fde047;
+      --rin-callout-color: #ca8a04;
+    }
+    &[data-callout="caution"] {
+      --rin-callout-bg: #fee2e2;
+      --rin-callout-border: #fca5a5;
+      --rin-callout-color: #dc2626;
+    }
+  }
+
+  .rin-callout-title {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--rin-callout-color);
+    margin-bottom: 0.375rem;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    svg {
+      flex-shrink: 0;
+      width: 1rem;
+      height: 1rem;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  .rin-callout-body {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--rin-text);
+
+    > :first-child {
+      margin-top: 0;
+    }
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .rin-mermaid {
+    margin: 1.5rem 0;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+
+    svg {
+      max-width: 100%;
+      height: auto;
+    }
+  }
+}

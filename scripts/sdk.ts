@@ -78,6 +78,7 @@ async function buildUiPackage(pkgDir: string) {
       lib: {
         entry: {
           index: resolve(pkgDir, "src/index.ts"),
+          dom: resolve(pkgDir, "src/dom.ts"),
           clipboard: resolve(pkgDir, "src/clipboard.ts"),
           "utils/canvas-crop": resolve(pkgDir, "src/utils/canvas-crop.ts"),
         },
@@ -85,14 +86,61 @@ async function buildUiPackage(pkgDir: string) {
         fileName: (_format, entryName) => `${entryName}.js`,
       },
       rollupOptions: {
-        external: ["vue", "lucide-vue-next", "@openrin/contracts", "@openrin/contracts/lite"],
+        external: [
+          "vue",
+          "lucide",
+          "lucide-vue-next",
+          "@openrin/contracts",
+          "@openrin/contracts/lite",
+          "@openrin/jsx",
+          "@openrin/jsx/jsx-runtime",
+        ],
+      },
+    },
+  });
+
+  runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
+  runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.ssr.json"], pkgDir);
+  normalizeDtsExtensions(resolve(pkgDir, "dist"));
+  cpSync(resolve(pkgDir, "src/styles"), resolve(pkgDir, "dist/styles"), { recursive: true });
+}
+
+async function buildAdminUiPackage(pkgDir: string) {
+  await viteBuild({
+    root: pkgDir,
+    configFile: false,
+    logLevel: "warn",
+    plugins: [vue()],
+    build: {
+      outDir: resolve(pkgDir, "dist"),
+      emptyOutDir: true,
+      lib: {
+        entry: {
+          index: resolve(pkgDir, "src/index.ts"),
+        },
+        formats: ["es"],
+        fileName: (_format, entryName) => `${entryName}.js`,
+      },
+      rollupOptions: {
+        external: [
+          "vue",
+          "vue-router",
+          "lucide-vue-next",
+          "@openrin/admin-runtime",
+          "@openrin/contracts",
+          "@openrin/contracts/lite",
+          "@openrin/edge-core",
+          "@openrin/edge-core/resources",
+          "@openrin/plugin-kernel",
+          "@openrin/plugin-kernel/schema",
+          "@openrin/ui",
+        ],
       },
     },
   });
 
   runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
   normalizeDtsExtensions(resolve(pkgDir, "dist"));
-  cpSync(resolve(pkgDir, "src/styles"), resolve(pkgDir, "dist/styles"), { recursive: true });
 }
 
 async function buildAllSdks() {
@@ -106,13 +154,13 @@ async function buildAllSdks() {
 
     if (dir === "ui") {
       await buildUiPackage(pkgDir);
+    } else if (dir === "admin-ui") {
+      await buildAdminUiPackage(pkgDir);
+    } else if (dir === "admin-runtime") {
+      runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
     } else {
       runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.build.json"], pkgDir);
-      if (dir === "ssg") {
-        cpSync(resolve(pkgDir, "src/docs/styles"), resolve(distDir, "docs/styles"), {
-          recursive: true,
-        });
-      } else if (dir === "db") {
+      if (dir === "db") {
         cpSync(resolve(pkgDir, "migrations"), resolve(distDir, "migrations"), {
           recursive: true,
         });
@@ -157,6 +205,7 @@ function linkExternalDeps(consumerNodeModules: string) {
     "lucide",
     "lucide-vue-next",
     "vue",
+    "vue-router",
     "marked",
     "less",
     "@types",
@@ -205,8 +254,8 @@ async function verifyAllSdks() {
       ) as PublishPackageJson;
       assertExportsResolve(pkgDest, pkg);
     }
-    if (!existsSync(join(scopeDir, "db/migrations/0000_init.sql"))) {
-      throw new Error("@openrin/db tarball is missing migrations/0000_init.sql");
+    if (!existsSync(join(scopeDir, "db/migrations/0000_kernel.sql"))) {
+      throw new Error("@openrin/db tarball is missing migrations/0000_kernel.sql");
     }
 
     writeFileSync(
@@ -221,7 +270,7 @@ async function verifyAllSdks() {
             skipLibCheck: true,
             noEmit: true,
             jsx: "react-jsx",
-            jsxImportSource: "@openrin/theme-sdk",
+            jsxImportSource: "@openrin/jsx",
             types: ["node", "@cloudflare/workers-types"],
           },
           include: ["check.tsx"],
@@ -233,12 +282,10 @@ async function verifyAllSdks() {
 
     writeFileSync(
       join(consumerDir, "check.tsx"),
-      `import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { ThemeMetadata } from "@openrin/contracts/lite";
+      `import type { ThemeMetadata } from "@openrin/contracts/lite";
 import { Router } from "@openrin/contracts/router";
 import { v } from "@openrin/contracts";
+import { renderHtmlDocument } from "@openrin/jsx";
 import { chunkArray, sql } from "@openrin/db";
 import { BUNDLED_MIGRATIONS, splitSqlStatements } from "@openrin/db/migrations";
 import { createKernel } from "@openrin/plugin-kernel";
@@ -249,11 +296,15 @@ import { createTranslator } from "@openrin/i18n";
 import { buildLocalizedPath } from "@openrin/i18n/routing";
 import { renderMarkdownEdgeFallback } from "@openrin/markdown";
 import { renderMarkdownBrowser } from "@openrin/markdown/browser";
-import { buildStaticSite } from "@openrin/ssg";
-import { createDocsSite } from "@openrin/ssg/docs";
-import { Column, defineTheme, renderHtmlDocument, Text } from "@openrin/theme-sdk";
+import { defineTheme } from "@openrin/theme-sdk";
 import { RinButton, type RinDropdownMenuItem } from "@openrin/ui";
+import { Column, Text } from "@openrin/ui/ssr";
+import { el } from "@openrin/ui/dom";
 import { copyToClipboard } from "@openrin/ui/clipboard";
+import { hasPermission } from "@openrin/core";
+import { ServerPluginHost } from "@openrin/server";
+import { coreApi } from "@openrin/admin-runtime";
+import { AdminBatchBar } from "@openrin/admin-ui";
 
 const meta: ThemeMetadata = {
   id: "verify-theme",
@@ -316,11 +367,16 @@ if (!html.includes("Verify")) throw new Error("JSX render failed");
 const res = await app.request("/ping");
 if ((await res.json() as { ok: boolean }).ok !== true) throw new Error("Router failed");
 
-const _uiRefs: [typeof RinButton, RinDropdownMenuItem["id"], typeof copyToClipboard] = [
-  RinButton,
-  "item",
-  copyToClipboard,
-];
+const _uiRefs: [
+  typeof RinButton,
+  RinDropdownMenuItem["id"],
+  typeof copyToClipboard,
+  typeof el,
+  typeof hasPermission,
+  typeof ServerPluginHost,
+  typeof coreApi,
+  typeof AdminBatchBar,
+] = [RinButton, "item", copyToClipboard, el, hasPermission, ServerPluginHost, coreApi, AdminBatchBar];
 void _uiRefs;
 
 const mdEdge = await renderMarkdownEdgeFallback("# Hello\\n\\n\`\`\`ts\\nconst a = 1;\\n\`\`\`");
@@ -328,47 +384,6 @@ if (!mdEdge.renderedHtml.includes("rin-code")) throw new Error("Markdown edge fa
 const mdBrowser = await renderMarkdownBrowser("# Hello");
 if (!mdBrowser.renderedHtml.includes("Hello")) throw new Error("Markdown browser failed");
 
-const ssgRoot = mkdtempSync(join(tmpdir(), "rin-sdk-ssg-"));
-try {
-  mkdirSync(join(ssgRoot, "docs/zh"), { recursive: true });
-  writeFileSync(join(ssgRoot, "docs/zh/guide.md"), "# Guide\\n\\nHello SSG");
-  const docsSite = createDocsSite({
-    title: "Rin Verify",
-    outDir: join(ssgRoot, "out"),
-    base: "/docs/",
-    defaultVersion: "v1",
-    defaultLocale: "zh",
-    versions: [
-      {
-        id: "v1",
-        label: "v1",
-        rootDir: join(ssgRoot, "docs"),
-        landing: true,
-        locales: [
-          {
-            id: "zh",
-            label: "中文",
-            dir: "zh",
-            landing: {
-              title: "Rin",
-              tagline: "Test",
-              actions: [{ text: "Start", link: "/guide" }],
-              features: [{ title: "Edge", description: "Fast" }],
-            },
-          },
-        ],
-      },
-    ],
-  });
-  const report = await buildStaticSite(docsSite);
-  if (report.pageCount < 2) throw new Error("SSG pageCount too low");
-  if (!existsSync(join(ssgRoot, "out/index.html"))) throw new Error("SSG missing index.html");
-  if (!existsSync(join(ssgRoot, "out", report.styles[0]!.path))) throw new Error("SSG missing CSS");
-  const htmlOut = readFileSync(join(ssgRoot, "out/index.html"), "utf8");
-  if (!htmlOut.includes("/docs/assets/style.")) throw new Error("SSG base path failed");
-} finally {
-  rmSync(ssgRoot, { recursive: true, force: true });
-}
 console.log("Verified @openrin/* packed SDKs (types + runtime)");
 `,
     );

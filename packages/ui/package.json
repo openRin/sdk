@@ -1,6 +1,6 @@
 {
   "name": "@openrin/ui",
-  "version": "1.0.1-alpha9",
+  "version": "1.0.1-alpha10",
   "description": "App-agnostic Vue 3 UI primitives, Less design tokens, and browser utilities for Rin.",
   "license": "MIT",
   "repository": {
@@ -27,6 +27,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./ssr": "./src/ssr/index.ts",
+    "./dom": "./src/dom.ts",
     "./clipboard": "./src/clipboard.ts",
     "./canvas-crop": "./src/utils/canvas-crop.ts",
     "./styles/index.less": "./src/styles/index.less",
@@ -36,7 +38,8 @@
     "./styles/reset.less": "./src/styles/reset.less"
   },
   "scripts": {
-    "check": "tsc --runExternalCode --noEmit"
+    "check": "tsc --runExternalCode --noEmit && tsc -p tsconfig.ssr.json --noEmit",
+    "test": "bun test"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
@@ -48,6 +51,8 @@
   },
   "dependencies": {
     "@openrin/contracts": "workspace:*",
+    "@openrin/jsx": "workspace:*",
+    "lucide": "^1.0.0",
     "lucide-vue-next": "^1.0.0"
   },
   "devDependencies": {

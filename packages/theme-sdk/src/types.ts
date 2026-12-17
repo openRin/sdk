@@ -12,7 +12,7 @@ import type {
   ThemeSettingValues,
 } from "@openrin/contracts/lite";
 import type { TranslateFn } from "@openrin/i18n/async";
-import type { SsrNode } from "./jsx-runtime.ts";
+import type { SsrNode } from "@openrin/jsx";
 
 export type { SsrNode };
 

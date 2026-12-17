@@ -1,133 +1,33 @@
 import { type MiddlewareHandler, Router } from "@openrin/contracts/router";
 import type { Disposer } from "@openrin/plugin-kernel";
-import {
-  type PluginConfigSchema,
-  serializePluginConfigSchema,
-  validatePluginConfig,
-} from "@openrin/plugin-kernel/schema";
+import { serializePluginConfigSchema, validatePluginConfig } from "@openrin/plugin-kernel/schema";
 import type { EdgeD1Driver } from "./drivers/d1-driver.ts";
 import {
-  type D1ResourceSourceConfig,
   deleteD1ResourceRow,
   insertD1ResourceRow,
   queryD1ResourceList,
   updateD1ResourceRow,
 } from "./resource-d1.ts";
+import {
+  type AdminResourceSpec,
+  collectFormKeys,
+  filterAllowedBody,
+  parseResourceListQuery,
+  type RegisteredResource,
+  type ResourceActionSpec,
+  type ResourceListQuery,
+  type ResourceUiManifest,
+} from "./resource-runtime-types.ts";
 
-export interface ResourceListQuery {
-  readonly page: number;
-  readonly pageSize: number;
-  readonly q?: string;
-  readonly sort?: string;
-  readonly dir?: "asc" | "desc";
-  readonly filters: Record<string, string>;
-}
-
-export interface ResourceColumnSpec {
-  readonly key: string;
-  readonly label: string;
-  readonly type?: "text" | "badge" | "date" | "boolean" | "url" | "number";
-  readonly badgeTones?: Record<string, "success" | "warning" | "danger" | "muted" | "accent">;
-  readonly sortable?: boolean;
-  readonly searchable?: boolean;
-  readonly width?: string;
-}
-
-export interface ResourceFilterSpec {
-  readonly key: string;
-  readonly label: string;
-  readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
-}
-
-export interface ResourceActionSpec {
-  readonly id: string;
-  readonly label: string;
-  readonly scope: "row" | "batch" | "both";
-  readonly tone?: "default" | "danger";
-  readonly confirm?: string;
-  readonly handler: (ctx: {
-    ids: readonly string[];
-    db: EdgeD1Driver;
-  }) => Promise<{ updated?: number; message?: string } | undefined>;
-  readonly invalidateTags?: readonly string[] | ((ids: readonly string[]) => readonly string[]);
-}
-
-export type ResourceSourceSpec<TRow extends Record<string, unknown> = Record<string, unknown>> =
-  | D1ResourceSourceConfig
-  | {
-      readonly kind: "adapter";
-      readonly list: (q: ResourceListQuery) => Promise<{ items: TRow[]; total: number }>;
-      readonly get?: (id: string) => Promise<TRow | null>;
-      readonly create?: (data: Record<string, unknown>) => Promise<TRow>;
-      readonly update?: (id: string, data: Record<string, unknown>) => Promise<TRow | null>;
-      readonly remove?: (id: string) => Promise<boolean | undefined>;
-    };
-
-export interface AdminResourceSpec<TRow extends Record<string, unknown> = Record<string, unknown>> {
-  readonly id: string;
-  readonly label: string;
-  readonly icon?: string;
-  readonly navOrder?: number;
-  readonly permission: string;
-  readonly source: ResourceSourceSpec<TRow>;
-  readonly columns: readonly ResourceColumnSpec[];
-  readonly filters?: readonly ResourceFilterSpec[];
-  readonly form?: {
-    readonly create?: boolean;
-    readonly edit?: boolean;
-    readonly delete?: boolean;
-    readonly fields: PluginConfigSchema;
-  };
-  readonly actions?: readonly ResourceActionSpec[];
-  readonly invalidateTags?: readonly string[] | ((row: Partial<TRow>) => readonly string[]);
-}
-
-export interface ResourceUiManifest {
-  readonly pluginId: string;
-  readonly id: string;
-  readonly label: string;
-  readonly icon?: string;
-  readonly navOrder: number;
-  readonly permission: string;
-  readonly primaryKey: string;
-  readonly columns: readonly ResourceColumnSpec[];
-  readonly filters: readonly ResourceFilterSpec[];
-  readonly form?: {
-    readonly create: boolean;
-    readonly edit: boolean;
-    readonly delete: boolean;
-    readonly fields: unknown[];
-  };
-  readonly actions: ReadonlyArray<{
-    readonly id: string;
-    readonly label: string;
-    readonly scope: "row" | "batch" | "both";
-    readonly tone?: "default" | "danger";
-    readonly confirm?: string;
-  }>;
-}
-
-interface RegisteredResource {
-  readonly pluginId: string;
-  readonly spec: AdminResourceSpec<Record<string, unknown>>;
-  readonly allowedSelectCols: readonly string[];
-  readonly searchableCols: readonly string[];
-  readonly allowedFilterCols: ReadonlySet<string>;
-  readonly allowedWriteCols: ReadonlySet<string>;
-  readonly actionsById: ReadonlyMap<string, ResourceActionSpec>;
-}
-
-function collectFormKeys(fields: PluginConfigSchema): Set<string> {
-  const keys = new Set<string>();
-  for (const field of fields) {
-    if (field.type === "group") {
-      for (const child of collectFormKeys(field.fields)) keys.add(child);
-    } else {
-      keys.add(field.key);
-    }
-  }
-  return keys;
-}
+export type {
+  AdminResourceSpec,
+  ResourceActionSpec,
+  ResourceColumnSpec,
+  ResourceFilterSpec,
+  ResourceListQuery,
+  ResourceSourceSpec,
+  ResourceUiManifest,
+} from "./resource-runtime-types.ts";
 
 export class ResourceRuntimeService {
   private readonly resources = new Map<string, RegisteredResource>();
@@ -260,20 +160,11 @@ export class ResourceRuntimeService {
     app.get("/:pluginId/:resourceId", async (c) => {
       const entry = await resolveEntry(c);
       if (!entry) return c.json({ error: "Resource not found" }, 404);
-      const page = Math.max(1, Number(c.req.query("page") ?? "1") || 1);
-      const pageSize = Math.min(100, Math.max(1, Number(c.req.query("pageSize") ?? "20") || 20));
-      const q = c.req.query("q")?.trim() || undefined;
-      const sort = c.req.query("sort")?.trim() || undefined;
-      const dirParam = c.req.query("dir");
-      const dir = dirParam === "asc" || dirParam === "desc" ? dirParam : undefined;
-      const filters: Record<string, string> = {};
-      for (const f of entry.spec.filters ?? []) {
-        const val = c.req.query(`filter[${f.key}]`) ?? c.req.query(f.key);
-        if (val !== undefined && val !== "") filters[f.key] = val;
-      }
+      const listQuery = parseResourceListQuery((k) => c.req.query(k), entry.spec.filters);
+      const { page, pageSize } = listQuery;
 
       if (entry.spec.source.kind === "adapter") {
-        const data = await entry.spec.source.list({ page, pageSize, q, sort, dir, filters });
+        const data = await entry.spec.source.list(listQuery);
         return c.json({ ...data, page, pageSize });
       }
 
@@ -285,7 +176,7 @@ export class ResourceRuntimeService {
         entry.allowedSelectCols,
         entry.searchableCols,
         entry.allowedFilterCols,
-        { page, pageSize, q, sort, dir, filters },
+        listQuery,
         options.protectedTables,
       );
       return c.json({ ...data, page, pageSize });
@@ -336,10 +227,7 @@ export class ResourceRuntimeService {
       if (allowedKeys.size === 0) {
         return c.json({ error: "No writable fields configured" }, 400);
       }
-      let filtered: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(rawBody)) {
-        if (allowedKeys.has(k)) filtered[k] = v;
-      }
+      let filtered = filterAllowedBody(rawBody, allowedKeys);
       const fields = (entry.spec.form?.fields ?? []).filter((f) => Object.hasOwn(filtered, f.key));
       if (fields.length > 0) {
         const res = validatePluginConfig(fields, filtered);
@@ -370,9 +258,7 @@ export class ResourceRuntimeService {
     app.delete("/:pluginId/:resourceId/:rowId", async (c) => {
       const entry = await resolveEntry(c);
       if (!entry) return c.json({ error: "Resource not found" }, 404);
-      if (entry.spec.form?.delete === false) {
-        return c.json({ error: "Delete not supported" }, 405);
-      }
+      if (entry.spec.form?.delete === false) return c.json({ error: "Delete not supported" }, 405);
       const rowId = c.req.param("rowId");
       if (entry.spec.source.kind === "adapter") {
         if (!entry.spec.source.remove) return c.json({ error: "Delete not supported" }, 405);

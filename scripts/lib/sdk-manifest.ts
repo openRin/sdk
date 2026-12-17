@@ -1,13 +1,17 @@
 export const SDK_PACKAGE_DIRS = [
   "contracts",
+  "jsx",
   "db",
   "plugin-kernel",
   "edge-core",
   "i18n",
   "markdown",
-  "theme-sdk",
   "ui",
-  "ssg",
+  "theme-sdk",
+  "core",
+  "server",
+  "admin-runtime",
+  "admin-ui",
 ] as const;
 export type SdkPackageDir = (typeof SDK_PACKAGE_DIRS)[number];
 

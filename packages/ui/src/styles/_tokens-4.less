@@ -1,0 +1,73 @@
+:root.dark .rin-prose,
+html[data-color-mode="dark"] .rin-prose {
+  pre.shiki {
+    color: var(--shiki-dark);
+    background-color: var(--shiki-dark-bg, var(--rin-surface-muted));
+
+    span {
+      color: var(--shiki-dark);
+      background-color: transparent;
+    }
+  }
+
+  .rin-code {
+    .rin-tok-comment {
+      color: #8b949e;
+    }
+    .rin-tok-string {
+      color: #a5d6ff;
+    }
+    .rin-tok-keyword {
+      color: #ff7b72;
+    }
+    .rin-tok-number {
+      color: #79c0ff;
+    }
+    .rin-tok-type {
+      color: #ffa657;
+    }
+    .rin-tok-fn {
+      color: #d2a8ff;
+    }
+    .rin-tok-attr {
+      color: #79c0ff;
+    }
+    .rin-tok-tag {
+      color: #7ee787;
+    }
+    .rin-tok-added {
+      color: #7ee787;
+    }
+    .rin-tok-deleted {
+      color: #ffa198;
+    }
+  }
+
+  .rin-callout {
+    --rin-callout-bg: #312e81;
+    --rin-callout-border: #3730a3;
+    --rin-callout-color: #a5b4fc;
+
+    &[data-callout="tip"] {
+      --rin-callout-bg: #14532d;
+      --rin-callout-border: #166534;
+      --rin-callout-color: #86efac;
+    }
+    &[data-callout="important"] {
+      --rin-callout-bg: #581c87;
+      --rin-callout-border: #6b21a8;
+      --rin-callout-color: #d8b4fe;
+    }
+    &[data-callout="warning"] {
+      --rin-callout-bg: #713f12;
+      --rin-callout-border: #854d0e;
+      --rin-callout-color: #fde047;
+    }
+    &[data-callout="caution"] {
+      --rin-callout-bg: #7f1d1d;
+      --rin-callout-border: #991b1b;
+      --rin-callout-color: #fca5a5;
+    }
+  }
+}
+

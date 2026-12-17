@@ -109,9 +109,8 @@ describe("@openrin/db lazy migrations", () => {
     expect(tableNames).toContain("d1_migrations");
     expect(tableNames).toContain("users");
     expect(tableNames).toContain("site_settings");
-    expect(tableNames).toContain("entries_fts");
-    expect(tableNames).toContain("analytics_buckets");
-    expect(tableNames).toContain("media_variants");
+    expect(tableNames).toContain("plugin_kv");
+    expect(tableNames).toContain("plugin_tables");
 
     expect(isMissingSchemaError(new Error("no such table: site_settings"))).toBe(true);
     expect(isMissingSchemaError(new Error("UNIQUE constraint failed"))).toBe(false);
