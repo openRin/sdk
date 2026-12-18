@@ -13,7 +13,7 @@ App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versi
 3. **App Runtime & UI Kits**: `core`, `theme-sdk`, `server`, `admin-runtime`, `admin-ui`.
 4. **Hosts**: `web-host`, `admin-app` — dynamic runtime shells consumed by `@openrin/cli` codegen.
 5. **Platform Plugins (9)**: `plugin-admin-console`, `plugin-auth`, `plugin-oauth-github`, `plugin-turnstile`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`).
-6. **Tooling**: `cli` (`openrin sync|build|dev|deploy|check-i18n`).
+6. **Tooling**: `cli` (`openrin sync|build|dev|deploy|check-i18n|check-styles`).
 
 > **Hard boundary**: Never add blog/CMS domain logic (entries, comments, moments, friends, tags) into `@openrin/*`. Domain code lives in `openRin/Rin` or external plugins.
 
@@ -34,7 +34,7 @@ App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versi
 
 - **Files & Types**: Target `<300` lines/file; no `.mjs` (`.ts`/`.js` only); `strict: true`, avoid `any`; validate inputs with `@openrin/contracts` (`v`/`validateJson`).
 - **Vue 3 & UI**: `<script setup lang="ts">`, typed `defineProps`/`defineEmits`, `@openrin/ui` `Rin*` primitives (no raw flex/grid `<div>`s or native form inputs), `lucide-vue-next` (`:size="N"`), SSR `<Icon icon={...} />`, zero hand-written `<svg>`.
-- **Styling & CSS Guard**: Pure `.less` + `var(--rin-*)` tokens (no Tailwind). Never bare-`@import` `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less` inside plugins/themes (enforced by `@openrin/cli` CSS guard; use `@import (reference)` only if Less-level reference is required).
+- **Styling & CSS Guard**: Pure `.less` + `var(--rin-*)` tokens (no Tailwind). Never bare-`@import` `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less` inside plugins/themes (enforced by `@openrin/cli` CSS guard; use `@import (reference)` only if Less-level reference is required). Left accent borders (`border-left*`/`border-inline-start*`, excluding `0`/`none` resets) and inset left-bar shadows (`box-shadow: inset <non-zero-x> 0 ...`) are disallowed by `openrin check-styles` (run in `bun run lint`); prose citations may opt out via `/* allow-left-border: <reason> */` only when left `border-radius` corners are zero.
 - **Cache & Edge Safety**: Set response cache scopes via `@openrin/server/cache-scope` helpers; sanitize rendered HTML/SVG via `sanitizeRenderedHtml`; **zero `waitUntil`** in production code (use Cloudflare Queue `TASK_QUEUE` with `max_batch_size: 1`); no Node-only APIs (`node:fs`/`node:child_process`) in Worker runtime bundles.
 - **i18n**: Register lazy admin locale bundles with `addLocaleLoader`; every change must pass `openrin check-i18n --sdk` with **0 issues** (parity across `en`, `zh-CN`, `zh-TW`, `ja`, 0 unused/missing/duplicate keys, matching placeholders).
 - **Docs Sync (Mandatory)**: Keep `docs/zh_CN/` and `docs/en_US/` updated in the same task whenever packages, CLI commands, workflows, or plugin capabilities change, preserving exact `# H1` titles.

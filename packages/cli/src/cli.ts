@@ -1,6 +1,7 @@
 import { deployCloudflareWorker } from "./cloudflare/deploy-cf.ts";
 import { buildApp, syncAppPlugins } from "./commands/build.ts";
 import { checkI18nCommand } from "./commands/check-i18n.ts";
+import { checkStylesCommand } from "./commands/check-styles.ts";
 import { devApp } from "./commands/dev.ts";
 
 async function main() {
@@ -25,9 +26,14 @@ async function main() {
       if (!result.ok) process.exit(1);
       break;
     }
+    case "check-styles": {
+      const result = checkStylesCommand(root, rest);
+      if (!result.ok) process.exit(1);
+      break;
+    }
     default:
       console.error(
-        "Usage: openrin <sync|build|dev [--admin]|deploy|check-i18n [--sdk] [--cwd <dir>]>",
+        "Usage: openrin <sync|build|dev [--admin]|deploy|check-i18n [--sdk] [--cwd <dir>]|check-styles [--cwd <dir>] [--json]>",
       );
       process.exit(1);
   }

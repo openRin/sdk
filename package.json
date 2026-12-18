@@ -10,7 +10,7 @@
   "scripts": {
     "build": "bun run sdk:build",
     "check": "turbo check && bun packages/cli/src/cli.ts check-i18n --sdk",
-    "lint": "biome check .",
+    "lint": "biome check . && bun packages/cli/src/cli.ts check-styles",
     "lint:fix": "biome check --write .",
     "test": "bun test packages/ scripts/",
     "sdk:build": "bun scripts/sdk.ts build",
