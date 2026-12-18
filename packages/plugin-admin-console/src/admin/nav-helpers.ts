@@ -21,14 +21,15 @@ export function isValidNavIconInput(raw: string): boolean {
   return !trimmed || classifyNavIcon(trimmed) !== null;
 }
 
-export function getNavIconPreviewSrc(raw?: string): string | null {
+export function getNavIconPreviewSrc(raw?: string, svgColor = "#71717a"): string | null {
   const classified = classifyNavIcon(raw);
   if (!classified) return null;
   if (classified.kind === "url") return classified.url;
   const svgWithXmlns = /\bxmlns\s*=/i.test(classified.svg)
     ? classified.svg
     : classified.svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgWithXmlns)}`;
+  const previewSvg = svgWithXmlns.replace(/\bcurrentColor\b/gi, svgColor);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvg)}`;
 }
 
 export function buildFullNavConfigList(
@@ -162,6 +163,7 @@ export interface NavItemDraftInput {
   label: string;
   localeLabels: Record<string, string>;
   icon: string;
+  activeIcon?: string;
   iconOnly: boolean;
   tooltip: string;
   external: boolean;
@@ -172,9 +174,11 @@ export function buildSavedNavItem(draft: NavItemDraftInput): SiteNavItemConfig {
   const trimmedLabel = draft.label.trim();
   const labels = cleanLocaleLabels(draft.localeLabels);
   const trimmedIcon = draft.icon.trim();
+  const trimmedActiveIcon = draft.activeIcon?.trim() ?? "";
   const trimmedTooltip = draft.tooltip.trim();
   const presentation = {
     ...(trimmedIcon ? { icon: trimmedIcon } : {}),
+    ...(trimmedIcon && trimmedActiveIcon ? { activeIcon: trimmedActiveIcon } : {}),
     ...(trimmedIcon && draft.iconOnly ? { iconOnly: true } : {}),
     ...(trimmedTooltip ? { tooltip: trimmedTooltip } : {}),
   };

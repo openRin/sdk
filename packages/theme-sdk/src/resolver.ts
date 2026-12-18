@@ -92,17 +92,27 @@ export interface ThemePluginNavItem {
 function resolveNavPresentation(
   label: string,
   entry?: SiteNavItemConfig,
-): Pick<ThemeNavItem, "iconSvg" | "iconUrl" | "iconOnly" | "tooltip"> {
+  active = false,
+): Pick<
+  ThemeNavItem,
+  "iconSvg" | "iconUrl" | "activeIconSvg" | "activeIconUrl" | "iconOnly" | "tooltip"
+> {
   const classified = classifyNavIcon(entry?.icon);
-  const iconSvg = classified?.kind === "svg" ? classified.svg : undefined;
-  const iconUrl = classified?.kind === "url" ? classified.url : undefined;
-  const hasIcon = Boolean(iconSvg || iconUrl);
+  const classifiedActive = classified ? classifyNavIcon(entry?.activeIcon) : null;
+  const effective = active && classifiedActive ? classifiedActive : classified;
+  const iconSvg = effective?.kind === "svg" ? effective.svg : undefined;
+  const iconUrl = effective?.kind === "url" ? effective.url : undefined;
+  const activeIconSvg = classifiedActive?.kind === "svg" ? classifiedActive.svg : undefined;
+  const activeIconUrl = classifiedActive?.kind === "url" ? classifiedActive.url : undefined;
+  const hasIcon = Boolean(classified);
   const iconOnly = hasIcon && Boolean(entry?.iconOnly);
   const rawTooltip = entry?.tooltip?.trim();
   const tooltip = rawTooltip || (iconOnly ? label : undefined);
   return {
     ...(iconSvg ? { iconSvg } : {}),
     ...(iconUrl ? { iconUrl } : {}),
+    ...(activeIconSvg ? { activeIconSvg } : {}),
+    ...(activeIconUrl ? { activeIconUrl } : {}),
     ...(iconOnly ? { iconOnly: true } : {}),
     ...(tooltip ? { tooltip } : {}),
   };
@@ -146,7 +156,7 @@ export function buildThemeNavItems(
       href,
       active,
       ...(external !== undefined ? { external } : {}),
-      ...resolveNavPresentation(label, entry),
+      ...resolveNavPresentation(label, entry, active),
     };
   };
 
@@ -182,7 +192,6 @@ export function buildThemeNavItems(
       const label =
         entry.labels?.[locale] || entry.labels?.[defaultLocale] || entry.label || rawHref;
       const external = Boolean(entry.external);
-      const presentation = resolveNavPresentation(label, entry);
 
       if (rawHref.startsWith("/")) {
         const suffixIdx = rawHref.search(/[?#]/);
@@ -193,8 +202,10 @@ export function buildThemeNavItems(
         const active =
           strippedPath === cleanPath ||
           (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`));
+        const presentation = resolveNavPresentation(label, entry, active);
         items.push({ label, href, active, external, ...presentation });
       } else {
+        const presentation = resolveNavPresentation(label, entry, false);
         items.push({ label, href: rawHref, active: false, external, ...presentation });
       }
     }

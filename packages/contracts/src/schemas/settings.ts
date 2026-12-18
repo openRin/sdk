@@ -85,6 +85,7 @@ export const SiteNavItemConfigSchema = v.object({
   visible: v.boolean(),
   external: v.optional(v.boolean()),
   icon: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_ICON_LENGTH))),
+  activeIcon: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_ICON_LENGTH))),
   iconOnly: v.optional(v.boolean()),
   tooltip: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_TOOLTIP_LENGTH))),
 });

@@ -143,4 +143,83 @@ describe("buildThemeNavItems icons & tooltips", () => {
       },
     ]);
   });
+
+  test("resolves activeIcon for active vs inactive items and omits activeIcon when icon is missing or invalid", () => {
+    const outlineSvg = '<svg viewBox="0 0 24 24"><path d="M1 1"/></svg>';
+    const filledSvg = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 2"/></svg>';
+    const site: PublicSiteConfig = {
+      ...baseSite,
+      navigation: [
+        {
+          id: "builtin:/",
+          kind: "builtin",
+          target: "/",
+          visible: true,
+          icon: outlineSvg,
+          activeIcon: filledSvg,
+        },
+        {
+          id: "custom:about",
+          kind: "custom",
+          href: "/about",
+          label: "About",
+          visible: true,
+          icon: "/blob/about-line.svg",
+          activeIcon: "/blob/about-fill.svg",
+        },
+        {
+          id: "custom:orphan-active",
+          kind: "custom",
+          href: "/orphan",
+          label: "Orphan",
+          visible: true,
+          activeIcon: filledSvg,
+        },
+        {
+          id: "custom:bad-active",
+          kind: "custom",
+          href: "/bad",
+          label: "Bad",
+          visible: true,
+          icon: outlineSvg,
+          activeIcon: "javascript:alert(1)",
+        },
+      ],
+    };
+
+    const items = buildThemeNavItems(site, "en", "/", createTranslator("en"), [
+      { label: "Home", path: "/" },
+    ]);
+
+    expect(items).toEqual([
+      {
+        label: "Home",
+        href: "/",
+        active: true,
+        iconSvg: filledSvg,
+        activeIconSvg: filledSvg,
+      },
+      {
+        label: "About",
+        href: "/about",
+        active: false,
+        external: false,
+        iconUrl: "/blob/about-line.svg",
+        activeIconUrl: "/blob/about-fill.svg",
+      },
+      {
+        label: "Orphan",
+        href: "/orphan",
+        active: false,
+        external: false,
+      },
+      {
+        label: "Bad",
+        href: "/bad",
+        active: false,
+        external: false,
+        iconSvg: outlineSvg,
+      },
+    ]);
+  });
 });

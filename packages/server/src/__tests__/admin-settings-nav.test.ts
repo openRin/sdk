@@ -432,4 +432,99 @@ describe("admin settings navigation API", () => {
       visible: true,
     });
   });
+
+  test("sanitizes optional activeIcon with the same rules as icon and omits it when icon is empty", async () => {
+    const { env, authHeader } = await setupTestEnv();
+    const api = createApiApp({
+      getBuiltinNavItems: () => SAMPLE_BUILTINS,
+    });
+    const patchNav = (navigation: unknown) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/settings", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ navigation }),
+        }),
+        env,
+      );
+
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-active-scheme",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: "/blob/about.svg",
+            activeIcon: "javascript:alert(1)",
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-active-trailing-html",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: '<svg viewBox="0 0 24 24"><path d="M0 0"/></svg>',
+            activeIcon:
+              '<svg viewBox="0 0 24 24"><path d="M0 0"/></svg><img src="https://evil.test/x.png">',
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    const saveRes = await patchNav([
+      {
+        id: "builtin:/",
+        kind: "builtin",
+        target: "/",
+        visible: true,
+        icon: '<svg viewBox="0 0 24 24"><path d="M3 10L12 3l9 7"/></svg>',
+        activeIcon:
+          '<svg viewBox="0 0 24 24" onclick="alert(1)"><script>alert(2)</script><path fill="currentColor" d="M3 10L12 3l9 7"/></svg>',
+      },
+      {
+        id: "custom:orphan-active",
+        kind: "custom",
+        href: "/notes",
+        label: "Notes",
+        visible: true,
+        activeIcon: "/blob/notes-active.svg",
+      },
+    ]);
+    expect(saveRes.status).toBe(200);
+
+    const getRes = await api.fetch(
+      new Request("https://example.test/v1/admin/settings", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(getRes.status).toBe(200);
+    const body = (await getRes.json()) as AdminSettingsResponse;
+    expect(body.navigation).toHaveLength(2);
+
+    const homeItem = body.navigation![0]!;
+    expect(homeItem.activeIcon).toBeTruthy();
+    expect(homeItem.activeIcon!.startsWith("<svg")).toBe(true);
+    expect(homeItem.activeIcon).toContain('d="M3 10L12 3l9 7"');
+    expect(homeItem.activeIcon).not.toContain("<script");
+    expect(homeItem.activeIcon).not.toContain("onclick");
+
+    expect(body.navigation![1]).toEqual({
+      id: "custom:orphan-active",
+      kind: "custom",
+      href: "/notes",
+      label: "Notes",
+      visible: true,
+    });
+  });
 });

@@ -24,6 +24,7 @@ export function hashBuiltinNavSignature(items: readonly BuiltinNavItemDTO[]): st
 async function sanitizeNavIcon(
   rawIcon: string | undefined,
   index: number,
+  field: "icon" | "activeIcon" = "icon",
 ): Promise<string | undefined> {
   const trimmed = rawIcon?.trim() ?? "";
   if (!trimmed) {
@@ -34,7 +35,7 @@ async function sanitizeNavIcon(
     throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload", {
       details: [
         {
-          path: [{ key: "navigation" }, { key: index }, { key: "icon" }],
+          path: [{ key: "navigation" }, { key: index }, { key: field }],
           message: "Invalid navigation icon: expected inline <svg> or safe image URL",
         },
       ],
@@ -56,7 +57,7 @@ async function sanitizeNavIcon(
     throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload", {
       details: [
         {
-          path: [{ key: "navigation" }, { key: index }, { key: "icon" }],
+          path: [{ key: "navigation" }, { key: index }, { key: field }],
           message: "Invalid SVG navigation icon after sanitization",
         },
       ],
@@ -91,11 +92,13 @@ export async function normalizeNavigationConfig(
     }
     const hasLabels = Object.keys(cleanedLabels).length > 0;
     const label = item.label?.trim() || undefined;
-    const icon = await sanitizeNavIcon(item.icon, i);
+    const icon = await sanitizeNavIcon(item.icon, i, "icon");
+    const activeIcon = icon ? await sanitizeNavIcon(item.activeIcon, i, "activeIcon") : undefined;
     const iconOnly = Boolean(icon && item.iconOnly);
     const tooltip = item.tooltip?.trim() || undefined;
     const presentation = {
       ...(icon ? { icon } : {}),
+      ...(activeIcon ? { activeIcon } : {}),
       ...(iconOnly ? { iconOnly: true } : {}),
       ...(tooltip ? { tooltip } : {}),
     };

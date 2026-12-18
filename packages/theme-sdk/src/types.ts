@@ -16,6 +16,8 @@ export interface ThemeNavItem {
   external?: boolean;
   readonly iconSvg?: string;
   readonly iconUrl?: string;
+  readonly activeIconSvg?: string;
+  readonly activeIconUrl?: string;
   readonly iconOnly?: boolean;
   readonly tooltip?: string;
 }

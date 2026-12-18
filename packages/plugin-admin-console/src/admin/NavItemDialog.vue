@@ -17,10 +17,10 @@ import {
   RinGrid,
   RinInput,
   RinRow,
-  RinTextarea,
 } from "@openrin/ui";
 import { computed, reactive, ref, watch } from "vue";
-import { buildSavedNavItem, getNavIconPreviewSrc, isValidNavIconInput } from "./nav-helpers.ts";
+import NavIconField from "./NavIconField.vue";
+import { buildSavedNavItem, isValidNavIconInput } from "./nav-helpers.ts";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -38,6 +38,7 @@ const href = ref("");
 const label = ref("");
 const localeLabels = reactive<Record<string, string>>({});
 const icon = ref("");
+const activeIcon = ref("");
 const iconOnly = ref(false);
 const tooltip = ref("");
 const external = ref(false);
@@ -45,6 +46,7 @@ const visible = ref(true);
 const externalTouched = ref(false);
 const hrefTouched = ref(false);
 const iconTouched = ref(false);
+const activeIconTouched = ref(false);
 const submitted = ref(false);
 
 const isBuiltin = computed(() => props.item?.kind === "builtin");
@@ -57,7 +59,6 @@ const defaultBuiltinLabel = computed(
   () => props.builtin?.labels[props.defaultLocale] || props.builtin?.defaultLabel || "",
 );
 const hasValidIcon = computed(() => classifyNavIcon(icon.value) !== null);
-const iconPreviewSrc = computed(() => getNavIconPreviewSrc(icon.value));
 
 const hrefError = computed(() => {
   if (isBuiltin.value) return undefined;
@@ -85,12 +86,21 @@ const iconError = computed(() =>
     : undefined,
 );
 
+const activeIconError = computed(() =>
+  (activeIconTouched.value || submitted.value) &&
+  icon.value.trim().length > 0 &&
+  !isValidNavIconInput(activeIcon.value)
+    ? t("adminSettings.navIconInvalid")
+    : undefined,
+);
+
 watch(open, (isOpen) => {
   if (!isOpen) return;
   for (const key of Object.keys(localeLabels)) delete localeLabels[key];
   href.value = props.item?.href ?? "";
   label.value = props.item?.label ?? "";
   icon.value = props.item?.icon ?? "";
+  activeIcon.value = props.item?.icon ? (props.item?.activeIcon ?? "") : "";
   iconOnly.value = Boolean(props.item?.icon && props.item?.iconOnly);
   tooltip.value = props.item?.tooltip ?? "";
   external.value = Boolean(props.item?.external);
@@ -103,6 +113,7 @@ watch(open, (isOpen) => {
   }
   hrefTouched.value = false;
   iconTouched.value = false;
+  activeIconTouched.value = false;
   submitted.value = false;
 });
 
@@ -116,7 +127,14 @@ watch(href, (val) => {
 watch(icon, (val) => {
   const trimmed = val.trim();
   if (trimmed.length > 0) iconTouched.value = true;
-  if (!trimmed) iconOnly.value = false;
+  if (!trimmed) {
+    iconOnly.value = false;
+    activeIcon.value = "";
+  }
+});
+
+watch(activeIcon, (val) => {
+  if (val.trim().length > 0) activeIconTouched.value = true;
 });
 
 function handleExternalToggle(next: boolean) {
@@ -127,6 +145,7 @@ function handleExternalToggle(next: boolean) {
 function handleSubmit() {
   submitted.value = true;
   if (!isValidNavIconInput(icon.value)) return;
+  if (icon.value.trim().length > 0 && !isValidNavIconInput(activeIcon.value)) return;
   if (!isBuiltin.value && (!isSafeNavHref(href.value.trim()) || !hasVisibleCustomLabel.value)) {
     return;
   }
@@ -139,6 +158,7 @@ function handleSubmit() {
       label: label.value,
       localeLabels,
       icon: icon.value,
+      activeIcon: activeIcon.value,
       iconOnly: iconOnly.value,
       tooltip: tooltip.value,
       external: external.value,
@@ -204,26 +224,12 @@ function handleSubmit() {
           </RinGrid>
         </RinColumn>
 
-        <RinColumn :gap="1">
-          <RinRow align="center" justify="between" :gap="2">
-            <label for="nav-item-icon" class="rin-field-label">
-              {{ t("adminSettings.navIconLabel") }}
-            </label>
-            <span v-if="iconPreviewSrc" class="nav-icon-preview" aria-hidden="true">
-              <img :src="iconPreviewSrc" alt="" class="nav-icon-preview-img" />
-            </span>
-          </RinRow>
-          <RinTextarea
-            id="nav-item-icon"
-            v-model="icon"
-            :rows="2"
-            :placeholder="t('adminSettings.navIconPlaceholder')"
-            :error="iconError"
-          />
-          <p v-if="!iconError" class="rin-text nav-field-hint" data-size="xs" data-tone="muted">
-            {{ t("adminSettings.navIconHint") }}
-          </p>
-        </RinColumn>
+        <NavIconField
+          v-model:icon="icon"
+          v-model:active-icon="activeIcon"
+          :icon-error="iconError"
+          :active-icon-error="activeIconError"
+        />
 
         <RinColumn :gap="1">
           <RinInput
@@ -279,17 +285,4 @@ function handleSubmit() {
   border: 1px solid var(--rin-border);
   background: var(--rin-surface-subtle);
 }
-.nav-icon-preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0.1875rem;
-  border-radius: var(--rin-radius-sm);
-  border: 1px solid var(--rin-border);
-  background: var(--rin-surface-subtle);
-  flex-shrink: 0;
-}
-.nav-icon-preview-img { width: 100%; height: 100%; display: block; object-fit: contain; }
 </style>

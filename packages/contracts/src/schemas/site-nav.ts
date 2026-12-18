@@ -18,6 +18,7 @@ export interface SiteNavItemConfig {
   visible: boolean;
   external?: boolean;
   readonly icon?: string;
+  readonly activeIcon?: string;
   readonly iconOnly?: boolean;
   readonly tooltip?: string;
 }

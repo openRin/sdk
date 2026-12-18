@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   isSafeNavHref,
+  MAX_NAV_ICON_LENGTH,
   normalizeNavPath,
   SiteNavItemConfigSchema,
   UpdateSiteSettingsSchema,
@@ -59,5 +60,33 @@ describe("site-nav helpers and schemas", () => {
       visible: true,
     }));
     expect(v.safeParse(UpdateSiteSettingsSchema, { navigation: tooMany }).success).toBe(false);
+  });
+
+  test("SiteNavItemConfigSchema validates optional activeIcon with max length", () => {
+    const valid = v.safeParse(SiteNavItemConfigSchema, {
+      id: "builtin:/",
+      kind: "builtin",
+      target: "/",
+      visible: true,
+      icon: '  <svg viewBox="0 0 24 24"><path d="M0 0"/></svg>  ',
+      activeIcon: '  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 0"/></svg>  ',
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.output.icon).toBe('<svg viewBox="0 0 24 24"><path d="M0 0"/></svg>');
+      expect(valid.output.activeIcon).toBe(
+        '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 0"/></svg>',
+      );
+    }
+
+    const oversized = v.safeParse(SiteNavItemConfigSchema, {
+      id: "builtin:/",
+      kind: "builtin",
+      target: "/",
+      visible: true,
+      icon: "<svg></svg>",
+      activeIcon: "a".repeat(MAX_NAV_ICON_LENGTH + 1),
+    });
+    expect(oversized.success).toBe(false);
   });
 });

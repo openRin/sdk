@@ -103,6 +103,26 @@ const _ja_admin_settings = {
       "インライン <svg> または画像 URL（/blob/...、https://...）を入力できます。SVG は保存時にサニタイズされます。",
     navIconInvalid:
       "有効なインライン <svg>（4096文字以内）または /・http://・https:// で始まる画像 URL を入力してください。",
+    navIconChoose: "アイコンを選択",
+    navIconChange: "変更",
+    navIconClear: "クリア",
+    navIconUnset: "アイコン未設定",
+    navIconDefaultBadge: "通常",
+    navIconActiveBadge: "選択中",
+    navIconSetActive: "アクティブ時アイコンを設定",
+    navIconChangeActive: "選択中を変更",
+    navIconClearActive: "選択中を解除",
+    navIconTabLibrary: "アイコンライブラリ",
+    navIconTabCustom: "カスタム SVG / URL",
+    navIconSearchPlaceholder: "キーワードまたは lucide:home で検索",
+    navIconSuggestedHint: "おすすめアイコン（選択中の塗りつぶしを自動ペア）",
+    navIconActivePickHint: "このリンクがアクティブなときに表示するアイコン",
+    navIconSearchEmpty:
+      "一致するアイコンがありません。英語キーワードや prefix:name をお試しください。",
+    navIconSearchFailed:
+      "アイコンライブラリに接続できません。ネットワーク確認またはカスタム SVG をご利用ください。",
+    navIconFetchFailed: "アイコン SVG の取得に失敗しました。別のアイコンをお試しください。",
+    navIconAutoPaired: "アクティブ時アイコンを自動ペアリングしました",
     navIconOnlyLabel:
       "デスクトップではアイコンのみ表示（モバイルメニューとスクリーンリーダーはラベル維持）",
     navTooltipLabel: "ホバーツールチップ（任意）",
