@@ -171,6 +171,21 @@ function copyPluginManifest(pkgDir: string, distDir: string) {
     }
     manifest.islands = islands;
   }
+  for (const key of [
+    "server",
+    "admin",
+    "ssr",
+    "entry",
+    "meta",
+    "configSchema",
+    "migrations",
+    "styles",
+  ]) {
+    const val = manifest[key];
+    if (typeof val === "string" && !existsSync(resolve(distDir, val))) {
+      throw new Error(`Missing built plugin entrypoint "${key}": ${resolve(distDir, val)}`);
+    }
+  }
   writeFileSync(resolve(distDir, "rin-plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
