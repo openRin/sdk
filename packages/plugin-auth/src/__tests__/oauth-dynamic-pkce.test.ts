@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { AuthMethodsResponse } from "@openrin/contracts";
 import { BUNDLED_MIGRATIONS } from "@openrin/db/migrations";
 import {
@@ -353,6 +353,341 @@ describe("dynamic OAuth2/OIDC provider resolver & PKCE S256", () => {
     expect(cbCookies.some((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`))).toBe(true);
     const clearedPkce = cbCookies.find((c) => c.startsWith("rin_oauth_pkce="));
     expect(clearedPkce).toContain("Max-Age=0");
+  });
+
+  test("rejects cross-provider OAuth state replay (mix-up attack) with 400", async () => {
+    const { d1 } = createTestD1();
+    let victimExchangeCalled = false;
+
+    const mixupPlugin = defineServerPlugin({
+      id: "oidc-mixup-test",
+      inject: ["auth"],
+      apply(ctx) {
+        const auth = ctx.require("auth");
+        const makeDef = (id: string, onExchange: () => void): OAuthProviderDefinition => ({
+          id,
+          name: id,
+          kind: "oidc",
+          isEnabled: () => true,
+          createProvider: () => ({
+            id,
+            getAuthorizationUrl: (redirectUri, state) =>
+              `https://${id}.example/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+            async exchangeCodeForProfile() {
+              onExchange();
+              return {
+                providerUserId: `${id}-1`,
+                username: `${id}_user`,
+                displayName: `${id} User`,
+                email: `${id}@example.com`,
+                avatarUrl: null,
+                accessToken: "token",
+              };
+            },
+          }),
+        });
+
+        ctx.onDispose(auth.registerOAuthProvider(makeDef("provider-a", () => {})));
+        ctx.onDispose(
+          auth.registerOAuthProvider(
+            makeDef("provider-b", () => {
+              victimExchangeCalled = true;
+            }),
+          ),
+        );
+      },
+    });
+
+    const app = createAuthApp([
+      {
+        id: "oidc-mixup-test",
+        defaultEnabled: true,
+        manifest: {
+          id: "oidc-mixup-test",
+          name: "Mix-up Test",
+          description: "",
+          defaultEnabled: true,
+          slots: [],
+        },
+        load: () => mixupPlugin,
+      },
+    ]);
+    const env = { DB: d1, JWT_SECRET: "test-secret-0123456789" };
+
+    // Start flow on provider-a -> cookie binds provider-a:<state>
+    const startRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/oauth/provider-a"),
+      env as never,
+    );
+    expect(startRes.status).toBe(302);
+    const cookies = parseCookieMap(startRes);
+    const state = new URL(startRes.headers.get("location")!).searchParams.get("state")!;
+    expect(decodeURIComponent(cookies.get("rin_oauth_state")!)).toBe(`provider-a:${state}`);
+
+    // Replay provider-a state cookie against provider-b callback -> 400 oauth.invalidState
+    const cookieHeader = [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+    const replayRes = await app.fetch(
+      new Request(
+        `https://blog.example/v1/auth/oauth/provider-b/callback?code=evil-code&state=${encodeURIComponent(state)}`,
+        { headers: { Cookie: cookieHeader } },
+      ),
+      env as never,
+    );
+    expect(replayRes.status).toBe(400);
+    expect(victimExchangeCalled).toBe(false);
+    const replayBody = (await replayRes.json()) as { error?: { code?: string; message?: string } };
+    expect(replayBody.error?.code).toBe("BAD_REQUEST");
+
+    // Legacy unbound state cookie (without provider prefix) is also rejected
+    const legacyRes = await app.fetch(
+      new Request(
+        `https://blog.example/v1/auth/oauth/provider-b/callback?code=evil-code&state=${encodeURIComponent(state)}`,
+        { headers: { Cookie: `rin_oauth_state=${encodeURIComponent(state)}` } },
+      ),
+      env as never,
+    );
+    expect(legacyRes.status).toBe(400);
+    expect(victimExchangeCalled).toBe(false);
+  });
+
+  test("isolates failing dynamic resolvers so static login methods and healthy providers keep working", async () => {
+    const { d1 } = createTestD1();
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const resiliencePlugin = defineServerPlugin({
+        id: "oidc-resilience-test",
+        inject: ["auth"],
+        apply(ctx) {
+          const auth = ctx.require("auth");
+          ctx.onDispose(
+            auth.registerOAuthProvider({
+              id: "github",
+              name: "GitHub",
+              icon: "github",
+              order: 10,
+              isEnabled: () => true,
+              createProvider: () => ({
+                id: "github",
+                getAuthorizationUrl: (redirectUri, state) =>
+                  `https://github.com/login/oauth/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+                exchangeCodeForProfile: async () => ({
+                  providerUserId: "gh-1",
+                  username: "octocat",
+                  displayName: "Octocat",
+                  email: "octo@example.com",
+                  avatarUrl: null,
+                  accessToken: "gh-token",
+                }),
+              }),
+            }),
+          );
+          ctx.onDispose(
+            auth.registerOAuthProviderResolver({
+              id: "broken-async-resolver",
+              listProviders: async () => {
+                throw new Error("upstream discovery timeout");
+              },
+              getProvider: async () => {
+                throw new Error("upstream lookup timeout");
+              },
+            }),
+          );
+          ctx.onDispose(
+            auth.registerOAuthProviderResolver({
+              id: "healthy-dynamic-resolver",
+              listProviders: () => [
+                {
+                  id: "google",
+                  name: "Google",
+                  kind: "oidc",
+                  order: 20,
+                  isEnabled: () => true,
+                  createProvider: () => ({
+                    id: "google",
+                    getAuthorizationUrl: (redirectUri, state) =>
+                      `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+                    exchangeCodeForProfile: async () => ({
+                      providerUserId: "g-1",
+                      username: "guser",
+                      displayName: "G User",
+                      email: "g@example.com",
+                      avatarUrl: null,
+                      accessToken: "g-token",
+                    }),
+                  }),
+                },
+              ],
+              getProvider: (id) =>
+                id === "google"
+                  ? {
+                      id: "google",
+                      name: "Google",
+                      kind: "oidc",
+                      order: 20,
+                      isEnabled: () => true,
+                      createProvider: () => ({
+                        id: "google",
+                        getAuthorizationUrl: (redirectUri, state) =>
+                          `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+                        exchangeCodeForProfile: async () => ({
+                          providerUserId: "g-1",
+                          username: "guser",
+                          displayName: "G User",
+                          email: "g@example.com",
+                          avatarUrl: null,
+                          accessToken: "g-token",
+                        }),
+                      }),
+                    }
+                  : undefined,
+            }),
+          );
+        },
+      });
+
+      const app = createAuthApp([
+        {
+          id: "oidc-resilience-test",
+          defaultEnabled: true,
+          manifest: {
+            id: "oidc-resilience-test",
+            name: "Resilience Test",
+            description: "",
+            defaultEnabled: true,
+            slots: [],
+          },
+          load: () => resiliencePlugin,
+        },
+      ]);
+      const env = { DB: d1, JWT_SECRET: "test-secret-0123456789" };
+
+      const methodsRes = await app.fetch(
+        new Request("https://blog.example/v1/auth/methods"),
+        env as never,
+      );
+      expect(methodsRes.status).toBe(200);
+      const methodsJson = (await methodsRes.json()) as AuthMethodsResponse;
+      expect(methodsJson.passwordEnabled).toBe(true);
+      expect(methodsJson.methods.map((m) => m.id)).toEqual(["github", "google"]);
+
+      const providersRes = await app.fetch(
+        new Request("https://blog.example/v1/auth/oauth/providers"),
+        env as never,
+      );
+      expect(providersRes.status).toBe(200);
+      const providersJson = (await providersRes.json()) as {
+        providers: Array<{ id: string; name: string }>;
+      };
+      expect(providersJson.providers).toEqual([
+        { id: "github", name: "GitHub" },
+        { id: "google", name: "Google" },
+      ]);
+
+      // Dynamic provider lookup also survives a failing sibling resolver
+      const googleStartRes = await app.fetch(
+        new Request("https://blog.example/v1/auth/oauth/google"),
+        env as never,
+      );
+      expect(googleStartRes.status).toBe(302);
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test("does not forward stale rin_oauth_pkce cookie to non-PKCE provider and reports consent cancel clearly", async () => {
+    const { d1 } = createTestD1();
+    let capturedOptions: { codeVerifier?: string } | undefined = { codeVerifier: "sentinel" };
+
+    const nonPkcePlugin = defineServerPlugin({
+      id: "oidc-non-pkce-test",
+      inject: ["auth"],
+      apply(ctx) {
+        const auth = ctx.require("auth");
+        ctx.onDispose(
+          auth.registerOAuthProvider({
+            id: "github",
+            name: "GitHub",
+            isEnabled: () => true,
+            createProvider: () => ({
+              id: "github",
+              usePkce: false,
+              getAuthorizationUrl: (redirectUri, state) =>
+                `https://github.com/login/oauth/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+              async exchangeCodeForProfile(_code, _redirectUri, options) {
+                capturedOptions = options;
+                return {
+                  providerUserId: "gh-77",
+                  username: "nonpkce",
+                  displayName: "Non PKCE",
+                  email: "nonpkce@example.com",
+                  avatarUrl: null,
+                  accessToken: "gh-access",
+                };
+              },
+            }),
+          }),
+        );
+      },
+    });
+
+    const app = createAuthApp([
+      {
+        id: "oidc-non-pkce-test",
+        defaultEnabled: true,
+        manifest: {
+          id: "oidc-non-pkce-test",
+          name: "Non-PKCE Test",
+          description: "",
+          defaultEnabled: true,
+          slots: [],
+        },
+        load: () => nonPkcePlugin,
+      },
+    ]);
+    const env = { DB: d1, JWT_SECRET: "test-secret-0123456789" };
+
+    // 1. Stale rin_oauth_pkce cookie is NOT forwarded to non-PKCE provider
+    const startRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/oauth/github?redirect=/dashboard"),
+      env as never,
+    );
+    expect(startRes.status).toBe(302);
+    const cookies = parseCookieMap(startRes);
+    const state = new URL(startRes.headers.get("location")!).searchParams.get("state")!;
+    const cookieWithStalePkce = `rin_oauth_state=${cookies.get("rin_oauth_state")}; rin_oauth_redirect=${cookies.get("rin_oauth_redirect")}; rin_oauth_pkce=stale-verifier-from-other-flow`;
+
+    const cbRes = await app.fetch(
+      new Request(
+        `https://blog.example/v1/auth/oauth/github/callback?code=gh-code&state=${encodeURIComponent(state)}`,
+        { headers: { Cookie: cookieWithStalePkce } },
+      ),
+      env as never,
+    );
+    expect(cbRes.status).toBe(302);
+    expect(capturedOptions).toBeUndefined();
+    const clearedPkce = cbRes.headers.getSetCookie().find((c) => c.startsWith("rin_oauth_pkce="));
+    expect(clearedPkce).toContain("Max-Age=0");
+
+    // 2. Consent cancellation (?error=access_denied) after valid state returns clear diagnostic
+    const cancelStart = await app.fetch(
+      new Request("https://blog.example/v1/auth/oauth/github"),
+      env as never,
+    );
+    const cancelCookies = parseCookieMap(cancelStart);
+    const cancelState = new URL(cancelStart.headers.get("location")!).searchParams.get("state")!;
+    const cancelRes = await app.fetch(
+      new Request(
+        `https://blog.example/v1/auth/oauth/github/callback?error=access_denied&error_description=User+cancelled&state=${encodeURIComponent(cancelState)}`,
+        { headers: { Cookie: `rin_oauth_state=${cancelCookies.get("rin_oauth_state")}` } },
+      ),
+      env as never,
+    );
+    expect(cancelRes.status).toBe(400);
+    const cancelBody = (await cancelRes.json()) as { error?: { message?: string } };
+    expect(cancelBody.error?.message).toContain("access_denied");
+    expect(cancelBody.error?.message).toContain("User cancelled");
   });
 
   test("maps common OAuth/OIDC provider icons in resolveAuthMethodIcon", () => {

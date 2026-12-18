@@ -82,11 +82,20 @@ export function createHostAuthService(): AuthService {
         return sortOAuthProviders(oauthProviders.values());
       }
       const merged = new Map<string, OAuthProviderDefinition>(oauthProviders);
-      const dynamicBatches = await Promise.all(
-        [...oauthResolvers.values()].map((resolver) => resolver.listProviders(ctx)),
+      const resolvers = [...oauthResolvers.values()];
+      const settled = await Promise.allSettled(
+        resolvers.map(async (resolver) => resolver.listProviders(ctx)),
       );
-      for (const batch of dynamicBatches) {
-        for (const def of batch) {
+      for (const [index, result] of settled.entries()) {
+        if (result.status === "rejected") {
+          const resolverId = resolvers[index]?.id ?? "unknown";
+          console.error(
+            `[auth] OAuth provider resolver "${resolverId}" failed in listProviders:`,
+            result.reason,
+          );
+          continue;
+        }
+        for (const def of result.value) {
           if (!merged.has(def.id)) {
             merged.set(def.id, def);
           }
@@ -99,13 +108,28 @@ export function createHostAuthService(): AuthService {
       if (staticDef) {
         return staticDef;
       }
-      for (const resolver of oauthResolvers.values()) {
-        const dynamicDef = await resolver.getProvider(id, ctx);
-        if (dynamicDef) {
-          return dynamicDef;
+      if (oauthResolvers.size === 0) {
+        return undefined;
+      }
+      const resolvers = [...oauthResolvers.values()];
+      const settled = await Promise.allSettled(
+        resolvers.map(async (resolver) => resolver.getProvider(id, ctx)),
+      );
+      let matched: OAuthProviderDefinition | undefined;
+      for (const [index, result] of settled.entries()) {
+        if (result.status === "rejected") {
+          const resolverId = resolvers[index]?.id ?? "unknown";
+          console.error(
+            `[auth] OAuth provider resolver "${resolverId}" failed in getProvider("${id}"):`,
+            result.reason,
+          );
+          continue;
+        }
+        if (!matched && result.value) {
+          matched = result.value;
         }
       }
-      return undefined;
+      return matched;
     },
     registerRole: (def) => registerRole(def),
     registerRolePermissions: (grants) => registerRolePermissions(grants),
