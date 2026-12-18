@@ -62,6 +62,7 @@ const _zh_TW_admin_ops = {
   adminProvenance: {
     triggerTitle: "由 {{name}} 提供",
     triggerAria: "查看外掛來源：{{name}}",
+    providedBy: "由「{{name}}」提供",
     viewInModules: "在模組管理中查看",
   },
   adminPlugins: {

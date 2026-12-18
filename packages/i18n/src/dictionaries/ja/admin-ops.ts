@@ -65,6 +65,7 @@ const _ja_admin_ops = {
   adminProvenance: {
     triggerTitle: "{{name}} により提供",
     triggerAria: "プラグイン提供元：{{name}}",
+    providedBy: "「{{name}}」が提供",
     viewInModules: "モジュール管理で見る",
   },
   adminPlugins: {

@@ -202,9 +202,14 @@ async function handleSave() {
             <div class="settings-section-content">
               <component :is="section.slot.component" :form="form" />
             </div>
-            <div v-if="section.pluginId" class="settings-section-provenance">
-              <PluginProvenancePopover :plugin-id="section.pluginId" :size="14" align="end" />
-            </div>
+            <footer v-if="section.pluginId" class="settings-section-footer">
+              <PluginProvenancePopover
+                :plugin-id="section.pluginId"
+                variant="inline"
+                :size="12"
+                align="end"
+              />
+            </footer>
           </div>
 
           <RinCard v-if="isSearching && grouped.matched.length === 0" variant="elevated" padding="md">

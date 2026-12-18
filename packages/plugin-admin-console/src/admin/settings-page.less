@@ -121,36 +121,29 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 
 .settings-section-host {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .settings-section-content {
-  :deep(.rin-card > .rin-col > .rin-row:first-child),
-  :deep(.admin-advanced-toggle) {
-    padding-right: 1.875rem;
-  }
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
 }
 
-.settings-section-provenance {
-  position: absolute;
-  top: 1.0625rem;
-  right: 0.875rem;
-  z-index: 4;
-  opacity: 0.28;
-  transition: opacity var(--rin-motion-fast);
+.settings-section-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
 }
 
-.settings-section-host:hover > .settings-section-provenance,
-.settings-section-host:focus-within > .settings-section-provenance,
-.settings-section-provenance:has([data-open="true"]) {
-  opacity: 1;
-}
-
-.settings-section-host:not(:has(.settings-section-content > *)) > .settings-section-provenance {
+.settings-section-host:not(:has(.settings-section-content > *)) > .settings-section-footer {
   display: none;
 }
 

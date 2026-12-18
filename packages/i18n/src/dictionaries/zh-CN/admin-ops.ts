@@ -62,6 +62,7 @@ const _zh_CN_admin_ops = {
   adminProvenance: {
     triggerTitle: "由 {{name}} 提供",
     triggerAria: "查看插件来源：{{name}}",
+    providedBy: "由「{{name}}」提供",
     viewInModules: "在模块管理中查看",
   },
   adminPlugins: {

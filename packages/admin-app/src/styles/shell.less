@@ -51,11 +51,23 @@
     padding-right: 2rem;
   }
 
-  &:hover .admin-nav-provenance,
-  &:focus-within .admin-nav-provenance,
+  &:hover .admin-nav-provenance {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity var(--rin-motion-fast) 3s,
+      visibility 0s linear 3s;
+  }
+
+  .admin-nav-provenance:focus-within,
   .admin-nav-provenance:has([data-open="true"]) {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition:
+      opacity var(--rin-motion-fast) 0s,
+      visibility 0s linear 0s;
   }
 }
 
@@ -95,8 +107,11 @@
   display: inline-flex;
   align-items: center;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity var(--rin-motion-fast);
+  transition:
+    opacity var(--rin-motion-fast) 0s,
+    visibility 0s linear 150ms;
 }
 
 .admin-sidebar-footer {

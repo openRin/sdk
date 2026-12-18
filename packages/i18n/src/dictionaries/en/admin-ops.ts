@@ -62,6 +62,7 @@ export const en_admin_ops = {
   adminProvenance: {
     triggerTitle: "Provided by {{name}}",
     triggerAria: "Plugin provenance: {{name}}",
+    providedBy: "Provided by {{name}}",
     viewInModules: "View in Modules",
   },
   adminPlugins: {

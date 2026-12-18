@@ -8,11 +8,13 @@ import { useRouter } from "vue-router";
 const props = withDefaults(
   defineProps<{
     pluginId: string;
+    variant?: "icon" | "inline";
     size?: number;
     align?: "start" | "center" | "end";
     showModulesLink?: boolean;
   }>(),
   {
+    variant: "icon",
     size: 14,
     align: "end",
     showModulesLink: true,
@@ -38,10 +40,15 @@ function openInModules() {
         <button
           type="button"
           class="rin-provenance-trigger"
+          :data-variant="props.variant"
+          :data-open="open ? 'true' : undefined"
           :aria-label="t('adminProvenance.triggerAria', { name: meta.name })"
-          :title="t('adminProvenance.triggerTitle', { name: meta.name })"
+          :title="props.variant === 'icon' ? t('adminProvenance.triggerTitle', { name: meta.name }) : undefined"
         >
-          <Puzzle :size="props.size" />
+          <Puzzle :size="props.size" class="rin-provenance-icon" />
+          <span v-if="props.variant === 'inline'" class="rin-provenance-label">
+            {{ t("adminProvenance.providedBy", { name: meta.name }) }}
+          </span>
         </button>
       </template>
 
@@ -79,15 +86,13 @@ function openInModules() {
 .rin-provenance-wrap {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
 }
 
 .rin-provenance-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
   border: 0;
   border-radius: var(--rin-radius-sm);
   background: transparent;
@@ -95,14 +100,54 @@ function openInModules() {
   cursor: pointer;
   transition:
     background-color var(--rin-motion-fast),
-    color var(--rin-motion-fast);
+    color var(--rin-motion-fast),
+    opacity var(--rin-motion-fast);
 
-  &:hover,
   &:focus-visible {
-    background: var(--rin-surface-muted);
-    color: var(--rin-text);
-    outline: none;
+    outline: 1.5px solid var(--rin-accent);
+    outline-offset: 1px;
   }
+
+  &[data-variant="icon"] {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+
+    &:hover,
+    &:focus-visible,
+    &[data-open="true"] {
+      background: var(--rin-surface-muted);
+      color: var(--rin-text);
+    }
+  }
+
+  &[data-variant="inline"] {
+    gap: 0.3125rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    max-width: 100%;
+    opacity: 0.62;
+
+    &:hover,
+    &:focus-visible,
+    &[data-open="true"] {
+      opacity: 1;
+      color: var(--rin-text);
+      background: color-mix(in srgb, var(--rin-border) 50%, var(--rin-surface-muted));
+    }
+  }
+}
+
+.rin-provenance-icon {
+  flex-shrink: 0;
+}
+
+.rin-provenance-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rin-provenance-card {
