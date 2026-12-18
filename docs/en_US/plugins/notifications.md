@@ -30,7 +30,8 @@
 
 ### Built-in Events & Queue Handlers
 
-- **Built-in event**: `test.ping` (manual test event with `siteName`, `title`, `content`, `url`).
+- **Built-in event**: `test.ping` (manual test event with localized `zh-CN` / `zh-TW` / `ja` / `en` default templates and variables `siteName`, `title`, `content`, `url`, `timestamp`, `timestampIso`).
+- **Timezone & template rendering**: Delivery reads the site's `i18n.config` (`defaultLocale` and optional `timezone`) in a single query and formats `{{timestamp}}` as `YYYY-MM-DD HH:mm:ss (UTC±H)` using the configured timezone (or locale fallback such as `zh-CN → Asia/Shanghai`, `ja → Asia/Tokyo`, `en → UTC`), while preserving `{{timestampIso}}` and the default webhook JSON payload `timestamp` as ISO-8601. Templates resolve in order: per-event channel override > channel default override > `eventDef.defaultTemplates[locale]` > `eventDef.defaultTemplate` > localized generic fallback.
 - **Queue tasks**:
   - `notifications:dispatch` (plus legacy alias `webhook`): queries enabled matching channels; when more than `5` channels match and `TASK_QUEUE` is bound, fans out via `sendBatch` to `notifications:send-channel`; otherwise dispatches in parallel and batch-updates `last_status`, `last_error`, `last_sent_at`.
   - `notifications:send-channel`: delivers to a single `channelId`.
@@ -42,7 +43,7 @@ All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware(
 
 | Method & Path | Description |
 | :--- | :--- |
-| `GET /v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` |
+| `GET /v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` (including locale-resolved `defaultTemplate` and `defaultTemplates`) |
 | `GET /v1/admin/notifications/channels` | Lists channels with `secret` fields masked and indicated via `setSecrets` |
 | `POST /v1/admin/notifications/channels` | Creates a notification channel |
 | `PUT /v1/admin/notifications/channels/:id` | Updates a channel (blank `secret` fields preserve previously saved secrets) |
@@ -58,7 +59,7 @@ All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware(
 
 ## Admin UI, Routes & Navigation
 
-- **Route & Nav**: Registers `/notifications` (`name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event filters, template overrides, and one-click test sends.
+- **Route & Nav**: Registers `/notifications` (`name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event filters, per-event built-in template placeholders with one-click load, and one-click test sends.
 
 ## Extending or Integrating
 
@@ -83,7 +84,13 @@ export default defineServerPlugin({
         samplePayload: { service: "API Gateway", severity: "critical" },
         defaultTemplate: {
           subject: "[{{siteName}}] Incident: {{service}}",
-          body: "Service {{service}} reported {{severity}} status.",
+          body: "Service {{service}} reported {{severity}} status.\nTime: {{timestamp}}",
+        },
+        defaultTemplates: {
+          "zh-CN": {
+            subject: "[{{siteName}}] 服务故障告警：{{service}}",
+            body: "服务 {{service}} 上报了 {{severity}} 状态。\n时间：{{timestamp}}",
+          },
         },
       });
       if (disposer) nCtx.onDispose(disposer);
@@ -95,7 +102,7 @@ export default defineServerPlugin({
 });
 ```
 
-> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin.plugin.json` so AOT dispatch loads your custom events/providers when Admin fetches `/v1/admin/notifications/meta`.
+> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin.plugin.json`. AOT dispatch mounts your plugin both for `/v1/admin/notifications` and inside `API_QUEUE_PLUGIN_IDS` so Cloudflare Queue workers have your custom events (`defaultTemplates`, `extractVars`) and providers registered during `notifications:dispatch`.
 
 ### 2. Register a Custom Delivery Provider (e.g., Slack)
 

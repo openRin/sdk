@@ -268,6 +268,16 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
           id: "custom.alert",
           name: "Custom Alert",
           samplePayload: { message: "Custom ping" },
+          defaultTemplates: {
+            "zh-CN": {
+              subject: "[{{siteName}}] 自定义告警",
+              body: "内容：{{content}}\n时间：{{timestamp}}",
+            },
+            en: {
+              subject: "[{{siteName}}] Custom Alert",
+              body: "Content: {{content}}\nTime: {{timestamp}}",
+            },
+          },
         });
         if (d1e) ctx.onDispose(d1e);
       },
@@ -315,7 +325,11 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     expect(metaRes.status).toBe(200);
     const metaJson = (await metaRes.json()) as {
       providers: Array<{ id: string }>;
-      events: Array<{ id: string }>;
+      events: Array<{
+        id: string;
+        defaultTemplate?: { subject: string; body: string };
+        defaultTemplates?: Record<string, { subject: string; body: string }>;
+      }>;
     };
     expect(metaJson.providers.map((p) => p.id)).toEqual(
       expect.arrayContaining(["webhook", "email-resend", "email-cloudflare", "telegram-custom"]),
@@ -323,6 +337,12 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     expect(metaJson.events.map((e) => e.id)).toEqual(
       expect.arrayContaining(["test.ping", "custom.alert"]),
     );
+    const testPingMeta = metaJson.events.find((e) => e.id === "test.ping");
+    expect(testPingMeta?.defaultTemplate?.subject).toBe("[{{siteName}}] 测试通知");
+    expect(testPingMeta?.defaultTemplates?.en?.subject).toBe("[{{siteName}}] Test Notification");
+    const customAlertMeta = metaJson.events.find((e) => e.id === "custom.alert");
+    expect(customAlertMeta?.defaultTemplate?.subject).toBe("[{{siteName}}] 自定义告警");
+    expect(customAlertMeta?.defaultTemplates?.en?.subject).toBe("[{{siteName}}] Custom Alert");
 
     const createRes = await app.fetch(
       new Request("http://localhost/v1/admin/notifications/channels", {
@@ -418,9 +438,35 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
       },
     });
     await drainMockTaskQueue(queue, env as never);
+    // Configure explicit site timezone and verify queue dispatch uses localized template + timezone
+    sqlite
+      .prepare(
+        "INSERT OR REPLACE INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 1, ?)",
+      )
+      .run(
+        "i18n.config",
+        JSON.stringify({
+          defaultLocale: "ja",
+          enabledLocales: ["ja", "en"],
+          showUntranslatedInList: true,
+          timezone: "Asia/Tokyo",
+        }),
+        now,
+      );
+
     // Note: customPlugin was registered on app, while drainMockTaskQueue uses TEST_BUILTIN_PLUGINS;
     // verify builtin Resend also processes comment.replied via drainMockTaskQueue:
     sentResend = false;
+    let resendPayload: { subject?: string; text?: string } = {};
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentResend = true;
+      resendPayload = JSON.parse(String(init?.body ?? "{}")) as {
+        subject?: string;
+        text?: string;
+      };
+      return new Response(JSON.stringify({ id: "re_ok" }), { status: 200 });
+    }) as unknown as typeof fetch;
+
     await queue.binding.send({
       type: "notifications:dispatch",
       data: {
@@ -430,6 +476,8 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     });
     await drainMockTaskQueue(queue, env as never);
     expect(sentResend).toBe(true);
+    expect(resendPayload.text).toContain("(UTC+9)");
+    expect(resendPayload.text).toContain("時刻：");
     expect(customDispatched.length).toBe(0);
   });
 });

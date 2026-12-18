@@ -77,4 +77,28 @@ describe("settings-form navigation handling", () => {
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).navigation).toBeNull();
   });
+
+  test("round-trips site timezone through apply, snapshot, and update payload", () => {
+    const form = createDefaultSettingsForm();
+    expect(form.timezone).toBe("");
+
+    applySettingsToForm(
+      form,
+      makeResponse({
+        i18n: {
+          defaultLocale: "zh-CN",
+          enabledLocales: ["zh-CN", "en"],
+          showUntranslatedInList: true,
+          timezone: "Asia/Tokyo",
+        },
+      }),
+    );
+    expect(form.timezone).toBe("Asia/Tokyo");
+    const before = snapshotSettingsForm(form);
+    expect(buildSettingsUpdatePayload(form).i18n?.timezone).toBe("Asia/Tokyo");
+
+    form.timezone = "";
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).i18n?.timezone).toBe("");
+  });
 });

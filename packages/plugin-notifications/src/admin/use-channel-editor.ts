@@ -3,12 +3,17 @@ import type { PluginConfigField } from "@openrin/plugin-kernel/server";
 import { toast } from "@openrin/ui";
 import { computed, reactive, ref, watch } from "vue";
 import {
-  type ChannelTemplatesDTO,
   type NotificationChannelDTO,
   type NotificationEventDTO,
   type NotificationProviderDTO,
   notificationsApi,
 } from "./api.ts";
+import {
+  buildChannelTemplatesPayload,
+  localizeNotificationField,
+  localizeNotificationMeta,
+  resolveEventDefaultTemplate,
+} from "./channel-editor-helpers.ts";
 
 export function useChannelEditor(
   props: {
@@ -46,21 +51,11 @@ export function useChannelEditor(
     fallback: { name: string; description?: string },
     i18n?: Record<string, { name?: string; description?: string }>,
   ) {
-    const loc = i18n?.[locale.value];
-    return {
-      name: loc?.name || fallback.name,
-      description: loc?.description || fallback.description || "",
-    };
+    return localizeNotificationMeta(locale.value, fallback, i18n);
   }
 
   function localizeField(field: PluginConfigField) {
-    const loc = field.i18n?.[locale.value];
-    const fallbackPlaceholder = "placeholder" in field ? (field.placeholder ?? "") : "";
-    const locPlaceholder = loc && "placeholder" in loc ? loc.placeholder : undefined;
-    return {
-      label: loc?.label || field.label,
-      placeholder: locPlaceholder || fallbackPlaceholder,
-    };
+    return localizeNotificationField(locale.value, field);
   }
 
   const currentProvider = computed(
@@ -82,6 +77,34 @@ export function useChannelEditor(
     })),
   ]);
 
+  const selectedEventDefaultTemplate = computed(() => {
+    if (selectedTemplateScope.value === "default") return null;
+    const ev = props.events.find((e) => e.id === selectedTemplateScope.value);
+    return resolveEventDefaultTemplate(ev, locale.value);
+  });
+
+  const canLoadDefaultTemplate = computed(
+    () =>
+      selectedTemplateScope.value !== "default" &&
+      currentProvider.value?.category !== "webhook" &&
+      Boolean(selectedEventDefaultTemplate.value),
+  );
+
+  const activeSubjectPlaceholder = computed(
+    () =>
+      selectedEventDefaultTemplate.value?.subject ||
+      t("adminNotifications.templateSubjectPlaceholder"),
+  );
+
+  const activeBodyPlaceholder = computed(() => {
+    if (currentProvider.value?.category === "webhook") {
+      return t("adminNotifications.templateWebhookBodyPlaceholder");
+    }
+    return (
+      selectedEventDefaultTemplate.value?.body || t("adminNotifications.templateBodyPlaceholder")
+    );
+  });
+
   const activeTemplateEntry = computed({
     get() {
       if (selectedTemplateScope.value === "default") return form.templates.default;
@@ -102,6 +125,7 @@ export function useChannelEditor(
       "siteOrigin",
       "event",
       "timestamp",
+      "timestampIso",
       "title",
       "author",
       "content",
@@ -182,32 +206,21 @@ export function useChannelEditor(
     form.config[key] = getArrayValue(key).filter((item) => item !== value);
   }
 
+  function loadDefaultTemplate() {
+    const def = selectedEventDefaultTemplate.value;
+    if (!def) return;
+    const entry = activeTemplateEntry.value;
+    if (currentProvider.value?.supportsSubject) {
+      entry.subject = def.subject;
+    }
+    entry.body = def.body;
+  }
+
   function insertVariable(varName: string) {
     const token = `{{${varName}}}`;
     activeTemplateEntry.value.body = activeTemplateEntry.value.body
       ? `${activeTemplateEntry.value.body}${activeTemplateEntry.value.body.endsWith(" ") ? "" : " "}${token}`
       : token;
-  }
-
-  function buildTemplatesPayload(): ChannelTemplatesDTO {
-    const out: ChannelTemplatesDTO = {};
-    const defSubj = form.templates.default.subject.trim();
-    const defBody = form.templates.default.body.trim();
-    if (defSubj || defBody) {
-      out.default = {
-        ...(defSubj ? { subject: defSubj } : {}),
-        ...(defBody ? { body: defBody } : {}),
-      };
-    }
-    const byEvent: Record<string, { subject?: string; body?: string }> = {};
-    for (const [ev, entry] of Object.entries(form.templates.byEvent)) {
-      const subj = entry.subject.trim();
-      const body = entry.body.trim();
-      if (subj || body)
-        byEvent[ev] = { ...(subj ? { subject: subj } : {}), ...(body ? { body } : {}) };
-    }
-    if (Object.keys(byEvent).length > 0) out.byEvent = byEvent;
-    return out;
   }
 
   async function handleSubmit() {
@@ -235,7 +248,7 @@ export function useChannelEditor(
         enabled: form.enabled,
         events,
         config: { ...form.config },
-        templates: buildTemplatesPayload(),
+        templates: buildChannelTemplatesPayload(form.templates),
       };
       const res = props.channel
         ? await notificationsApi.updateChannel(props.channel.id, payload)
@@ -262,12 +275,16 @@ export function useChannelEditor(
     currentProvider,
     providerOptions,
     templateScopeOptions,
+    canLoadDefaultTemplate,
+    activeSubjectPlaceholder,
+    activeBodyPlaceholder,
     activeTemplateEntry,
     availableVariables,
     toggleEvent,
     getArrayValue,
     addRecipient,
     removeRecipient,
+    loadDefaultTemplate,
     insertVariable,
     handleSubmit,
   };

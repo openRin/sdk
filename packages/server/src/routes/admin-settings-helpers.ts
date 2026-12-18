@@ -205,9 +205,15 @@ export async function collectSiteSettingsPatch(params: {
     const enabled = input.i18n.enabledLocales.includes(input.i18n.defaultLocale)
       ? input.i18n.enabledLocales
       : [input.i18n.defaultLocale, ...input.i18n.enabledLocales];
+    const timezone = input.i18n.timezone?.trim() || undefined;
     updates.push({
       key: SETTING_KEYS.I18N_CONFIG,
-      value: { ...input.i18n, enabledLocales: enabled },
+      value: {
+        defaultLocale: input.i18n.defaultLocale,
+        enabledLocales: enabled,
+        showUntranslatedInList: input.i18n.showUntranslatedInList,
+        ...(timezone ? { timezone } : {}),
+      },
       isPublic: true,
     });
   }

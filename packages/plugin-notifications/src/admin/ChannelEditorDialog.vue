@@ -11,7 +11,7 @@ import {
   RinSelect,
   RinTextarea,
 } from "@openrin/ui";
-import { ChevronDown, ChevronRight } from "lucide-vue-next";
+import { ChevronDown, ChevronRight, FileText } from "lucide-vue-next";
 import type {
   NotificationChannelDTO,
   NotificationEventDTO,
@@ -44,12 +44,16 @@ const {
   currentProvider,
   providerOptions,
   templateScopeOptions,
+  canLoadDefaultTemplate,
+  activeSubjectPlaceholder,
+  activeBodyPlaceholder,
   activeTemplateEntry,
   availableVariables,
   toggleEvent,
   getArrayValue,
   addRecipient,
   removeRecipient,
+  loadDefaultTemplate,
   insertVariable,
   handleSubmit,
 } = useChannelEditor(props, emit);
@@ -144,33 +148,53 @@ const {
 
           <div v-if="showTemplates" class="notifications-template-box">
             <RinColumn :gap="3">
-              <RinSelect
-                id="notif-tpl-scope"
-                v-model="selectedTemplateScope"
-                :label="t('adminNotifications.templateScope')"
-                :options="templateScopeOptions"
-              />
+              <RinColumn :gap="1">
+                <RinRow :gap="2" align="end" wrap class="notifications-tpl-scope-row">
+                  <RinSelect
+                    id="notif-tpl-scope"
+                    v-model="selectedTemplateScope"
+                    :label="t('adminNotifications.templateScope')"
+                    :options="templateScopeOptions"
+                    class="notifications-tpl-scope-select"
+                  />
+                  <RinButton
+                    v-if="canLoadDefaultTemplate"
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    class="notifications-tpl-load-btn"
+                    @click="loadDefaultTemplate"
+                  >
+                    <FileText :size="14" />
+                    <span>{{ t("adminNotifications.templateLoadDefault") }}</span>
+                  </RinButton>
+                </RinRow>
+                <span
+                  v-if="selectedTemplateScope === 'default'"
+                  class="rin-text"
+                  data-size="xs"
+                  data-tone="muted"
+                >
+                  {{ t("adminNotifications.templateDefaultScopeHint") }}
+                </span>
+              </RinColumn>
               <RinInput
                 v-if="currentProvider?.supportsSubject"
                 id="notif-tpl-subject"
                 v-model="activeTemplateEntry.subject"
                 :label="t('adminNotifications.templateSubject')"
-                :placeholder="t('adminNotifications.templateSubjectPlaceholder')"
+                :placeholder="activeSubjectPlaceholder"
               />
               <RinTextarea
                 id="notif-tpl-body"
                 v-model="activeTemplateEntry.body"
-                :rows="4"
+                :rows="5"
                 :label="
                   currentProvider?.category === 'webhook'
                     ? t('adminNotifications.templateWebhookBody')
                     : t('adminNotifications.templateBody')
                 "
-                :placeholder="
-                  currentProvider?.category === 'webhook'
-                    ? t('adminNotifications.templateWebhookBodyPlaceholder')
-                    : t('adminNotifications.templateBodyPlaceholder')
-                "
+                :placeholder="activeBodyPlaceholder"
               />
               <RinColumn :gap="1">
                 <span class="rin-text" data-size="xs" data-tone="muted">

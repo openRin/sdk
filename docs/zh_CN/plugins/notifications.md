@@ -30,7 +30,8 @@
 
 ### 内置事件与队列任务
 
-- **内置事件**：`test.ping`（测试通知，变量 `siteName`、`title`、`content`、`url`）。
+- **内置事件**：`test.ping`（测试通知，内置 `zh-CN` / `zh-TW` / `ja` / `en` 多语言默认模板，变量 `siteName`、`title`、`content`、`url`、`timestamp`、`timestampIso`）。
+- **时区与模板渲染**：投递时会自动读取站点的 `i18n.config`（默认语言与可选 `timezone`），按站点时区（未指定时自动按默认语言回退，如 `zh-CN → Asia/Shanghai`、`ja → Asia/Tokyo`、`en → UTC`）将 `{{timestamp}}` 格式化为 `YYYY-MM-DD HH:mm:ss (UTC±H)`；同时保留 `{{timestampIso}}`（及 Webhook 默认 JSON 载荷中的 `timestamp`）为标准 ISO-8601。模板按「渠道单事件自定义 > 渠道全局默认模板 > 事件 `defaultTemplates[locale]` > 事件 `defaultTemplate` > 多语言通用模板」顺序解析。
 - **队列任务**：
   - `notifications:dispatch`（以及兼容旧任务名 `webhook`）：加载所有启用的匹配渠道；当匹配渠道数超过 `5` 且存在 `TASK_QUEUE` 绑定时，自动通过 `sendBatch` 扇出为逐条 `notifications:send-channel` 任务，否则并发投递并批量回写每个渠道的 `last_status`、`last_error`、`last_sent_at`。
   - `notifications:send-channel`：按 `channelId` 执行单渠道投递。
@@ -42,7 +43,7 @@
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events` |
+| `GET /v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events`（含按站点语言解析的 `defaultTemplate` 与各语言 `defaultTemplates`） |
 | `GET /v1/admin/notifications/channels` | 列出所有通知渠道（`secret` 类型字段自动脱敏，以 `setSecrets` 标记已配置的密钥键名） |
 | `POST /v1/admin/notifications/channels` | 新建通知渠道 |
 | `PUT /v1/admin/notifications/channels/:id` | 更新渠道配置（留空的 `secret` 字段自动保留原值） |
@@ -58,7 +59,7 @@
 
 ## 后台界面、路由与导航贡献
 
-- **路由 & 导航**：注册 `/notifications`（路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、模板定制与一键测试发送。
+- **路由 & 导航**：注册 `/notifications`（路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、按事件预览与一键填入内置默认模板，以及一键测试发送。
 
 ## 其他插件如何扩展或集成
 
@@ -83,7 +84,13 @@ export default defineServerPlugin({
         samplePayload: { service: "API Gateway", severity: "critical" },
         defaultTemplate: {
           subject: "[{{siteName}}] Incident: {{service}}",
-          body: "Service {{service}} reported {{severity}} status.",
+          body: "Service {{service}} reported {{severity}} status.\nTime: {{timestamp}}",
+        },
+        defaultTemplates: {
+          "zh-CN": {
+            subject: "[{{siteName}}] 服务故障告警：{{service}}",
+            body: "服务 {{service}} 上报了 {{severity}} 状态。\n时间：{{timestamp}}",
+          },
         },
       });
       if (disposer) nCtx.onDispose(disposer);
@@ -95,7 +102,7 @@ export default defineServerPlugin({
 });
 ```
 
-> 在你的插件 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，可确保管理后台打开通知中心时能够列出你的自定义事件与渠道。
+> 在你的插件 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，AOT 调度器不仅会在 `/v1/admin/notifications` 路由下激活该插件，也会将其自动纳入 `API_QUEUE_PLUGIN_IDS`，确保 Queue Worker 消费 `notifications:dispatch` 时能正确加载自定义事件模板、变量提取函数与第三方投递渠道。
 
 ### 2. 注册第三方通知渠道（例如 Telegram / Slack）
 

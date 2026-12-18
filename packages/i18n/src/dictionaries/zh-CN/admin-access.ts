@@ -85,6 +85,8 @@ const _zh_CN_admin_access = {
     templatesToggle: "自定义消息模板（可选）",
     templateScope: "模板作用范围",
     templateDefaultScope: "默认模板（未单独配置的事件共用）",
+    templateDefaultScopeHint: "留空时，各事件将自动使用各自专属的内置默认模板。",
+    templateLoadDefault: "填入默认模板",
     templateSubject: "邮件主题模板",
     templateSubjectPlaceholder: "[{{siteName}}] {{title}}",
     templateBody: "正文模板（纯文本 / 自动生成 HTML）",

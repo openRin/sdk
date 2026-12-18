@@ -1,4 +1,9 @@
-import type { NotificationEventDefinition } from "@openrin/plugin-kernel/server";
+import { resolveEffectiveTimeZone, type SupportedLocale } from "@openrin/contracts";
+import type {
+  NotificationEventDefinition,
+  NotificationEventTemplate,
+} from "@openrin/plugin-kernel/server";
+import { TEST_PING_DEFAULT_TEMPLATES } from "./events.ts";
 
 export interface ChannelTemplateEntry {
   subject?: string;
@@ -16,6 +21,25 @@ export interface RenderedNotification {
   text: string;
   jsonBody?: string;
 }
+
+const GENERIC_DEFAULT_TEMPLATES: Record<SupportedLocale, NotificationEventTemplate> = {
+  "zh-CN": {
+    subject: "[{{siteName}}] {{title}}",
+    body: "{{content}}\n\n查看详情：{{url}}\n时间：{{timestamp}}",
+  },
+  "zh-TW": {
+    subject: "[{{siteName}}] {{title}}",
+    body: "{{content}}\n\n查看詳情：{{url}}\n時間：{{timestamp}}",
+  },
+  ja: {
+    subject: "[{{siteName}}] {{title}}",
+    body: "{{content}}\n\n詳細を見る：{{url}}\n時刻：{{timestamp}}",
+  },
+  en: {
+    subject: "[{{siteName}}] {{title}}",
+    body: "{{content}}\n\nLink: {{url}}\nTime: {{timestamp}}",
+  },
+};
 
 function escapeHtml(raw: string): string {
   return raw
@@ -50,21 +74,99 @@ function flattenPayload(
   }
 }
 
+export function formatNotificationTimestamp(
+  date: Date | string,
+  locale: SupportedLocale,
+  timezone?: string,
+): string {
+  const parsed = date instanceof Date ? date : new Date(date);
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const resolvedTz = resolveEffectiveTimeZone(timezone, locale);
+
+  const formatWithTz = (tz: string): string => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "shortOffset",
+    }).formatToParts(validDate);
+
+    const get = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === type)?.value ?? "";
+    const year = get("year");
+    const month = get("month");
+    const day = get("day");
+    const hour = get("hour") === "24" ? "00" : get("hour");
+    const minute = get("minute");
+    const second = get("second");
+    const rawOffset =
+      get("timeZoneName")
+        .replace(/^GMT/, "UTC")
+        .replace(/^UTC[+-]0(?:0:00)?$/, "UTC") || "UTC";
+    return `${year}-${month}-${day} ${hour}:${minute}:${second} (${rawOffset})`;
+  };
+
+  try {
+    return formatWithTz(resolvedTz);
+  } catch {
+    try {
+      return formatWithTz("UTC");
+    } catch {
+      return `${validDate.toISOString().replace("T", " ").slice(0, 19)} (UTC)`;
+    }
+  }
+}
+
+export function resolveBuiltinEventTemplate(
+  event: string,
+  eventDef: NotificationEventDefinition | undefined,
+  locale: SupportedLocale,
+): NotificationEventTemplate {
+  const localizedDef = eventDef?.defaultTemplates?.[locale];
+  if (localizedDef) return localizedDef;
+  if (eventDef?.defaultTemplate) return eventDef.defaultTemplate;
+  const fallbackDef = eventDef?.defaultTemplates?.en;
+  if (fallbackDef) return fallbackDef;
+  if (event === "test.ping") {
+    return TEST_PING_DEFAULT_TEMPLATES[locale] ?? TEST_PING_DEFAULT_TEMPLATES.en;
+  }
+  return GENERIC_DEFAULT_TEMPLATES[locale] ?? GENERIC_DEFAULT_TEMPLATES.en;
+}
+
 export function buildTemplateVariables(input: {
   event: string;
   payload: Record<string, unknown>;
   siteName: string;
   siteOrigin: string;
   timestamp: string;
+  timestampIso?: string;
+  locale?: SupportedLocale;
+  timezone?: string;
   eventDef?: NotificationEventDefinition;
 }): Record<string, string> {
-  const { event, payload, siteName, siteOrigin, timestamp, eventDef } = input;
+  const {
+    event,
+    payload,
+    siteName,
+    siteOrigin,
+    timestamp,
+    timestampIso,
+    locale,
+    timezone,
+    eventDef,
+  } = input;
   const resolvedSiteName = siteName || "Rin";
   const vars: Record<string, string> = {
     siteName: resolvedSiteName,
     siteOrigin,
     event,
     timestamp,
+    timestampIso: timestampIso ?? timestamp,
     title: readString(payload, "title") || event,
     author: readString(payload, "authorName") || readString(payload, "author") || "",
     email: readString(payload, "email") || "",
@@ -79,7 +181,15 @@ export function buildTemplateVariables(input: {
 
   flattenPayload(payload, "payload", vars);
   if (eventDef?.extractVars) {
-    Object.assign(vars, eventDef.extractVars(payload, { siteName: resolvedSiteName, siteOrigin }));
+    Object.assign(
+      vars,
+      eventDef.extractVars(payload, {
+        siteName: resolvedSiteName,
+        siteOrigin,
+        locale,
+        timezone,
+      }),
+    );
   }
   return vars;
 }
@@ -95,46 +205,49 @@ function interpolate(
   });
 }
 
-function getDefaultEventTemplates(
-  event: string,
-  eventDef?: NotificationEventDefinition,
-): { subject: string; body: string } {
-  if (eventDef?.defaultTemplate) {
-    return eventDef.defaultTemplate;
-  }
-  if (event === "test.ping") {
-    return {
-      subject: "[{{siteName}}] Test notification",
-      body: "{{content}}\n\nSent at {{timestamp}}",
-    };
-  }
-  return {
-    subject: "[{{siteName}}] {{title}}",
-    body: "{{content}}\n\n{{url}}\n\nTime: {{timestamp}}",
-  };
-}
-
 export function renderNotificationTemplate(input: {
   event: string;
   payload: Record<string, unknown>;
   templates?: ChannelTemplatesConfig | null;
   siteName: string;
   siteOrigin: string;
-  timestamp?: string;
+  locale?: SupportedLocale;
+  timezone?: string;
+  timestamp?: string | Date;
   category?: "email" | "webhook" | "chat" | "custom";
   eventDef?: NotificationEventDefinition;
 }): RenderedNotification {
-  const timestamp = input.timestamp ?? new Date().toISOString();
+  const locale: SupportedLocale = input.locale ?? "en";
+  const resolvedTimezone = resolveEffectiveTimeZone(input.timezone, locale);
+  const rawDate =
+    input.timestamp instanceof Date
+      ? input.timestamp
+      : typeof input.timestamp === "string"
+        ? new Date(input.timestamp)
+        : new Date();
+  const isValidDate = !Number.isNaN(rawDate.getTime());
+  const timestampIso = isValidDate
+    ? rawDate.toISOString()
+    : typeof input.timestamp === "string"
+      ? input.timestamp
+      : new Date().toISOString();
+  const timestamp = isValidDate
+    ? formatNotificationTimestamp(rawDate, locale, resolvedTimezone)
+    : timestampIso;
+
   const vars = buildTemplateVariables({
     event: input.event,
     payload: input.payload,
     siteName: input.siteName,
     siteOrigin: input.siteOrigin,
     timestamp,
+    timestampIso,
+    locale,
+    timezone: resolvedTimezone,
     eventDef: input.eventDef,
   });
 
-  const fallback = getDefaultEventTemplates(input.event, input.eventDef);
+  const fallback = resolveBuiltinEventTemplate(input.event, input.eventDef, locale);
   const byEvent = input.templates?.byEvent?.[input.event];
   const defaultEntry = input.templates?.default;
 
@@ -157,7 +270,7 @@ export function renderNotificationTemplate(input: {
       ? interpolate(customWebhookTpl, vars, (v) => JSON.stringify(v).slice(1, -1))
       : JSON.stringify({
           event: input.event,
-          timestamp,
+          timestamp: timestampIso,
           siteName: vars.siteName,
           siteOrigin: vars.siteOrigin,
           subject,

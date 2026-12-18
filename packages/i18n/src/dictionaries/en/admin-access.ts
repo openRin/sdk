@@ -84,6 +84,8 @@ export const en_admin_access = {
     templatesToggle: "Custom Templates (Optional)",
     templateScope: "Template Scope",
     templateDefaultScope: "Default template (fallback for all events)",
+    templateDefaultScopeHint: "Leave blank so each event uses its own built-in default template.",
+    templateLoadDefault: "Load default template",
     templateSubject: "Email Subject Template",
     templateSubjectPlaceholder: "[{{siteName}}] {{title}}",
     templateBody: "Message Body Template (plain text & HTML)",

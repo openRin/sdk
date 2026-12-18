@@ -1,5 +1,16 @@
-import type { RinD1Database } from "@openrin/contracts";
-import { isMissingTableError, readSetting, SETTING_KEYS } from "@openrin/core";
+import {
+  type I18nSettings,
+  type RinD1Database,
+  resolveEffectiveTimeZone,
+  SUPPORTED_LOCALES,
+  type SupportedLocale,
+} from "@openrin/contracts";
+import {
+  DEFAULT_I18N_SETTINGS,
+  isMissingTableError,
+  readSetting,
+  SETTING_KEYS,
+} from "@openrin/core";
 import type {
   NotificationProviderDefinition,
   NotificationSendResult,
@@ -30,13 +41,49 @@ export interface NotificationChannelRow {
 
 const FANOUT_THRESHOLD = 5;
 
-async function readSiteMeta(
-  db: D1Database,
-  env: RinEnv,
-): Promise<{ siteName: string; siteOrigin: string }> {
-  const siteName = await readSetting<string>(db, SETTING_KEYS.SITE_NAME, "Rin");
+export interface SiteNotificationMeta {
+  siteName: string;
+  siteOrigin: string;
+  locale: SupportedLocale;
+  timezone: string;
+}
+
+export async function readSiteMeta(db: D1Database, env: RinEnv): Promise<SiteNotificationMeta> {
+  let siteName = "Rin";
+  let locale: SupportedLocale = DEFAULT_I18N_SETTINGS.defaultLocale;
+  let rawTimezone: string | undefined;
+
+  try {
+    const res = await db
+      .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?)")
+      .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG)
+      .all<{ key: string; value_json: string }>();
+    for (const row of res.results ?? []) {
+      if (row.key === SETTING_KEYS.SITE_NAME) {
+        const parsed = safeJsonParse<unknown>(row.value_json, "");
+        if (typeof parsed === "string" && parsed.trim()) {
+          siteName = parsed.trim();
+        }
+      } else if (row.key === SETTING_KEYS.I18N_CONFIG) {
+        const parsed = safeJsonParse<Partial<I18nSettings>>(row.value_json, {});
+        if (
+          typeof parsed.defaultLocale === "string" &&
+          (SUPPORTED_LOCALES as readonly string[]).includes(parsed.defaultLocale)
+        ) {
+          locale = parsed.defaultLocale as SupportedLocale;
+        }
+        if (typeof parsed.timezone === "string" && parsed.timezone.trim()) {
+          rawTimezone = parsed.timezone.trim();
+        }
+      }
+    }
+  } catch {
+    // Fall back to defaults when site_settings is unavailable
+  }
+
   const siteOrigin = String(env.SITE_ORIGIN ?? "").trim();
-  return { siteName, siteOrigin };
+  const timezone = resolveEffectiveTimeZone(rawTimezone, locale);
+  return { siteName, siteOrigin, locale, timezone };
 }
 
 function matchesEvent(events: readonly string[], event: string): boolean {
@@ -50,7 +97,7 @@ async function deliverToChannel(
   row: NotificationChannelRow,
   event: string,
   payload: Record<string, unknown>,
-  siteMeta: { siteName: string; siteOrigin: string },
+  siteMeta: SiteNotificationMeta,
   notifier: NotifierService,
 ): Promise<NotificationSendResult> {
   const channelConfig = safeJsonParse<Record<string, unknown>>(row.config_json, {});
@@ -62,6 +109,8 @@ async function deliverToChannel(
     templates,
     siteName: siteMeta.siteName,
     siteOrigin: siteMeta.siteOrigin,
+    locale: siteMeta.locale,
+    timezone: siteMeta.timezone,
     category: provider.category,
     eventDef,
   });

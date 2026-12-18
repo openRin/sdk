@@ -177,6 +177,11 @@ export interface StorageService {
   deleteObject(key: string): Promise<void>;
 }
 
+export interface NotificationEventTemplate {
+  readonly subject: string;
+  readonly body: string;
+}
+
 export interface NotificationEventDefinition {
   readonly id: string;
   readonly name: string;
@@ -184,10 +189,16 @@ export interface NotificationEventDefinition {
   readonly i18n?: LocalizedMetaMap;
   readonly variables?: readonly string[];
   readonly samplePayload?: Record<string, unknown>;
-  readonly defaultTemplate?: { readonly subject: string; readonly body: string };
+  readonly defaultTemplate?: NotificationEventTemplate;
+  readonly defaultTemplates?: Partial<Record<SupportedLocale, NotificationEventTemplate>>;
   readonly extractVars?: (
     payload: Record<string, unknown>,
-    ctx: { readonly siteName: string; readonly siteOrigin: string },
+    ctx: {
+      readonly siteName: string;
+      readonly siteOrigin: string;
+      readonly locale?: SupportedLocale;
+      readonly timezone?: string;
+    },
   ) => Record<string, string>;
 }
 

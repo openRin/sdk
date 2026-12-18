@@ -85,6 +85,8 @@ const _zh_TW_admin_access = {
     templatesToggle: "自訂訊息範本（選填）",
     templateScope: "範本套用範圍",
     templateDefaultScope: "預設範本（未單獨設定的事件共用）",
+    templateDefaultScopeHint: "留空時，各事件將自動使用各自專屬的內建預設範本。",
+    templateLoadDefault: "填入預設範本",
     templateSubject: "郵件主旨範本",
     templateSubjectPlaceholder: "[{{siteName}}] {{title}}",
     templateBody: "內容範本（純文字 / 自動產生 HTML）",

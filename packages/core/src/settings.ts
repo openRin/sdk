@@ -1,6 +1,7 @@
 import {
   type FeatureId,
   type I18nSettings,
+  isValidTimeZone,
   type PublicSiteConfig,
   type SiteNavItemConfig,
   SUPPORTED_LOCALES,
@@ -114,6 +115,8 @@ export function parseSiteSettingsRows(
   const finalEnabled = enabledLocales.includes(defaultLocale)
     ? enabledLocales
     : [defaultLocale, ...enabledLocales];
+  const rawTimezone = typeof i18nRaw.timezone === "string" ? i18nRaw.timezone.trim() : "";
+  const timezone = rawTimezone && isValidTimeZone(rawTimezone) ? rawTimezone : undefined;
 
   const moduleOverrides = safeJsonParse<Partial<Record<FeatureId, boolean>>>(
     map.get(SETTING_KEYS.MODULES_STATES),
@@ -159,6 +162,7 @@ export function parseSiteSettingsRows(
         typeof i18nRaw.showUntranslatedInList === "boolean"
           ? i18nRaw.showUntranslatedInList
           : DEFAULT_I18N_SETTINGS.showUntranslatedInList,
+      ...(timezone ? { timezone } : {}),
     },
     modules: resolveModuleStates(moduleOverrides),
     cacheEpoch: Number.isFinite(cacheEpochRaw) && cacheEpochRaw > 0 ? cacheEpochRaw : 1,

@@ -34,7 +34,7 @@
 
 | 目标插槽 | 注册 ID | 排序 | 组件 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | 站点名称、简介、图标（存在 `media` 模块时支持裁剪上传与复用管理员头像）、默认/启用语言及可折叠高级 CORS 源配置 |
+| `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | 站点名称、简介、图标（存在 `media` 模块时支持裁剪上传与复用管理员头像）、默认/启用语言、站点时区（`i18n.timezone`，留空自动跟随默认语言）及可折叠高级 CORS 源配置 |
 | `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | 显式站点导航配置（持久化至 `site.navigation`）：基于后端 `builtinNavItems` 对插件注册的内置导航项排序、显隐与多语言改名，添加自定义站内/外链导航项，并支持重置为默认顺序 |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | 当管理员登录且检测到未执行的 D1 迁移（`migrationState.pending.length > 0`）时，在顶部展示警告条与一键执行按钮 |
 

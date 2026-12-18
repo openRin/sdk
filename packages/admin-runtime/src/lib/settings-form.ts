@@ -16,6 +16,7 @@ export interface SettingsFormState {
   defaultLocale: SupportedLocale;
   enabledLocales: SupportedLocale[];
   showUntranslatedInList: boolean;
+  timezone: string;
   corsOriginsText: string;
   navigation: SiteNavItemConfig[] | null;
   builtinNavItems: BuiltinNavItemDTO[];
@@ -101,6 +102,7 @@ export function createDefaultSettingsForm(): SettingsFormState {
     defaultLocale: "zh-CN",
     enabledLocales: ["zh-CN", "en"],
     showUntranslatedInList: true,
+    timezone: "",
     corsOriginsText: "",
     navigation: null,
     builtinNavItems: [],
@@ -119,6 +121,7 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     defaultLocale: form.defaultLocale,
     enabledLocales: form.enabledLocales,
     showUntranslatedInList: form.showUntranslatedInList,
+    timezone: form.timezone,
     corsOriginsText: form.corsOriginsText,
     navigation: form.navigation,
     sections: form.sections,
@@ -135,6 +138,7 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.defaultLocale = s.i18n.defaultLocale;
   form.enabledLocales = [...s.i18n.enabledLocales];
   form.showUntranslatedInList = s.i18n.showUntranslatedInList;
+  form.timezone = s.i18n.timezone ?? "";
   form.corsOriginsText = s.corsOrigins.join("\n");
   form.navigation = cloneNavigation(s.navigation ?? null);
   form.builtinNavItems = cloneBuiltinNavItems(s.builtinNavItems);
@@ -158,6 +162,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
       defaultLocale: form.defaultLocale,
       enabledLocales: form.enabledLocales,
       showUntranslatedInList: form.showUntranslatedInList,
+      timezone: form.timezone.trim(),
     },
     corsOrigins,
     navigation: cloneNavigation(form.navigation),

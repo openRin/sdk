@@ -34,7 +34,7 @@ None. General site settings are persisted in the kernel `site_settings` table ma
 
 | Target Slot | Slot ID | Order | Component | Behavior |
 | :--- | :--- | :--- | :--- | :--- |
-| `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, and collapsible CORS origins |
+| `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, site timezone (`i18n.timezone`, auto-following default locale when unset), and collapsible CORS origins |
 | `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | Explicit site navigation editor (persisted to `site.navigation`): reorder, toggle visibility, and override localized labels for plugin-registered `builtinNavItems`, add custom internal/external links, or reset to defaults |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | Renders a warning banner with one-click apply when an admin has pending D1 migrations (`migrationState.pending.length > 0`) |
 

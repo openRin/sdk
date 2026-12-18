@@ -1,6 +1,6 @@
-import { v } from "@openrin/contracts";
+import { SUPPORTED_LOCALES, type SupportedLocale } from "@openrin/contracts";
 import { Router } from "@openrin/contracts/router";
-import type { NotifierService, PluginConfigField } from "@openrin/plugin-kernel/server";
+import type { NotificationEventTemplate, NotifierService } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "@openrin/server";
 import { requirePermission } from "@openrin/server/auth";
 import { cacheScopeMiddleware } from "@openrin/server/cache-scope";
@@ -10,84 +10,16 @@ import {
   dispatchSingleChannelNotification,
   getSamplePayloadForEvent,
   type NotificationChannelRow,
+  readSiteMeta,
 } from "./dispatcher.ts";
-import type { ChannelTemplatesConfig } from "./templates.ts";
-
-const ChannelUpsertSchema = v.object({
-  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
-  providerId: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64)),
-  enabled: v.optional(v.boolean()),
-  events: v.optional(v.array(v.string())),
-  config: v.optional(v.record(v.string(), v.unknown())),
-  templates: v.optional(v.record(v.string(), v.unknown())),
-});
-
-const ChannelTestSchema = v.object({
-  event: v.optional(v.string()),
-});
-
-function collectSecretKeys(
-  fields: readonly PluginConfigField[],
-  out = new Set<string>(),
-): Set<string> {
-  for (const field of fields) {
-    if (field.type === "secret") out.add(field.key);
-    if ("fields" in field && field.fields) collectSecretKeys(field.fields, out);
-  }
-  return out;
-}
-
-function maskChannelRow(row: NotificationChannelRow, secretKeys: ReadonlySet<string>) {
-  const rawConfig = safeJsonParse<Record<string, unknown>>(row.config_json, {});
-  const config: Record<string, unknown> = {};
-  const setSecrets: string[] = [];
-  for (const [key, val] of Object.entries(rawConfig)) {
-    if (secretKeys.has(key)) {
-      if (typeof val === "string" && val.trim().length > 0) {
-        setSecrets.push(key);
-      }
-      config[key] = "";
-    } else {
-      config[key] = val;
-    }
-  }
-  return {
-    id: row.id,
-    name: row.name,
-    providerId: row.provider_id,
-    enabled: row.enabled === 1,
-    events: safeJsonParse<string[]>(row.events_json, ["*"]),
-    config,
-    setSecrets,
-    templates: safeJsonParse<ChannelTemplatesConfig>(row.templates_json, {}),
-    lastStatus: row.last_status,
-    lastError: row.last_error,
-    lastSentAt: row.last_sent_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mergeSecretConfig(
-  prevConfig: Record<string, unknown>,
-  nextConfig: Record<string, unknown>,
-  secretKeys: ReadonlySet<string>,
-): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...nextConfig };
-  for (const key of secretKeys) {
-    const incoming = merged[key];
-    if (typeof incoming !== "string" || incoming.trim().length === 0) {
-      if (typeof prevConfig[key] === "string" && prevConfig[key]) {
-        merged[key] = prevConfig[key];
-      } else {
-        merged[key] = "";
-      }
-    } else {
-      merged[key] = incoming.trim();
-    }
-  }
-  return merged;
-}
+import {
+  ChannelTestSchema,
+  ChannelUpsertSchema,
+  collectSecretKeys,
+  maskChannelRow,
+  mergeSecretConfig,
+} from "./routes-helpers.ts";
+import { resolveBuiltinEventTemplate } from "./templates.ts";
 
 export function createNotificationsRoutes(notifier: NotifierService) {
   const app = new Router<ServerEnv>();
@@ -112,13 +44,22 @@ export function createNotificationsRoutes(notifier: NotifierService) {
           : { available: true },
       })),
     );
-    const events = (notifier.listEvents?.() ?? []).map((e) => ({
-      id: e.id,
-      name: e.name,
-      description: e.description ?? "",
-      i18n: e.i18n,
-      variables: e.variables ?? [],
-    }));
+    const siteMeta = await readSiteMeta(c.get("rawDb"), c.env as unknown as RinEnv);
+    const events = (notifier.listEvents?.() ?? []).map((e) => {
+      const defaultTemplates: Partial<Record<SupportedLocale, NotificationEventTemplate>> = {};
+      for (const loc of SUPPORTED_LOCALES) {
+        defaultTemplates[loc] = resolveBuiltinEventTemplate(e.id, e, loc);
+      }
+      return {
+        id: e.id,
+        name: e.name,
+        description: e.description ?? "",
+        i18n: e.i18n,
+        variables: e.variables ?? [],
+        defaultTemplate: resolveBuiltinEventTemplate(e.id, e, siteMeta.locale),
+        defaultTemplates,
+      };
+    });
     return c.json({ providers: providerDtos, events });
   });
 

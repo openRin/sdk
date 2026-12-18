@@ -1,6 +1,6 @@
 {
   "name": "@openrin/web-host",
-  "version": "1.0.1-alpha24",
+  "version": "1.0.1-alpha25",
   "description": "Shared Cloudflare Worker runtime, SSR host, edge cache, and client asset host for OpenRin applications.",
   "license": "MIT",
   "repository": {

@@ -822,4 +822,64 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  test("generateApiDispatchSource activates services:['notifier'] plugins in API_QUEUE_PLUGIN_IDS", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rin-aot-notifier-queue-"));
+    try {
+      const code = generateApiDispatchSource([
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "comments",
+            kind: "plugin",
+            name: "Comments",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: ["/v1/comments"],
+              services: ["notifier"],
+            },
+          },
+          serverImport: "./comments.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "plain-routes",
+            kind: "plugin",
+            name: "Plain Routes",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: ["/v1/plain"],
+            },
+          },
+          serverImport: "./plain.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+      ]);
+      const outPath = resolve(dir, "notifier-dispatch.ts");
+      await Bun.write(outPath, code);
+      const mod = (await import(outPath)) as {
+        resolveRoutePluginIds: (path: string) => readonly string[];
+        API_QUEUE_PLUGIN_IDS: readonly string[];
+      };
+      expect(mod.API_QUEUE_PLUGIN_IDS).toEqual(["comments"]);
+      expect(mod.resolveRoutePluginIds("/api/v1/admin/notifications/meta")).toEqual(["comments"]);
+      expect(mod.resolveRoutePluginIds("/api/v1/plain")).toEqual(["plain-routes"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -88,6 +88,8 @@ const _ja_admin_access = {
     templatesToggle: "カスタムテンプレート（任意）",
     templateScope: "テンプレート対象",
     templateDefaultScope: "デフォルト（個別設定のないイベント共通）",
+    templateDefaultScopeHint: "空欄の場合、各イベント固有の標準テンプレートが使用されます。",
+    templateLoadDefault: "標準テンプレートを入力",
     templateSubject: "メール件名テンプレート",
     templateSubjectPlaceholder: "[{{siteName}}] {{title}}",
     templateBody: "本文テンプレート（テキスト・HTML 自動生成）",

@@ -1,5 +1,5 @@
 import { apiRequest } from "@openrin/admin-runtime";
-import type { LocalizedMetaMap } from "@openrin/contracts";
+import type { LocalizedMetaMap, SupportedLocale } from "@openrin/contracts";
 import type { PluginConfigField } from "@openrin/plugin-kernel/server";
 
 export interface NotificationProviderDTO {
@@ -14,12 +14,19 @@ export interface NotificationProviderDTO {
   runtimeStatus: { available: boolean; detail?: string };
 }
 
+export interface NotificationEventTemplateDTO {
+  subject: string;
+  body: string;
+}
+
 export interface NotificationEventDTO {
   id: string;
   name: string;
   description: string;
   i18n?: LocalizedMetaMap;
   variables: readonly string[];
+  defaultTemplate?: NotificationEventTemplateDTO;
+  defaultTemplates?: Partial<Record<SupportedLocale, NotificationEventTemplateDTO>>;
 }
 
 export interface ChannelTemplateEntryDTO {
