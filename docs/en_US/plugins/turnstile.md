@@ -68,7 +68,7 @@ None. Stored inside the kernel `site_settings` table.
 
 ## Extending or Integrating
 
-### 1. Declare `requiresServices` in `rin-plugin.json`
+### 1. Declare `requiresServices` in `rin.plugin.json`
 
 Because `plugin-turnstile` has no routes of its own, consuming plugins must declare `requiresServices: ["turnstile"]` so AOT dispatch activates it whenever your route runs:
 
@@ -140,7 +140,7 @@ if (props.turnstileSiteKey) {
 ```text
 packages/plugin-turnstile/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                      # Registers turnstile service & admin:settings-sections
     ├── verify.ts                      # verifyTurnstileIfEnabled & verifyTurnstileWithConfig

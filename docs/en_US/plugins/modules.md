@@ -5,7 +5,7 @@
 ## Purpose & When to Enable
 
 - **When to enable**: Required for apps that expose runtime module toggles, schema-driven plugin configuration, orphaned data purging, or one-click community plugin installation.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`.
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`.
 
 ## Manifest & Capabilities
 
@@ -64,10 +64,10 @@ No dedicated tables. Persists configuration in kernel `site_settings`:
 
 ## Extending or Integrating
 
-Declare `configSchema` in your `rin-plugin.json` (and optionally `onUninstall` in `server.ts`) to automatically get Admin configuration dialogs and safe data purge support:
+Declare `configSchema` in your `rin.plugin.json` (and optionally `onUninstall` in `server.ts`) to automatically get Admin configuration dialogs and safe data purge support:
 
 ```json
-// plugins/my-plugin/rin-plugin.json
+// plugins/my-plugin/rin.plugin.json
 {
   "manifestVersion": 2,
   "id": "my-plugin",
@@ -113,7 +113,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-modules/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                         # Server entrypoint: lazy /v1/admin/plugins deploy routes
     ├── admin.ts                          # Admin entrypoint: /modules route and nav item

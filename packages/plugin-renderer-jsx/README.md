@@ -5,7 +5,7 @@ Synchronous Micro-JSX SSR document renderer service (`renderer`) for OpenRin the
 ## Exports
 
 - `@openrin/plugin-renderer-jsx/ssr` — SSR plugin providing `RendererJsxService` (`renderDocument`, `wrapLayout`)
-- `@openrin/plugin-renderer-jsx/rin-plugin.json` — Plugin manifest (`id: "renderer-jsx"`, `locked: true`)
+- `@openrin/plugin-renderer-jsx/rin.plugin.json` — Plugin manifest (`id: "renderer-jsx"`, `locked: true`)
 
 ## Documentation
 

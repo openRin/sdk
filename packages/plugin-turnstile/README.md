@@ -6,7 +6,7 @@ Cloudflare Turnstile human verification DI service (`turnstile`) and Admin Setti
 
 - `@openrin/plugin-turnstile/server` — Server plugin providing `Services["turnstile"]` (`verify`, `verifyWithConfig`) and the `turnstile` settings section
 - `@openrin/plugin-turnstile/admin` — Admin plugin contributing the Turnstile configuration card to `settings:sections`
-- `@openrin/plugin-turnstile/rin-plugin.json` — Plugin manifest (`id: "turnstile"`, `providesServices: ["turnstile"]`)
+- `@openrin/plugin-turnstile/rin.plugin.json` — Plugin manifest (`id: "turnstile"`, `providesServices: ["turnstile"]`)
 
 ## Documentation
 

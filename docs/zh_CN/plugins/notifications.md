@@ -95,7 +95,7 @@ export default defineServerPlugin({
 });
 ```
 
-> 在你的插件 `rin-plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，可确保管理后台打开通知中心时能够列出你的自定义事件与渠道。
+> 在你的插件 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，可确保管理后台打开通知中心时能够列出你的自定义事件与渠道。
 
 ### 2. 注册第三方通知渠道（例如 Telegram / Slack）
 
@@ -137,7 +137,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-notifications/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                       # 注册内置 Providers/Events、路由、Queue 任务与兼容设置段
     ├── admin.ts                        # 注册 /notifications 后台页面与导航项

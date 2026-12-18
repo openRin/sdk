@@ -58,7 +58,7 @@ export default defineRinAppConfig({
 
 ## 插件来源与环境变量
 
-`openrin sync` 会依次合并默认插件与环境变量配置，并使用 `RinPluginManifestSchema`（`manifestVersion: 2`）校验每个插件的 `rin-plugin.json`。
+`openrin sync` 会依次合并默认插件与环境变量配置，并使用 `RinPluginManifestSchema`（`manifestVersion: 2`）校验每个插件的 `rin.plugin.json`。
 
 ### 环境变量说明
 
@@ -73,7 +73,7 @@ export default defineRinAppConfig({
 
 | 语法类型 | 示例 | 解析规则 |
 | :--- | :--- | :--- |
-| **npm 作用域包** | `@openrin/plugin-auth` | 通过 `node_modules` 解析 `rin-plugin.json`，生成 `${pkg}/server`、`${pkg}/admin`、`${pkg}/ssr`、`${pkg}/migrations`、`config-schema` 导入 |
+| **npm 作用域包** | `@openrin/plugin-auth` | 通过 `node_modules` 解析 `rin.plugin.json`，生成 `${pkg}/server`、`${pkg}/admin`、`${pkg}/ssr`、`${pkg}/migrations`、`config-schema` 导入 |
 | **工作区插件** | `plugins/entries` 或 `builtin:db-migrator` | 解析工作区下 `plugins/<id>` 目录 |
 | **本地目录** | `local:../my-plugin` 或 `file:./vendor/theme` | 复制到 `.rin-plugins/plugin-<n>`（自动忽略 `node_modules`、`.git`、`dist`） |
 | **GitHub 仓库** | `owner/repo`、`owner/repo#v1.0.0`、`owner/repo@main`、`owner/repo/subpath#ref`、`https://github.com/owner/repo/tree/main/packages/foo` | 下载 GitHub tarball 并解压至 `.rin-plugins/plugin-<n>` |

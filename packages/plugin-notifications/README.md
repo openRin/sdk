@@ -7,7 +7,7 @@ Unified asynchronous notification hub with built-in Webhook, Resend, and Cloudfl
 - `@openrin/plugin-notifications/server` — Server plugin mounting `/v1/admin/notifications`, registering built-in providers/events and Queue handlers
 - `@openrin/plugin-notifications/admin` — Admin plugin registering `/notifications` channel management UI
 - `@openrin/plugin-notifications/migrations` — D1 migration (`0001_init_notifications.sql`) creating `notification_channels`
-- `@openrin/plugin-notifications/rin-plugin.json` — Plugin manifest (`id: "notifications"`)
+- `@openrin/plugin-notifications/rin.plugin.json` — Plugin manifest (`id: "notifications"`)
 
 ## Documentation
 

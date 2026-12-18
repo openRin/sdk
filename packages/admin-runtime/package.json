@@ -1,6 +1,6 @@
 {
   "name": "@openrin/admin-runtime",
-  "version": "1.0.1-alpha17",
+  "version": "1.0.1-alpha18",
   "description": "Admin SPA runtime kernel, HTTP/SWR cache, core API client, i18n, and Vue composables for Rin.",
   "license": "MIT",
   "repository": {

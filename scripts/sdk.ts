@@ -156,7 +156,7 @@ const VUE_PLUGIN_DIRS = new Set<SdkPackageDir>([
 ]);
 
 function copyPluginManifest(pkgDir: string, distDir: string) {
-  const manifestPath = resolve(pkgDir, "rin-plugin.json");
+  const manifestPath = resolve(pkgDir, "rin.plugin.json");
   if (!existsSync(manifestPath)) return;
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
   const rewriteRel = (v: unknown) =>
@@ -186,7 +186,7 @@ function copyPluginManifest(pkgDir: string, distDir: string) {
       throw new Error(`Missing built plugin entrypoint "${key}": ${resolve(distDir, val)}`);
     }
   }
-  writeFileSync(resolve(distDir, "rin-plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(resolve(distDir, "rin.plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJson) {

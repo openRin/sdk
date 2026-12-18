@@ -64,7 +64,7 @@ None. Users create `rin_pat_*` tokens under **Admin → API Tokens (`/tokens`)**
 
 ## Extending or Integrating
 
-### 1. Declare `"mcp"` in `rin-plugin.json`
+### 1. Declare `"mcp"` in `rin.plugin.json`
 
 Add `"mcp"` to `serverCapabilities.services` so AOT dispatch activates your plugin whenever `/mcp` is called:
 
@@ -135,7 +135,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-mcp/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts      # Provides mcp service (registerTool / registerApiTool) & lazy /mcp router
     ├── routes.ts      # Streamable HTTP JSON-RPC 2.0 handler, auth, batching & cache headers

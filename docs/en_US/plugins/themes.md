@@ -39,10 +39,10 @@ No dedicated migrations. Stored in the kernel `site_settings` table:
 
 ## Extending or Integrating
 
-Any theme package with `"kind": "theme"` in `rin-plugin.json` and a `ThemeMetadata` export (`settingsSchema`) is automatically discovered by `@openrin/cli` and editable inside **Themes & Appearance** with zero changes to `plugin-themes`:
+Any theme package with `"kind": "theme"` in `rin.plugin.json` and a `ThemeMetadata` export (`settingsSchema`) is automatically discovered by `@openrin/cli` and editable inside **Themes & Appearance** with zero changes to `plugin-themes`:
 
 ```json
-// themes/my-theme/rin-plugin.json
+// themes/my-theme/rin.plugin.json
 {
   "manifestVersion": 2,
   "id": "my-theme",
@@ -89,7 +89,7 @@ During SSR rendering, your theme reads the validated values directly from `site.
 ```text
 packages/plugin-themes/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                  # Server entrypoint: PATCH /v1/admin/theme
     ├── admin.ts                   # Admin entrypoint: /themes route, nav & widget slot

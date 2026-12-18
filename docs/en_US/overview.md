@@ -166,12 +166,12 @@ When evaluating `hasPermission(role, "incidents:write:own", { isOwner })`, a rol
 
 ### 4. `providesServices` & `requiresServices` — AOT Service Dependency Closures
 
-To minimize cold-start cost on Cloudflare Workers, `@openrin/cli` compiles every plugin's `serverCapabilities` from `rin-plugin.json` into an AOT dispatch table (`.rin/generated/api-dispatch.ts`).
+To minimize cold-start cost on Cloudflare Workers, `@openrin/cli` compiles every plugin's `serverCapabilities` from `rin.plugin.json` into an AOT dispatch table (`.rin/generated/api-dispatch.ts`).
 
 When Plugin A provides a service (such as `turnstile`) without owning HTTP routes of its own, and Plugin B consumes that service on its routes, declaring `providesServices` and `requiresServices` allows the CLI to compute the **transitive dependency closure** at build time so Plugin A activates automatically whenever Plugin B is triggered:
 
 ```json
-// Service provider (e.g. @openrin/plugin-turnstile/rin-plugin.json)
+// Service provider (e.g. @openrin/plugin-turnstile/rin.plugin.json)
 {
   "serverCapabilities": {
     "routes": [],
@@ -182,7 +182,7 @@ When Plugin A provides a service (such as `turnstile`) without owning HTTP route
 ```
 
 ```json
-// Service consumer (e.g. plugins/feedback/rin-plugin.json)
+// Service consumer (e.g. plugins/feedback/rin.plugin.json)
 {
   "serverCapabilities": {
     "routes": ["/v1/feedback"],

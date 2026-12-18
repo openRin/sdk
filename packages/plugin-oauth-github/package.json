@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-oauth-github",
-  "version": "1.0.1-alpha17",
+  "version": "1.0.1-alpha18",
   "description": "GitHub OAuth sign-in and account linking",
   "license": "MIT",
   "repository": {
@@ -23,7 +23,7 @@
   "exports": {
     "./server": "./src/server.ts",
     "./admin": "./src/admin.ts",
-    "./rin-plugin.json": "./rin-plugin.json"
+    "./rin.plugin.json": "./rin.plugin.json"
   },
   "scripts": {
     "check": "tsc --runExternalCode --noEmit"

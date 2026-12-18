@@ -5,7 +5,7 @@
 ## 用途与启用时机
 
 - **何时启用**：任何需要管理员后台、用户登录、API Token 或 RBAC 权限控制的应用都必须启用。
-- **锁定状态**：在 `rin-plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`。
+- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`。
 
 ## 清单与能力
 
@@ -142,14 +142,14 @@ export default defineServerPlugin({
 });
 ```
 
-> 记得在对应插件的 `rin-plugin.json` 中将 `"user:before-delete"` 加入 `serverCapabilities.events`，确保 AOT 分发表在删除用户时激活你的插件。
+> 记得在对应插件的 `rin.plugin.json` 中将 `"user:before-delete"` 加入 `serverCapabilities.events`，确保 AOT 分发表在删除用户时激活你的插件。
 
 ## 源码目录结构
 
 ```text
 packages/plugin-auth/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                  # Server 插件入口：懒加载路由 + Cron 清理
     ├── admin.ts                   # Admin 插件入口：登录/引导/用户/令牌页面与侧栏页脚

@@ -95,7 +95,7 @@ export default defineServerPlugin({
 });
 ```
 
-> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin-plugin.json` so AOT dispatch loads your custom events/providers when Admin fetches `/v1/admin/notifications/meta`.
+> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin.plugin.json` so AOT dispatch loads your custom events/providers when Admin fetches `/v1/admin/notifications/meta`.
 
 ### 2. Register a Custom Delivery Provider (e.g., Slack)
 
@@ -137,7 +137,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-notifications/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                       # Registers providers, events, routes, queue tasks & webhook section
     ├── admin.ts                        # Registers /notifications route and nav item

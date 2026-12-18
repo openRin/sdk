@@ -5,7 +5,7 @@
 ## Purpose & When to Enable
 
 - **When to enable**: Required for any application with an Admin SPA, user login, API tokens, or RBAC permission checks.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`.
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`.
 
 ## Manifest & Capabilities
 
@@ -142,14 +142,14 @@ export default defineServerPlugin({
 });
 ```
 
-> Add `"user:before-delete"` to `serverCapabilities.events` in your plugin's `rin-plugin.json` so AOT dispatch activates your listener during user deletion.
+> Add `"user:before-delete"` to `serverCapabilities.events` in your plugin's `rin.plugin.json` so AOT dispatch activates your listener during user deletion.
 
 ## Source Layout
 
 ```text
 packages/plugin-auth/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                  # Server entrypoint: lazy routes + Cron pruning
     ├── admin.ts                   # Admin entrypoint: login/setup/users/tokens + footer slot

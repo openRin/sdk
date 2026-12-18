@@ -116,11 +116,11 @@ describe("RIN_PLUGINS parser and sync", () => {
     const dir = mkdtempSync(join(tmpdir(), "rin-tar-test-"));
     try {
       const archive = buildTarGz({
-        "repo-main/rin-plugin.json": '{"id":"demo"}',
+        "repo-main/rin.plugin.json": '{"id":"demo"}',
         "repo-main/src/index.ts": "export default {};",
       });
       await extractTarGz(archive, dir);
-      expect(readFileSync(join(dir, "rin-plugin.json"), "utf8")).toBe('{"id":"demo"}');
+      expect(readFileSync(join(dir, "rin.plugin.json"), "utf8")).toBe('{"id":"demo"}');
       expect(readFileSync(join(dir, "src/index.ts"), "utf8")).toBe("export default {};");
 
       const malicious = buildTarGz({
@@ -137,7 +137,7 @@ describe("RIN_PLUGINS parser and sync", () => {
     try {
       mkdirSync(resolve(ws, "fixtures/demo-theme/src"), { recursive: true });
       await Bun.write(
-        resolve(ws, "fixtures/demo-theme/rin-plugin.json"),
+        resolve(ws, "fixtures/demo-theme/rin.plugin.json"),
         JSON.stringify({
           manifestVersion: 2,
           id: "zen-nord",
@@ -160,7 +160,7 @@ describe("RIN_PLUGINS parser and sync", () => {
 
       mkdirSync(resolve(ws, "fixtures/demo-mod/src"), { recursive: true });
       await Bun.write(
-        resolve(ws, "fixtures/demo-mod/rin-plugin.json"),
+        resolve(ws, "fixtures/demo-mod/rin.plugin.json"),
         JSON.stringify({
           manifestVersion: 2,
           id: "guestbook",
@@ -240,7 +240,7 @@ describe("RIN_PLUGINS parser and sync", () => {
 
       // Duplicate theme ID collision must fail
       await Bun.write(
-        resolve(ws, "fixtures/demo-theme/rin-plugin.json"),
+        resolve(ws, "fixtures/demo-theme/rin.plugin.json"),
         JSON.stringify({
           manifestVersion: 2,
           id: "demo-theme",

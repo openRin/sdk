@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-turnstile",
-  "version": "1.0.1-alpha17",
+  "version": "1.0.1-alpha18",
   "description": "Cloudflare Turnstile human verification service for public forms and login",
   "license": "MIT",
   "repository": {
@@ -23,7 +23,7 @@
   "exports": {
     "./server": "./src/server.ts",
     "./admin": "./src/admin.ts",
-    "./rin-plugin.json": "./rin-plugin.json"
+    "./rin.plugin.json": "./rin.plugin.json"
   },
   "scripts": {
     "check": "tsc --runExternalCode --noEmit"

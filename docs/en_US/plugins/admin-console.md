@@ -5,7 +5,7 @@
 ## Purpose & When to Enable
 
 - **When to enable**: Include in every application using `@openrin/admin-app`.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`. It is an admin-only plugin with no server bundle.
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`. It is an admin-only plugin with no server bundle.
 
 ## Manifest & Capabilities
 
@@ -123,7 +123,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-admin-console/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── admin.ts                          # Admin entrypoint: routes, nav items, slots
     └── admin/

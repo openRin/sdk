@@ -5,7 +5,7 @@
 ## 用途与启用时机
 
 - **何时启用**：任何使用 `@openrin/admin-app` 管理后台的应用都应包含此插件。
-- **锁定状态**：在 `rin-plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含前端 `admin` 入口，不包含服务端代码。
+- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含前端 `admin` 入口，不包含服务端代码。
 
 ## 清单与能力
 
@@ -123,7 +123,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-admin-console/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── admin.ts                          # Admin 插件入口：注册路由、导航与插槽
     └── admin/

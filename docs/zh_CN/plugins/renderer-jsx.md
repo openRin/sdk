@@ -5,7 +5,7 @@
 ## 用途与启用时机
 
 - **何时启用**：任何需要向访客输出服务端渲染（SSR）HTML 页面与主题布局的 OpenRin 应用都应启用。
-- **锁定状态**：在 `rin-plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含 `ssr` 目标入口（无 `server` / `admin` 负担）。
+- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含 `ssr` 目标入口（无 `server` / `admin` 负担）。
 
 ## 清单与能力
 
@@ -118,7 +118,7 @@ export default defineSsrPlugin({
 ```text
 packages/plugin-renderer-jsx/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     └── ssr.tsx     # 定义并向 SSR 内核提供 renderer 服务（RendererJsxService）
 ```

@@ -5,7 +5,7 @@
 ## Purpose & When to Enable
 
 - **When to enable**: Required for any OpenRin application that serves server-rendered HTML pages with themes.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`. Ships only an `ssr` entrypoint (zero impact on API Worker or Admin SPA bundles).
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`. Ships only an `ssr` entrypoint (zero impact on API Worker or Admin SPA bundles).
 
 ## Manifest & Capabilities
 
@@ -118,7 +118,7 @@ export default defineSsrPlugin({
 ```text
 packages/plugin-renderer-jsx/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     └── ssr.tsx     # Provides the synchronous renderer service (RendererJsxService)
 ```

@@ -5,7 +5,7 @@
 ## 用途与启用时机
 
 - **何时启用**：任何支持模块化开关、插件动态配置或从后台安装社区插件/主题的应用都应启用。
-- **锁定状态**：在 `rin-plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`。
+- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`。
 
 ## 清单与能力
 
@@ -67,7 +67,7 @@
 只需在你的插件清单中声明 `configSchema`（以及可选的 `onUninstall` 钩子），即可自动获得 **管理后台 → 功能模块** 的可视化配置弹窗与安全数据清理能力：
 
 ```json
-// plugins/my-plugin/rin-plugin.json
+// plugins/my-plugin/rin.plugin.json
 {
   "manifestVersion": 2,
   "id": "my-plugin",
@@ -113,7 +113,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-modules/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                         # Server 入口：懒加载 /v1/admin/plugins 部署路由
     ├── admin.ts                          # Admin 入口：注册 /modules 路由与导航

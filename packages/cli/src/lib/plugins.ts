@@ -83,16 +83,16 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
   for (let i = 0; i < combinedSpecs.length; i += 1) {
     const { spec, forced, community } = combinedSpecs[i]!;
     const pluginRoot = resolvedRoots[i]!;
-    const manifestPath = resolve(pluginRoot, "rin-plugin.json");
+    const manifestPath = resolve(pluginRoot, "rin.plugin.json");
     if (!existsSync(manifestPath)) {
-      throw new Error(`Missing rin-plugin.json in plugin "${spec.raw}"`);
+      throw new Error(`Missing rin.plugin.json in plugin "${spec.raw}"`);
     }
 
     const rawManifest = await Bun.file(manifestPath).json();
     const parsed = v.safeParse(RinPluginManifestSchema, rawManifest);
     if (!parsed.success) {
       const issues = parsed.issues.map((issue) => issue.message).join("; ");
-      throw new Error(`Invalid rin-plugin.json in "${spec.raw}": ${issues}`);
+      throw new Error(`Invalid rin.plugin.json in "${spec.raw}": ${issues}`);
     }
     const manifest = parsed.output;
 
@@ -120,7 +120,7 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
       seenThemeIds.add(manifest.id);
       const entryFile = resolveOptionalPluginFile(pluginRoot, manifest.entry, "entry", manifest.id);
       if (!entryFile) {
-        throw new Error(`Theme "${manifest.id}" must declare "entry" in rin-plugin.json`);
+        throw new Error(`Theme "${manifest.id}" must declare "entry" in rin.plugin.json`);
       }
       const metaFile =
         resolveOptionalPluginFile(pluginRoot, manifest.meta, "meta", manifest.id) ?? entryFile;

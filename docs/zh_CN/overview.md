@@ -166,12 +166,12 @@ registerRolePermissions({
 
 ### 4. `providesServices` 与 `requiresServices` — AOT 服务依赖闭包
 
-在 Cloudflare Workers 冷启动与按需加载场景下，`@openrin/cli` 会读取每个插件 `rin-plugin.json` 中的 `serverCapabilities` 字段，在构建期生成 AOT 分发表（`.rin/generated/api-dispatch.ts`）。
+在 Cloudflare Workers 冷启动与按需加载场景下，`@openrin/cli` 会读取每个插件 `rin.plugin.json` 中的 `serverCapabilities` 字段，在构建期生成 AOT 分发表（`.rin/generated/api-dispatch.ts`）。
 
 当插件 A 提供某项运行时服务（例如 `turnstile`），而插件 B 仅在自己路由命中时才会按需加载并消费该服务时，必须通过 `providesServices` 与 `requiresServices` 声明依赖关系，让 CLI 在构建期计算**传递闭包（Transitive Closure）**，确保请求命中 B 的路由时 A 会被同步激活：
 
 ```json
-// 服务提供方（例如 @openrin/plugin-turnstile/rin-plugin.json）
+// 服务提供方（例如 @openrin/plugin-turnstile/rin.plugin.json）
 {
   "serverCapabilities": {
     "routes": [],
@@ -182,7 +182,7 @@ registerRolePermissions({
 ```
 
 ```json
-// 服务消费方（例如业务插件 plugins/feedback/rin-plugin.json）
+// 服务消费方（例如业务插件 plugins/feedback/rin.plugin.json）
 {
   "serverCapabilities": {
     "routes": ["/v1/feedback"],

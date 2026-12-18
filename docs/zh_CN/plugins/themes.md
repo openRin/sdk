@@ -39,10 +39,10 @@
 
 ## 其他插件或主题如何扩展与集成
 
-主题包只需在 `rin-plugin.json` 中设置 `"kind": "theme"` 并导出符合 `RinTheme` 的布局与 `ThemeMetadata`（包含 `settingsSchema`），`@openrin/cli` 会在构建期将其自动注入 `themes` 服务，无需修改 `plugin-themes` 源码：
+主题包只需在 `rin.plugin.json` 中设置 `"kind": "theme"` 并导出符合 `RinTheme` 的布局与 `ThemeMetadata`（包含 `settingsSchema`），`@openrin/cli` 会在构建期将其自动注入 `themes` 服务，无需修改 `plugin-themes` 源码：
 
 ```json
-// themes/my-theme/rin-plugin.json
+// themes/my-theme/rin.plugin.json
 {
   "manifestVersion": 2,
   "id": "my-theme",
@@ -89,7 +89,7 @@ export const themeMeta: ThemeMetadata = {
 ```text
 packages/plugin-themes/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                  # Server 入口：PATCH /v1/admin/theme
     ├── admin.ts                   # Admin 入口：/themes 路由、导航与仪表盘卡片

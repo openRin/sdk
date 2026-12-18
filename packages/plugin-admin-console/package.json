@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-admin-console",
-  "version": "1.0.1-alpha17",
+  "version": "1.0.1-alpha18",
   "description": "Core admin dashboard, general settings, and system notices",
   "license": "MIT",
   "repository": {
@@ -22,7 +22,7 @@
   "types": "./src/admin.ts",
   "exports": {
     "./admin": "./src/admin.ts",
-    "./rin-plugin.json": "./rin-plugin.json"
+    "./rin.plugin.json": "./rin.plugin.json"
   },
   "scripts": {
     "check": "tsc --runExternalCode --noEmit"

@@ -58,7 +58,7 @@ export default defineRinAppConfig({
 
 ## Plugin Resolution & Environment Variables
 
-`openrin sync` merges configured plugins with environment overrides and validates every `rin-plugin.json` (`manifestVersion: 2`) against `RinPluginManifestSchema`.
+`openrin sync` merges configured plugins with environment overrides and validates every `rin.plugin.json` (`manifestVersion: 2`) against `RinPluginManifestSchema`.
 
 ### Environment Variables
 
@@ -73,7 +73,7 @@ export default defineRinAppConfig({
 
 | Spec Type | Examples | Resolution |
 | :--- | :--- | :--- |
-| **Scoped npm package** | `@openrin/plugin-auth` | Resolves `rin-plugin.json` from `node_modules` and emits subpath imports (`/server`, `/admin`, `/ssr`, `/migrations`, `/config-schema`) |
+| **Scoped npm package** | `@openrin/plugin-auth` | Resolves `rin.plugin.json` from `node_modules` and emits subpath imports (`/server`, `/admin`, `/ssr`, `/migrations`, `/config-schema`) |
 | **Workspace plugin** | `plugins/entries`, `builtin:db-migrator` | Resolves `plugins/<id>` relative to workspace root |
 | **Local directory** | `local:../my-plugin`, `file:./vendor/theme` | Copies into `.rin-plugins/plugin-<n>` (skipping `node_modules`, `.git`, `dist`) |
 | **GitHub repository** | `owner/repo`, `owner/repo#v1.0.0`, `owner/repo@main`, `owner/repo/subpath#ref`, `https://github.com/owner/repo/tree/main/packages/foo` | Downloads tarball from GitHub and extracts into `.rin-plugins/plugin-<n>` |

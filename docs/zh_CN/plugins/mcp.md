@@ -64,7 +64,7 @@ export interface McpService {
 
 ## 其他插件如何扩展或集成
 
-### 1. 在 `rin-plugin.json` 中声明 `"mcp"` 服务
+### 1. 在 `rin.plugin.json` 中声明 `"mcp"` 服务
 
 在消费 `mcp` 服务的插件清单中加入 `"services": ["mcp"]`，这样当请求命中 `/mcp` 时，AOT 分发表会自动加载你的插件并注册工具：
 
@@ -135,7 +135,7 @@ export default defineServerPlugin({
 ```text
 packages/plugin-mcp/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts      # 注册 mcp 服务（registerTool / registerApiTool）与 /mcp 懒加载路由
     ├── routes.ts      # Streamable HTTP JSON-RPC 2.0 路由、鉴权、批处理与缓存头传播

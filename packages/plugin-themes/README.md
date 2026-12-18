@@ -6,7 +6,7 @@ Theme switcher API, schema-driven appearance editor, and active-theme dashboard 
 
 - `@openrin/plugin-themes/server` — Server plugin mounting `PATCH /v1/admin/theme`
 - `@openrin/plugin-themes/admin` — Admin plugin registering `/themes` and the `themes:active-widget` dashboard card
-- `@openrin/plugin-themes/rin-plugin.json` — Plugin manifest (`id: "themes"`)
+- `@openrin/plugin-themes/rin.plugin.json` — Plugin manifest (`id: "themes"`)
 
 ## Documentation
 

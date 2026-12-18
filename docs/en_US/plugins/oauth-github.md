@@ -86,7 +86,7 @@ export interface OAuthProvider {
 ```text
 packages/plugin-oauth-github/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                       # Server entrypoint: /v1/auth/oauth + settings section
     ├── admin.ts                        # Admin entrypoint: settings:sections slot + i18n

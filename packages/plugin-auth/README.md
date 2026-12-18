@@ -6,7 +6,7 @@ Session authentication (Cookie & JWT + rotating refresh tokens), Personal Access
 
 - `@openrin/plugin-auth/server` — Server plugin mounting `/v1/auth`, `/v1/tokens`, `/v1/users`, `/v1/setup` and the `auth:prune-sessions` cron job
 - `@openrin/plugin-auth/admin` — Admin plugin registering `/login`, `/setup`, `/users`, `/tokens`, and the `sidebar:footer` user profile widget
-- `@openrin/plugin-auth/rin-plugin.json` — Plugin manifest (`id: "auth"`, `locked: true`)
+- `@openrin/plugin-auth/rin.plugin.json` — Plugin manifest (`id: "auth"`, `locked: true`)
 
 ## Documentation
 

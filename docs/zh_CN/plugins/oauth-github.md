@@ -86,7 +86,7 @@ export interface OAuthProvider {
 ```text
 packages/plugin-oauth-github/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                       # Server 入口：注册 /v1/auth/oauth 与设置段
     ├── admin.ts                        # Admin 入口：注册 settings:sections 插槽与文案

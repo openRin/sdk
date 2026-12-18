@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-modules",
-  "version": "1.0.1-alpha17",
+  "version": "1.0.1-alpha18",
   "description": "Manage built-in modules, community plugins, configuration, and GitHub App deployment",
   "license": "MIT",
   "repository": {
@@ -23,7 +23,7 @@
   "exports": {
     "./server": "./src/server.ts",
     "./admin": "./src/admin.ts",
-    "./rin-plugin.json": "./rin-plugin.json"
+    "./rin.plugin.json": "./rin.plugin.json"
   },
   "scripts": {
     "check": "tsc --runExternalCode --noEmit"

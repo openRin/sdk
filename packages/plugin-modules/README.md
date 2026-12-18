@@ -6,7 +6,7 @@ Admin module manager, schema-driven plugin configuration UI, orphaned data purge
 
 - `@openrin/plugin-modules/server` — Server plugin mounting `/v1/admin/plugins` GitHub App manifest, installation, repo sync, and workflow dispatch routes
 - `@openrin/plugin-modules/admin` — Admin plugin registering `/modules` management and deployment UI
-- `@openrin/plugin-modules/rin-plugin.json` — Plugin manifest (`id: "modules"`, `locked: true`)
+- `@openrin/plugin-modules/rin.plugin.json` — Plugin manifest (`id: "modules"`, `locked: true`)
 
 ## Documentation
 

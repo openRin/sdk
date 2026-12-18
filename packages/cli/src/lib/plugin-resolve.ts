@@ -48,13 +48,13 @@ export function tokenizePluginInput(rawEnv: string): string[] {
 function resolveNpmPluginRoot(workspaceRoot: string, packageName: string): string {
   const req = createRequire(resolve(workspaceRoot, "package.json"));
   try {
-    return dirname(req.resolve(`${packageName}/rin-plugin.json`));
+    return dirname(req.resolve(`${packageName}/rin.plugin.json`));
   } catch {
     const fallback = resolve(workspaceRoot, "node_modules", packageName);
-    if (existsSync(resolve(fallback, "rin-plugin.json"))) {
+    if (existsSync(resolve(fallback, "rin.plugin.json"))) {
       return fallback;
     }
-    throw new Error(`NPM plugin "${packageName}" not found or missing rin-plugin.json`);
+    throw new Error(`NPM plugin "${packageName}" not found or missing rin.plugin.json`);
   }
 }
 

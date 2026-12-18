@@ -5,7 +5,7 @@ Streamable HTTP Model Context Protocol (MCP) JSON-RPC 2.0 endpoint (`/mcp`) and 
 ## Exports
 
 - `@openrin/plugin-mcp/server` — Server plugin providing `Services["mcp"]` (`registerTool`, `registerApiTool`, `listTools`, `executeTool`), mounting `/mcp`, and registering `get_site_info`
-- `@openrin/plugin-mcp/rin-plugin.json` — Plugin manifest (`id: "mcp"`)
+- `@openrin/plugin-mcp/rin.plugin.json` — Plugin manifest (`id: "mcp"`)
 
 ## Documentation
 

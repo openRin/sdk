@@ -68,7 +68,7 @@ export interface TurnstileService {
 
 ## 其他插件如何扩展或集成
 
-### 1. 在 `rin-plugin.json` 中声明 `requiresServices`
+### 1. 在 `rin.plugin.json` 中声明 `requiresServices`
 
 因为 `plugin-turnstile` 本身没有路由，消费它的插件必须在清单中声明 `requiresServices: ["turnstile"]`，确保 AOT 分发表在你的路由被请求时自动激活 `turnstile`：
 
@@ -140,7 +140,7 @@ if (props.turnstileSiteKey) {
 ```text
 packages/plugin-turnstile/
 ├── package.json
-├── rin-plugin.json
+├── rin.plugin.json
 └── src/
     ├── server.ts                      # 注册 turnstile 服务与 admin:settings-sections
     ├── verify.ts                      # verifyTurnstileIfEnabled & verifyTurnstileWithConfig
