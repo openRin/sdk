@@ -709,7 +709,7 @@ describe("RIN_PLUGINS parser and sync", () => {
         resolve(ws, "package.json"),
         JSON.stringify({ name: "my-blog", version: "2.3.4" }),
       );
-      process.env.RIN_VERSION = "beta";
+      process.env.RIN_VERSION = "rc";
 
       // 1) Without @openrin/preset-blog: falls back to root package.json + @openrin/cli
       await syncPlugins({
@@ -739,7 +739,7 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(fallbackInfo.sdkVersion).toBe(cliPkg.version);
       expect(fallbackInfo.appVersion).toBe("2.3.4");
       expect(fallbackInfo.releasePackage).toBe("@openrin/cli");
-      expect(fallbackInfo.releaseChannel).toBe("beta");
+      expect(fallbackInfo.releaseChannel).toBe("rc");
       expect(Number.isNaN(Date.parse(fallbackInfo.builtAt))).toBe(false);
 
       // 2) With @openrin/preset-blog + transitive npm theme & bare-specifier workerHooksModule

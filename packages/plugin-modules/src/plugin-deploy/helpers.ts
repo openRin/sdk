@@ -4,10 +4,9 @@ const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 export const RELEASE_CHANNEL_KEYS = {
   release: ["adminPlugins.channelRelease", "adminPlugins.channelHintRelease"],
-  beta: ["adminPlugins.channelBeta", "adminPlugins.channelHintBeta"],
+  rc: ["adminPlugins.channelRc", "adminPlugins.channelHintRc"],
   alpha: ["adminPlugins.channelAlpha", "adminPlugins.channelHintAlpha"],
   nightly: ["adminPlugins.channelNightly", "adminPlugins.channelHintNightly"],
-  dev: ["adminPlugins.channelDev", "adminPlugins.channelHintDev"],
 } as const satisfies Record<ReleaseChannel, readonly [string, string]>;
 
 export function isReleaseChannelValue(value: string): value is ReleaseChannel {

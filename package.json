@@ -1,6 +1,6 @@
 {
   "name": "openrin-sdk",
-  "version": "1.0.1-alpha26",
+  "version": "1.0.1-alpha27",
   "packageManager": "bun@1.4.5",
   "private": true,
   "type": "module",

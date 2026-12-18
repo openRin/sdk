@@ -1,0 +1,41 @@
+# AGENTS.md — OpenRin SDK (`@openrin/*`)
+
+App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versioned `@openrin/*` packages with zero app- or blog-specific business logic.
+
+## Commands
+
+`bun run`: `build` (`sdk:build`), `check` (`turbo check && openrin check-i18n --sdk`), `lint`, `lint:fix`, `test`, `sdk:verify`, `sdk:pack`, `sdk:version <ver>`, `sdk:publish`.
+
+## Acyclic Package DAG (25 `@openrin/*` packages, strictly downward)
+
+1. **Foundations**: `contracts`, `jsx`, `db`, `plugin-kernel`, `i18n`, `markdown`, `ui` (Vue 3 + `./ssr` + `./dom`).
+2. **Edge Shell**: `edge-core` — zero-business-logic Cloudflare kernel (`drivers`, `static`, `live`, `resources`, `worker`); depends only on `contracts` and `plugin-kernel`.
+3. **App Runtime & UI Kits**: `core`, `theme-sdk`, `server`, `admin-runtime`, `admin-ui`.
+4. **Hosts**: `web-host`, `admin-app` — dynamic runtime shells consumed by `@openrin/cli` codegen.
+5. **Platform Plugins (9)**: `plugin-admin-console`, `plugin-auth`, `plugin-oauth-github`, `plugin-turnstile`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`).
+6. **Tooling**: `cli` (`openrin sync|build|dev|deploy|check-i18n`).
+
+> **Hard boundary**: Never add blog/CMS domain logic (entries, comments, moments, friends, tags) into `@openrin/*`. Domain code lives in `openRin/Rin` or external plugins.
+
+## Branching & Release Train
+
+- **4 npm channels only**: `release` (`latest` + `release`), `rc`, `alpha`, `nightly`.
+- **`main` (`dev`) is source-only**: pushes to `main` NEVER publish to npm (`*-dev*` tags are rejected). Daily `0 1 * * *` cron publishes `nightly` only when non-doc files changed since the last `v*-nightly.*` tag.
+- **Release branches**: `cut-release.yml` cuts `release/<major>.<minor>` from `main` at `v<X.Y.Z>-alpha.1`; `promote-release.yml` promotes `alpha` → `rc` → `release`; `release-readiness.yml` checks soak gates daily (≥3d soak, green CI, 0 `release-blocker` issues, ≤1 `fix:` in 48h for `rc`, 0 for `release`).
+- **Branch discipline**: Features land on `main` only. Bugfixes land on `main` first, then cherry-pick to active `release/*` branches.
+
+## Issue & PR Fix Protocol
+
+- Link issues in commit messages and PRs using `Fixes #N` / `Closes #N` / `Resolves #N` so `notify-released-issues.yml` labels and notifies issues automatically on tag push.
+- Include concrete verification evidence in PRs (`lint`, `check`, `test`, `sdk:verify`, plus reproduction proof).
+- Issue notifications use concise `en_US` comments (`This fix has been published in \`<tag>\` (\`<channel>\` channel).`), deduplicated per tag; stable `release` tags auto-close open linked issues and clear `fixed-in-*` labels.
+
+## Engineering Boundaries
+
+- **Files & Types**: Target `<300` lines/file; no `.mjs` (`.ts`/`.js` only); `strict: true`, avoid `any`; validate inputs with `@openrin/contracts` (`v`/`validateJson`).
+- **Vue 3 & UI**: `<script setup lang="ts">`, typed `defineProps`/`defineEmits`, `@openrin/ui` `Rin*` primitives (no raw flex/grid `<div>`s or native form inputs), `lucide-vue-next` (`:size="N"`), SSR `<Icon icon={...} />`, zero hand-written `<svg>`.
+- **Styling & CSS Guard**: Pure `.less` + `var(--rin-*)` tokens (no Tailwind). Never bare-`@import` `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less` inside plugins/themes (enforced by `@openrin/cli` CSS guard; use `@import (reference)` only if Less-level reference is required).
+- **Cache & Edge Safety**: Set response cache scopes via `@openrin/server/cache-scope` helpers; sanitize rendered HTML/SVG via `sanitizeRenderedHtml`; **zero `waitUntil`** in production code (use Cloudflare Queue `TASK_QUEUE` with `max_batch_size: 1`); no Node-only APIs (`node:fs`/`node:child_process`) in Worker runtime bundles.
+- **i18n**: Register lazy admin locale bundles with `addLocaleLoader`; every change must pass `openrin check-i18n --sdk` with **0 issues** (parity across `en`, `zh-CN`, `zh-TW`, `ja`, 0 unused/missing/duplicate keys, matching placeholders).
+- **Docs Sync (Mandatory)**: Keep `docs/zh_CN/` and `docs/en_US/` updated in the same task whenever packages, CLI commands, workflows, or plugin capabilities change, preserving exact `# H1` titles.
+- **Commits**: Conventional (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).

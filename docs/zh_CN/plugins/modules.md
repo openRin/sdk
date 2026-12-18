@@ -35,6 +35,10 @@
 | `PUT /v1/admin/plugins/repos` | 校验并规范化社区插件仓库列表，直接写入 GitHub 仓库变量 `RIN_PLUGINS` 并标记 `pendingDeploy: true` |
 | `POST /v1/admin/plugins/deploy` | 通过 GitHub API 触发 `workflow_dispatch`，自动重新构建并部署包含新插件的 Worker |
 | `GET /v1/admin/plugins/deploy-status` | 轮询最近一次 Workflow Run 的执行状态与结果链接 |
+| `GET /v1/admin/plugins/release-channels` | 返回当前构建版本、已配置的 `RIN_VERSION` 与 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）的最新版本；传入 `?refresh=1` 可强制刷新 5 分钟缓存 |
+| `PUT /v1/admin/plugins/version` | 校验目标发布通道（`release`、`rc`、`alpha`、`nightly`）或精确语义化版本号，写入 `RIN_VERSION` 仓库变量，并支持 `deploy: true` 立即触发重部署 |
+
+> **发布通道说明**：npm 仅分发 4 个发布通道（`release`、`rc`、`alpha`、`nightly`）；最前沿的 `dev`（`main` 分支）仅从源码构建，不发布至 npm。
 
 #### 2. 由 `@openrin/server` 宿主协同提供的运行时插件接口
 
@@ -60,7 +64,8 @@
   - `ModulesPage.vue` & `ModulePluginRow.vue`：分类展示平台/业务/社区插件与主题的状态、锁定徽章、依赖信息与开关；
   - `PluginConfigDialog.vue`：基于插件 `configSchema` 自动渲染配置表单（支持密钥脱敏与保留）；
   - `PluginPurgeDialog.vue`：展示待清理的表行数、KV 键数与迁移记录，二次确认后清理；
-  - `PluginDeploySection.vue` & `plugin-deploy/*`：分步向导（`PluginSetupStepper.vue`），支持零命令行创建/安装 GitHub App、增删社区插件仓库、切换部署 Workflow 并一键触发重新部署。
+  - `PluginDeploySection.vue` & `plugin-deploy/*`：分步向导（`PluginSetupStepper.vue`），支持零命令行创建/安装 GitHub App、增删社区插件仓库、切换部署 Workflow 并一键触发重新部署；
+  - `ReleaseChannelSection.vue` & `use-release-channel.ts`：展示当前运行版本、查询 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）更新与精确版本锁定（附带 `dev` 仅从源码构建的提示），并支持保存或一键更新 `RIN_VERSION`。
 
 ## 其他插件如何扩展或集成
 
@@ -121,10 +126,12 @@ packages/plugin-modules/
     │   ├── plugin-deploy.ts              # 权限与缓存作用域包装
     │   ├── deploy-manifest-routes.ts     # GitHub App Manifest 创建、回调与同步
     │   ├── deploy-sync-routes.ts         # status / target / repos / deploy / deploy-status
+    │   ├── deploy-version-routes.ts      # release-channels / version（RIN_VERSION）路由
+    │   ├── npm-dist-tags.ts              # 4 通道 npm dist-tag 解析与 5 分钟缓存
     │   ├── deploy-store.ts               # site_settings(plugins.github_app) 持久化
     │   ├── github-app.ts                 # 聚合导出
     │   ├── github-app-auth.ts            # RS256 JWT 签发与 Installation Token
-    │   ├── github-app-api.ts             # GitHub API 请求与 RIN_PLUGINS 变量读写
+    │   ├── github-app-api.ts             # GitHub API 请求与 RIN_PLUGINS / RIN_VERSION 变量读写
     │   └── github-app-workflows.ts       # 分支/Workflow 发现与 workflow_dispatch
     ├── admin/
     │   ├── ModulesPage.vue
@@ -132,10 +139,12 @@ packages/plugin-modules/
     │   ├── PluginConfigDialog.vue
     │   ├── PluginPurgeDialog.vue
     │   ├── PluginDeploySection.vue
+    │   ├── ReleaseChannelSection.vue
     │   ├── deploy-api.ts
     │   ├── use-modules-page.ts
     │   ├── use-plugin-deploy.ts
     │   ├── use-plugin-deploy-actions.ts
+    │   ├── use-release-channel.ts
     │   ├── modules-page.less
     │   └── plugin-deploy.less
     └── plugin-deploy/

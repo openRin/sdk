@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: OpenRin Documentation / 文档
+    url: https://github.com/openRin/sdk/tree/main/docs
+    about: Read SDK architecture, CLI, and platform plugin guides / 查阅 SDK 架构、CLI 与平台插件文档
+  - name: Rin Blog Platform / Rin 博客主仓库
+    url: https://github.com/openRin/Rin/issues
+    about: Report blog-specific issues (entries, comments, moments, themes) in openRin/Rin / 博客业务功能问题请反馈至 openRin/Rin

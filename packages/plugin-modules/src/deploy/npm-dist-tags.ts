@@ -25,7 +25,7 @@ export function mapNpmDistTags(
   const channels: Partial<Record<ReleaseChannel, string>> = {};
   const release = pick("release") ?? pick("latest");
   if (release) channels.release = release;
-  for (const ch of ["beta", "alpha", "nightly", "dev"] as const) {
+  for (const ch of ["rc", "alpha", "nightly"] as const) {
     const v = pick(ch);
     if (v) channels[ch] = v;
   }

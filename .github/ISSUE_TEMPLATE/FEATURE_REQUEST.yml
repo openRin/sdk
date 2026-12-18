@@ -1,0 +1,35 @@
+name: Feature Request / 功能建议
+description: Propose a new SDK capability or improvement / 为 @openrin/* SDK 提出新能力或改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement / 背景与痛点
+      description: What problem does this solve, and why does it belong in the app-agnostic SDK? / 希望解决什么问题？为什么它属于应用无关的通用 SDK？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / 建议方案
+      description: Describe the API, CLI command, plugin hook, or behavior you envision. / 描述你期望的 API、CLI 命令、插件钩子或行为。
+    validations:
+      required: true
+
+  - type: input
+    id: packages
+    attributes:
+      label: Target Package(s) / 目标包范围
+      placeholder: "@openrin/cli, @openrin/ui, @openrin/plugin-auth"
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered / 备选方案或补充说明
+    validations:
+      required: false

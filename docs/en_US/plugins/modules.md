@@ -35,6 +35,10 @@ All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Sc
 | `PUT /v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes the GitHub Actions variable `RIN_PLUGINS`, and sets `pendingDeploy: true` |
 | `POST /v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
 | `GET /v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
+| `GET /v1/admin/plugins/release-channels` | Returns current build info, configured `RIN_VERSION`, and npm dist-tags across the 4 release channels (`release`, `rc`, `alpha`, `nightly`); pass `?refresh=1` to bypass the 5-minute cache |
+| `PUT /v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`) or pinned semver version, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
+
+> **Release channels**: npm packages are published across 4 channels (`release`, `rc`, `alpha`, `nightly`). Bleeding-edge `dev` (`main`) is source-only and is not distributed via npm.
 
 #### 2. Companion Runtime Routes in `@openrin/server`
 
@@ -60,7 +64,8 @@ No dedicated tables. Persists configuration in kernel `site_settings`:
   - `ModulesPage.vue` & `ModulePluginRow.vue`: lists plugins and themes with status badges, lock indicators, dependency metadata, and toggles;
   - `PluginConfigDialog.vue`: renders schema-driven forms from each plugin's `configSchema` with secret masking;
   - `PluginPurgeDialog.vue`: displays table row counts, KV counts, and migrations before destructive cleanup;
-  - `PluginDeploySection.vue` & `plugin-deploy/*`: guided stepper (`PluginSetupStepper.vue`) to create/install a GitHub App, add/remove community plugin repos, select deploy workflows, and trigger rebuilds.
+  - `PluginDeploySection.vue` & `plugin-deploy/*`: guided stepper (`PluginSetupStepper.vue`) to create/install a GitHub App, add/remove community plugin repos, select deploy workflows, and trigger rebuilds;
+  - `ReleaseChannelSection.vue` & `use-release-channel.ts`: displays the running version, checks updates across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), supports exact semver pinning (with a subtle note that `dev` is built from source), and saves/deploys `RIN_VERSION`.
 
 ## Extending or Integrating
 
@@ -121,10 +126,12 @@ packages/plugin-modules/
     │   ├── plugin-deploy.ts              # Permission & cache-scope wrapper
     │   ├── deploy-manifest-routes.ts     # GitHub App Manifest creation, callbacks & sync
     │   ├── deploy-sync-routes.ts         # status / target / repos / deploy / deploy-status
+    │   ├── deploy-version-routes.ts      # release-channels / version (RIN_VERSION) routes
+    │   ├── npm-dist-tags.ts              # 4-channel npm dist-tag resolver & 5-min cache
     │   ├── deploy-store.ts               # site_settings(plugins.github_app) store
     │   ├── github-app.ts                 # Re-exports
     │   ├── github-app-auth.ts            # RS256 JWT signing & installation token exchange
-    │   ├── github-app-api.ts             # GitHub API calls & RIN_PLUGINS variable sync
+    │   ├── github-app-api.ts             # GitHub API calls & RIN_PLUGINS / RIN_VERSION sync
     │   └── github-app-workflows.ts       # Branch/workflow discovery & workflow_dispatch
     ├── admin/
     │   ├── ModulesPage.vue
@@ -132,10 +139,12 @@ packages/plugin-modules/
     │   ├── PluginConfigDialog.vue
     │   ├── PluginPurgeDialog.vue
     │   ├── PluginDeploySection.vue
+    │   ├── ReleaseChannelSection.vue
     │   ├── deploy-api.ts
     │   ├── use-modules-page.ts
     │   ├── use-plugin-deploy.ts
     │   ├── use-plugin-deploy-actions.ts
+    │   ├── use-release-channel.ts
     │   ├── modules-page.less
     │   └── plugin-deploy.less
     └── plugin-deploy/

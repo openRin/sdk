@@ -129,12 +129,18 @@ async function setupRouteHarness(buildInfo?: BuildInfoDTO) {
 }
 
 describe("normalizeRinVersionSpec", () => {
-  test("accepts all 5 release channels case-insensitively", () => {
+  test("accepts all 4 npm release channels case-insensitively", () => {
     expect(normalizeRinVersionSpec("release")).toBe("release");
-    expect(normalizeRinVersionSpec("BETA")).toBe("beta");
+    expect(normalizeRinVersionSpec("RC")).toBe("rc");
     expect(normalizeRinVersionSpec(" Alpha ")).toBe("alpha");
     expect(normalizeRinVersionSpec("Nightly")).toBe("nightly");
-    expect(normalizeRinVersionSpec("dev")).toBe("dev");
+  });
+
+  test("rejects deprecated beta and source-only dev channels", () => {
+    expect(normalizeRinVersionSpec("beta")).toBeNull();
+    expect(normalizeRinVersionSpec("BETA")).toBeNull();
+    expect(normalizeRinVersionSpec("dev")).toBeNull();
+    expect(normalizeRinVersionSpec("DEV")).toBeNull();
   });
 
   test("accepts strict semver and strips optional leading v", () => {
@@ -160,7 +166,7 @@ describe("normalizeRinVersionSpec", () => {
       "1.2.3 && echo pwned",
       "1.2.3\n4.5.6",
       "../1.2.3",
-      "release beta",
+      "release rc",
     ];
     for (const spec of bad) {
       expect(normalizeRinVersionSpec(spec)).toBeNull();
@@ -187,22 +193,22 @@ describe("pickDefaultDeployWorkflow", () => {
 });
 
 describe("npm-dist-tags resolution and caching", () => {
-  test("maps dist-tags with release fallback to latest", () => {
+  test("maps 4 npm dist-tags with release fallback to latest and ignores beta/dev", () => {
     expect(
       mapNpmDistTags({
         latest: "1.2.0",
-        beta: "1.3.0-beta.1",
+        rc: "1.3.0-rc.1",
         alpha: "1.3.0-alpha.4",
         nightly: "1.3.0-nightly.1",
+        beta: "1.3.0-beta.1",
         dev: "1.3.0-dev.1",
         ignored: 123,
       }),
     ).toEqual({
       release: "1.2.0",
-      beta: "1.3.0-beta.1",
+      rc: "1.3.0-rc.1",
       alpha: "1.3.0-alpha.4",
       nightly: "1.3.0-nightly.1",
-      dev: "1.3.0-dev.1",
     });
 
     expect(mapNpmDistTags({ release: "2.0.0", latest: "1.9.0" })).toEqual({ release: "2.0.0" });
@@ -236,7 +242,7 @@ describe("npm-dist-tags resolution and caching", () => {
       releasePackage: "@openrin/preset-blog",
       releaseChannel: null,
     };
-    const channels = { release: "1.0.0", beta: "1.1.0-beta.1" };
+    const channels = { release: "1.0.0", rc: "1.1.0-rc.1" };
 
     const upToDate = buildReleaseChannelsDto({
       buildInfo,
@@ -248,15 +254,15 @@ describe("npm-dist-tags resolution and caching", () => {
     expect(upToDate.targetVersion).toBe("1.0.0");
     expect(upToDate.updateAvailable).toBe(false);
 
-    const betaUpdate = buildReleaseChannelsDto({
+    const rcUpdate = buildReleaseChannelsDto({
       buildInfo,
-      configuredVersion: "beta",
+      configuredVersion: "rc",
       channels,
       checkedAt: "2026-12-18T00:00:00.000Z",
     });
-    expect(betaUpdate.mode).toBe("channel");
-    expect(betaUpdate.targetVersion).toBe("1.1.0-beta.1");
-    expect(betaUpdate.updateAvailable).toBe(true);
+    expect(rcUpdate.mode).toBe("channel");
+    expect(rcUpdate.targetVersion).toBe("1.1.0-rc.1");
+    expect(rcUpdate.updateAvailable).toBe(true);
 
     const pinned = buildReleaseChannelsDto({
       buildInfo,
@@ -276,7 +282,7 @@ describe("release-channels & version routes", () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("registry.npmjs.org")) {
-        return new Response(JSON.stringify({ latest: "1.2.0", beta: "1.3.0-beta.1" }), {
+        return new Response(JSON.stringify({ latest: "1.2.0", rc: "1.3.0-rc.1" }), {
           status: 200,
         });
       }
@@ -315,7 +321,7 @@ describe("release-channels & version routes", () => {
       const url = String(input);
       const method = init?.method ?? "GET";
       if (url.includes("registry.npmjs.org")) {
-        return new Response(JSON.stringify({ latest: "1.0.0", beta: "1.1.0-beta.2" }), {
+        return new Response(JSON.stringify({ latest: "1.0.0", rc: "1.1.0-rc.2" }), {
           status: 200,
         });
       }
@@ -403,7 +409,7 @@ describe("release-channels & version routes", () => {
       new Request("http://localhost/v1/admin/plugins/version", {
         method: "PUT",
         headers: { Authorization: authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ version: "BETA", deploy: false }),
+        body: JSON.stringify({ version: "RC", deploy: false }),
       }),
       env,
     );
@@ -412,12 +418,12 @@ describe("release-channels & version routes", () => {
       status: PluginDeployStatusDTO;
       releaseChannels: ReleaseChannelsDTO;
     };
-    expect(storedRinVersion).toBe("beta");
+    expect(storedRinVersion).toBe("rc");
     expect(dispatchCount).toBe(0);
-    expect(saveBody.status.configuredVersion).toBe("beta");
+    expect(saveBody.status.configuredVersion).toBe("rc");
     expect(saveBody.status.hasPendingChanges).toBe(true);
-    expect(saveBody.releaseChannels.configuredVersion).toBe("beta");
-    expect(saveBody.releaseChannels.targetVersion).toBe("1.1.0-beta.2");
+    expect(saveBody.releaseChannels.configuredVersion).toBe("rc");
+    expect(saveBody.releaseChannels.targetVersion).toBe("1.1.0-rc.2");
     expect(saveBody.releaseChannels.updateAvailable).toBe(true);
 
     // 3. Save with deploy: true -> triggers dispatch, clears pendingDeploy, updates lastDeploy
@@ -425,7 +431,7 @@ describe("release-channels & version routes", () => {
       new Request("http://localhost/v1/admin/plugins/version", {
         method: "PUT",
         headers: { Authorization: authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ version: "v1.1.0-beta.2", deploy: true }),
+        body: JSON.stringify({ version: "v1.1.0-rc.2", deploy: true }),
       }),
       env,
     );
@@ -434,12 +440,12 @@ describe("release-channels & version routes", () => {
       status: PluginDeployStatusDTO;
       releaseChannels: ReleaseChannelsDTO;
     };
-    expect(storedRinVersion).toBe("1.1.0-beta.2");
+    expect(storedRinVersion).toBe("1.1.0-rc.2");
     expect(dispatchCount).toBe(1);
-    expect(deployBody.status.configuredVersion).toBe("1.1.0-beta.2");
+    expect(deployBody.status.configuredVersion).toBe("1.1.0-rc.2");
     expect(deployBody.status.hasPendingChanges).toBe(false);
     expect(deployBody.status.lastDeploy?.id).toBe(99);
     expect(deployBody.releaseChannels.mode).toBe("pinned");
-    expect(deployBody.releaseChannels.configuredVersion).toBe("1.1.0-beta.2");
+    expect(deployBody.releaseChannels.configuredVersion).toBe("1.1.0-rc.2");
   });
 });

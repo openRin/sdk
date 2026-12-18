@@ -1,0 +1,64 @@
+name: Bug Report / 问题反馈
+description: Report a bug in @openrin/* SDK packages or CLI / 反馈 @openrin/* SDK 或 CLI 的缺陷
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Release Channel / 发布通道
+      description: Which channel are you running? / 你当前使用的是哪个发布通道？
+      options:
+        - release
+        - rc
+        - alpha
+        - nightly
+        - dev (source)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Exact Version or Commit / 具体版本号或提交哈希
+      description: e.g. 1.0.1, 1.0.1-rc.1, or git SHA if building from source / 例如 1.0.1、1.0.1-rc.1 或源码 commit SHA
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: packages
+    attributes:
+      label: Affected Package(s) / 受影响的包
+      placeholder: "@openrin/cli, @openrin/server, @openrin/plugin-modules"
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description & Steps to Reproduce / 问题描述与复现步骤
+      placeholder: |
+        1. Run ...
+        2. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior / 预期行为与实际表现
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs & Environment / 日志与运行环境
+      description: Include error traces, Bun/Node version, and Cloudflare Workers/Wrangler details if applicable.
+      render: text
+    validations:
+      required: false

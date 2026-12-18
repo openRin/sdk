@@ -125,6 +125,9 @@ const {
             @update:model-value="setChannel"
           />
           <span class="rin-text" data-size="xs" data-tone="muted">{{ activeChannelHint }}</span>
+          <span class="rin-text release-source-note" data-size="xs" data-tone="muted">
+            {{ t("adminPlugins.channelDevSourceNote") }}
+          </span>
         </RinColumn>
 
         <RinColumn v-else :gap="1">
@@ -182,6 +185,10 @@ const {
 
 .release-actions {
   padding-top: 0.25rem;
+}
+
+.release-source-note {
+  margin-top: 0.125rem;
 }
 
 @keyframes release-spin {
