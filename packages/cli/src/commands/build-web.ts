@@ -90,6 +90,28 @@ async function writeWranglerConfig(root: string, serverDistDir: string): Promise
   await Bun.write(resolve(serverDistDir, "wrangler.json"), JSON.stringify(output, null, 2));
 }
 
+const STATIC_ASSET_HEADERS = [
+  "/assets/*",
+  "  Cache-Control: public, max-age=31536000, immutable",
+  "",
+  "/fonts/*",
+  "  Cache-Control: public, max-age=31536000, immutable",
+  "",
+].join("\n");
+
+const ADMIN_ASSET_HEADERS = [
+  "/admin/assets/*",
+  "  Cache-Control: public, max-age=31536000, immutable",
+  "",
+  "/admin/*",
+  "  Cache-Control: no-cache, must-revalidate",
+  "",
+].join("\n");
+
+export function formatClientHeaders(hasAdmin: boolean): string {
+  return hasAdmin ? `${STATIC_ASSET_HEADERS}\n${ADMIN_ASSET_HEADERS}` : STATIC_ASSET_HEADERS;
+}
+
 export async function buildWeb(root: string): Promise<void> {
   const rinDir = resolve(root, ".rin");
   const clientDistDir = resolve(rinDir, "dist/web/client");
@@ -152,17 +174,14 @@ export async function buildWeb(root: string): Promise<void> {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Manifest;
   const prodManifest = createAssetManifest(manifest, rinDir);
 
-  if (existsSync(adminDistDir)) {
+  const hasAdminDist = existsSync(adminDistDir);
+  if (hasAdminDist) {
     const embeddedAdminDir = resolve(clientDistDir, "admin");
     rmSync(embeddedAdminDir, { recursive: true, force: true });
     mkdirSync(embeddedAdminDir, { recursive: true });
     cpSync(adminDistDir, embeddedAdminDir, { recursive: true });
-    writeFileSync(
-      resolve(clientDistDir, "_headers"),
-      "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin/*\n  Cache-Control: no-cache, must-revalidate\n",
-      "utf8",
-    );
   }
+  writeFileSync(resolve(clientDistDir, "_headers"), formatClientHeaders(hasAdminDist), "utf8");
 
   await withProductionNodeEnv(() =>
     build({

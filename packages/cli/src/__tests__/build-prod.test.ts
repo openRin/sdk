@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildAdmin } from "../commands/build-admin.ts";
-import { buildWeb } from "../commands/build-web.ts";
+import { buildWeb, formatClientHeaders } from "../commands/build-web.ts";
 import { stripLegacyKatexFonts, stripLegacyKatexFontUrls } from "../lib/vite-prod.ts";
 
 function collectFiles(dir: string): string[] {
@@ -173,6 +174,19 @@ export default {
       expect(woff2Files.length).toBeGreaterThan(0);
       expect(legacyFontFiles).toEqual([]);
 
+      const clientHeaders = readFileSync(resolve(ws, ".rin/dist/web/client/_headers"), "utf8");
+      expect(clientHeaders).toBe(formatClientHeaders(true));
+      expect(clientHeaders).toContain(
+        "/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
+      );
+      expect(clientHeaders).toContain(
+        "/fonts/*\n  Cache-Control: public, max-age=31536000, immutable",
+      );
+      expect(clientHeaders).toContain(
+        "/admin/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
+      );
+      expect(clientHeaders).toContain("/admin/*\n  Cache-Control: no-cache, must-revalidate");
+
       const serverFiles = collectFiles(resolve(ws, ".rin/dist/web/server")).filter((f) =>
         f.endsWith(".js"),
       );
@@ -187,6 +201,50 @@ export default {
       } else {
         process.env.NODE_ENV = prevNodeEnv;
       }
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  test("buildWeb emits Workers Static Assets _headers even without adminDistDir", async () => {
+    const sdkRoot = resolve(import.meta.dir, "../../../..");
+    const ws = mkdtempSync(join(tmpdir(), "rin-web-headers-test-"));
+    try {
+      mkdirSync(resolve(ws, "node_modules/@openrin"), { recursive: true });
+      symlinkSync(
+        resolve(sdkRoot, "packages/jsx"),
+        resolve(ws, "node_modules/@openrin/jsx"),
+        "dir",
+      );
+      const genDir = resolve(ws, ".rin/generated");
+      mkdirSync(genDir, { recursive: true });
+      await Bun.write(resolve(genDir, "main.less"), "body { margin: 0; }\n");
+      await Bun.write(resolve(genDir, "enhancer.ts"), 'console.log("enhancer");\n');
+      await Bun.write(resolve(genDir, "islands-boot.ts"), 'console.log("islands");\n');
+      await Bun.write(
+        resolve(genDir, "plugin-assets.json"),
+        JSON.stringify({ themes: {}, modules: {}, islands: {} }),
+      );
+      await Bun.write(
+        resolve(genDir, "worker-entry.ts"),
+        `export default { fetch() { return new Response("ok"); } };\n`,
+      );
+      await Bun.write(resolve(ws, "wrangler.jsonc"), '{ "name": "web-headers-test" }\n');
+
+      expect(existsSync(resolve(ws, ".rin/dist/admin"))).toBe(false);
+      await buildWeb(ws);
+
+      const headersPath = resolve(ws, ".rin/dist/web/client/_headers");
+      expect(existsSync(headersPath)).toBe(true);
+      const clientHeaders = readFileSync(headersPath, "utf8");
+      expect(clientHeaders).toBe(formatClientHeaders(false));
+      expect(clientHeaders).toContain(
+        "/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
+      );
+      expect(clientHeaders).toContain(
+        "/fonts/*\n  Cache-Control: public, max-age=31536000, immutable",
+      );
+      expect(clientHeaders).not.toContain("/admin/*");
+    } finally {
       rmSync(ws, { recursive: true, force: true });
     }
   });
