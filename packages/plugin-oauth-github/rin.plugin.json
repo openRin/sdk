@@ -3,7 +3,7 @@
   "id": "oauth-github",
   "kind": "plugin",
   "name": "GitHub OAuth",
-  "version": "1.0.1-alpha30",
+  "version": "1.0.1",
   "author": "Rin",
   "description": "GitHub OAuth sign-in and account linking",
   "i18n": {
