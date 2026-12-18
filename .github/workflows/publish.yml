@@ -22,6 +22,11 @@ on:
         type: string
         required: false
         default: ""
+      extra_tags:
+        description: "Optional comma-separated extra npm dist-tags (e.g. release,rc,alpha,nightly)"
+        type: string
+        required: false
+        default: ""
       dry_run:
         description: "Run npm publish --dry-run without publishing"
         type: boolean
@@ -62,6 +67,7 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_EXTRA_TAGS: ${{ inputs.extra_tags }}
         run: |
           PKG_VER=$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')
           BASE_VER="${PKG_VER%%-*}"
@@ -162,6 +168,32 @@ jobs:
                 ;;
             esac
 
+            if [ -n "${INPUT_EXTRA_TAGS}" ]; then
+              EXTRA_TAGS=$(bun -e '
+                const distTag = process.argv[1];
+                const raw = [process.argv[2], process.argv[3]].join(",");
+                const forbidden = new Set(["dev", "beta"]);
+                const result: string[] = [];
+                const seen = new Set<string>();
+                for (const part of raw.split(",")) {
+                  const tag = part.trim();
+                  if (!tag) continue;
+                  if (forbidden.has(tag.toLowerCase())) {
+                    console.error(`::error::Unsupported dist-tag "${tag}" in extra_tags: dev and beta channels are not allowed.`);
+                    process.exit(1);
+                  }
+                  if (!/^[A-Za-z0-9._-]+$/.test(tag)) {
+                    console.error(`::error::Invalid dist-tag "${tag}" in extra_tags.`);
+                    process.exit(1);
+                  }
+                  if (tag === distTag || seen.has(tag)) continue;
+                  seen.add(tag);
+                  result.push(tag);
+                }
+                console.log(result.join(","));
+              ' "${DIST_TAG}" "${EXTRA_TAGS}" "${INPUT_EXTRA_TAGS}")
+            fi
+
             CLEAN_INPUT_VER="${INPUT_VERSION#v}"
             if [ -n "${CLEAN_INPUT_VER}" ]; then
               if [[ "${CLEAN_INPUT_VER}" == *-dev* ]]; then
@@ -246,6 +278,7 @@ jobs:
           DISPATCH_TOKEN: ${{ secrets.RIN_DISPATCH_TOKEN }}
           CHANNEL: ${{ steps.resolve.outputs.channel }}
           DIST_TAG: ${{ steps.resolve.outputs.dist_tag }}
+          EXTRA_TAGS: ${{ steps.resolve.outputs.extra_tags }}
           SDK_VERSION: ${{ steps.resolve.outputs.published_version }}
         run: |
           if [ -z "${DISPATCH_TOKEN}" ]; then
@@ -257,4 +290,4 @@ jobs:
             -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/openRin/Rin/dispatches" \
-            -d "$(jq -nc --arg ch "$CHANNEL" --arg tag "$DIST_TAG" --arg ver "$SDK_VERSION" '{event_type:"sdk-published",client_payload:{channel:$ch,dist_tag:$tag,sdk_version:$ver}}')"
+            -d "$(jq -nc --arg ch "$CHANNEL" --arg tag "$DIST_TAG" --arg extra "$EXTRA_TAGS" --arg ver "$SDK_VERSION" '{event_type:"sdk-published",client_payload:{channel:$ch,dist_tag:$tag,extra_tags:$extra,sdk_version:$ver}}')"

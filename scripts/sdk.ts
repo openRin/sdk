@@ -796,9 +796,11 @@ async function publishAllSdks(args: string[]) {
     ) as PublishPackageJson;
 
     let publishedOrExists = false;
+    let skippedExisting = false;
     if (skipExisting && isAlreadyPublished(pkg.name, pkg.version)) {
       console.log(`Skipping ${pkg.name}@${pkg.version} (already published)`);
       publishedOrExists = true;
+      skippedExisting = true;
     } else {
       const cmd = ["npm", "publish", "--access", "public", "--tag", distTag];
       if (dryRun) cmd.push("--dry-run");
@@ -818,19 +820,21 @@ async function publishAllSdks(args: string[]) {
         ) {
           console.log(`Skipping ${pkg.name}@${pkg.version} (already published on registry)`);
           publishedOrExists = true;
+          skippedExisting = true;
         } else {
           throw err;
         }
       }
     }
 
-    if (publishedOrExists && extraTags.size > 0) {
-      for (const extraTag of extraTags) {
-        const tagCmd = ["npm", "dist-tag", "add", `${pkg.name}@${pkg.version}`, extraTag];
+    const tagsToAdd = skippedExisting ? new Set([distTag, ...extraTags]) : extraTags;
+    if (publishedOrExists && tagsToAdd.size > 0) {
+      for (const tag of tagsToAdd) {
+        const tagCmd = ["npm", "dist-tag", "add", `${pkg.name}@${pkg.version}`, tag];
         if (dryRun) {
           console.log(`[dry-run] ${tagCmd.join(" ")}`);
         } else {
-          console.log(`Tagging ${pkg.name}@${pkg.version} as "${extraTag}"...`);
+          console.log(`Tagging ${pkg.name}@${pkg.version} as "${tag}"...`);
           const out = runOrThrow(tagCmd, distDir);
           if (out.trim()) console.log(out.trim());
         }
