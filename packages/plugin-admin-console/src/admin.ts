@@ -1,7 +1,7 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { LayoutDashboard, Settings } from "lucide-vue-next";
-import AdminSystemNotices from "./AdminSystemNotices.vue";
-import GeneralSettingsSection from "./GeneralSettingsSection.vue";
+import AdminSystemNotices from "./admin/AdminSystemNotices.vue";
+import GeneralSettingsSection from "./admin/GeneralSettingsSection.vue";
 
 export const adminConsoleAdminPlugin = defineAdminPlugin({
   id: "admin-console",
@@ -12,7 +12,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "",
         name: "dashboard",
-        component: () => import("./DashboardPage.vue"),
+        component: () => import("./admin/DashboardPage.vue"),
         meta: {
           titleKey: "admin.dashboard",
           skeleton: "dashboard",
@@ -23,7 +23,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "/settings",
         name: "settings",
-        component: () => import("./SettingsPage.vue"),
+        component: () => import("./admin/SettingsPage.vue"),
         meta: {
           titleKey: "admin.settings",
           adminOnly: true,

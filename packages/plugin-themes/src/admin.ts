@@ -1,7 +1,7 @@
-import "./themes.less";
+import "./admin/themes.less";
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { Palette } from "lucide-vue-next";
-import ActiveThemeWidget from "./ActiveThemeWidget.vue";
+import ActiveThemeWidget from "./admin/ActiveThemeWidget.vue";
 
 export default defineAdminPlugin({
   id: "themes",
@@ -23,7 +23,7 @@ export default defineAdminPlugin({
       admin.addRoute({
         name: "themes",
         path: "/themes",
-        component: () => import("./ThemesPage.vue"),
+        component: () => import("./admin/ThemesPage.vue"),
         meta: {
           titleKey: "admin.themes",
           adminOnly: true,

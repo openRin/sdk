@@ -10,10 +10,10 @@ import {
   RinRow,
 } from "@openrin/ui";
 import { Github, Package, Search, Trash2, X } from "lucide-vue-next";
+import PluginManageDialog from "../plugin-deploy/PluginManageDialog.vue";
 import ModulePluginRow from "./ModulePluginRow.vue";
 import PluginConfigDialog from "./PluginConfigDialog.vue";
 import PluginPurgeDialog from "./PluginPurgeDialog.vue";
-import PluginManageDialog from "./plugin-deploy/PluginManageDialog.vue";
 import { useModulesPage } from "./use-modules-page.ts";
 
 const {

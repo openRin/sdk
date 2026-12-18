@@ -21,11 +21,11 @@ import {
   Rocket,
   Settings2,
 } from "lucide-vue-next";
-import AddPluginRepoDialog from "./plugin-deploy/AddPluginRepoDialog.vue";
-import DeployTargetDialog from "./plugin-deploy/DeployTargetDialog.vue";
-import GitHubAppCreateDialog from "./plugin-deploy/GitHubAppCreateDialog.vue";
-import { isBuiltinPluginSpec, splitRepoSpec } from "./plugin-deploy/helpers.ts";
-import PluginSetupStepper from "./plugin-deploy/PluginSetupStepper.vue";
+import AddPluginRepoDialog from "../plugin-deploy/AddPluginRepoDialog.vue";
+import DeployTargetDialog from "../plugin-deploy/DeployTargetDialog.vue";
+import GitHubAppCreateDialog from "../plugin-deploy/GitHubAppCreateDialog.vue";
+import { isBuiltinPluginSpec, splitRepoSpec } from "../plugin-deploy/helpers.ts";
+import PluginSetupStepper from "../plugin-deploy/PluginSetupStepper.vue";
 import { usePluginDeploy } from "./use-plugin-deploy.ts";
 
 const emit = defineEmits<{

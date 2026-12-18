@@ -2,7 +2,7 @@
 import { useAdminI18n } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import { RinDialog } from "@openrin/ui";
-import PluginDeploySection from "../PluginDeploySection.vue";
+import PluginDeploySection from "../admin/PluginDeploySection.vue";
 
 const open = defineModel<boolean>("open", { default: false });
 

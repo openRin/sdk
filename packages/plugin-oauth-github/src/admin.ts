@@ -1,5 +1,5 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
-import OAuthSettingsSection from "./OAuthSettingsSection.vue";
+import OAuthSettingsSection from "./admin/OAuthSettingsSection.vue";
 
 export const oauthGithubAdminPlugin = defineAdminPlugin({
   id: "oauth-github",

@@ -1,5 +1,5 @@
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
-import { oauthSettingsSection } from "./settings.ts";
+import { oauthSettingsSection } from "./server/settings.ts";
 
 export const oauthGithubServerPlugin = defineServerPlugin({
   id: "oauth-github",
@@ -10,7 +10,9 @@ export const oauthGithubServerPlugin = defineServerPlugin({
   apply(ctx) {
     const router = ctx.require("router");
     ctx.onDispose(
-      router.lazy("/v1/auth/oauth", () => import("./oauth.ts").then((m) => m.createOAuthRoutes())),
+      router.lazy("/v1/auth/oauth", () =>
+        import("./server/oauth.ts").then((m) => m.createOAuthRoutes()),
+      ),
     );
     ctx.on("admin:settings-sections", (sections) => [...sections, oauthSettingsSection]);
   },

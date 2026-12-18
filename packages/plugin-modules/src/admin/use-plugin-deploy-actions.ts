@@ -3,8 +3,8 @@ import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import { confirmDialog, type RinDropdownMenuItem, toast } from "@openrin/ui";
 import { ExternalLink, Trash2 } from "lucide-vue-next";
 import { computed, type Ref } from "vue";
+import { buildRepoGitHubUrl, isBuiltinPluginSpec } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
-import { buildRepoGitHubUrl, isBuiltinPluginSpec } from "./plugin-deploy/helpers.ts";
 
 export function createDeployRunHelpers(deps: {
   t: (key: string, params?: Record<string, string | number>) => string;

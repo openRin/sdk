@@ -8,7 +8,7 @@ import { NOTIFICATIONS_MIGRATIONS } from "../migrations.ts";
 import { cloudflareEmailProvider } from "../providers/cloudflare-email.ts";
 import { resendEmailProvider } from "../providers/resend.ts";
 import { webhookProvider } from "../providers/webhook.ts";
-import { renderNotificationTemplate } from "../templates.ts";
+import { renderNotificationTemplate } from "../server/templates.ts";
 import { createSqliteD1Mock } from "./d1-mock.ts";
 import { createMockTaskQueue, drainMockTaskQueue, TEST_BUILTIN_PLUGINS } from "./test-helpers.ts";
 

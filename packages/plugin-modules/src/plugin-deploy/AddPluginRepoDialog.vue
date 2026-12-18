@@ -3,7 +3,7 @@ import { toastApiError, useAdminI18n } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import { RinButton, RinColumn, RinDialog, RinRow, RinTextarea, toast } from "@openrin/ui";
 import { ref } from "vue";
-import { pluginDeployApi } from "../deploy-api.ts";
+import { pluginDeployApi } from "../admin/deploy-api.ts";
 
 const open = defineModel<boolean>("open", { default: false });
 

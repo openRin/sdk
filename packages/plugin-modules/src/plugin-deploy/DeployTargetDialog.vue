@@ -12,7 +12,7 @@ import {
   toast,
 } from "@openrin/ui";
 import { computed, ref, watch } from "vue";
-import { pluginDeployApi } from "../deploy-api.ts";
+import { pluginDeployApi } from "../admin/deploy-api.ts";
 
 const open = defineModel<boolean>("open", { default: false });
 

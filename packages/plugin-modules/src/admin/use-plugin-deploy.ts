@@ -4,8 +4,8 @@ import { confirmDialog, type RinDropdownMenuItem, toast } from "@openrin/ui";
 import { ExternalLink, Settings2, Unplug } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { submitManifestForm } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
-import { submitManifestForm } from "./plugin-deploy/helpers.ts";
 import { createDeployRunHelpers } from "./use-plugin-deploy-actions.ts";
 
 export function usePluginDeploy(onEmit: {

@@ -3,12 +3,15 @@ import { defineServerPlugin } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "@openrin/server";
 import { createJsonSettingsSection } from "@openrin/server/settings";
 import { DEFAULT_WEBHOOK_CONFIG, type StoredWebhookConfig } from "@openrin/server/settings-store";
-import { dispatchNotificationEvent, dispatchSingleChannelNotification } from "./dispatcher.ts";
-import { BUILTIN_NOTIFICATION_EVENTS } from "./events.ts";
 import { NOTIFICATIONS_MIGRATIONS } from "./migrations.ts";
 import { cloudflareEmailProvider } from "./providers/cloudflare-email.ts";
 import { resendEmailProvider } from "./providers/resend.ts";
 import { webhookProvider } from "./providers/webhook.ts";
+import {
+  dispatchNotificationEvent,
+  dispatchSingleChannelNotification,
+} from "./server/dispatcher.ts";
+import { BUILTIN_NOTIFICATION_EVENTS } from "./server/events.ts";
 
 export { NOTIFICATIONS_MIGRATIONS };
 
@@ -61,7 +64,7 @@ export const notificationsServerPlugin = defineServerPlugin({
 
     ctx.onDispose(
       router.lazy("/v1/admin/notifications", () =>
-        import("./routes.ts").then((m) => m.createNotificationsRoutes(notifier)),
+        import("./server/routes.ts").then((m) => m.createNotificationsRoutes(notifier)),
       ),
     );
 

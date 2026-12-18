@@ -21,7 +21,7 @@ export default defineAdminPlugin({
       admin.addRoute({
         name: "modules",
         path: "/modules",
-        component: () => import("./ModulesPage.vue"),
+        component: () => import("./admin/ModulesPage.vue"),
         meta: {
           titleKey: "admin.modules",
           adminOnly: true,

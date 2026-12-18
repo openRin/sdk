@@ -1,6 +1,6 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { KeyRound, UserCog } from "lucide-vue-next";
-import SidebarUserFooter from "./SidebarUserFooter.vue";
+import SidebarUserFooter from "./admin/SidebarUserFooter.vue";
 
 export const authAdminPlugin = defineAdminPlugin({
   id: "auth",
@@ -11,21 +11,21 @@ export const authAdminPlugin = defineAdminPlugin({
       admin.addRootRoute({
         path: "/login",
         name: "login",
-        component: () => import("./LoginPage.vue"),
+        component: () => import("./admin/LoginPage.vue"),
       }),
     );
     ctx.onDispose(
       admin.addRootRoute({
         path: "/setup",
         name: "setup",
-        component: () => import("./SetupPage.vue"),
+        component: () => import("./admin/SetupPage.vue"),
       }),
     );
     ctx.onDispose(
       admin.addRoute({
         path: "/users",
         name: "users",
-        component: () => import("./UsersPage.vue"),
+        component: () => import("./admin/UsersPage.vue"),
         meta: { adminOnly: true, titleKey: "admin.users", skeleton: "list" },
       }),
     );
@@ -33,7 +33,7 @@ export const authAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "/tokens",
         name: "tokens",
-        component: () => import("./TokensPage.vue"),
+        component: () => import("./admin/TokensPage.vue"),
         meta: { titleKey: "admin.tokens", skeleton: "list" },
       }),
     );

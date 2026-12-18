@@ -1,6 +1,6 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { Bell } from "lucide-vue-next";
-import "./notifications.less";
+import "./admin/notifications.less";
 
 export const notificationsAdminPlugin = defineAdminPlugin({
   id: "notifications",
@@ -11,7 +11,7 @@ export const notificationsAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "/notifications",
         name: "notifications",
-        component: () => import("./NotificationsPage.vue"),
+        component: () => import("./admin/NotificationsPage.vue"),
         meta: { titleKey: "admin.notifications", skeleton: "list" },
       }),
     );

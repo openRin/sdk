@@ -10,16 +10,20 @@ export const authServerPlugin = defineServerPlugin({
   apply(ctx) {
     const router = ctx.require("router");
     ctx.onDispose(
-      router.lazy("/v1/auth", () => import("./auth.ts").then((m) => m.createAuthRoutes())),
+      router.lazy("/v1/auth", () => import("./server/auth.ts").then((m) => m.createAuthRoutes())),
     );
     ctx.onDispose(
-      router.lazy("/v1/tokens", () => import("./tokens.ts").then((m) => m.createTokenRoutes())),
+      router.lazy("/v1/tokens", () =>
+        import("./server/tokens.ts").then((m) => m.createTokenRoutes()),
+      ),
     );
     ctx.onDispose(
-      router.lazy("/v1/users", () => import("./users.ts").then((m) => m.createUserRoutes())),
+      router.lazy("/v1/users", () => import("./server/users.ts").then((m) => m.createUserRoutes())),
     );
     ctx.onDispose(
-      router.lazy("/v1/setup", () => import("./setup.ts").then((m) => m.createSetupRoutes())),
+      router.lazy("/v1/setup", () =>
+        import("./server/setup.ts").then((m) => m.createSetupRoutes()),
+      ),
     );
 
     ctx.inject(["cron"], (cronCtx) => {
