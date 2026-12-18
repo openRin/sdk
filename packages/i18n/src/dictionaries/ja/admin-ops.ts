@@ -138,7 +138,6 @@ const _ja_admin_ops = {
     runSuccess: "成功",
     runFailure: "失敗",
     versionTitle: "リリースチャネルとバージョン",
-    versionCurrentLabel: "現在",
     versionUpToDate: "最新です",
     versionUpdateAvailable: "アップデート可能 · v{{version}}",
     versionCheckUpdates: "更新を確認",
@@ -171,6 +170,8 @@ const _ja_admin_ops = {
     versionDeployConfirmDesc:
       "RIN_VERSION を更新し、{{current}} → {{target}} へ再デプロイしますか？",
     versionDeployedToast: "バージョン設定を更新し、デプロイを起動しました",
+    versionDisconnectedHint:
+      "下の GitHub App を接続するとワンクリックで更新できます。手動の場合はリポジトリ変数 RIN_VERSION={{version}} を設定してください。",
   },
 } as const;
 

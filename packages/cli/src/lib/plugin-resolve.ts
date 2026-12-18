@@ -95,7 +95,7 @@ export function resolveNpmPluginRoot(
   throw new Error(`NPM plugin "${packageName}" not found or missing rin.plugin.json`);
 }
 
-function readPackageVersion(pkgJsonPath: string): string | null {
+export function readPackageVersion(pkgJsonPath: string): string | null {
   try {
     if (!existsSync(pkgJsonPath)) return null;
     const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { version?: unknown };

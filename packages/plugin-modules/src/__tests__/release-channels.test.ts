@@ -15,6 +15,7 @@ import {
   fetchNpmDistTags,
   mapNpmDistTags,
 } from "../deploy/npm-dist-tags.ts";
+import { resolveChannelPreview } from "../plugin-deploy/helpers.ts";
 import { modulesServerPlugin } from "../server.ts";
 
 const originalFetch = globalThis.fetch;
@@ -274,6 +275,74 @@ describe("npm-dist-tags resolution and caching", () => {
     expect(pinned.configuredVersion).toBe("1.2.3");
     expect(pinned.targetVersion).toBe("1.2.3");
     expect(pinned.updateAvailable).toBe(true);
+  });
+
+  test("resolveChannelPreview recomputes target version and badges live across channel switches", () => {
+    const channels = {
+      release: "1.0.0",
+      alpha: "1.0.1-alpha27",
+      nightly: "1.0.1-nightly.20261218",
+    };
+
+    expect(
+      resolveChannelPreview({
+        mode: "channel",
+        selectedChannel: "release",
+        pinnedVersion: "",
+        currentVersion: "1.0.1-alpha27",
+        channels,
+      }),
+    ).toEqual({
+      targetVersion: "1.0.0",
+      updateAvailable: true,
+      upToDate: false,
+      effectiveSpec: "release",
+    });
+
+    expect(
+      resolveChannelPreview({
+        mode: "channel",
+        selectedChannel: "alpha",
+        pinnedVersion: "",
+        currentVersion: "1.0.1-alpha27",
+        channels,
+      }),
+    ).toEqual({
+      targetVersion: "1.0.1-alpha27",
+      updateAvailable: false,
+      upToDate: true,
+      effectiveSpec: "alpha",
+    });
+
+    expect(
+      resolveChannelPreview({
+        mode: "channel",
+        selectedChannel: "rc",
+        pinnedVersion: "",
+        currentVersion: "1.0.1-alpha27",
+        channels,
+      }),
+    ).toEqual({
+      targetVersion: null,
+      updateAvailable: false,
+      upToDate: false,
+      effectiveSpec: "rc",
+    });
+
+    expect(
+      resolveChannelPreview({
+        mode: "pinned",
+        selectedChannel: "alpha",
+        pinnedVersion: "1.0.2",
+        currentVersion: "1.0.1-alpha27",
+        channels,
+      }),
+    ).toEqual({
+      targetVersion: "1.0.2",
+      updateAvailable: true,
+      upToDate: false,
+      effectiveSpec: "1.0.2",
+    });
   });
 });
 

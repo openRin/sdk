@@ -882,4 +882,101 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("syncPlugins prefers sibling package.json version over stale rin.plugin.json version for plugins and themes", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-plugin-version-test-"));
+    try {
+      await Bun.write(
+        resolve(ws, "package.json"),
+        JSON.stringify({ name: "ver-test-app", version: "0.1.0" }),
+      );
+
+      // 1) Plugin with sibling package.json version 1.2.3-rc.1 and stale manifest version 1.0.0
+      const pkgPluginDir = resolve(ws, "plugins/auth-demo");
+      mkdirSync(resolve(pkgPluginDir, "src"), { recursive: true });
+      await Bun.write(
+        resolve(pkgPluginDir, "package.json"),
+        JSON.stringify({ name: "@openrin/plugin-auth-demo", version: "1.2.3-rc.1" }),
+      );
+      await Bun.write(
+        resolve(pkgPluginDir, "rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "auth-demo",
+          kind: "plugin",
+          name: "Auth Demo",
+          version: "1.0.0",
+          server: "./src/server.ts",
+        }),
+      );
+      await Bun.write(
+        resolve(pkgPluginDir, "src/server.ts"),
+        "export default { id: 'auth-demo' };\n",
+      );
+
+      // 2) Plugin without sibling package.json falls back to rin.plugin.json version
+      const fallbackPluginDir = resolve(ws, "plugins/no-pkg");
+      mkdirSync(resolve(fallbackPluginDir, "src"), { recursive: true });
+      await Bun.write(
+        resolve(fallbackPluginDir, "rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "no-pkg",
+          kind: "plugin",
+          name: "No Pkg",
+          version: "0.9.5",
+          server: "./src/server.ts",
+        }),
+      );
+      await Bun.write(
+        resolve(fallbackPluginDir, "src/server.ts"),
+        "export default { id: 'no-pkg' };\n",
+      );
+
+      // 3) Theme with sibling package.json version 2.4.0-alpha.5 and stale manifest version 1.0.0
+      const themeDir = resolve(ws, "plugins/demo-theme");
+      mkdirSync(resolve(themeDir, "src"), { recursive: true });
+      await Bun.write(
+        resolve(themeDir, "package.json"),
+        JSON.stringify({ name: "@openrin/theme-demo", version: "2.4.0-alpha.5" }),
+      );
+      await Bun.write(
+        resolve(themeDir, "rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "demo-theme",
+          kind: "theme",
+          name: "Demo Theme",
+          version: "1.0.0",
+          entry: "./src/index.ts",
+        }),
+      );
+      await Bun.write(
+        resolve(themeDir, "src/index.ts"),
+        "export const themeMeta = { id: 'demo-theme', name: 'Demo Theme', version: '1.0.0' };\nexport default {};\n",
+      );
+
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: {
+          plugins: ["plugins/auth-demo", "plugins/no-pkg", "plugins/demo-theme"],
+        },
+      });
+
+      const serverPluginsTs = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
+      expect(serverPluginsTs).toContain('"id":"auth-demo"');
+      expect(serverPluginsTs).toContain('"version":"1.2.3-rc.1"');
+      expect(serverPluginsTs).not.toContain(
+        '"id":"auth-demo","name":"Auth Demo","description":"","version":"1.0.0"',
+      );
+      expect(serverPluginsTs).toContain('"id":"no-pkg"');
+      expect(serverPluginsTs).toContain('"version":"0.9.5"');
+
+      const ssrPluginsTs = readFileSync(resolve(ws, ".rin/generated/ssr-plugins.ts"), "utf8");
+      expect(ssrPluginsTs).toContain('id: "demo-theme", version: "2.4.0-alpha.5"');
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

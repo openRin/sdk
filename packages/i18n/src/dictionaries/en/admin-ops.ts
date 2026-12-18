@@ -137,7 +137,6 @@ export const en_admin_ops = {
     runSuccess: "Deployed",
     runFailure: "Failed",
     versionTitle: "Release Channel & Version",
-    versionCurrentLabel: "Current",
     versionUpToDate: "Up to date",
     versionUpdateAvailable: "Update available · v{{version}}",
     versionCheckUpdates: "Check updates",
@@ -167,5 +166,7 @@ export const en_admin_ops = {
     versionDeployConfirmTitle: "Confirm Version Deployment",
     versionDeployConfirmDesc: "Update RIN_VERSION and redeploy from {{current}} to {{target}}?",
     versionDeployedToast: "Version updated and deployment triggered",
+    versionDisconnectedHint:
+      "Connect GitHub App below for 1-click upgrades, or set repository variable RIN_VERSION={{version}} manually.",
   },
 } as const;

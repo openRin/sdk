@@ -1,6 +1,6 @@
 {
   "name": "@openrin/admin-ui",
-  "version": "1.0.1-alpha27",
+  "version": "1.0.1-alpha28",
   "description": "Reusable Admin SPA Vue 3 layout, list, batch, slot, and schema-form components for Rin.",
   "license": "MIT",
   "repository": {

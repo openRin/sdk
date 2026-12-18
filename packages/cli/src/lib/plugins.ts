@@ -5,6 +5,7 @@ import { loadRinAppConfig, type RinAppConfig } from "../config.ts";
 import { assertNoBareUiStyleImport } from "./css-guard.ts";
 import {
   collectCombinedPluginSpecs,
+  readPackageVersion,
   resolveOptionalPluginFile,
   resolvePluginRoot,
   toImportSpecifier,
@@ -96,7 +97,8 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
       const issues = parsed.issues.map((issue) => issue.message).join("; ");
       throw new Error(`Invalid rin.plugin.json in "${spec.raw}": ${issues}`);
     }
-    const manifest = parsed.output;
+    const pkgVersion = readPackageVersion(resolve(pluginRoot, "package.json"));
+    const manifest = pkgVersion ? { ...parsed.output, version: pkgVersion } : parsed.output;
 
     let styleRel: string | undefined;
     if (manifest.styles) {

@@ -11,6 +11,7 @@ import {
   isReleaseChannelValue,
   normalizePinnedSemver,
   RELEASE_CHANNEL_KEYS,
+  resolveChannelPreview,
 } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
 
@@ -28,8 +29,10 @@ export function useReleaseChannel(deps: {
   const mode = ref<"channel" | "pinned">("channel");
   const selectedChannel = ref<ReleaseChannel>("release");
   const pinnedVersion = ref("");
+  let draftInitialized = false;
 
   const syncDraft = (dto: ReleaseChannelsDTO) => {
+    draftInitialized = true;
     mode.value = dto.mode;
     const cfg = dto.configuredVersion;
     if (dto.mode === "pinned" && cfg) {
@@ -41,12 +44,14 @@ export function useReleaseChannel(deps: {
   };
   if (cached) syncDraft(cached);
 
-  async function load(refresh = false) {
+  async function load(refresh = false, forceSyncDraft = false) {
     if (refresh) refreshing.value = true;
     try {
       const res = await pluginDeployApi.getReleaseChannels(refresh);
       info.value = res;
-      syncDraft(res);
+      if (!draftInitialized || forceSyncDraft) {
+        syncDraft(res);
+      }
       if (refresh) {
         toast[res.fetchError ? "error" : "success"](
           res.fetchError
@@ -63,7 +68,7 @@ export function useReleaseChannel(deps: {
   }
 
   onMounted(() => void load(false));
-  watch(deps.connected, (next, prev) => next && !prev && void load(false));
+  watch(deps.connected, (next, prev) => next && !prev && void load(false, true));
 
   const normalizedPinned = computed(() => normalizePinnedSemver(pinnedVersion.value));
   const pinnedError = computed(() =>
@@ -73,6 +78,16 @@ export function useReleaseChannel(deps: {
   );
   const draftSpec = computed(() =>
     mode.value === "channel" ? selectedChannel.value : normalizedPinned.value || null,
+  );
+  const preview = computed(() =>
+    resolveChannelPreview({
+      mode: mode.value,
+      selectedChannel: selectedChannel.value,
+      pinnedVersion: normalizedPinned.value,
+      currentVersion: info.value?.currentVersion ?? "",
+      channels: info.value?.channels ?? {},
+      fetchError: info.value?.fetchError,
+    }),
   );
   const isDirty = computed(() =>
     Boolean(
@@ -101,7 +116,7 @@ export function useReleaseChannel(deps: {
     Boolean(
       deps.connected.value &&
         draftSpec.value &&
-        (info.value?.updateAvailable || isDirty.value) &&
+        (preview.value.updateAvailable || isDirty.value) &&
         !busy.value,
     ),
   );
@@ -154,9 +169,13 @@ export function useReleaseChannel(deps: {
     modeOptions,
     channelOptions,
     activeChannelHint,
+    effectiveTargetVersion: computed(() => preview.value.targetVersion),
+    effectiveUpdateAvailable: computed(() => preview.value.updateAvailable),
+    effectiveUpToDate: computed(() => preview.value.upToDate),
+    effectiveSpec: computed(() => preview.value.effectiveSpec),
     canSave,
     canDeploy,
-    load,
+    load: (refresh = false) => load(refresh, false),
     setMode: (v: string) => {
       mode.value = v === "pinned" ? "pinned" : "channel";
     },

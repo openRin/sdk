@@ -131,7 +131,6 @@ const _zh_CN_admin_ops = {
     runSuccess: "部署成功",
     runFailure: "部署失败",
     versionTitle: "发布通道与版本",
-    versionCurrentLabel: "当前版本",
     versionUpToDate: "已是最新",
     versionUpdateAvailable: "有可用更新 · v{{version}}",
     versionCheckUpdates: "检查更新",
@@ -162,6 +161,8 @@ const _zh_CN_admin_ops = {
     versionDeployConfirmDesc:
       "将更新 RIN_VERSION 并触发重新部署：{{current}} → {{target}}，确认继续吗？",
     versionDeployedToast: "已更新版本配置并触发部署",
+    versionDisconnectedHint:
+      "连接下方 GitHub App 即可一键升级，或手动将仓库变量设为 RIN_VERSION={{version}}。",
   },
 } as const;
 

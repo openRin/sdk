@@ -219,6 +219,13 @@ function copyPluginManifest(pkgDir: string, distDir: string) {
   const manifestPath = resolve(pkgDir, "rin.plugin.json");
   if (!existsSync(manifestPath)) return;
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+  const pkgJsonPath = resolve(pkgDir, "package.json");
+  if (existsSync(pkgJsonPath)) {
+    const pkgJson = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { version?: unknown };
+    if (typeof pkgJson.version === "string" && pkgJson.version.trim()) {
+      manifest.version = pkgJson.version.trim();
+    }
+  }
   const rewriteRel = (v: unknown) =>
     typeof v === "string" ? v.replace(/^\.\/src\//, "./").replace(/\.(ts|tsx)$/, ".js") : v;
   for (const key of [
@@ -821,6 +828,21 @@ function bumpAllVersions(nextVersion: string | undefined) {
     const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
     pkg.version = clean;
     writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    const manifestPath = resolve(WORKSPACE_ROOT, "packages", dir, "rin.plugin.json");
+    if (existsSync(manifestPath)) {
+      const rawManifest = readFileSync(manifestPath, "utf8");
+      if (/"version"\s*:\s*"[^"]*"/.test(rawManifest)) {
+        writeFileSync(
+          manifestPath,
+          rawManifest.replace(/"version"\s*:\s*"[^"]*"/, `"version": ${JSON.stringify(clean)}`),
+        );
+      } else {
+        const manifest = JSON.parse(rawManifest) as Record<string, unknown>;
+        manifest.version = clean;
+        writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      }
+    }
   }
   console.log(
     `Updated lockstep version to ${clean} across root + ${SDK_PACKAGE_DIRS.length} packages.`,

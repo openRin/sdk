@@ -179,7 +179,10 @@ export async function writeGeneratedPluginFiles(
               item.metaImport !== item.entryImport
                 ? `themeMeta${idx}`
                 : `(themeEntry${idx} as { meta?: ThemeMetadata }).meta ?? themeEntry${idx}`;
-            return `((meta) => ({ ...meta, id: ${JSON.stringify(item.manifest.id)}, ...(meta.i18n || ${JSON.stringify(item.manifest.i18n ?? null)} ? { i18n: { ...(${JSON.stringify(item.manifest.i18n ?? {})}), ...(meta.i18n ?? {}) } } : {}) }))(((${metaVar}) as { themeMeta?: ThemeMetadata; default?: ThemeMetadata }).themeMeta ?? ((${metaVar}) as { default?: ThemeMetadata }).default ?? (${metaVar} as ThemeMetadata))`;
+            const versionOverride = item.manifest.version
+              ? ` version: ${JSON.stringify(item.manifest.version)},`
+              : "";
+            return `((meta) => ({ ...meta, id: ${JSON.stringify(item.manifest.id)},${versionOverride} ...(meta.i18n || ${JSON.stringify(item.manifest.i18n ?? null)} ? { i18n: { ...(${JSON.stringify(item.manifest.i18n ?? {})}), ...(meta.i18n ?? {}) } } : {}) }))(((${metaVar}) as { themeMeta?: ThemeMetadata; default?: ThemeMetadata }).themeMeta ?? ((${metaVar}) as { default?: ThemeMetadata }).default ?? (${metaVar} as ThemeMetadata))`;
           })
           .join(", ")}];`,
   );

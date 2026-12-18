@@ -36,6 +36,10 @@ const {
   modeOptions,
   channelOptions,
   activeChannelHint,
+  effectiveTargetVersion,
+  effectiveUpdateAvailable,
+  effectiveUpToDate,
+  effectiveSpec,
   canSave,
   canDeploy,
   setMode,
@@ -51,43 +55,19 @@ const {
 </script>
 
 <template>
-  <div v-if="!loading && info && !props.connected" class="release-readonly-pill">
-    <RinRow :gap="3" align="center" justify="between" wrap>
-      <RinRow :gap="2" align="center" wrap>
-        <Tag :size="14" class="release-icon" />
-        <span class="rin-text" data-size="xs" data-tone="muted">
-          {{ t("adminPlugins.versionCurrentLabel") }}
-        </span>
-        <RinBadge v-if="info.currentVersion" tone="muted">v{{ info.currentVersion }}</RinBadge>
-        <RinBadge v-if="info.updateAvailable && info.targetVersion" tone="accent">
-          {{ t("adminPlugins.versionUpdateAvailable", { version: info.targetVersion }) }}
-        </RinBadge>
-        <RinBadge v-else-if="info.currentVersion && !info.fetchError" tone="success">
-          {{ t("adminPlugins.versionUpToDate") }}
-        </RinBadge>
-      </RinRow>
-      <RinButton size="sm" variant="ghost" :disabled="refreshing" @click="load(true)">
-        <RefreshCw :size="14" :class="{ 'release-spin': refreshing }" />
-        <span>{{
-          refreshing ? t("adminPlugins.versionChecking") : t("adminPlugins.versionCheckUpdates")
-        }}</span>
-      </RinButton>
-    </RinRow>
-  </div>
-
-  <div v-else-if="!loading && props.connected" class="release-card">
+  <div v-if="!loading && (info || props.connected)" class="release-card">
     <RinColumn :gap="3">
       <RinRow :gap="3" align="center" justify="between" wrap>
         <RinRow :gap="2" align="center" wrap>
-          <Tag :size="16" class="release-icon" />
+          <Tag :size="15" class="release-icon" />
           <h2 class="rin-text" data-size="sm" data-weight="semibold">
             {{ t("adminPlugins.versionTitle") }}
           </h2>
           <RinBadge v-if="info?.currentVersion" tone="muted">v{{ info.currentVersion }}</RinBadge>
-          <RinBadge v-if="info?.updateAvailable && info.targetVersion" tone="accent">
-            {{ t("adminPlugins.versionUpdateAvailable", { version: info.targetVersion }) }}
+          <RinBadge v-if="effectiveUpdateAvailable && effectiveTargetVersion" tone="accent">
+            {{ t("adminPlugins.versionUpdateAvailable", { version: effectiveTargetVersion }) }}
           </RinBadge>
-          <RinBadge v-else-if="info?.currentVersion && !info.fetchError" tone="success">
+          <RinBadge v-else-if="effectiveUpToDate" tone="success">
             {{ t("adminPlugins.versionUpToDate") }}
           </RinBadge>
         </RinRow>
@@ -104,71 +84,77 @@ const {
         {{ t("adminPlugins.versionFetchError", { error: info.fetchError }) }}
       </span>
 
-      <RinColumn :gap="3">
-        <div class="release-mode-row">
-          <RinSegmented
-            :model-value="mode"
-            :options="modeOptions"
-            size="sm"
-            :aria-label="t('adminPlugins.versionModeAria')"
-            @update:model-value="setMode"
-          />
-        </div>
+      <RinColumn :gap="2">
+        <RinRow :gap="2" align="start" wrap>
+          <div class="release-mode-wrap">
+            <RinSegmented
+              :model-value="mode"
+              :options="modeOptions"
+              size="sm"
+              :aria-label="t('adminPlugins.versionModeAria')"
+              @update:model-value="setMode"
+            />
+          </div>
 
-        <RinColumn v-if="mode === 'channel'" :gap="1">
-          <RinSelect
-            :model-value="selectedChannel"
-            :options="channelOptions"
-            :label="t('adminPlugins.versionChannelLabel')"
-            size="sm"
-            :disabled="busy"
-            @update:model-value="setChannel"
-          />
-          <span class="rin-text" data-size="xs" data-tone="muted">{{ activeChannelHint }}</span>
-          <span class="rin-text release-source-note" data-size="xs" data-tone="muted">
+          <div class="release-picker-wrap">
+            <RinSelect
+              v-if="mode === 'channel'"
+              :model-value="selectedChannel"
+              :options="channelOptions"
+              :aria-label="t('adminPlugins.versionChannelLabel')"
+              size="sm"
+              :disabled="busy"
+              @update:model-value="setChannel"
+            />
+            <RinInput
+              v-else
+              v-model="pinnedVersion"
+              :aria-label="t('adminPlugins.versionPinLabel')"
+              :placeholder="t('adminPlugins.versionPinPlaceholder')"
+              :error="pinnedError"
+              size="sm"
+              :disabled="busy"
+            />
+          </div>
+
+          <RinRow v-if="props.connected" :gap="2" align="center" class="release-actions">
+            <RinButton size="sm" variant="secondary" :disabled="!canSave" @click="handleSave">
+              <Save :size="14" />
+              <span>{{ t("adminPlugins.versionSave") }}</span>
+            </RinButton>
+            <RinButton size="sm" variant="primary" :disabled="!canDeploy" @click="handleDeploy">
+              <Rocket :size="14" />
+              <span>{{
+                deploying ? t("adminPlugins.deploying") : t("adminPlugins.versionDeploy")
+              }}</span>
+            </RinButton>
+          </RinRow>
+        </RinRow>
+
+        <RinColumn :gap="1">
+          <span class="rin-text" data-size="xs" data-tone="muted">
+            {{ mode === "channel" ? activeChannelHint : t("adminPlugins.versionPinHint") }}
+          </span>
+          <span v-if="mode === 'channel'" class="rin-text" data-size="xs" data-tone="muted">
             {{ t("adminPlugins.channelDevSourceNote") }}
           </span>
-        </RinColumn>
-
-        <RinColumn v-else :gap="1">
-          <RinInput
-            v-model="pinnedVersion"
-            :label="t('adminPlugins.versionPinLabel')"
-            :placeholder="t('adminPlugins.versionPinPlaceholder')"
-            :error="pinnedError"
-            size="sm"
-            :disabled="busy"
-          />
-          <span class="rin-text" data-size="xs" data-tone="muted">
-            {{ t("adminPlugins.versionPinHint") }}
+          <span
+            v-if="!props.connected"
+            class="rin-text release-manual-hint"
+            data-size="xs"
+            data-tone="muted"
+          >
+            {{ t("adminPlugins.versionDisconnectedHint", { version: effectiveSpec }) }}
           </span>
         </RinColumn>
       </RinColumn>
-
-      <RinRow :gap="2" align="center" justify="end" wrap class="release-actions">
-        <RinButton size="sm" variant="secondary" :disabled="!canSave" @click="handleSave">
-          <Save :size="14" />
-          <span>{{ t("adminPlugins.versionSave") }}</span>
-        </RinButton>
-        <RinButton size="sm" variant="primary" :disabled="!canDeploy" @click="handleDeploy">
-          <Rocket :size="14" />
-          <span>{{ deploying ? t("adminPlugins.deploying") : t("adminPlugins.versionDeploy") }}</span>
-        </RinButton>
-      </RinRow>
     </RinColumn>
   </div>
 </template>
 
 <style scoped lang="less">
-.release-readonly-pill {
-  padding: 0.5rem 0.875rem;
-  border-radius: var(--rin-radius-md);
-  border: 1px solid var(--rin-border);
-  background: color-mix(in srgb, var(--rin-surface-muted) 18%, var(--rin-surface));
-}
-
 .release-card {
-  padding: 0.875rem 1rem;
+  padding: 0.75rem 1rem;
   border-radius: var(--rin-radius-md);
   border: 1px solid var(--rin-border);
   background: var(--rin-surface);
@@ -179,15 +165,21 @@ const {
   flex-shrink: 0;
 }
 
-.release-mode-row {
-  align-self: flex-start;
+.release-mode-wrap {
+  flex-shrink: 0;
+}
+
+.release-picker-wrap {
+  flex: 1 1 13rem;
+  min-width: 12rem;
 }
 
 .release-actions {
-  padding-top: 0.25rem;
+  flex-shrink: 0;
+  min-height: var(--rin-control-h-sm);
 }
 
-.release-source-note {
+.release-manual-hint {
   margin-top: 0.125rem;
 }
 

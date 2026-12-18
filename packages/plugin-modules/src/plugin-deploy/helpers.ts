@@ -20,6 +20,37 @@ export function normalizePinnedSemver(raw: string): string | null {
   return SEMVER_RE.test(cleaned) ? cleaned : null;
 }
 
+export function resolveChannelPreview(input: {
+  mode: "channel" | "pinned";
+  selectedChannel: ReleaseChannel;
+  pinnedVersion: string | null;
+  currentVersion: string;
+  channels: Partial<Record<ReleaseChannel, string>>;
+  fetchError?: string | null;
+}): {
+  targetVersion: string | null;
+  updateAvailable: boolean;
+  upToDate: boolean;
+  effectiveSpec: string;
+} {
+  const targetVersion =
+    input.mode === "channel"
+      ? (input.channels[input.selectedChannel] ?? null)
+      : input.pinnedVersion || null;
+  const effectiveSpec =
+    input.mode === "channel" ? input.selectedChannel : input.pinnedVersion || input.selectedChannel;
+  const updateAvailable = Boolean(
+    input.currentVersion && targetVersion && targetVersion !== input.currentVersion,
+  );
+  const upToDate = Boolean(
+    input.currentVersion &&
+      targetVersion &&
+      targetVersion === input.currentVersion &&
+      !input.fetchError,
+  );
+  return { targetVersion, updateAvailable, upToDate, effectiveSpec };
+}
+
 export function isBuiltinPluginSpec(spec: string): boolean {
   return spec.trim().toLowerCase().startsWith("builtin:");
 }
