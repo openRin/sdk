@@ -19,6 +19,7 @@ import { build as viteBuild } from "vite";
 import {
   buildPublishManifest,
   type PublishPackageJson,
+  pruneUnreachableDts,
   SDK_PACKAGE_DIRS,
   type SdkPackageDir,
   type SourcePackageJson,
@@ -89,7 +90,7 @@ async function buildUiPackage(pkgDir: string) {
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: [
           "vue",
           "lucide",
@@ -99,6 +100,10 @@ async function buildUiPackage(pkgDir: string) {
           "@openrin/jsx",
           "@openrin/jsx/jsx-runtime",
         ],
+        output: {
+          minify: true,
+          comments: { annotation: true },
+        },
       },
     },
   });
@@ -160,7 +165,7 @@ async function buildAdminUiPackage(pkgDir: string) {
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: [
           "vue",
           "vue-router",
@@ -174,6 +179,10 @@ async function buildAdminUiPackage(pkgDir: string) {
           "@openrin/plugin-kernel/schema",
           "@openrin/ui",
         ],
+        output: {
+          minify: true,
+          comments: { annotation: true },
+        },
       },
     },
   });
@@ -213,6 +222,12 @@ const VUE_PLUGIN_DIRS = new Set<SdkPackageDir>([
   "plugin-themes",
   "plugin-notifications",
   "plugin-modules",
+]);
+
+const BUNDLED_PLUGIN_DIRS = new Set<SdkPackageDir>([
+  ...VUE_PLUGIN_DIRS,
+  "plugin-mcp",
+  "plugin-renderer-jsx",
 ]);
 
 function copyPluginManifest(pkgDir: string, distDir: string) {
@@ -265,7 +280,11 @@ function copyPluginManifest(pkgDir: string, distDir: string) {
   writeFileSync(resolve(distDir, "rin.plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJson) {
+async function buildVueEntriesPackage(
+  pkgDir: string,
+  sourcePkg: SourcePackageJson,
+  hasVue: boolean,
+) {
   const entries: Record<string, string> = {};
   for (const target of Object.values(sourcePkg.exports ?? {})) {
     if (typeof target === "string" && (target.endsWith(".ts") || target.endsWith(".tsx"))) {
@@ -279,8 +298,8 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
     mode: "production",
     configFile: false,
     logLevel: "warn",
-    oxc: { jsx: { development: false } },
-    plugins: [vue({ isProduction: true })],
+    oxc: { jsx: { development: false, runtime: "automatic", importSource: "@openrin/jsx" } },
+    plugins: hasVue ? [vue({ isProduction: true })] : [],
     css: {
       preprocessorMaxWorkers: 0,
       preprocessorOptions: { less: { math: "parens-division" } },
@@ -294,8 +313,12 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: [/^vue/, /^lucide/, /^@openrin\//, /^node:/, /^cloudflare:/],
+        output: {
+          minify: true,
+          comments: false,
+        },
       },
     },
   });
@@ -308,21 +331,18 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
     writeFileSync(resolve(distDir, primaryEntry), `${imports}\n${prev}`);
   }
 
-  runOrThrow(
-    [
-      "bun",
-      "x",
-      "tsc",
-      "--runExternalCode",
-      "-p",
-      "tsconfig.build.json",
-      "--sourceMap",
-      "false",
-      "--declarationMap",
-      "false",
-    ],
-    pkgDir,
+  const tscArgs = ["bun", "x", "tsc"];
+  if (hasVue) tscArgs.push("--runExternalCode");
+  tscArgs.push(
+    "-p",
+    "tsconfig.build.json",
+    "--emitDeclarationOnly",
+    "--sourceMap",
+    "false",
+    "--declarationMap",
+    "false",
   );
+  runOrThrow(tscArgs, pkgDir);
   normalizeDtsExtensions(distDir);
   copyPluginManifest(pkgDir, distDir);
 }
@@ -362,8 +382,8 @@ async function buildAllSdks() {
           ],
           pkgDir,
         );
-      } else if (VUE_PLUGIN_DIRS.has(dir)) {
-        await buildVueEntriesPackage(pkgDir, sourcePkg);
+      } else if (BUNDLED_PLUGIN_DIRS.has(dir)) {
+        await buildVueEntriesPackage(pkgDir, sourcePkg, VUE_PLUGIN_DIRS.has(dir));
         if (dir === "admin-app" && existsSync(resolve(pkgDir, "index.html"))) {
           cpSync(resolve(pkgDir, "index.html"), resolve(distDir, "index.html"));
         }
@@ -417,6 +437,7 @@ async function buildAllSdks() {
       }
 
       const publishPkg = buildPublishManifest(sourcePkg, workspaceVersions);
+      pruneUnreachableDts(distDir, publishPkg);
       writeFileSync(resolve(distDir, "package.json"), `${JSON.stringify(publishPkg, null, 2)}\n`);
 
       if (existsSync(rootLicense)) {
@@ -544,13 +565,17 @@ function assertNoSourceMaps(dir: string, pkgName: string) {
 function assertAdminAppRouterBase(adminAppDistDir: string) {
   const mainJsPath = resolve(adminAppDistDir, "main.js");
   const mainJs = readFileSync(mainJsPath, "utf8");
-  if (!mainJs.includes('"/admin/"') && !mainJs.includes("'/admin/'")) {
+  if (
+    !mainJs.includes('"/admin/"') &&
+    !mainJs.includes("'/admin/'") &&
+    !mainJs.includes("`/admin/`")
+  ) {
     throw new Error('@openrin/admin-app dist/main.js must contain default admin base "/admin/"');
   }
   const aliasMatch = mainJs.match(/createWebHistory(?:\s+as\s+([A-Za-z_$][\w$]*))?/);
   const historyFn = aliasMatch?.[1] ?? "createWebHistory";
-  const bakedRootRe = new RegExp(`\\b${historyFn}\\s*\\(\\s*["']\\/["']\\s*\\)`);
-  if (bakedRootRe.test(mainJs) || /createWebHistory\s*\(\s*["']\/["']\s*\)/.test(mainJs)) {
+  const bakedRootRe = new RegExp(`\\b${historyFn}\\s*\\(\\s*["'\`]\\/["'\`]\\s*\\)`);
+  if (bakedRootRe.test(mainJs) || /createWebHistory\s*\(\s*["'`]\/["'`]\s*\)/.test(mainJs)) {
     throw new Error('@openrin/admin-app dist/main.js must not bake createWebHistory("/")');
   }
 }

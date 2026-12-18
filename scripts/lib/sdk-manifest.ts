@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
 export const SDK_PACKAGE_DIRS = [
   "contracts",
   "jsx",
@@ -144,4 +147,109 @@ export function buildPublishManifest(
     ...(source.peerDependenciesMeta ? { peerDependenciesMeta: source.peerDependenciesMeta } : {}),
     publishConfig: { access: "public" },
   };
+}
+
+const DTS_REL_SPEC_RE =
+  /(?:(?:from|import)\s*["'](\.[^"']+)["']|import\s*\(\s*["'](\.[^"']+)["']\s*\)|declare\s+module\s+["'](\.[^"']+)["']|\/\/\/\s*<reference\s+path=["'](\.[^"']+)["'])/g;
+
+function isDtsFile(name: string): boolean {
+  return (
+    name.endsWith(".d.ts") ||
+    name.endsWith(".d.vue.ts") ||
+    name.endsWith(".d.mts") ||
+    name.endsWith(".d.cts")
+  );
+}
+
+function resolveDtsCandidate(fromFile: string, spec: string): string | null {
+  const base = resolve(dirname(fromFile), spec);
+  const candidates = [
+    base,
+    base.replace(/\.vue\.js$/, ".d.vue.ts"),
+    base.replace(/\.vue$/, ".d.vue.ts"),
+    base.replace(/\.vue$/, ".vue.d.ts"),
+    base.replace(/\.(?:m?js|tsx?)$/, ".d.ts"),
+    base.replace(/\.mjs$/, ".d.mts"),
+    base.replace(/\.cjs$/, ".d.cts"),
+    `${base}.d.ts`,
+    `${base}.d.vue.ts`,
+    join(base, "index.d.ts"),
+  ];
+  for (const candidate of candidates) {
+    if (isDtsFile(candidate) && existsSync(candidate) && statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function collectDtsFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      files.push(...collectDtsFiles(full));
+    } else if (isDtsFile(name)) {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+function removeEmptyDirs(dir: string, rootDir: string): void {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      removeEmptyDirs(full, rootDir);
+    }
+  }
+  if (dir !== rootDir && readdirSync(dir).length === 0) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function pruneUnreachableDts(distDir: string, publishPkg: PublishPackageJson): number {
+  const roots = new Set<string>();
+  for (const target of Object.values(publishPkg.exports ?? {})) {
+    const rel = typeof target === "string" ? (isDtsFile(target) ? target : null) : target.types;
+    if (rel) {
+      const full = resolve(distDir, rel);
+      if (existsSync(full) && statSync(full).isFile()) roots.add(full);
+    }
+  }
+  if (publishPkg.types) {
+    const full = resolve(distDir, publishPkg.types);
+    if (existsSync(full) && statSync(full).isFile()) roots.add(full);
+  }
+  if (roots.size === 0) return 0;
+
+  const reachable = new Set<string>();
+  const queue = [...roots];
+  while (queue.length > 0) {
+    const cur = queue.pop()!;
+    if (reachable.has(cur)) continue;
+    reachable.add(cur);
+    const content = readFileSync(cur, "utf8");
+    for (const match of content.matchAll(DTS_REL_SPEC_RE)) {
+      const spec = match[1] ?? match[2] ?? match[3] ?? match[4];
+      if (!spec) continue;
+      const target = resolveDtsCandidate(cur, spec);
+      if (target && !reachable.has(target)) {
+        queue.push(target);
+      }
+    }
+  }
+
+  let removed = 0;
+  for (const file of collectDtsFiles(distDir)) {
+    if (!reachable.has(file)) {
+      rmSync(file, { force: true });
+      removed++;
+    }
+  }
+  if (removed > 0) {
+    removeEmptyDirs(distDir, distDir);
+  }
+  return removed;
 }
