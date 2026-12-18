@@ -219,6 +219,7 @@ export function createNotificationsRoutes(notifier: NotifierService) {
       const input = c.req.valid<{ event?: string }>("json");
       const event = input.event?.trim() || "test.ping";
       const payload = getSamplePayloadForEvent(notifier, event);
+      const siteOrigin = c.env.SITE_ORIGIN?.trim() || new URL(c.req.url).origin;
       const result = await dispatchSingleChannelNotification(
         c.get("rawDb"),
         c.env as unknown as RinEnv,
@@ -226,7 +227,7 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         id,
         event,
         payload,
-        { allowDisabled: true },
+        { allowDisabled: true, siteOrigin },
       );
       return c.json({ result });
     },

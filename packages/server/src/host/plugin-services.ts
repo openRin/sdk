@@ -236,9 +236,13 @@ export function createHostServices(
       if (!state.env) return;
       const queue = resolveTaskQueue(state.env);
       if (!queue) return;
+      const siteOrigin =
+        typeof payload.siteOrigin === "string" && payload.siteOrigin.trim()
+          ? payload.siteOrigin.trim()
+          : undefined;
       await queue.binding.send({
         type: "notifications:dispatch",
-        data: { event, payload },
+        data: { event, payload, ...(siteOrigin ? { siteOrigin } : {}) },
       });
     },
     registerProvider(provider) {

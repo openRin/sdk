@@ -46,7 +46,7 @@
 ### 内置事件与队列任务
 
 - **内置事件**：`test.ping`（测试通知，内置 `zh-CN` / `zh-TW` / `ja` / `en` 多语言默认模板，变量 `siteName`、`title`、`content`、`url`、`timestamp`、`timestampIso`）。
-- **时区与模板渲染**：投递时会自动读取站点的 `i18n.config`（默认语言与可选 `timezone`），按站点时区（未指定时自动按默认语言回退，如 `zh-CN → Asia/Shanghai`、`ja → Asia/Tokyo`、`en → UTC`）将 `{{timestamp}}` 格式化为 `YYYY-MM-DD HH:mm:ss (UTC±H)`；同时保留 `{{timestampIso}}`（及 Webhook 默认 JSON 载荷中的 `timestamp`）为标准 ISO-8601。模板按「渠道单事件自定义 > 渠道全局默认模板 > 事件 `defaultTemplates[locale]` > 事件 `defaultTemplate` > 多语言通用模板」顺序解析。
+- **时区、站点源地址与模板渲染**：投递时会自动读取站点的 `i18n.config`（默认语言与可选 `timezone`），按站点时区（未指定时自动按默认语言回退，如 `zh-CN → Asia/Shanghai`、`ja → Asia/Tokyo`、`en → UTC`）将 `{{timestamp}}` 格式化为 `YYYY-MM-DD HH:mm:ss (UTC±H)`；同时保留 `{{timestampIso}}`（及 Webhook 默认 JSON 载荷中的 `timestamp`）为标准 ISO-8601。调用方及 `/channels/:id/test` 可在未配置 `env.SITE_ORIGIN` 时传入 `siteOrigin` 兜底；HTML 邮件正文会在安全转义后自动将 `http(s)://` 链接转换为可点击的 `<a>` 标签，同时保持纯文本正文原样。模板按「渠道单事件自定义 > 渠道全局默认模板 > 事件 `defaultTemplates[locale]` > 事件 `defaultTemplate` > 多语言通用模板」顺序解析。
 - **队列任务**：
   - `notifications:dispatch`（以及兼容旧任务名 `webhook`）：加载所有启用的匹配渠道；当匹配渠道数超过 `5` 且存在 `TASK_QUEUE` 绑定时，自动通过 `sendBatch` 扇出为逐条 `notifications:send-channel` 任务，否则并发投递并批量回写每个渠道的 `last_status`、`last_error`、`last_sent_at`。
   - `notifications:send-channel`：按 `channelId` 执行单渠道投递。

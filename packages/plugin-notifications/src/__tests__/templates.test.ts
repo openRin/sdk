@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NotificationEventDefinition } from "@openrin/plugin-kernel/server";
 import { BUILTIN_NOTIFICATION_EVENTS } from "../server/events.ts";
+import { linkifyPlainTextToHtml } from "../server/linkify.ts";
 import {
   formatNotificationTimestamp,
   renderNotificationTemplate,
@@ -217,5 +218,45 @@ describe("localized defaultTemplates resolution and precedence", () => {
     expect(parsedJson.timestamp).toBe(fixedIso);
     expect(parsedJson.subject).toBe("[Rin] 测试通知");
     expect(parsedJson.text).toBe("Ping!\n\n发送时间：2026-12-18 15:28:04 (UTC+8)");
+  });
+
+  test("linkifies http/https URLs in HTML email body while keeping plain text and preventing XSS", () => {
+    const rendered = renderNotificationTemplate({
+      event: "unknown.event",
+      payload: {
+        title: "New Comment",
+        content:
+          "Check (https://blog.example/posts/hello?a=1&b=2). Also see https://en.wikipedia.org/wiki/Foo_(bar)，and ignore javascript:alert(1) or data:text/html,<script>x</script>",
+        url: "/posts/hello#comment-9",
+      },
+      siteName: "Rin",
+      siteOrigin: "https://blog.example/",
+      locale: "en",
+      timestamp: fixedIso,
+    });
+
+    // Plain text stays plain (no HTML anchor tags)
+    expect(rendered.text).not.toContain("<a ");
+    expect(rendered.text).toContain("Link: https://blog.example/posts/hello#comment-9");
+
+    // HTML converts https URLs to clickable anchors with escaped query params and trimmed trailing punctuation
+    expect(rendered.html).toContain(
+      '(<a href="https://blog.example/posts/hello?a=1&amp;b=2" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">https://blog.example/posts/hello?a=1&amp;b=2</a>).',
+    );
+    expect(rendered.html).toContain(
+      '<a href="https://en.wikipedia.org/wiki/Foo_(bar)" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">https://en.wikipedia.org/wiki/Foo_(bar)</a>，',
+    );
+    expect(rendered.html).toContain(
+      'Link: <a href="https://blog.example/posts/hello#comment-9" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">https://blog.example/posts/hello#comment-9</a>',
+    );
+    // Untrusted schemes and raw HTML stay escaped, never linkified
+    expect(rendered.html).not.toContain('href="javascript:');
+    expect(rendered.html).not.toContain('href="data:');
+    expect(rendered.html).not.toContain("<script>");
+    expect(rendered.html).toContain("&lt;script&gt;x&lt;/script&gt;");
+
+    expect(linkifyPlainTextToHtml('Visit "https://a.test/x", please.')).toBe(
+      'Visit &quot;<a href="https://a.test/x" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">https://a.test/x</a>&quot;, please.',
+    );
   });
 });

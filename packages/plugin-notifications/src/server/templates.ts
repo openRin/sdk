@@ -4,6 +4,7 @@ import type {
   NotificationEventTemplate,
 } from "@openrin/plugin-kernel/server";
 import { TEST_PING_DEFAULT_TEMPLATES } from "./events.ts";
+import { linkifyPlainTextToHtml } from "./linkify.ts";
 
 export interface ChannelTemplateEntry {
   subject?: string;
@@ -40,15 +41,6 @@ const GENERIC_DEFAULT_TEMPLATES: Record<SupportedLocale, NotificationEventTempla
     body: "{{content}}\n\nLink: {{url}}\nTime: {{timestamp}}",
   },
 };
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function readString(obj: Record<string, unknown> | null | undefined, key: string): string {
   if (!obj) return "";
@@ -161,9 +153,15 @@ export function buildTemplateVariables(input: {
     eventDef,
   } = input;
   const resolvedSiteName = siteName || "Rin";
+  const normalizedOrigin = siteOrigin.trim().replace(/\/+$/, "");
+  const rawUrl = readString(payload, "url");
+  const resolvedUrl =
+    rawUrl.startsWith("/") && !rawUrl.startsWith("//") && normalizedOrigin
+      ? `${normalizedOrigin}${rawUrl}`
+      : rawUrl || normalizedOrigin;
   const vars: Record<string, string> = {
     siteName: resolvedSiteName,
-    siteOrigin,
+    siteOrigin: normalizedOrigin,
     event,
     timestamp,
     timestampIso: timestampIso ?? timestamp,
@@ -175,7 +173,7 @@ export function buildTemplateVariables(input: {
       readString(payload, "message") ||
       readString(payload, "content") ||
       "",
-    url: readString(payload, "url") || siteOrigin,
+    url: resolvedUrl,
     status: readString(payload, "status"),
   };
 
@@ -185,7 +183,7 @@ export function buildTemplateVariables(input: {
       vars,
       eventDef.extractVars(payload, {
         siteName: resolvedSiteName,
-        siteOrigin,
+        siteOrigin: normalizedOrigin,
         locale,
         timezone,
       }),
@@ -258,9 +256,9 @@ export function renderNotificationTemplate(input: {
     .replace(/[\r\n]+/g, " ")
     .trim();
   const text = interpolate(bodyTpl, vars, (v) => v).trim();
-  const htmlBody = interpolate(bodyTpl, vars, escapeHtml)
+  const htmlBody = text
     .split(/\r?\n\r?\n/)
-    .map((para) => `<p>${para.replace(/\r?\n/g, "<br/>")}</p>`)
+    .map((para) => `<p>${linkifyPlainTextToHtml(para).replace(/\r?\n/g, "<br/>")}</p>`)
     .join("");
   const html = `<!doctype html><html><body style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#1f2937">${htmlBody}</body></html>`;
 

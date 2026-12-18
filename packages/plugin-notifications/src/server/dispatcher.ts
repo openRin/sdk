@@ -21,7 +21,11 @@ import { resolveTaskQueue } from "@openrin/server/bindings";
 import type { StoredWebhookConfig } from "@openrin/server/settings-store";
 import { safeJsonParse } from "@openrin/server/utils";
 import { BUILTIN_NOTIFICATION_EVENTS } from "./events.ts";
+import { resolveEffectiveSiteOrigin, resolvePayloadSiteOrigin } from "./linkify.ts";
 import { type ChannelTemplatesConfig, renderNotificationTemplate } from "./templates.ts";
+
+export { resolveEffectiveSiteOrigin };
+
 import { dispatchWebhook } from "./webhook.ts";
 
 export interface NotificationChannelRow {
@@ -48,7 +52,15 @@ export interface SiteNotificationMeta {
   timezone: string;
 }
 
-export async function readSiteMeta(db: D1Database, env: RinEnv): Promise<SiteNotificationMeta> {
+export interface DispatchNotificationOptions {
+  siteOrigin?: string;
+}
+
+export async function readSiteMeta(
+  db: D1Database,
+  env: RinEnv,
+  siteOriginOverride?: string,
+): Promise<SiteNotificationMeta> {
   let siteName = "Rin";
   let locale: SupportedLocale = DEFAULT_I18N_SETTINGS.defaultLocale;
   let rawTimezone: string | undefined;
@@ -81,7 +93,7 @@ export async function readSiteMeta(db: D1Database, env: RinEnv): Promise<SiteNot
     // Fall back to defaults when site_settings is unavailable
   }
 
-  const siteOrigin = String(env.SITE_ORIGIN ?? "").trim();
+  const siteOrigin = resolveEffectiveSiteOrigin(siteOriginOverride, env.SITE_ORIGIN);
   const timezone = resolveEffectiveTimeZone(rawTimezone, locale);
   return { siteName, siteOrigin, locale, timezone };
 }
@@ -165,6 +177,7 @@ export async function dispatchNotificationEvent(
   notifier: NotifierService,
   event: string,
   payload: Record<string, unknown>,
+  options?: DispatchNotificationOptions,
 ): Promise<void> {
   let rows: NotificationChannelRow[] = [];
   try {
@@ -197,20 +210,26 @@ export async function dispatchNotificationEvent(
   });
   if (matching.length === 0) return;
 
+  const overrideOrigin = resolvePayloadSiteOrigin(payload, options?.siteOrigin);
   const queue = resolveTaskQueue(env);
   if (matching.length > FANOUT_THRESHOLD && queue) {
     await queue.binding.sendBatch(
       matching.map((row) => ({
         body: {
           type: "notifications:send-channel",
-          data: { channelId: row.id, event, payload },
+          data: {
+            channelId: row.id,
+            event,
+            payload,
+            ...(overrideOrigin ? { siteOrigin: overrideOrigin } : {}),
+          },
         },
       })),
     );
     return;
   }
 
-  const siteMeta = await readSiteMeta(db, env);
+  const siteMeta = await readSiteMeta(db, env, overrideOrigin);
   const outcomes = await Promise.all(
     matching.map(async (row) => {
       const provider = providers.get(row.provider_id)!;
@@ -237,7 +256,7 @@ export async function dispatchSingleChannelNotification(
   channelId: number,
   event: string,
   payload: Record<string, unknown>,
-  options?: { allowDisabled?: boolean },
+  options?: { allowDisabled?: boolean; siteOrigin?: string },
 ): Promise<NotificationSendResult> {
   const row = await db
     .prepare(
@@ -255,7 +274,8 @@ export async function dispatchSingleChannelNotification(
   if (!provider) {
     return { ok: false, error: `Unknown provider: ${row.provider_id}` };
   }
-  const siteMeta = await readSiteMeta(db, env);
+  const overrideOrigin = resolvePayloadSiteOrigin(payload, options?.siteOrigin);
+  const siteMeta = await readSiteMeta(db, env, overrideOrigin);
   const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta, notifier);
   await recordChannelStatusBatch(db, [{ id: row.id, result }]);
   return result;

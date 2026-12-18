@@ -487,5 +487,53 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     expect(resendPayload.text).toContain("(UTC+9)");
     expect(resendPayload.text).toContain("時刻：");
     expect(customDispatched.length).toBe(0);
+
+    // Verify siteOrigin fallback when env.SITE_ORIGIN is unset:
+    // 1) Queue dispatch falls back to data.siteOrigin
+    const envNoOrigin = {
+      DB: d1,
+      JWT_SECRET: "test-secret",
+      TASK_QUEUE: queue.binding,
+    };
+    let capturedHtml = "";
+    let capturedText = "";
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { html?: string; text?: string };
+      capturedHtml = body.html ?? "";
+      capturedText = body.text ?? "";
+      return new Response(JSON.stringify({ id: "re_fallback" }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await queue.binding.send({
+      type: "notifications:dispatch",
+      data: {
+        event: "comment.replied",
+        siteOrigin: "https://fallback.example/",
+        payload: { url: "/posts/demo#c1", content: "Hello!" },
+      },
+    });
+    await drainMockTaskQueue(queue, envNoOrigin as never);
+    expect(capturedText).toContain("https://fallback.example/posts/demo#c1");
+    expect(capturedHtml).toContain(
+      '<a href="https://fallback.example/posts/demo#c1" target="_blank" rel="noopener noreferrer"',
+    );
+
+    // 2) Admin /test endpoint falls back to request URL origin when env.SITE_ORIGIN is empty
+    capturedHtml = "";
+    capturedText = "";
+    const testFallbackRes = await app.fetch(
+      new Request(
+        `https://admin.fallback.example/v1/admin/notifications/channels/${created.item.id}/test`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: cookie },
+          body: JSON.stringify({ event: "comment.created" }),
+        },
+      ),
+      envNoOrigin as never,
+    );
+    expect(testFallbackRes.status).toBe(200);
+    expect(capturedText).toContain("https://admin.fallback.example");
+    expect(capturedHtml).toContain('<a href="https://admin.fallback.example"');
   });
 });

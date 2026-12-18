@@ -81,12 +81,14 @@ export const notificationsServerPlugin = defineServerPlugin({
           data.payload && typeof data.payload === "object"
             ? (data.payload as Record<string, unknown>)
             : {};
+        const siteOrigin = typeof data.siteOrigin === "string" ? data.siteOrigin : undefined;
         await dispatchNotificationEvent(
           qCtx.db as unknown as D1Database,
           qCtx.env as unknown as RinEnv,
           notifier,
           event,
           payload,
+          { siteOrigin },
         );
       };
       qPluginCtx.onDispose(queue.register("notifications:dispatch", handleDispatch));
@@ -99,6 +101,7 @@ export const notificationsServerPlugin = defineServerPlugin({
             data.payload && typeof data.payload === "object"
               ? (data.payload as Record<string, unknown>)
               : {};
+          const siteOrigin = typeof data.siteOrigin === "string" ? data.siteOrigin : undefined;
           if (Number.isFinite(channelId) && channelId > 0) {
             await dispatchSingleChannelNotification(
               qCtx.db as unknown as D1Database,
@@ -107,6 +110,7 @@ export const notificationsServerPlugin = defineServerPlugin({
               channelId,
               event,
               payload,
+              { siteOrigin },
             );
           }
         }),
