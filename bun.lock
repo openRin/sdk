@@ -25,7 +25,7 @@
     },
     "packages/admin-app": {
       "name": "@openrin/admin-app",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -50,7 +50,7 @@
     },
     "packages/admin-runtime": {
       "name": "@openrin/admin-runtime",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/edge-core": "workspace:*",
@@ -72,7 +72,7 @@
     },
     "packages/admin-ui": {
       "name": "@openrin/admin-ui",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/contracts": "workspace:*",
@@ -96,7 +96,7 @@
     },
     "packages/cli": {
       "name": "@openrin/cli",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "bin": {
         "openrin": "./src/cli.ts",
       },
@@ -120,7 +120,7 @@
     },
     "packages/contracts": {
       "name": "@openrin/contracts",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "7.1.1-rc",
@@ -128,7 +128,7 @@
     },
     "packages/core": {
       "name": "@openrin/core",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/db": "workspace:*",
@@ -141,7 +141,7 @@
     },
     "packages/db": {
       "name": "@openrin/db",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "devDependencies": {
         "@cloudflare/workers-types": "latest",
         "@types/bun": "latest",
@@ -150,7 +150,7 @@
     },
     "packages/edge-core": {
       "name": "@openrin/edge-core",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/plugin-kernel": "workspace:*",
@@ -162,7 +162,7 @@
     },
     "packages/i18n": {
       "name": "@openrin/i18n",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
       },
@@ -173,7 +173,7 @@
     },
     "packages/jsx": {
       "name": "@openrin/jsx",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "7.1.1-rc",
@@ -181,7 +181,7 @@
     },
     "packages/markdown": {
       "name": "@openrin/markdown",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "marked": "^18.4.2",
@@ -193,7 +193,7 @@
     },
     "packages/plugin-admin-console": {
       "name": "@openrin/plugin-admin-console",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -222,7 +222,7 @@
     },
     "packages/plugin-auth": {
       "name": "@openrin/plugin-auth",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -249,7 +249,7 @@
     },
     "packages/plugin-kernel": {
       "name": "@openrin/plugin-kernel",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
       },
@@ -260,7 +260,7 @@
     },
     "packages/plugin-mcp": {
       "name": "@openrin/plugin-mcp",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/plugin-kernel": "workspace:*",
@@ -274,7 +274,7 @@
     },
     "packages/plugin-modules": {
       "name": "@openrin/plugin-modules",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -300,7 +300,7 @@
     },
     "packages/plugin-notifications": {
       "name": "@openrin/plugin-notifications",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -334,7 +334,7 @@
     },
     "packages/plugin-oauth-github": {
       "name": "@openrin/plugin-oauth-github",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -360,7 +360,7 @@
     },
     "packages/plugin-renderer-jsx": {
       "name": "@openrin/plugin-renderer-jsx",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/jsx": "workspace:*",
         "@openrin/plugin-kernel": "workspace:*",
@@ -374,7 +374,7 @@
     },
     "packages/plugin-themes": {
       "name": "@openrin/plugin-themes",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -403,7 +403,7 @@
     },
     "packages/plugin-turnstile": {
       "name": "@openrin/plugin-turnstile",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
@@ -430,7 +430,7 @@
     },
     "packages/server": {
       "name": "@openrin/server",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/core": "workspace:*",
@@ -449,7 +449,7 @@
     },
     "packages/theme-sdk": {
       "name": "@openrin/theme-sdk",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/i18n": "workspace:*",
@@ -463,7 +463,7 @@
     },
     "packages/ui": {
       "name": "@openrin/ui",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/jsx": "workspace:*",
@@ -486,7 +486,7 @@
     },
     "packages/web-host": {
       "name": "@openrin/web-host",
-      "version": "1.0.1-alpha14",
+      "version": "1.0.1-alpha15",
       "dependencies": {
         "@openrin/contracts": "workspace:*",
         "@openrin/core": "workspace:*",

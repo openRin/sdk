@@ -152,7 +152,7 @@ export async function buildWeb(root: string): Promise<void> {
     cpSync(adminDistDir, embeddedAdminDir, { recursive: true });
     writeFileSync(
       resolve(clientDistDir, "_headers"),
-      "/admin/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin/*\n  Cache-Control: no-cache, must-revalidate\n",
+      "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin/*\n  Cache-Control: no-cache, must-revalidate\n",
       "utf8",
     );
   }

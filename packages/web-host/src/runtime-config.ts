@@ -1,7 +1,13 @@
 import type { FeatureManifest, PublicSiteConfig, ThemeMetadata } from "@openrin/contracts";
 import { fetchSiteContextFast } from "@openrin/core";
 import type { Kernel } from "@openrin/plugin-kernel";
-import type { createApiApp, RegisteredServerPluginEntry, RinEnv } from "@openrin/server";
+import type {
+  createApiApp,
+  RegisteredServerPluginEntry,
+  RinEnv,
+  Router,
+  ServerEnv,
+} from "@openrin/server";
 import type { RinTheme } from "@openrin/theme-sdk";
 import type { WorkerRoute } from "./lib/router.ts";
 import type { RegisteredSsrPluginEntry } from "./lib/ssr-kernel-types.ts";
@@ -31,6 +37,7 @@ export interface WorkerLifecycleHooks {
     ) => Promise<{ invalidated: boolean; cacheEpoch?: number }>,
   ) => Promise<void>;
   extraRoutes?: readonly WorkerRoute[];
+  metaExtraRoutes?: readonly ((app: Router<ServerEnv>) => void)[];
 }
 
 export interface WorkerAppConfig {

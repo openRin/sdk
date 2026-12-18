@@ -144,9 +144,9 @@ export async function writeGeneratedPluginFiles(
     'import type { RinTheme } from "@openrin/theme-sdk";',
   ];
   themeEntries.forEach((item, idx) => {
-    ssrLines.push(`import themeEntry${idx} from ${JSON.stringify(item.entryImport)};`);
+    ssrLines.push(`import * as themeEntry${idx} from ${JSON.stringify(item.entryImport)};`);
     if (item.metaImport !== item.entryImport) {
-      ssrLines.push(`import themeMeta${idx} from ${JSON.stringify(item.metaImport)};`);
+      ssrLines.push(`import * as themeMeta${idx} from ${JSON.stringify(item.metaImport)};`);
     }
   });
   ssrLines.push("");
@@ -156,7 +156,10 @@ export async function writeGeneratedPluginFiles(
   ssrLines.push("");
   ssrLines.push(
     `export const BUNDLED_THEMES: readonly RinTheme[] = [${themeEntries
-      .map((_, idx) => `themeEntry${idx} as RinTheme`)
+      .map(
+        (_, idx) =>
+          `(((themeEntry${idx} as { default?: RinTheme }).default ?? (themeEntry${idx} as unknown as RinTheme)))`,
+      )
       .join(", ")}];`,
   );
   ssrLines.push(

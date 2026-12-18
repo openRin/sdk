@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-mcp",
-  "version": "1.0.1-alpha14",
+  "version": "1.0.1-alpha15",
   "description": "Model Context Protocol endpoint and extensible plugin tool registry",
   "license": "MIT",
   "repository": {

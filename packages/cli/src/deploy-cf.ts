@@ -172,6 +172,7 @@ export async function deployCloudflareWorker(root = process.cwd()): Promise<void
       remoteBindings,
     );
     distConfig = mergedConfig as ParsedRootWranglerConfig;
+    hookCtx.distConfig = distConfig;
     if (preserved.length > 0) {
       console.log(
         `Preserved ${preserved.length} Cloudflare Dashboard binding(s) for "${workerName}": ${preserved.join(", ")}`,

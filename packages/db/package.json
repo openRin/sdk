@@ -1,6 +1,6 @@
 {
   "name": "@openrin/db",
-  "version": "1.0.1-alpha14",
+  "version": "1.0.1-alpha15",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
