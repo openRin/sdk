@@ -37,8 +37,8 @@ flowchart TD
 | **Layer 1** | `@openrin/plugin-kernel` | Workers-native Cordis-style plugin micro-kernel (Fibers, sync/async DI, EventBus, `PluginReconciler`) |
 | **Layer 1** | `@openrin/ui` | App-agnostic Vue 3 primitives (`Rin*`), split Less stylesheets (`tokens.less` vars + `prose.less` typography), and `./ssr` + `./dom` vanilla helpers |
 | **Layer 2** | `@openrin/edge-core` | Zero-business-logic Cloudflare Workers micro-kernel (D1/R2 drivers, Static Engine, `<cf-live>`, declarative `resources`) |
-| **Layer 2** | `@openrin/core` | Domain-agnostic core utilities: dynamic RBAC (`registerRolePermissions`), `SETTING_KEYS`, site settings store, and `cacheEpoch` |
-| **Layer 2** | `@openrin/theme-sdk` | Theme contract (`RinTheme`), SSR layout primitives, pagination href builder (`buildPaginationHref`), and theme settings resolver (`resolveThemeSettings`) |
+| **Layer 2** | `@openrin/core` | Domain-agnostic core utilities: dynamic RBAC (`registerRolePermissions`), `SETTING_KEYS`, shared footer renderer (`renderSiteFooterHtml`), site settings store, and `cacheEpoch` |
+| **Layer 2** | `@openrin/theme-sdk` | Theme contract (`RinTheme`, `ThemeContentSlots` including `afterProse`), SSR layout primitives, nav resolver (`buildThemeNavItems` with icon/tooltip support), pagination href builder (`buildPaginationHref`), and theme settings resolver (`resolveThemeSettings`) |
 | **Layer 2** | `@openrin/admin-runtime` | Admin SPA runtime kernel, HTTP/SWR cache, `coreApi`, plugin host, and Vue composables |
 | **Layer 3** | `@openrin/admin-ui` | Reusable Admin SPA layouts, list/batch toolbars, `PluginSlot`, and schema-driven forms |
 | **Layer 3** | `@openrin/server` | Empty-shell Worker API and background runtime kernel (`createApiApp`, D1 sessions, dynamic CORS, auth middleware, Queue/Cron/Email dispatch) |

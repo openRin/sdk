@@ -257,4 +257,179 @@ describe("admin settings navigation API", () => {
     const resetBody = (await getReset.json()) as AdminSettingsResponse;
     expect(resetBody.navigation).toBeNull();
   });
+
+  test("sanitizes inline SVG icons, validates icon URLs, and preserves icon/iconOnly/tooltip on builtin and custom items", async () => {
+    const { env, authHeader } = await setupTestEnv();
+    const api = createApiApp({
+      getBuiltinNavItems: () => SAMPLE_BUILTINS,
+    });
+
+    const patchNav = (navigation: unknown) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/settings", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ navigation }),
+        }),
+        env,
+      );
+
+    // Reject javascript: icon URL
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-js-icon",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: "javascript:alert(1)",
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    // Reject data: icon URL
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-data-icon",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: "data:image/svg+xml,<svg onload=alert(1)>",
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    // Reject protocol-relative // icon URL
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-proto-icon",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: "//evil.test/icon.png",
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    // Reject trailing non-SVG HTML after </svg>
+    expect(
+      (
+        await patchNav([
+          {
+            id: "bad-trailing-html",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            visible: true,
+            icon: '<svg viewBox="0 0 24 24"><path d="M0 0"/></svg><img src="https://evil.test/p.png">',
+          },
+        ])
+      ).status,
+    ).toBe(400);
+
+    // Save valid SVG (with dangerous script/onclick/foreignObject stripped) + https URL + /blob/ URL
+    const saveRes = await patchNav([
+      {
+        id: "builtin:/",
+        kind: "builtin",
+        target: "/",
+        visible: true,
+        icon: '<svg viewBox="0 0 24 24" onclick="alert(1)"><script>alert(2)</script><foreignObject><div>x</div></foreignObject><path d="M3 10L12 3l9 7" onload="alert(3)"/></svg>',
+        iconOnly: true,
+        tooltip: "  Go Home  ",
+      },
+      {
+        id: "custom:gh",
+        kind: "custom",
+        href: "https://github.com/openRin",
+        label: "GitHub",
+        visible: true,
+        external: true,
+        icon: "https://example.com/github.png",
+        iconOnly: true,
+        tooltip: "GitHub Repo",
+      },
+      {
+        id: "custom:blob",
+        kind: "custom",
+        href: "/about",
+        label: "About",
+        visible: true,
+        icon: "/blob/icons/about.svg",
+        iconOnly: false,
+      },
+      {
+        id: "custom:no-icon",
+        kind: "custom",
+        href: "/notes",
+        label: "Notes",
+        visible: true,
+        iconOnly: true,
+      },
+    ]);
+    expect(saveRes.status).toBe(200);
+
+    const getRes = await api.fetch(
+      new Request("https://example.test/v1/admin/settings", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(getRes.status).toBe(200);
+    const body = (await getRes.json()) as AdminSettingsResponse;
+    expect(body.navigation).toHaveLength(4);
+
+    const homeItem = body.navigation![0]!;
+    expect(homeItem.kind).toBe("builtin");
+    expect(homeItem.iconOnly).toBe(true);
+    expect(homeItem.tooltip).toBe("Go Home");
+    expect(homeItem.icon).toBeTruthy();
+    expect(homeItem.icon!.startsWith("<svg")).toBe(true);
+    expect(homeItem.icon).toContain('<path d="M3 10L12 3l9 7"');
+    expect(homeItem.icon).not.toContain("<script");
+    expect(homeItem.icon).not.toContain("onclick");
+    expect(homeItem.icon).not.toContain("onload");
+    expect(homeItem.icon).not.toContain("foreignObject");
+
+    expect(body.navigation![1]).toEqual({
+      id: "custom:gh",
+      kind: "custom",
+      href: "https://github.com/openRin",
+      label: "GitHub",
+      visible: true,
+      external: true,
+      icon: "https://example.com/github.png",
+      iconOnly: true,
+      tooltip: "GitHub Repo",
+    });
+
+    expect(body.navigation![2]).toEqual({
+      id: "custom:blob",
+      kind: "custom",
+      href: "/about",
+      label: "About",
+      visible: true,
+      icon: "/blob/icons/about.svg",
+    });
+
+    // iconOnly without an icon is cleared automatically
+    expect(body.navigation![3]).toEqual({
+      id: "custom:no-icon",
+      kind: "custom",
+      href: "/notes",
+      label: "Notes",
+      visible: true,
+    });
+  });
 });

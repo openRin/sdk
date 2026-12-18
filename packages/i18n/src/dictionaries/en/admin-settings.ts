@@ -93,6 +93,17 @@ export const en_admin_settings = {
     navExternalLabel: "Open in new tab",
     navVisibleLabel: "Show in navigation",
     navLabelRequired: "Please enter a label or at least one localized label.",
+    navIconLabel: "Icon (optional)",
+    navIconPlaceholder: '<svg viewBox="0 0 24 24">...</svg> or https://example.com/icon.png',
+    navIconHint:
+      "Paste an inline <svg> or an image URL (/blob/..., https://...). Inline SVG is sanitized on save.",
+    navIconInvalid:
+      "Enter an inline <svg> (max 4096 chars) or a valid image URL starting with /, http://, or https://.",
+    navIconOnlyLabel: "Show icon only on desktop (mobile menu and screen readers keep the label)",
+    navTooltipLabel: "Hover tooltip (optional)",
+    navTooltipPlaceholder: "e.g. Visit GitHub",
+    navTooltipHint:
+      "Shown on desktop hover. Automatically uses the label when icon-only is enabled.",
   },
   adminConfirm: {
     deleteTokenTitle: "Revoke API token",

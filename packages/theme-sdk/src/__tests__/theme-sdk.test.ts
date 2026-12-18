@@ -33,7 +33,7 @@ describe("@openrin/theme-sdk", () => {
       Layout: ({ children }) => children ?? null,
       pages: {
         Home: ({ model, slots }) => [model.total, slots.headerActions],
-        Entry: ({ slots }) => [slots.entryMeta, slots.afterContent],
+        Entry: ({ slots }) => [slots.entryMeta, slots.afterProse, slots.afterContent],
         Archive: ({ model }) => model.groups.length,
         Tags: ({ model }) => model.tags.length,
         TagDetail: ({ model }) => model.tagName,

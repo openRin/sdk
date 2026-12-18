@@ -157,6 +157,9 @@ function handleDialogSave(saved: SiteNavItemConfig) {
           />
           <RinColumn :gap="0" class="nav-row-info">
             <RinRow align="center" :gap="2" wrap>
+              <span v-if="row.iconPreviewSrc" class="nav-row-icon" aria-hidden="true">
+                <img :src="row.iconPreviewSrc" alt="" class="nav-row-icon-img" />
+              </span>
               <span class="rin-text nav-truncate" data-size="sm" data-weight="medium">
                 {{ row.displayLabel }}
               </span>
@@ -260,6 +263,12 @@ function handleDialogSave(saved: SiteNavItemConfig) {
   &[data-hidden="true"] .nav-row-info { opacity: 0.55; }
 }
 .nav-row-main, .nav-row-info { flex: 1 1 auto; min-width: 0; }
+.nav-row-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.25rem; height: 1.25rem; padding: 0.125rem; flex-shrink: 0;
+  border-radius: var(--rin-radius-sm); border: 1px solid var(--rin-border); background: #f4f4f5;
+}
+.nav-row-icon-img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .nav-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-row-path {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

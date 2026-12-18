@@ -96,6 +96,16 @@ const _zh_TW_admin_settings = {
     navExternalLabel: "在新分頁開啟",
     navVisibleLabel: "在導覽列顯示",
     navLabelRequired: "請填寫顯示名稱或至少一個多語言名稱。",
+    navIconLabel: "圖示（可選）",
+    navIconPlaceholder: '<svg viewBox="0 0 24 24">...</svg> 或 https://example.com/icon.png',
+    navIconHint:
+      "支援貼上內嵌 <svg> 程式碼或圖片網址（/blob/...、https://...），儲存時會自動淨化 SVG。",
+    navIconInvalid:
+      "請輸入有效的內嵌 <svg>（不超過 4096 字元）或以 /、http://、https:// 開頭的圖片網址。",
+    navIconOnlyLabel: "桌面版僅顯示圖示（行動版選單與螢幕閱讀器仍保留文字）",
+    navTooltipLabel: "懸停提示文字（可選）",
+    navTooltipPlaceholder: "例如：造訪 GitHub 首頁",
+    navTooltipHint: "桌面版滑鼠懸停時顯示；啟用「僅顯示圖示」時留空將自動使用顯示名稱。",
   },
   adminConfirm: {
     deleteTokenTitle: "撤銷 API 權杖",

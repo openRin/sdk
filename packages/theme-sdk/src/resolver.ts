@@ -1,4 +1,5 @@
 import {
+  classifyNavIcon,
   isSafeNavHref,
   LOCALE_LABELS,
   normalizeNavPath,
@@ -88,6 +89,25 @@ export interface ThemePluginNavItem {
   external?: boolean;
 }
 
+function resolveNavPresentation(
+  label: string,
+  entry?: SiteNavItemConfig,
+): Pick<ThemeNavItem, "iconSvg" | "iconUrl" | "iconOnly" | "tooltip"> {
+  const classified = classifyNavIcon(entry?.icon);
+  const iconSvg = classified?.kind === "svg" ? classified.svg : undefined;
+  const iconUrl = classified?.kind === "url" ? classified.url : undefined;
+  const hasIcon = Boolean(iconSvg || iconUrl);
+  const iconOnly = hasIcon && Boolean(entry?.iconOnly);
+  const rawTooltip = entry?.tooltip?.trim();
+  const tooltip = rawTooltip || (iconOnly ? label : undefined);
+  return {
+    ...(iconSvg ? { iconSvg } : {}),
+    ...(iconUrl ? { iconUrl } : {}),
+    ...(iconOnly ? { iconOnly: true } : {}),
+    ...(tooltip ? { tooltip } : {}),
+  };
+}
+
 export function buildThemeNavItems(
   site: PublicSiteConfig,
   locale: SupportedLocale,
@@ -126,6 +146,7 @@ export function buildThemeNavItems(
       href,
       active,
       ...(external !== undefined ? { external } : {}),
+      ...resolveNavPresentation(label, entry),
     };
   };
 
@@ -161,6 +182,7 @@ export function buildThemeNavItems(
       const label =
         entry.labels?.[locale] || entry.labels?.[defaultLocale] || entry.label || rawHref;
       const external = Boolean(entry.external);
+      const presentation = resolveNavPresentation(label, entry);
 
       if (rawHref.startsWith("/")) {
         const suffixIdx = rawHref.search(/[?#]/);
@@ -171,9 +193,9 @@ export function buildThemeNavItems(
         const active =
           strippedPath === cleanPath ||
           (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`));
-        items.push({ label, href, active, external });
+        items.push({ label, href, active, external, ...presentation });
       } else {
-        items.push({ label, href: rawHref, active: false, external });
+        items.push({ label, href: rawHref, active: false, external, ...presentation });
       }
     }
   }

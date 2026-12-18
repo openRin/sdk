@@ -14,6 +14,10 @@ export interface ThemeNavItem {
   href: string;
   active?: boolean;
   external?: boolean;
+  readonly iconSvg?: string;
+  readonly iconUrl?: string;
+  readonly iconOnly?: boolean;
+  readonly tooltip?: string;
 }
 
 export interface ThemeLocaleLink {
@@ -65,6 +69,12 @@ export interface ThemeRenderContext {
 export interface ThemeBaseSlots {
   headerActions?: SsrNode;
   extra?: Record<string, SsrNode>;
+}
+
+export interface ThemeContentSlots extends ThemeBaseSlots {
+  readonly beforeContent?: SsrNode;
+  readonly afterProse?: SsrNode;
+  readonly afterContent?: SsrNode;
 }
 
 export interface ThemePageProps<TModel, TSlots = ThemeBaseSlots> {

@@ -96,6 +96,16 @@ const _zh_CN_admin_settings = {
     navExternalLabel: "在新标签页打开",
     navVisibleLabel: "在导航栏显示",
     navLabelRequired: "请填写显示名称或至少一个多语言名称。",
+    navIconLabel: "图标（可选）",
+    navIconPlaceholder: '<svg viewBox="0 0 24 24">...</svg> 或 https://example.com/icon.png',
+    navIconHint:
+      "支持粘贴内联 <svg> 代码或图片地址（/blob/...、https://...），保存时会自动净化 SVG。",
+    navIconInvalid:
+      "请输入有效的内联 <svg>（不超过 4096 字符）或以 /、http://、https:// 开头的图片地址。",
+    navIconOnlyLabel: "桌面端仅显示图标（移动端菜单与屏幕阅读器仍保留文字）",
+    navTooltipLabel: "悬停提示文字（可选）",
+    navTooltipPlaceholder: "例如：访问 GitHub 主页",
+    navTooltipHint: "桌面端鼠标悬停时显示；启用“仅显示图标”时留空将自动使用显示名称。",
   },
   adminConfirm: {
     deleteTokenTitle: "撤销 API 令牌",

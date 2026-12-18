@@ -31,7 +31,12 @@ const _ja_public = {
     siteName: "サイト名",
     siteDescription: "サイトの説明",
     defaultLocale: "デフォルト言語",
-    adminUsername: "管理者ユーザー名",
+    adminUsername: "管理者ログイン ID",
+    adminUsernameHint:
+      "ログイン専用です。半角英数字・アンダースコア（_）・ハイフン（-）のみ使用できます。",
+    adminDisplayName: "表示名（任意・日本語可）",
+    adminDisplayNameHint:
+      "サイトの著者名として公開表示されます。空欄の場合はログイン ID が使われます。",
     adminPassword: "管理者パスワード（8文字以上）",
     createSite: "セットアップ完了",
     creating: "初期化中...",

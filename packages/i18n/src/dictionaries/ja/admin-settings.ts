@@ -97,6 +97,18 @@ const _ja_admin_settings = {
     navExternalLabel: "新しいタブで開く",
     navVisibleLabel: "ナビゲーションに表示",
     navLabelRequired: "表示名またはいずれかの多言語ラベルを入力してください。",
+    navIconLabel: "アイコン（任意）",
+    navIconPlaceholder: '<svg viewBox="0 0 24 24">...</svg> または https://example.com/icon.png',
+    navIconHint:
+      "インライン <svg> または画像 URL（/blob/...、https://...）を入力できます。SVG は保存時にサニタイズされます。",
+    navIconInvalid:
+      "有効なインライン <svg>（4096文字以内）または /・http://・https:// で始まる画像 URL を入力してください。",
+    navIconOnlyLabel:
+      "デスクトップではアイコンのみ表示（モバイルメニューとスクリーンリーダーはラベル維持）",
+    navTooltipLabel: "ホバーツールチップ（任意）",
+    navTooltipPlaceholder: "例：GitHub を開く",
+    navTooltipHint:
+      "デスクトップでホバー時に表示されます。アイコンのみ表示が空欄の場合は表示名が使われます。",
   },
   adminConfirm: {
     deleteTokenTitle: "API トークンを取り消す",

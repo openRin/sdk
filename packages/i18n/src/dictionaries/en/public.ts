@@ -28,7 +28,11 @@ export const en_public = {
     siteName: "Site name",
     siteDescription: "Site description",
     defaultLocale: "Default locale",
-    adminUsername: "Admin username",
+    adminUsername: "Admin login username",
+    adminUsernameHint: "Used to sign in. Letters, numbers, underscores (_), and hyphens (-) only.",
+    adminDisplayName: "Display name (optional)",
+    adminDisplayNameHint:
+      "Shown publicly as the author name. Defaults to the login username if left blank.",
     adminPassword: "Admin password (8+ chars)",
     createSite: "Complete setup",
     creating: "Initializing...",

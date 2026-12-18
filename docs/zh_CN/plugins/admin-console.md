@@ -35,7 +35,7 @@
 | 目标插槽 | 注册 ID | 排序 | 组件 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | 站点名称、简介、图标（存在 `media` 模块时支持裁剪上传与复用管理员头像）、默认/启用语言、站点时区（`i18n.timezone`，留空自动跟随默认语言）及可折叠高级 CORS 源配置 |
-| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | 显式站点导航配置（持久化至 `site.navigation`）：基于后端 `builtinNavItems` 对插件注册的内置导航项排序、显隐与多语言改名，添加自定义站内/外链导航项，并支持重置为默认顺序 |
+| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | 显式站点导航配置（持久化至 `site.navigation`）：基于后端 `builtinNavItems` 对插件注册的内置导航项排序、显隐与多语言改名，支持为内置与自定义链接配置内联 SVG/图片图标、桌面端仅图标与悬停提示，添加自定义站内/外链并支持重置为默认顺序 |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | 当管理员登录且检测到未执行的 D1 迁移（`migrationState.pending.length > 0`）时，在顶部展示警告条与一键执行按钮 |
 
 ### 向外开放的插槽
@@ -46,8 +46,8 @@
 ### 站点导航数据模型（`site.navigation` 与 `builtinNavItems`）
 
 - **`GET /v1/admin/settings`** 返回当前持久化的 `navigation: SiteNavItemConfig[] | null`（`null` 表示沿用 SSR 插件默认注册顺序）以及由宿主动态解析的 `builtinNavItems: BuiltinNavItemDTO[]`（包含所有已启用 SSR 插件注册的内置导航项及其全语言标签）。
-- **`PATCH /v1/admin/settings`** 接受 `navigation: SiteNavItemConfig[] | null`（最多 50 项；传 `null` 恢复默认）：写入公开配置键 `site.navigation` 并返回 `X-Rin-Cache-Scope: full` 以触发全站缓存失效。服务端会校验自定义链接必须为站内路径（`/`，拒绝 `//`）或 `https://` / `http://` / `mailto:`，且具备非空显示名称。
-- **渲染解析**：`@openrin/theme-sdk` 的 `buildThemeNavItems` 在 `site.navigation` 为数组时按配置顺序渲染，自动跳过未启用插件对应的内置项，并将后续新安装或新启用的插件导航项自动追加到末尾。
+- **`PATCH /v1/admin/settings`** 接受 `navigation: SiteNavItemConfig[] | null`（最多 50 项；传 `null` 恢复默认）：写入公开配置键 `site.navigation` 并返回 `X-Rin-Cache-Scope: full` 以触发全站缓存失效。服务端会校验自定义链接必须为站内路径（`/`，拒绝 `//`）或 `https://` / `http://` / `mailto:`，且具备非空显示名称；内置与自定义导航项均支持配置 `icon`（内联 `<svg>` 经 `sanitizeRenderedHtml` 净化或安全的 `/`/`http://`/`https://` 图片地址，最长 4096 字符）、`iconOnly`（仅在存在有效图标时生效）以及 `tooltip`（最长 160 字符）。
+- **渲染解析**：`@openrin/theme-sdk` 的 `buildThemeNavItems` 在 `site.navigation` 为数组时按配置顺序渲染，自动跳过未启用插件对应的内置项，解析 `iconSvg` / `iconUrl` / `iconOnly` / `tooltip`（启用 `iconOnly` 且未填写提示时自动回退为显示名称），并将后续新安装或新启用的插件导航项自动追加到末尾。
 
 ## 其他插件如何扩展或集成
 

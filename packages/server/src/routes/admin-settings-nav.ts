@@ -1,10 +1,13 @@
 import {
   type BuiltinNavItemDTO,
+  classifyNavIcon,
   isSafeNavHref,
+  MAX_NAV_ICON_LENGTH,
   normalizeNavPath,
   type SiteNavItemConfig,
   type SupportedLocale,
 } from "@openrin/contracts";
+import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
 import { AppError } from "../infra/errors.ts";
 
 export function hashBuiltinNavSignature(items: readonly BuiltinNavItemDTO[]): string {
@@ -18,9 +21,53 @@ export function hashBuiltinNavSignature(items: readonly BuiltinNavItemDTO[]): st
   return (hash >>> 0).toString(16);
 }
 
-export function normalizeNavigationConfig(
+async function sanitizeNavIcon(
+  rawIcon: string | undefined,
+  index: number,
+): Promise<string | undefined> {
+  const trimmed = rawIcon?.trim() ?? "";
+  if (!trimmed) {
+    return undefined;
+  }
+  const classified = classifyNavIcon(trimmed);
+  if (!classified) {
+    throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload", {
+      details: [
+        {
+          path: [{ key: "navigation" }, { key: index }, { key: "icon" }],
+          message: "Invalid navigation icon: expected inline <svg> or safe image URL",
+        },
+      ],
+    });
+  }
+  if (classified.kind === "url") {
+    return classified.url;
+  }
+  const sanitized = (await sanitizeRenderedHtml(classified.svg)).trim();
+  const lower = sanitized.toLowerCase();
+  const isSingleClosedSvg =
+    lower.endsWith("</svg>") && lower.indexOf("</svg>") === lower.length - 6;
+  const isSelfClosingSvg = lower.endsWith("/>") && lower.indexOf("<", 1) === -1;
+  if (
+    !/^<svg(?:\s|>|\/)/i.test(sanitized) ||
+    (!isSingleClosedSvg && !isSelfClosingSvg) ||
+    sanitized.length > MAX_NAV_ICON_LENGTH
+  ) {
+    throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload", {
+      details: [
+        {
+          path: [{ key: "navigation" }, { key: index }, { key: "icon" }],
+          message: "Invalid SVG navigation icon after sanitization",
+        },
+      ],
+    });
+  }
+  return sanitized;
+}
+
+export async function normalizeNavigationConfig(
   items: readonly SiteNavItemConfig[],
-): SiteNavItemConfig[] {
+): Promise<SiteNavItemConfig[]> {
   if (items.length > 50) {
     throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
   }
@@ -44,6 +91,14 @@ export function normalizeNavigationConfig(
     }
     const hasLabels = Object.keys(cleanedLabels).length > 0;
     const label = item.label?.trim() || undefined;
+    const icon = await sanitizeNavIcon(item.icon, i);
+    const iconOnly = Boolean(icon && item.iconOnly);
+    const tooltip = item.tooltip?.trim() || undefined;
+    const presentation = {
+      ...(icon ? { icon } : {}),
+      ...(iconOnly ? { iconOnly: true } : {}),
+      ...(tooltip ? { tooltip } : {}),
+    };
 
     if (item.kind === "builtin") {
       const rawTarget = (item.target ?? id).trim();
@@ -59,6 +114,7 @@ export function normalizeNavigationConfig(
         ...(hasLabels ? { labels: cleanedLabels } : {}),
         visible: Boolean(item.visible),
         ...(item.external !== undefined ? { external: Boolean(item.external) } : {}),
+        ...presentation,
       });
       continue;
     }
@@ -101,6 +157,7 @@ export function normalizeNavigationConfig(
       ...(hasLabels ? { labels: cleanedLabels } : {}),
       visible: Boolean(item.visible),
       ...(item.external !== undefined ? { external: Boolean(item.external) } : {}),
+      ...presentation,
     });
   }
   return normalized;

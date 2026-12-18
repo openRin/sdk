@@ -2,6 +2,12 @@ import type { SupportedLocale } from "../i18n/locale-constants.ts";
 
 export type SiteNavItemKind = "builtin" | "custom";
 
+export const MAX_NAV_ICON_LENGTH = 4096;
+export const MAX_NAV_TOOLTIP_LENGTH = 160;
+
+export type ClassifiedNavIcon =
+  { readonly kind: "svg"; readonly svg: string } | { readonly kind: "url"; readonly url: string };
+
 export interface SiteNavItemConfig {
   id: string;
   kind: SiteNavItemKind;
@@ -11,6 +17,9 @@ export interface SiteNavItemConfig {
   labels?: Partial<Record<SupportedLocale, string>>;
   visible: boolean;
   external?: boolean;
+  readonly icon?: string;
+  readonly iconOnly?: boolean;
+  readonly tooltip?: string;
 }
 
 export interface BuiltinNavItemDTO {
@@ -59,5 +68,36 @@ export function isSafeNavHref(href: string): boolean {
     return false;
   } catch {
     return false;
+  }
+}
+
+export function classifyNavIcon(raw?: string): ClassifiedNavIcon | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_NAV_ICON_LENGTH) {
+    return null;
+  }
+  if (/^<svg(?:\s|>|\/)/i.test(trimmed)) {
+    return { kind: "svg", svg: trimmed };
+  }
+  if (hasControlChar(trimmed) || /\s/.test(trimmed)) {
+    return null;
+  }
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+      return null;
+    }
+    return { kind: "url", url: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return { kind: "url", url: trimmed };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

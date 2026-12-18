@@ -1,4 +1,9 @@
-import type { BuiltinNavItemDTO, SiteNavItemConfig, SupportedLocale } from "@openrin/contracts";
+import {
+  type BuiltinNavItemDTO,
+  classifyNavIcon,
+  type SiteNavItemConfig,
+  type SupportedLocale,
+} from "@openrin/contracts";
 
 export const MAX_NAV_ITEMS = 50;
 
@@ -8,6 +13,22 @@ export interface DisplayNavRow {
   builtin: BuiltinNavItemDTO | null;
   displayLabel: string;
   pathText: string;
+  iconPreviewSrc: string | null;
+}
+
+export function isValidNavIconInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  return !trimmed || classifyNavIcon(trimmed) !== null;
+}
+
+export function getNavIconPreviewSrc(raw?: string): string | null {
+  const classified = classifyNavIcon(raw);
+  if (!classified) return null;
+  if (classified.kind === "url") return classified.url;
+  const svgWithXmlns = /\bxmlns\s*=/i.test(classified.svg)
+    ? classified.svg
+    : classified.svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgWithXmlns)}`;
 }
 
 export function buildFullNavConfigList(
@@ -91,6 +112,7 @@ export function buildDisplayNavRows(
         builtin,
         displayLabel: resolveNavDisplayLabel(item, builtin, activeLocale, defaultLocale),
         pathText: builtin.path,
+        iconPreviewSrc: getNavIconPreviewSrc(item.icon),
       });
     } else {
       rows.push({
@@ -99,6 +121,7 @@ export function buildDisplayNavRows(
         builtin: null,
         displayLabel: resolveNavDisplayLabel(item, null, activeLocale, defaultLocale),
         pathText: item.href ?? "",
+        iconPreviewSrc: getNavIconPreviewSrc(item.icon),
       });
     }
   }
@@ -130,4 +153,52 @@ export function cleanLocaleLabels(
     }
   }
   return count > 0 ? out : undefined;
+}
+
+export interface NavItemDraftInput {
+  item: SiteNavItemConfig | null;
+  builtin: BuiltinNavItemDTO | null;
+  href: string;
+  label: string;
+  localeLabels: Record<string, string>;
+  icon: string;
+  iconOnly: boolean;
+  tooltip: string;
+  external: boolean;
+  visible: boolean;
+}
+
+export function buildSavedNavItem(draft: NavItemDraftInput): SiteNavItemConfig {
+  const trimmedLabel = draft.label.trim();
+  const labels = cleanLocaleLabels(draft.localeLabels);
+  const trimmedIcon = draft.icon.trim();
+  const trimmedTooltip = draft.tooltip.trim();
+  const presentation = {
+    ...(trimmedIcon ? { icon: trimmedIcon } : {}),
+    ...(trimmedIcon && draft.iconOnly ? { iconOnly: true } : {}),
+    ...(trimmedTooltip ? { tooltip: trimmedTooltip } : {}),
+  };
+
+  if (draft.item?.kind === "builtin") {
+    return {
+      id: draft.item.id,
+      kind: "builtin",
+      target: draft.item.target ?? draft.builtin?.target,
+      ...(trimmedLabel ? { label: trimmedLabel } : {}),
+      ...(labels ? { labels } : {}),
+      visible: draft.visible,
+      ...presentation,
+    };
+  }
+
+  return {
+    id: draft.item?.id ?? "",
+    kind: "custom",
+    href: draft.href.trim(),
+    ...(trimmedLabel ? { label: trimmedLabel } : {}),
+    ...(labels ? { labels } : {}),
+    visible: draft.visible,
+    ...(draft.external ? { external: true } : {}),
+    ...presentation,
+  };
 }

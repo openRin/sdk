@@ -88,7 +88,7 @@
 | 类型 | 注册项 | 路径 / 插槽 | 权限 / 排序 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 根路由（无外壳） | `login` | `/login` | 公开 | 用户名密码登录页（自动发现已启用的登录方式并支持 `login:methods` 插槽） |
-| 根路由（无外壳） | `setup` | `/setup` | 公开 | 首次启动向导页 |
+| 根路由（无外壳） | `setup` | `/setup` | 公开 | 首次启动向导页（支持 ASCII 登录账号与可选中文/Unicode 显示名称） |
 | 后台路由 & 导航 | `users` | `/users` | `adminOnly: true`，`system` / `15` | 用户列表、新建、角色/状态编辑与删除 |
 | 后台路由 & 导航 | `tokens` | `/tokens` | 登录用户，`system` / `20` | PAT 令牌管理与批量吊销 |
 | 插槽 | `auth-user-footer` | `sidebar:footer` | `order: 10` | 侧边栏底部当前用户卡片，内含 `ProfileDialog.vue`（支持 `profile:sections` 插槽）与退出按钮 |

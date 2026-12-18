@@ -18,6 +18,7 @@ const siteName = ref("Rin");
 const siteDescription = ref("");
 const defaultLocale = ref<SupportedLocale>(locale.value);
 const username = ref("admin");
+const displayName = ref("");
 const password = ref("");
 const submitting = ref(false);
 
@@ -29,6 +30,7 @@ async function handleSubmit() {
       siteDescription: siteDescription.value,
       defaultLocale: defaultLocale.value,
       username: username.value,
+      displayName: displayName.value.trim() || undefined,
       password: password.value,
     });
     markInitialized();
@@ -65,13 +67,32 @@ async function handleSubmit() {
               @update:model-value="defaultLocale = $event as SupportedLocale"
             />
 
-            <RinInput
-              id="admin-user"
-              v-model="username"
-              :label="t('auth.adminUsername')"
-              autocomplete="username"
-              required
-            />
+            <RinColumn :gap="1">
+              <RinInput
+                id="admin-user"
+                v-model="username"
+                :label="t('auth.adminUsername')"
+                autocomplete="username"
+                required
+              />
+              <p class="rin-text setup-field-hint" data-size="xs" data-tone="muted">
+                {{ t("auth.adminUsernameHint") }}
+              </p>
+            </RinColumn>
+
+            <RinColumn :gap="1">
+              <RinInput
+                id="admin-display-name"
+                v-model="displayName"
+                :label="t('auth.adminDisplayName')"
+                :placeholder="username.trim() || 'admin'"
+                autocomplete="name"
+              />
+              <p class="rin-text setup-field-hint" data-size="xs" data-tone="muted">
+                {{ t("auth.adminDisplayNameHint") }}
+              </p>
+            </RinColumn>
+
             <RinInput
               id="admin-pass"
               v-model="password"
@@ -90,3 +111,9 @@ async function handleSubmit() {
     </RinCard>
   </div>
 </template>
+
+<style scoped lang="less">
+.setup-field-hint {
+  margin: 0;
+}
+</style>

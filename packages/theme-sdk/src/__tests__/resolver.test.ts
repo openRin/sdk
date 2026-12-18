@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { buildPaginationHref } from "../index.ts";
+import type { PublicSiteConfig } from "@openrin/contracts";
+import { createTranslator } from "@openrin/i18n";
+import { buildPaginationHref, buildThemeNavItems } from "../index.ts";
 
 describe("buildPaginationHref", () => {
   test("formats root pagination for default and non-default locales", () => {
@@ -37,5 +39,108 @@ describe("buildPaginationHref", () => {
     expect(
       buildPaginationHref(Number.POSITIVE_INFINITY, { locale: "ja", defaultLocale: "en" }),
     ).toBe("/ja/");
+  });
+});
+
+describe("buildThemeNavItems icons & tooltips", () => {
+  const baseSite: PublicSiteConfig = {
+    initialized: true,
+    siteName: "Rin",
+    siteDescription: "Desc",
+    siteAvatar: "",
+    activeThemeId: "classic",
+    themeSettings: {},
+    i18n: {
+      defaultLocale: "en",
+      enabledLocales: ["en", "zh-CN"],
+      showUntranslatedInList: false,
+    },
+    modules: {},
+    cacheEpoch: 1,
+    pageSize: 10,
+  };
+
+  test("maps iconSvg, iconUrl, iconOnly and auto-populates tooltip from label when iconOnly is true", () => {
+    const svg = '<svg viewBox="0 0 24 24"><path d="M12 2L2 22h20z"/></svg>';
+    const site: PublicSiteConfig = {
+      ...baseSite,
+      navigation: [
+        {
+          id: "builtin:/",
+          kind: "builtin",
+          target: "/",
+          visible: true,
+          icon: svg,
+          iconOnly: true,
+        },
+        {
+          id: "custom:gh",
+          kind: "custom",
+          href: "https://github.com/openRin",
+          label: "GitHub",
+          visible: true,
+          external: true,
+          icon: "https://example.com/github.png",
+          iconOnly: true,
+          tooltip: "OpenRin on GitHub",
+        },
+        {
+          id: "custom:about",
+          kind: "custom",
+          href: "/about",
+          label: "About",
+          visible: true,
+          icon: "/blob/about.svg",
+          tooltip: "About this site",
+        },
+        {
+          id: "custom:no-icon",
+          kind: "custom",
+          href: "/notes",
+          label: "Notes",
+          visible: true,
+          icon: "javascript:alert(1)",
+          iconOnly: true,
+        },
+      ],
+    };
+
+    const items = buildThemeNavItems(site, "en", "/", createTranslator("en"), [
+      { label: "Home", path: "/" },
+    ]);
+
+    expect(items).toEqual([
+      {
+        label: "Home",
+        href: "/",
+        active: true,
+        iconSvg: svg,
+        iconOnly: true,
+        tooltip: "Home",
+      },
+      {
+        label: "GitHub",
+        href: "https://github.com/openRin",
+        active: false,
+        external: true,
+        iconUrl: "https://example.com/github.png",
+        iconOnly: true,
+        tooltip: "OpenRin on GitHub",
+      },
+      {
+        label: "About",
+        href: "/about",
+        active: false,
+        external: false,
+        iconUrl: "/blob/about.svg",
+        tooltip: "About this site",
+      },
+      {
+        label: "Notes",
+        href: "/notes",
+        active: false,
+        external: false,
+      },
+    ]);
   });
 });

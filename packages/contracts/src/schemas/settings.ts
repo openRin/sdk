@@ -7,7 +7,12 @@ import {
 import * as v from "../validate.ts";
 import type { FeatureManifest, ModuleStateMap } from "./features.ts";
 import { PLUGIN_ID_REGEX } from "./plugins.ts";
-import type { BuiltinNavItemDTO, SiteNavItemConfig } from "./site-nav.ts";
+import {
+  type BuiltinNavItemDTO,
+  MAX_NAV_ICON_LENGTH,
+  MAX_NAV_TOOLTIP_LENGTH,
+  type SiteNavItemConfig,
+} from "./site-nav.ts";
 import type { ThemeMetadata, ThemeSettingValues } from "./themes.ts";
 
 export interface AdminStorageConfig {
@@ -79,6 +84,9 @@ export const SiteNavItemConfigSchema = v.object({
   labels: v.optional(SiteNavLabelsSchema),
   visible: v.boolean(),
   external: v.optional(v.boolean()),
+  icon: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_ICON_LENGTH))),
+  iconOnly: v.optional(v.boolean()),
+  tooltip: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_TOOLTIP_LENGTH))),
 });
 
 export const UpdateSiteSettingsSchema = v.object({

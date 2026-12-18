@@ -88,7 +88,7 @@ Tables are created by `@openrin/db`'s kernel migration (`0000_kernel.sql`) and d
 | Kind | ID / Name | Path / Slot | Access / Order | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
 | Root route (unwrapped) | `login` | `/login` | Public | Password login page (auto-discovers enabled auth methods and `login:methods` slot) |
-| Root route (unwrapped) | `setup` | `/setup` | Public | First-run admin setup wizard |
+| Root route (unwrapped) | `setup` | `/setup` | Public | First-run admin setup wizard (ASCII login username + optional Unicode display name) |
 | Route & Nav | `users` | `/users` | `adminOnly: true`, `system` / `15` | User list, creation, role/status management, and deletion |
 | Route & Nav | `tokens` | `/tokens` | Authenticated, `system` / `20` | PAT creation, listing, and batch revocation |
 | Slot | `auth-user-footer` | `sidebar:footer` | `order: 10` | Sidebar user footer with `ProfileDialog.vue` (supporting `profile:sections`) and logout button |

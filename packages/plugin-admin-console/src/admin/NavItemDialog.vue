@@ -2,6 +2,7 @@
 import { useAdminI18n } from "@openrin/admin-runtime";
 import {
   type BuiltinNavItemDTO,
+  classifyNavIcon,
   isSafeNavHref,
   LOCALE_LABELS,
   type SiteNavItemConfig,
@@ -16,9 +17,10 @@ import {
   RinGrid,
   RinInput,
   RinRow,
+  RinTextarea,
 } from "@openrin/ui";
 import { computed, reactive, ref, watch } from "vue";
-import { cleanLocaleLabels } from "./nav-helpers.ts";
+import { buildSavedNavItem, getNavIconPreviewSrc, isValidNavIconInput } from "./nav-helpers.ts";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -35,10 +37,14 @@ const { t } = useAdminI18n();
 const href = ref("");
 const label = ref("");
 const localeLabels = reactive<Record<string, string>>({});
+const icon = ref("");
+const iconOnly = ref(false);
+const tooltip = ref("");
 const external = ref(false);
 const visible = ref(true);
 const externalTouched = ref(false);
 const hrefTouched = ref(false);
+const iconTouched = ref(false);
 const submitted = ref(false);
 
 const isBuiltin = computed(() => props.item?.kind === "builtin");
@@ -50,6 +56,8 @@ const builtinPath = computed(() => props.builtin?.path ?? props.item?.target ?? 
 const defaultBuiltinLabel = computed(
   () => props.builtin?.labels[props.defaultLocale] || props.builtin?.defaultLabel || "",
 );
+const hasValidIcon = computed(() => classifyNavIcon(icon.value) !== null);
+const iconPreviewSrc = computed(() => getNavIconPreviewSrc(icon.value));
 
 const hrefError = computed(() => {
   if (isBuiltin.value) return undefined;
@@ -71,11 +79,20 @@ const labelError = computed(() => {
   return hasVisibleCustomLabel.value ? undefined : t("adminSettings.navLabelRequired");
 });
 
+const iconError = computed(() =>
+  (iconTouched.value || submitted.value) && !isValidNavIconInput(icon.value)
+    ? t("adminSettings.navIconInvalid")
+    : undefined,
+);
+
 watch(open, (isOpen) => {
   if (!isOpen) return;
   for (const key of Object.keys(localeLabels)) delete localeLabels[key];
   href.value = props.item?.href ?? "";
   label.value = props.item?.label ?? "";
+  icon.value = props.item?.icon ?? "";
+  iconOnly.value = Boolean(props.item?.icon && props.item?.iconOnly);
+  tooltip.value = props.item?.tooltip ?? "";
   external.value = Boolean(props.item?.external);
   visible.value = props.item ? props.item.visible : true;
   externalTouched.value = props.item !== null;
@@ -85,6 +102,7 @@ watch(open, (isOpen) => {
     }
   }
   hrefTouched.value = false;
+  iconTouched.value = false;
   submitted.value = false;
 });
 
@@ -95,6 +113,12 @@ watch(href, (val) => {
   if (!externalTouched.value) external.value = /^https?:\/\//i.test(trimmed);
 });
 
+watch(icon, (val) => {
+  const trimmed = val.trim();
+  if (trimmed.length > 0) iconTouched.value = true;
+  if (!trimmed) iconOnly.value = false;
+});
+
 function handleExternalToggle(next: boolean) {
   external.value = next;
   externalTouched.value = true;
@@ -102,34 +126,25 @@ function handleExternalToggle(next: boolean) {
 
 function handleSubmit() {
   submitted.value = true;
-  const trimmedLabel = label.value.trim();
-  const labels = cleanLocaleLabels(localeLabels);
-
-  if (isBuiltin.value && props.item) {
-    emit("save", {
-      id: props.item.id,
-      kind: "builtin",
-      target: props.item.target ?? props.builtin?.target,
-      ...(trimmedLabel ? { label: trimmedLabel } : {}),
-      ...(labels ? { labels } : {}),
-      visible: visible.value,
-    });
-    open.value = false;
+  if (!isValidNavIconInput(icon.value)) return;
+  if (!isBuiltin.value && (!isSafeNavHref(href.value.trim()) || !hasVisibleCustomLabel.value)) {
     return;
   }
-
-  const trimmedHref = href.value.trim();
-  if (!isSafeNavHref(trimmedHref) || !hasVisibleCustomLabel.value) return;
-
-  emit("save", {
-    id: props.item?.id ?? "",
-    kind: "custom",
-    href: trimmedHref,
-    ...(trimmedLabel ? { label: trimmedLabel } : {}),
-    ...(labels ? { labels } : {}),
-    visible: visible.value,
-    ...(external.value ? { external: true } : {}),
-  });
+  emit(
+    "save",
+    buildSavedNavItem({
+      item: props.item,
+      builtin: props.builtin,
+      href: href.value,
+      label: label.value,
+      localeLabels,
+      icon: icon.value,
+      iconOnly: iconOnly.value,
+      tooltip: tooltip.value,
+      external: external.value,
+      visible: visible.value,
+    }),
+  );
   open.value = false;
 }
 </script>
@@ -189,7 +204,46 @@ function handleSubmit() {
           </RinGrid>
         </RinColumn>
 
+        <RinColumn :gap="1">
+          <RinRow align="center" justify="between" :gap="2">
+            <label for="nav-item-icon" class="rin-field-label">
+              {{ t("adminSettings.navIconLabel") }}
+            </label>
+            <span v-if="iconPreviewSrc" class="nav-icon-preview" aria-hidden="true">
+              <img :src="iconPreviewSrc" alt="" class="nav-icon-preview-img" />
+            </span>
+          </RinRow>
+          <RinTextarea
+            id="nav-item-icon"
+            v-model="icon"
+            :rows="2"
+            :placeholder="t('adminSettings.navIconPlaceholder')"
+            :error="iconError"
+          />
+          <p v-if="!iconError" class="rin-text nav-field-hint" data-size="xs" data-tone="muted">
+            {{ t("adminSettings.navIconHint") }}
+          </p>
+        </RinColumn>
+
+        <RinColumn :gap="1">
+          <RinInput
+            id="nav-item-tooltip"
+            v-model="tooltip"
+            :label="t('adminSettings.navTooltipLabel')"
+            :placeholder="t('adminSettings.navTooltipPlaceholder')"
+          />
+          <p class="rin-text nav-field-hint" data-size="xs" data-tone="muted">
+            {{ t("adminSettings.navTooltipHint") }}
+          </p>
+        </RinColumn>
+
         <RinColumn :gap="2">
+          <RinCheckbox
+            id="nav-item-icon-only"
+            v-model="iconOnly"
+            :disabled="!hasValidIcon"
+            :label="t('adminSettings.navIconOnlyLabel')"
+          />
           <RinCheckbox
             v-if="!isBuiltin"
             id="nav-item-external"
@@ -225,4 +279,17 @@ function handleSubmit() {
   border: 1px solid var(--rin-border);
   background: color-mix(in srgb, var(--rin-surface-muted) 45%, transparent);
 }
+.nav-icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0.1875rem;
+  border-radius: var(--rin-radius-sm);
+  border: 1px solid var(--rin-border);
+  background: #f4f4f5;
+  flex-shrink: 0;
+}
+.nav-icon-preview-img { width: 100%; height: 100%; display: block; object-fit: contain; }
 </style>

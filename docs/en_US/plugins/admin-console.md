@@ -35,7 +35,7 @@ None. General site settings are persisted in the kernel `site_settings` table ma
 | Target Slot | Slot ID | Order | Component | Behavior |
 | :--- | :--- | :--- | :--- | :--- |
 | `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, site timezone (`i18n.timezone`, auto-following default locale when unset), and collapsible CORS origins |
-| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | Explicit site navigation editor (persisted to `site.navigation`): reorder, toggle visibility, and override localized labels for plugin-registered `builtinNavItems`, add custom internal/external links, or reset to defaults |
+| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | Explicit site navigation editor (persisted to `site.navigation`): reorder, toggle visibility, override localized labels, configure inline SVG / image icons, desktop icon-only mode, and hover tooltips for built-in and custom links, or reset to defaults |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | Renders a warning banner with one-click apply when an admin has pending D1 migrations (`migrationState.pending.length > 0`) |
 
 ### Slots Hosted for Other Plugins
@@ -46,8 +46,8 @@ None. General site settings are persisted in the kernel `site_settings` table ma
 ### Site Navigation Data Model (`site.navigation` & `builtinNavItems`)
 
 - **`GET /v1/admin/settings`** returns `navigation: SiteNavItemConfig[] | null` (`null` means use SSR plugin registration order) together with host-resolved `builtinNavItems: BuiltinNavItemDTO[]` containing all enabled SSR plugin nav items and their localized labels.
-- **`PATCH /v1/admin/settings`** accepts `navigation: SiteNavItemConfig[] | null` (up to 50 items; `null` resets to defaults), persists to the public setting key `site.navigation`, and responds with `X-Rin-Cache-Scope: full` to invalidate site-wide caches. Custom links must have a non-empty label (or localized labels) and use a safe internal path (`/` rejecting `//`) or `https://` / `http://` / `mailto:`.
-- **Rendering resolution**: `buildThemeNavItems` in `@openrin/theme-sdk` follows `site.navigation` in order when configured, omits built-in entries whose plugins are disabled, and automatically appends newly installed or enabled plugin nav items at the end.
+- **`PATCH /v1/admin/settings`** accepts `navigation: SiteNavItemConfig[] | null` (up to 50 items; `null` resets to defaults), persists to the public setting key `site.navigation`, and responds with `X-Rin-Cache-Scope: full` to invalidate site-wide caches. Custom links must have a non-empty label (or localized labels) and use a safe internal path (`/` rejecting `//`) or `https://` / `http://` / `mailto:`. Both built-in and custom items may configure `icon` (inline `<svg>` sanitized via `sanitizeRenderedHtml` or a safe `/`, `http://`, or `https://` image URL, max 4096 chars), `iconOnly` (enabled only when a valid icon is present), and `tooltip` (max 160 chars).
+- **Rendering resolution**: `buildThemeNavItems` in `@openrin/theme-sdk` follows `site.navigation` in order when configured, omits built-in entries whose plugins are disabled, maps `iconSvg` / `iconUrl` / `iconOnly` / `tooltip` (auto-falling back to the item's label when `iconOnly` is enabled), and automatically appends newly installed or enabled plugin nav items at the end.
 
 ## Extending or Integrating
 

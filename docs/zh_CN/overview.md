@@ -37,8 +37,8 @@ flowchart TD
 | **Layer 1** | `@openrin/plugin-kernel` | 面向 Workers 优化的 Cordis 风格插件微内核（Fiber 生命周期、同步/异步 DI、事件总线与 `PluginReconciler`） |
 | **Layer 1** | `@openrin/ui` | 应用无关的 Vue 3 基础组件（`Rin*`）、拆分式 Less 样式（纯变量 `tokens.less` 与正文排版 `prose.less`）、`./ssr` 与 `./dom` 零框架工具 |
 | **Layer 2** | `@openrin/edge-core` | 零业务逻辑的 Cloudflare Workers 空壳微内核（D1/R2 驱动、Static Engine、`<cf-live>` 与声明式 `resources`） |
-| **Layer 2** | `@openrin/core` | 领域无关核心能力：动态 RBAC（`registerRolePermissions`）、`SETTING_KEYS`、站点配置读写与缓存纪元（`cacheEpoch`） |
-| **Layer 2** | `@openrin/theme-sdk` | 主题契约（`RinTheme`）、SSR 布局原语、分页链接辅助（`buildPaginationHref`）与主题参数解析（`resolveThemeSettings`） |
+| **Layer 2** | `@openrin/core` | 领域无关核心能力：动态 RBAC（`registerRolePermissions`）、`SETTING_KEYS`、共享页脚渲染器（`renderSiteFooterHtml`）、站点配置读写与缓存纪元（`cacheEpoch`） |
+| **Layer 2** | `@openrin/theme-sdk` | 主题契约（`RinTheme`、含 `afterProse` 的 `ThemeContentSlots`）、SSR 布局原语、导航解析（`buildThemeNavItems` 含图标与提示）、分页链接辅助（`buildPaginationHref`）与主题参数解析（`resolveThemeSettings`） |
 | **Layer 2** | `@openrin/admin-runtime` | 管理后台 SPA 运行时内核、HTTP/SWR 缓存、`coreApi`、插件宿主与 Vue Composables |
 | **Layer 3** | `@openrin/admin-ui` | 后台通用布局、列表、批量操作、`PluginSlot` 与 Schema 表单组件 |
 | **Layer 3** | `@openrin/server` | 纯空壳 API 与后台任务运行内核（`createApiApp`、D1 Session、动态 CORS、认证中间件、Queue/Cron/Email 调度） |
