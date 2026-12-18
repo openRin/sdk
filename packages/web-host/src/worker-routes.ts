@@ -1,0 +1,102 @@
+import { anyOf, exact, fallback, prefix, type WorkerRoute } from "./lib/router.ts";
+import {
+  handleFeedOrSitemap,
+  handleSsr,
+  handleStaticAsset,
+  isLocalizedFeedPath,
+  isSameOriginOrNoOrigin,
+  isSameOriginRead,
+  serveEmbeddedAdmin,
+} from "./worker-handlers.ts";
+
+const FEED_SITEMAP_EXACT_PATHS = ["/sitemap.xml", "/rss.xml", "/atom.xml", "/feed.json"];
+const META_EXACT_PATHS = ["/robots.txt", "/favicon.ico", "/favicon.png", "/apple-touch-icon.png"];
+
+export const BASE_ROUTES: readonly WorkerRoute[] = [
+  {
+    name: "internal-deny",
+    match: prefix("/__rin_meta"),
+    handle: () => new Response("Not Found", { status: 404 }),
+  },
+  {
+    name: "embedded-admin",
+    match: prefix("/admin"),
+    handle: serveEmbeddedAdmin,
+  },
+  {
+    name: "health-fast",
+    match: ({ pathname, request, url }) =>
+      pathname === "/api/v1/health" && isSameOriginRead(request, url),
+    handle: async ({ env, request }) => {
+      const { handleHealthRequest } = await import("@openrin/server/health");
+      return handleHealthRequest(env, request.method === "HEAD");
+    },
+  },
+  {
+    name: "site-fast",
+    match: ({ pathname, request, url }) =>
+      pathname === "/api/v1/site" && isSameOriginRead(request, url),
+    handle: async ({ request, env }) => {
+      const { handleSiteFastRequest } = await import("./handlers/site-fast.ts");
+      return handleSiteFastRequest(request, env);
+    },
+  },
+  {
+    name: "mcp-fast",
+    match: ({ pathname, request, url }) =>
+      pathname === "/api/mcp" && request.method === "POST" && isSameOriginOrNoOrigin(request, url),
+    handle: async ({ request, env, ctx }) => {
+      const { handleMcpFastRequest } = await import("./handlers/mcp-fast.ts");
+      return handleMcpFastRequest(request, env, ctx);
+    },
+  },
+  {
+    name: "api",
+    match: prefix("/api"),
+    handle: async ({ request, env, ctx }) => {
+      const { handleApiRequest } = await import("./handlers/api.ts");
+      return handleApiRequest(request, env, ctx);
+    },
+  },
+  {
+    name: "feeds-sitemap",
+    match: anyOf(exact(...FEED_SITEMAP_EXACT_PATHS), ({ pathname }) =>
+      isLocalizedFeedPath(pathname),
+    ),
+    handle: handleFeedOrSitemap,
+  },
+  {
+    name: "meta-blobs",
+    match: anyOf(exact(...META_EXACT_PATHS), prefix("/blob/")),
+    handle: async ({ request, env, ctx }) => {
+      const { handleMetaRequest } = await import("./handlers/meta.ts");
+      return handleMetaRequest(request, env, ctx);
+    },
+  },
+  {
+    name: "cf-live",
+    match: prefix("/_live/"),
+    handle: async ({ request, env }) => {
+      const { handleLiveRequest } = await import("./handlers/live.ts");
+      return handleLiveRequest(request, env);
+    },
+  },
+  {
+    name: "static-assets",
+    match: anyOf(prefix("/assets/"), prefix("/fonts/")),
+    handle: handleStaticAsset,
+  },
+  {
+    name: "ssr",
+    match: fallback(),
+    handle: handleSsr,
+  },
+];
+
+export function buildWorkerRoutes(extraRoutes?: readonly WorkerRoute[]): readonly WorkerRoute[] {
+  if (!extraRoutes || extraRoutes.length === 0) {
+    return BASE_ROUTES;
+  }
+  const ssrFallback = BASE_ROUTES[BASE_ROUTES.length - 1]!;
+  return [...BASE_ROUTES.slice(0, -1), ...extraRoutes, ssrFallback];
+}

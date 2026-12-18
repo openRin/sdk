@@ -43,6 +43,7 @@ export {
   onApiResponse,
 } from "./lib/http.ts";
 export {
+  type AdminTranslateFn,
   getAdminLocale,
   setAdminLocale,
   useAdminI18n,

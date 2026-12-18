@@ -1,0 +1,53 @@
+{
+  "name": "@openrin/plugin-oauth-github",
+  "version": "1.0.1-alpha14",
+  "description": "GitHub OAuth sign-in and account linking",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/openRin/sdk.git",
+    "directory": "packages/plugin-oauth-github"
+  },
+  "homepage": "https://github.com/openRin/sdk#readme",
+  "bugs": {
+    "url": "https://github.com/openRin/sdk/issues"
+  },
+  "private": true,
+  "sideEffects": [
+    "**/*.less",
+    "**/*.css"
+  ],
+  "type": "module",
+  "main": "./src/server.ts",
+  "types": "./src/server.ts",
+  "exports": {
+    "./server": "./src/server.ts",
+    "./admin": "./src/admin.ts",
+    "./rin-plugin.json": "./rin-plugin.json"
+  },
+  "scripts": {
+    "check": "tsc --runExternalCode --noEmit"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-router": "^5.0.0"
+  },
+  "dependencies": {
+    "@openrin/contracts": "workspace:*",
+    "@openrin/core": "workspace:*",
+    "@openrin/db": "workspace:*",
+    "@openrin/plugin-kernel": "workspace:*",
+    "@openrin/server": "workspace:*",
+    "@openrin/ui": "workspace:*",
+    "@openrin/admin-runtime": "workspace:*",
+    "@openrin/admin-ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@types/bun": "latest",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/content-mapper": "4.0.0-alpha.12",
+    "typescript": "7.1.1-rc",
+    "vue": "^3.5.47"
+  }
+}

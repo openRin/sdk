@@ -12,6 +12,18 @@ export const SDK_PACKAGE_DIRS = [
   "server",
   "admin-runtime",
   "admin-ui",
+  "admin-app",
+  "web-host",
+  "plugin-admin-console",
+  "plugin-auth",
+  "plugin-oauth-github",
+  "plugin-turnstile",
+  "plugin-renderer-jsx",
+  "plugin-themes",
+  "plugin-notifications",
+  "plugin-modules",
+  "plugin-mcp",
+  "cli",
 ] as const;
 export type SdkPackageDir = (typeof SDK_PACKAGE_DIRS)[number];
 
@@ -28,7 +40,9 @@ export interface SourcePackageJson {
   homepage?: string;
   bugs?: unknown;
   keywords?: string[];
+  main?: string;
   exports?: Record<string, string>;
+  bin?: Record<string, string>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, unknown>;
@@ -48,6 +62,7 @@ export interface PublishPackageJson {
   main: string;
   types: string;
   exports: Record<string, PublishExportTarget>;
+  bin?: Record<string, string>;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, unknown>;
@@ -64,6 +79,17 @@ export function rewriteExportTarget(srcTarget: string): PublishExportTarget {
     };
   }
   return clean;
+}
+
+function rewriteBinMap(
+  bin: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!bin || Object.keys(bin).length === 0) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(bin)) {
+    out[k] = v.replace(/^\.\/src\//, "./").replace(/\.(ts|tsx)$/, ".js");
+  }
+  return out;
 }
 
 export function rewriteDependencies(
@@ -96,6 +122,7 @@ export function buildPublishManifest(
   }
 
   const rewrittenDeps = rewriteDependencies(source.dependencies, workspaceVersions);
+  const rewrittenBin = rewriteBinMap(source.bin);
 
   return {
     name: source.name,
@@ -108,9 +135,10 @@ export function buildPublishManifest(
     ...(source.homepage ? { homepage: source.homepage } : {}),
     ...(source.bugs ? { bugs: source.bugs } : {}),
     ...(source.keywords ? { keywords: source.keywords } : {}),
-    main: "./index.js",
+    main: rewriteExportTarget(source.main ?? "./src/index.ts") && "./index.js",
     types: "./index.d.ts",
     exports: exportsOut,
+    ...(rewrittenBin ? { bin: rewrittenBin } : {}),
     ...(rewrittenDeps ? { dependencies: rewrittenDeps } : {}),
     ...(source.peerDependencies ? { peerDependencies: source.peerDependencies } : {}),
     ...(source.peerDependenciesMeta ? { peerDependenciesMeta: source.peerDependenciesMeta } : {}),

@@ -1,0 +1,35 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export interface RinAppConfig {
+  /** Default plugin specs (e.g. "@openrin/plugin-auth", "plugins/entries"). */
+  readonly plugins?: readonly string[];
+  /** Plugin IDs forced enabled regardless of DB module state. */
+  readonly lockedPlugins?: readonly string[];
+  /** Title for the embedded Admin SPA HTML. */
+  readonly adminTitle?: string;
+  /** Extra CSS selector for island click-to-hydrate triggers (e.g. "[data-rin-new-comment]"). */
+  readonly extraIslandTriggerSelector?: string;
+  /** Relative path to a module exporting `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }`. */
+  readonly workerHooksModule?: string;
+  /** Relative path to a module exporting `postDeploy(ctx)` for custom post-deploy steps (e.g. R2 mirror). */
+  readonly postDeployHookModule?: string;
+  /** Local Worker dev port (default 4321). */
+  readonly devPort?: number;
+  /** Local Admin Vite dev port (default 4322). */
+  readonly adminDevPort?: number;
+}
+
+export function defineRinAppConfig(config: RinAppConfig): RinAppConfig {
+  return config;
+}
+
+export async function loadRinAppConfig(root: string): Promise<RinAppConfig> {
+  const configPath = resolve(root, "rin.config.ts");
+  if (!existsSync(configPath)) {
+    return {};
+  }
+  const mod = (await import(pathToFileURL(configPath).href)) as { default?: RinAppConfig };
+  return mod.default ?? {};
+}

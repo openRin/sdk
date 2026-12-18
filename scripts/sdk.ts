@@ -1,5 +1,6 @@
 /// <reference types="bun" />
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -143,6 +144,81 @@ async function buildAdminUiPackage(pkgDir: string) {
   normalizeDtsExtensions(resolve(pkgDir, "dist"));
 }
 
+const VUE_PLUGIN_DIRS = new Set<SdkPackageDir>([
+  "admin-app",
+  "plugin-admin-console",
+  "plugin-auth",
+  "plugin-oauth-github",
+  "plugin-turnstile",
+  "plugin-themes",
+  "plugin-notifications",
+  "plugin-modules",
+]);
+
+function copyPluginManifest(pkgDir: string, distDir: string) {
+  const manifestPath = resolve(pkgDir, "rin-plugin.json");
+  if (!existsSync(manifestPath)) return;
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+  const rewriteRel = (v: unknown) =>
+    typeof v === "string" ? v.replace(/^\.\/src\//, "./").replace(/\.(ts|tsx)$/, ".js") : v;
+  for (const key of ["server", "admin", "ssr", "entry", "meta", "configSchema", "migrations"]) {
+    if (key in manifest) manifest[key] = rewriteRel(manifest[key]);
+  }
+  if (manifest.islands && typeof manifest.islands === "object") {
+    const islands: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(manifest.islands as Record<string, unknown>)) {
+      islands[k] = rewriteRel(v);
+    }
+    manifest.islands = islands;
+  }
+  writeFileSync(resolve(distDir, "rin-plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJson) {
+  const entries: Record<string, string> = {};
+  for (const target of Object.values(sourcePkg.exports ?? {})) {
+    if (typeof target === "string" && (target.endsWith(".ts") || target.endsWith(".tsx"))) {
+      const stem = target.replace(/^\.\/src\//, "").replace(/\.(ts|tsx)$/, "");
+      entries[stem] = resolve(pkgDir, target);
+    }
+  }
+  const distDir = resolve(pkgDir, "dist");
+  await viteBuild({
+    root: pkgDir,
+    configFile: false,
+    logLevel: "warn",
+    plugins: [vue()],
+    css: {
+      preprocessorMaxWorkers: 0,
+      preprocessorOptions: { less: { math: "parens-division" } },
+    },
+    build: {
+      outDir: distDir,
+      emptyOutDir: true,
+      lib: {
+        entry: entries,
+        formats: ["es"],
+        fileName: (_format, entryName) => `${entryName}.js`,
+      },
+      rollupOptions: {
+        external: [/^vue/, /^lucide/, /^@openrin\//, /^node:/, /^cloudflare:/],
+      },
+    },
+  });
+
+  const cssFiles = readdirSync(distDir).filter((f) => f.endsWith(".css"));
+  const primaryEntry = entries.admin ? "admin.js" : entries.main ? "main.js" : null;
+  if (cssFiles.length > 0 && primaryEntry && existsSync(resolve(distDir, primaryEntry))) {
+    const imports = cssFiles.map((f) => `import "./${f}";`).join("\n");
+    const prev = readFileSync(resolve(distDir, primaryEntry), "utf8");
+    writeFileSync(resolve(distDir, primaryEntry), `${imports}\n${prev}`);
+  }
+
+  runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
+  normalizeDtsExtensions(distDir);
+  copyPluginManifest(pkgDir, distDir);
+}
+
 async function buildAllSdks() {
   const workspaceVersions = loadWorkspaceVersions();
   const rootLicense = resolve(WORKSPACE_ROOT, "LICENSE");
@@ -150,6 +226,7 @@ async function buildAllSdks() {
   for (const dir of SDK_PACKAGE_DIRS) {
     const pkgDir = resolve(WORKSPACE_ROOT, "packages", dir);
     const distDir = resolve(pkgDir, "dist");
+    const sourcePkg = readSourcePkg(dir);
     rmSync(distDir, { recursive: true, force: true });
 
     if (dir === "ui") {
@@ -158,16 +235,34 @@ async function buildAllSdks() {
       await buildAdminUiPackage(pkgDir);
     } else if (dir === "admin-runtime") {
       runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
+    } else if (VUE_PLUGIN_DIRS.has(dir)) {
+      await buildVueEntriesPackage(pkgDir, sourcePkg);
+      if (dir === "admin-app" && existsSync(resolve(pkgDir, "index.html"))) {
+        cpSync(resolve(pkgDir, "index.html"), resolve(distDir, "index.html"));
+      }
     } else {
       runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.build.json"], pkgDir);
       if (dir === "db") {
         cpSync(resolve(pkgDir, "migrations"), resolve(distDir, "migrations"), {
           recursive: true,
         });
+      } else if (dir === "web-host") {
+        runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.client.build.json"], pkgDir);
+        cpSync(resolve(pkgDir, "src/styles"), resolve(distDir, "styles"), { recursive: true });
+      } else if (dir === "cli") {
+        const cliJs = resolve(distDir, "cli.js");
+        if (existsSync(cliJs)) {
+          const code = readFileSync(cliJs, "utf8");
+          if (!code.startsWith("#!")) {
+            writeFileSync(cliJs, `#!/usr/bin/env bun\n${code}`);
+          }
+          chmodSync(cliJs, 0o755);
+        }
+      } else {
+        copyPluginManifest(pkgDir, distDir);
       }
     }
 
-    const sourcePkg = readSourcePkg(dir);
     const publishPkg = buildPublishManifest(sourcePkg, workspaceVersions);
     writeFileSync(resolve(distDir, "package.json"), `${JSON.stringify(publishPkg, null, 2)}\n`);
 
@@ -208,6 +303,9 @@ function linkExternalDeps(consumerNodeModules: string) {
     "vue-router",
     "marked",
     "less",
+    "vite",
+    "@vitejs",
+    "wrangler",
     "@types",
     "@cloudflare",
   ]) {
