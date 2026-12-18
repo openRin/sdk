@@ -200,6 +200,29 @@ export function collectPluginMigrations(
   return out;
 }
 
+export function extractMigrationPluginId(
+  migration: Pick<BundledMigration, "name" | "pluginId">,
+): string | null {
+  if (migration.pluginId) return migration.pluginId;
+  if (migration.name.startsWith("plugin:")) {
+    const rest = migration.name.slice("plugin:".length);
+    const sep = rest.indexOf(":");
+    if (sep > 0) return rest.slice(0, sep);
+  }
+  return null;
+}
+
+export function filterEnabledPluginMigrations(
+  migrations: readonly BundledMigration[],
+  states: Readonly<Record<string, boolean | undefined>>,
+): BundledMigration[] {
+  return migrations.filter((migration) => {
+    const pluginId = extractMigrationPluginId(migration);
+    if (!pluginId) return true;
+    return states[pluginId] === true;
+  });
+}
+
 export function resolveEventSubscriberIds(
   aotDispatch: AotPluginDispatch,
   event: string,

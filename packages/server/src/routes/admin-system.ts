@@ -84,12 +84,10 @@ export function createAdminSystemRoutes(
       const cacheEpoch = parseCacheEpochFromBatchResult(batchResults[1]);
       invalidateServerPluginSnapshot(c.env.DB);
       if (host) {
-        const newlyEnabledMigs = host
-          .getAllMigrations()
-          .filter((m) => m.pluginId && merged[m.pluginId]);
-        if (newlyEnabledMigs.length > 0) {
+        const enabledMigrations = host.getEnabledMigrationsForStates(merged);
+        if (enabledMigrations.length > 0) {
           const { applyPendingMigrations } = await import("@openrin/db/migrations");
-          await applyPendingMigrations(rawDb, newlyEnabledMigs);
+          await applyPendingMigrations(rawDb, enabledMigrations);
         }
         await host.reconcile(c.env, c.get("db"));
       }
@@ -99,13 +97,17 @@ export function createAdminSystemRoutes(
 
   app.get("/migrations", requirePermission("site:manage"), async (c) => {
     const { getMigrationStatus } = await import("@openrin/db/migrations");
-    const status = await getMigrationStatus(c.get("rawDb"), host?.getAllMigrations());
+    const rawDb = c.get("rawDb");
+    const enabledMigrations = host ? await host.getEnabledMigrations(c.env, rawDb) : [];
+    const status = await getMigrationStatus(rawDb, enabledMigrations);
     return c.json(status);
   });
 
   app.post("/migrations/apply", requirePermission("site:manage"), async (c) => {
     const { applyPendingMigrations } = await import("@openrin/db/migrations");
-    const result = await applyPendingMigrations(c.get("rawDb"), host?.getAllMigrations());
+    const rawDb = c.get("rawDb");
+    const enabledMigrations = host ? await host.getEnabledMigrations(c.env, rawDb) : [];
+    const result = await applyPendingMigrations(rawDb, enabledMigrations);
     invalidateServerPluginSnapshot(c.env.DB);
     invalidateMetaSettingCaches(c.env.DB);
     return c.json(result);

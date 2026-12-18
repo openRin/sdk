@@ -106,7 +106,7 @@ export function createAdminPluginRuntimeRoutes(
       const [fbOverrides, fbConfigs, fbMigStatus, fbActiveThemeRow] = await Promise.all([
         readModuleOverrides(rawDb),
         readPluginConfigsMap(rawDb),
-        getMigrationStatus(rawDb, host.getAllMigrations()),
+        getMigrationStatus(rawDb),
         rawDb
           .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
           .bind(SETTING_KEYS.THEME_ACTIVE)
@@ -119,13 +119,13 @@ export function createAdminPluginRuntimeRoutes(
       activeThemeRaw = fbActiveThemeRow?.value_json;
     }
 
+    const states = resolveModuleStates(overrides, manifests, lockedIds);
     const appliedSet = new Set(appliedMigrationNames);
     const pendingSet = new Set(
-      [...BUNDLED_MIGRATIONS, ...host.getAllMigrations()]
+      [...BUNDLED_MIGRATIONS, ...host.getEnabledMigrationsForStates(states)]
         .filter((m) => !appliedSet.has(m.name))
         .map((m) => m.name),
     );
-    const states = resolveModuleStates(overrides, manifests, lockedIds);
     const snapshot = host.reconciler.snapshot(states);
 
     const parsedActiveThemeId = activeThemeRaw

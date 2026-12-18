@@ -177,6 +177,8 @@ export {
 export type { RinEnv, ServerEnv } from "./env.ts";
 export {
   type AotPluginDispatch,
+  extractMigrationPluginId,
+  filterEnabledPluginMigrations,
   getHostForApp,
   invalidateServerPluginSnapshot,
   type RegisteredServerPluginEntry,

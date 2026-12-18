@@ -1,4 +1,10 @@
-import { coreApi, setModuleStates, toastApiError, useAdminI18n } from "@openrin/admin-runtime";
+import {
+  checkPendingMigrations,
+  coreApi,
+  setModuleStates,
+  toastApiError,
+  useAdminI18n,
+} from "@openrin/admin-runtime";
 import {
   type ModuleStateMap,
   type PluginDeployStatusDTO,
@@ -176,6 +182,7 @@ export function useModulesPage() {
       modules.value = next;
       setModuleStates(next);
       await refreshAll(true);
+      void checkPendingMigrations(true);
       toast.success(t("adminModules.saved"));
     } catch (err) {
       toastApiError(err, t("common.error"));

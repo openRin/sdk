@@ -17,10 +17,12 @@ import {
 import {
   type AotPluginDispatch,
   collectPluginMigrations,
+  filterEnabledPluginMigrations,
   getOrLoadServerPluginSnapshot,
   invalidateServerPluginSnapshot,
   primePluginSnapshotSlot,
   type RegisteredServerPluginEntry,
+  readServerPluginSnapshot,
   resolveEventSubscriberIds,
   runHostHandlers,
 } from "./plugin-host-snapshot.ts";
@@ -30,6 +32,8 @@ import type { Router } from "./router.ts";
 export {
   type AotPluginDispatch,
   attachHostToApp,
+  extractMigrationPluginId,
+  filterEnabledPluginMigrations,
   getHostForApp,
   invalidateServerPluginSnapshot,
   type RegisteredServerPluginEntry,
@@ -114,6 +118,20 @@ export class ServerPluginHost {
 
   getAllMigrations(): BundledMigration[] {
     return collectPluginMigrations(this.entries.values());
+  }
+
+  getEnabledMigrationsForStates(
+    states: Readonly<Record<string, boolean | undefined>>,
+  ): BundledMigration[] {
+    return filterEnabledPluginMigrations(this.getAllMigrations(), states);
+  }
+
+  async getEnabledMigrations(
+    env: Pick<RinEnv, "RIN_FORCE_PLUGINS"> & { DB?: D1Database },
+    db: D1Database = env.DB!,
+  ): Promise<BundledMigration[]> {
+    const snap = await readServerPluginSnapshot(db, this.getAllManifests(), env.RIN_FORCE_PLUGINS);
+    return this.getEnabledMigrationsForStates(snap.states);
   }
 
   reconcile(env: RinEnv, db: D1Database = env.DB): Promise<void> | void {
