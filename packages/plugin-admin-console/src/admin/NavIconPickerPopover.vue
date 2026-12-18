@@ -13,12 +13,12 @@ import {
   toast,
 } from "@openrin/ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { isValidNavIconInput } from "./nav-helpers.ts";
+import { getNavIconPreviewSrc, isValidNavIconInput } from "./nav-helpers.ts";
 import {
   DEFAULT_SUGGESTED_ICONS,
+  fetchIconifyBatch,
   fetchIconifyIconPair,
   fetchIconifySvg,
-  getIconifyPreviewUrl,
   searchIconifyIcons,
 } from "./nav-icon-iconify.ts";
 
@@ -44,12 +44,15 @@ const { t } = useAdminI18n();
 const activeTab = ref<"library" | "custom">("library");
 const searchQuery = ref("");
 const icons = ref<string[]>([...DEFAULT_SUGGESTED_ICONS]);
+const previewSvgs = ref<Record<string, string | null>>({});
+const loadingPreviews = ref(false);
 const searching = ref(false);
 const searchError = ref(false);
 const loadingIcon = ref<string | null>(null);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let searchController: AbortController | null = null;
+let previewController: AbortController | null = null;
 let pickController: AbortController | null = null;
 
 const tabOptions = computed<RinSegmentedOption[]>(() => [
@@ -64,6 +67,15 @@ const customError = computed(() => {
     : undefined;
 });
 
+const previewSrcs = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {};
+  for (const [name, svg] of Object.entries(previewSvgs.value)) {
+    const src = svg ? getNavIconPreviewSrc(svg) : null;
+    if (src) out[name] = src;
+  }
+  return out;
+});
+
 function abortPending() {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
@@ -71,10 +83,32 @@ function abortPending() {
   }
   searchController?.abort();
   searchController = null;
+  previewController?.abort();
+  previewController = null;
   pickController?.abort();
   pickController = null;
   searching.value = false;
+  loadingPreviews.value = false;
   loadingIcon.value = null;
+}
+
+async function loadPreviewBatch(list: readonly string[]) {
+  previewController?.abort();
+  const missing = list.filter((name) => !previewSvgs.value[name]);
+  if (!open.value || activeTab.value !== "library" || missing.length === 0) {
+    loadingPreviews.value = false;
+    return;
+  }
+  const controller = new AbortController();
+  previewController = controller;
+  loadingPreviews.value = true;
+  try {
+    const batch = await fetchIconifyBatch(missing, controller.signal);
+    if (controller.signal.aborted) return;
+    previewSvgs.value = { ...previewSvgs.value, ...batch };
+  } finally {
+    if (!controller.signal.aborted) loadingPreviews.value = false;
+  }
 }
 
 async function runSearch(query: string) {
@@ -101,9 +135,7 @@ async function runSearch(query: string) {
     icons.value = [];
     searchError.value = true;
   } finally {
-    if (!controller.signal.aborted) {
-      searching.value = false;
-    }
+    if (!controller.signal.aborted) searching.value = false;
   }
 }
 
@@ -118,6 +150,19 @@ watch(open, (isOpen) => {
   loadingIcon.value = null;
   icons.value = [...DEFAULT_SUGGESTED_ICONS];
 });
+
+watch(
+  () => (open.value && activeTab.value === "library" ? icons.value : null),
+  (list) => {
+    if (list && list.length > 0) {
+      void loadPreviewBatch(list);
+      return;
+    }
+    previewController?.abort();
+    previewController = null;
+    loadingPreviews.value = false;
+  },
+);
 
 watch(searchQuery, (val) => {
   if (!open.value) return;
@@ -168,9 +213,7 @@ async function handlePickIcon(name: string) {
       open.value = false;
     }
   } finally {
-    if (!controller.signal.aborted) {
-      loadingIcon.value = null;
-    }
+    if (!controller.signal.aborted) loadingIcon.value = null;
   }
 }
 
@@ -195,24 +238,11 @@ function handleCustomInput(next: string) {
       />
 
       <RinColumn v-if="activeTab === 'library'" :gap="2">
-        <RinInput
-          v-model="searchQuery"
-          size="sm"
-          :placeholder="t('adminSettings.navIconSearchPlaceholder')"
-        />
+        <RinInput v-model="searchQuery" size="sm" :placeholder="t('adminSettings.navIconSearchPlaceholder')" />
 
         <RinRow v-if="!searchQuery.trim() || searching" align="center" justify="between" :gap="2">
-          <span
-            v-if="!searchQuery.trim()"
-            class="rin-text nav-picker-caption"
-            data-size="xs"
-            data-tone="muted"
-          >
-            {{
-              props.targetSlot === "active"
-                ? t("adminSettings.navIconActivePickHint")
-                : t("adminSettings.navIconSuggestedHint")
-            }}
+          <span v-if="!searchQuery.trim()" class="rin-text nav-picker-caption" data-size="xs" data-tone="muted">
+            {{ props.targetSlot === "active" ? t("adminSettings.navIconActivePickHint") : t("adminSettings.navIconSuggestedHint") }}
           </span>
           <RinSpinner v-if="searching" size="sm" />
         </RinRow>
@@ -220,20 +250,10 @@ function handleCustomInput(next: string) {
         <p v-if="searchError" class="rin-text nav-picker-state" data-size="xs" data-tone="muted">
           {{ t("adminSettings.navIconSearchFailed") }}
         </p>
-        <p
-          v-else-if="!searching && icons.length === 0"
-          class="rin-text nav-picker-state"
-          data-size="xs"
-          data-tone="muted"
-        >
+        <p v-else-if="!searching && icons.length === 0" class="rin-text nav-picker-state" data-size="xs" data-tone="muted">
           {{ t("adminSettings.navIconSearchEmpty") }}
         </p>
-        <div
-          v-else
-          class="nav-icon-grid"
-          role="listbox"
-          :aria-label="t('adminSettings.navIconTabLibrary')"
-        >
+        <div v-else class="nav-icon-grid" role="listbox" :aria-label="t('adminSettings.navIconTabLibrary')">
           <button
             v-for="name in icons"
             :key="name"
@@ -245,27 +265,14 @@ function handleCustomInput(next: string) {
             @click="handlePickIcon(name)"
           >
             <RinSpinner v-if="loadingIcon === name" size="sm" />
-            <img
-              v-else
-              :src="getIconifyPreviewUrl(name)"
-              width="18"
-              height="18"
-              loading="lazy"
-              alt=""
-              class="nav-icon-cell-img"
-            />
+            <img v-else-if="previewSrcs[name]" :src="previewSrcs[name]" width="18" height="18" alt="" class="nav-icon-cell-img" />
+            <span v-else class="nav-icon-cell-placeholder" :data-loading="loadingPreviews ? 'true' : undefined" aria-hidden="true" />
           </button>
         </div>
       </RinColumn>
 
       <RinColumn v-else :gap="2">
-        <RinTextarea
-          :model-value="props.value"
-          :rows="3"
-          :placeholder="t('adminSettings.navIconPlaceholder')"
-          :error="customError"
-          @update:model-value="handleCustomInput"
-        />
+        <RinTextarea :model-value="props.value" :rows="3" :placeholder="t('adminSettings.navIconPlaceholder')" :error="customError" @update:model-value="handleCustomInput" />
         <p v-if="!customError" class="rin-text nav-picker-caption" data-size="xs" data-tone="muted">
           {{ t("adminSettings.navIconHint") }}
         </p>

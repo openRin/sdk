@@ -1,18 +1,28 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { buildSavedNavItem } from "../admin/nav-helpers.ts";
 import {
+  buildSvgFromIconifyJson,
+  clearIconifyCaches,
   DEFAULT_SUGGESTED_ICONS,
   deriveActiveVariantName,
+  fetchIconifyBatch,
   fetchIconifyIconPair,
   fetchIconifySvg,
   getIconifyPreviewUrl,
+  ICONIFY_API_BASE,
+  ICONIFY_API_HOSTS,
   searchIconifyIcons,
 } from "../admin/nav-icon-iconify.ts";
 
 const originalFetch = globalThis.fetch;
 
+beforeEach(() => {
+  clearIconifyCaches();
+});
+
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  clearIconifyCaches();
 });
 
 describe("deriveActiveVariantName", () => {
@@ -54,12 +64,44 @@ describe("deriveActiveVariantName", () => {
   });
 });
 
-describe("getIconifyPreviewUrl", () => {
+describe("getIconifyPreviewUrl & API hosts", () => {
+  test("exports official primary and backup hosts while keeping ICONIFY_API_BASE", () => {
+    expect(ICONIFY_API_HOSTS).toEqual([
+      "https://api.iconify.design",
+      "https://api.simplesvg.com",
+      "https://api.unisvg.com",
+    ]);
+    expect(ICONIFY_API_BASE).toBe("https://api.iconify.design");
+  });
+
   test("includes contrast-safe default color for light & dark mode", () => {
     expect(getIconifyPreviewUrl("ri:home-4-line")).toBe(
       "https://api.iconify.design/ri/home-4-line.svg?width=20&height=20&color=%2371717a",
     );
     expect(getIconifyPreviewUrl("bad")).toBe("");
+  });
+});
+
+describe("buildSvgFromIconifyJson", () => {
+  test("resolves default and custom viewBox dimensions while preserving currentColor", () => {
+    const basic = buildSvgFromIconifyJson({ body: '<path fill="currentColor" d="M1 1"/>' });
+    expect(basic).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>',
+    );
+
+    const custom = buildSvgFromIconifyJson(
+      { body: '<path fill="currentColor" d="M2 2"/>', left: -2, top: 4, width: 32 },
+      { width: 20, height: 16 },
+    );
+    expect(custom).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-2 4 32 16"><path fill="currentColor" d="M2 2"/></svg>',
+    );
+  });
+
+  test("rejects empty or unsafe bodies", () => {
+    expect(buildSvgFromIconifyJson({ body: "   " })).toBeNull();
+    expect(buildSvgFromIconifyJson({ body: "<script>alert(1)</script>" })).toBeNull();
+    expect(buildSvgFromIconifyJson({ body: '<path onload="alert(1)" d="M0 0"/>' })).toBeNull();
   });
 });
 
@@ -76,7 +118,7 @@ describe("searchIconifyIcons", () => {
     expect(results).toEqual([...DEFAULT_SUGGESTED_ICONS]);
   });
 
-  test("queries curated dual-state prefixes and deduplicates filled siblings", async () => {
+  test("queries curated dual-state prefixes, deduplicates filled siblings, and caches results", async () => {
     const requestedUrls: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
       requestedUrls.push(String(input));
@@ -106,6 +148,10 @@ describe("searchIconifyIcons", () => {
       "ph:house",
       "ri:heart-fill",
     ]);
+
+    const cached = await searchIconifyIcons("HOME");
+    expect(requestedUrls).toHaveLength(1);
+    expect(cached).toEqual(results);
   });
 
   test("preserves filled variants when user explicitly searches fill/solid/bold", async () => {
@@ -140,40 +186,208 @@ describe("searchIconifyIcons", () => {
   });
 });
 
+describe("fetchIconifyBatch", () => {
+  test("groups all 18 default ri: icons into 1 single /ri.json batch request and caches them", async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      const icons: Record<string, { body: string }> = {};
+      for (const full of DEFAULT_SUGGESTED_ICONS) {
+        const name = full.split(":")[1]!;
+        icons[name] = { body: `<path fill="currentColor" d="${name}"/>` };
+      }
+      return new Response(JSON.stringify({ prefix: "ri", width: 24, height: 24, icons }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const first = await fetchIconifyBatch(DEFAULT_SUGGESTED_ICONS);
+    expect(requestedUrls).toHaveLength(1);
+    expect(requestedUrls[0]).toBe(
+      `https://api.iconify.design/ri.json?icons=${DEFAULT_SUGGESTED_ICONS.map((n) => n.slice(3)).join(",")}`,
+    );
+    expect(first["ri:home-4-line"]).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="home-4-line"/></svg>',
+    );
+
+    const second = await fetchIconifyBatch(DEFAULT_SUGGESTED_ICONS);
+    expect(requestedUrls).toHaveLength(1);
+    expect(second).toEqual(first);
+  });
+
+  test("groups multi-prefix icons into 1 request per prefix", async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes("/ri.json")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "ri",
+            icons: {
+              "home-4-line": { body: '<path d="M1"/>' },
+              "archive-line": { body: '<path d="M2"/>' },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/mingcute.json")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "mingcute",
+            icons: {
+              "book-2-line": { body: '<path d="M3"/>' },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/ph.json")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "ph",
+            width: 256,
+            height: 256,
+            icons: {
+              house: { body: '<path d="M4"/>' },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const batch = await fetchIconifyBatch([
+      "ri:home-4-line",
+      "mingcute:book-2-line",
+      "ph:house",
+      "ri:archive-line",
+    ]);
+
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/ri.json?icons=home-4-line,archive-line",
+      "https://api.iconify.design/mingcute.json?icons=book-2-line",
+      "https://api.iconify.design/ph.json?icons=house",
+    ]);
+    expect(batch["ph:house"]).toContain('viewBox="0 0 256 256"');
+    expect(batch["ri:archive-line"]).toContain('d="M2"');
+  });
+
+  test("resolves aliases including dimension overrides in Iconify JSON", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          prefix: "ri",
+          width: 24,
+          height: 24,
+          icons: {
+            "home-4-line": { body: '<path fill="currentColor" d="M1 1"/>' },
+          },
+          aliases: {
+            "home-alias": { parent: "home-4-line", width: 28, height: 28, left: 1, top: 2 },
+            "home-nested": { parent: "home-alias" },
+          },
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    const batch = await fetchIconifyBatch(["ri:home-alias", "ri:home-nested"]);
+    expect(batch["ri:home-alias"]).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="1 2 28 28"><path fill="currentColor" d="M1 1"/></svg>',
+    );
+    expect(batch["ri:home-nested"]).toBe(batch["ri:home-alias"]);
+  });
+
+  test("fails over from api.iconify.design HTTP 429 to api.simplesvg.com and remembers healthy host", async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.startsWith("https://api.iconify.design")) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      if (url.startsWith("https://api.simplesvg.com")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "ri",
+            icons: {
+              "home-4-line": { body: '<path d="M1"/>' },
+              "archive-line": { body: '<path d="M2"/>' },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Unexpected host", { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const first = await fetchIconifyBatch(["ri:home-4-line"]);
+    expect(first["ri:home-4-line"]).toContain('d="M1"');
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/ri.json?icons=home-4-line",
+      "https://api.simplesvg.com/ri.json?icons=home-4-line",
+    ]);
+
+    const second = await fetchIconifyBatch(["ri:archive-line"]);
+    expect(second["ri:archive-line"]).toContain('d="M2"');
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/ri.json?icons=home-4-line",
+      "https://api.simplesvg.com/ri.json?icons=home-4-line",
+      "https://api.simplesvg.com/ri.json?icons=archive-line",
+    ]);
+  });
+
+  test("does not permanently cache transient 429 failures across all hosts", async () => {
+    let shouldFail = true;
+    globalThis.fetch = (async () => {
+      if (shouldFail) return new Response("Too Many Requests", { status: 429 });
+      return new Response(
+        JSON.stringify({ prefix: "ri", icons: { "home-4-line": { body: '<path d="M9"/>' } } }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const failed = await fetchIconifyBatch(["ri:home-4-line"]);
+    expect(failed["ri:home-4-line"]).toBeNull();
+
+    shouldFail = false;
+    const recovered = await fetchIconifyBatch(["ri:home-4-line"]);
+    expect(recovered["ri:home-4-line"]).toContain('d="M9"');
+  });
+});
+
 describe("fetchIconifySvg & fetchIconifyIconPair", () => {
   const OUTLINE_SVG =
     '<?xml version="1.0"?><!-- icon --><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>';
   const FILLED_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M2 2"/></svg>';
 
-  test("strips XML header/comments and returns clean inline SVG", async () => {
-    globalThis.fetch = (async () =>
-      new Response(OUTLINE_SVG, { status: 200 })) as unknown as typeof fetch;
-
-    const svg = await fetchIconifySvg("ri:home-4-line");
-    expect(svg).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>',
-    );
-  });
-
-  test("fetches primary and derived active icon in parallel when available", async () => {
+  test("fetches primary and derived active icon in 1 single batch JSON request", async () => {
     const requestedUrls: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
       requestedUrls.push(url);
-      if (url.endsWith("/ri/home-4-line.svg?width=24&height=24")) {
-        return new Response(OUTLINE_SVG, { status: 200 });
-      }
-      if (url.endsWith("/ri/home-4-fill.svg?width=24&height=24")) {
-        return new Response(FILLED_SVG, { status: 200 });
-      }
-      return new Response("Not found", { status: 404 });
+      return new Response(
+        JSON.stringify({
+          prefix: "mingcute",
+          width: 24,
+          height: 24,
+          icons: {
+            "archive-line": { body: '<path fill="currentColor" d="M1 1"/>' },
+            "archive-fill": { body: '<path fill="currentColor" d="M2 2"/>' },
+          },
+        }),
+        { status: 200 },
+      );
     }) as unknown as typeof fetch;
 
-    const pair = await fetchIconifyIconPair("ri:home-4-line");
+    const pair = await fetchIconifyIconPair("mingcute:archive-line");
     expect(requestedUrls).toEqual([
-      "https://api.iconify.design/ri/home-4-line.svg?width=24&height=24",
-      "https://api.iconify.design/ri/home-4-fill.svg?width=24&height=24",
+      "https://api.iconify.design/mingcute.json?icons=archive-line,archive-fill",
     ]);
     expect(pair).toEqual({
       icon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>',
@@ -181,26 +395,103 @@ describe("fetchIconifySvg & fetchIconifyIconPair", () => {
     });
   });
 
-  test("gracefully falls back to single icon when active variant returns 404 or set is outline-only", async () => {
+  test("only fetches missing active variant when primary icon was already cached by picker batch", async () => {
     const requestedUrls: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
       requestedUrls.push(url);
-      if (url.includes("home-4-line") || url.includes("lucide/home")) {
-        return new Response(FILLED_SVG, { status: 200 });
+      if (url.endsWith("/mingcute.json?icons=archive-line")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "mingcute",
+            icons: { "archive-line": { body: '<path fill="currentColor" d="M1 1"/>' } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/mingcute.json?icons=archive-fill")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "mingcute",
+            icons: { "archive-fill": { body: '<path fill="currentColor" d="M2 2"/>' } },
+          }),
+          { status: 200 },
+        );
       }
       return new Response("Not found", { status: 404 });
     }) as unknown as typeof fetch;
 
-    const fallback = await fetchIconifyIconPair("ri:home-4-line");
+    await fetchIconifyBatch(["mingcute:archive-line"]);
+    const pair = await fetchIconifyIconPair("mingcute:archive-line");
+
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/mingcute.json?icons=archive-line",
+      "https://api.iconify.design/mingcute.json?icons=archive-fill",
+    ]);
+    expect(pair).toEqual({
+      icon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>',
+      activeIcon: FILLED_SVG,
+    });
+  });
+
+  test("gracefully returns single icon when active variant is absent in JSON or set is outline-only", async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes("/mingcute.json")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "mingcute",
+            icons: { "archive-line": { body: '<path fill="currentColor" d="M2 2"/>' } },
+            not_found: ["archive-fill"],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/lucide.json")) {
+        return new Response(
+          JSON.stringify({
+            prefix: "lucide",
+            icons: { home: { body: '<path fill="currentColor" d="M2 2"/>' } },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const fallback = await fetchIconifyIconPair("mingcute:archive-line");
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/mingcute.json?icons=archive-line,archive-fill",
+    ]);
     expect(fallback).toEqual({ icon: FILLED_SVG });
 
     requestedUrls.length = 0;
     const outlineOnly = await fetchIconifyIconPair("lucide:home");
-    expect(requestedUrls).toEqual([
-      "https://api.iconify.design/lucide/home.svg?width=24&height=24",
-    ]);
+    expect(requestedUrls).toEqual(["https://api.iconify.design/lucide.json?icons=home"]);
     expect(outlineOnly).toEqual({ icon: FILLED_SVG });
+  });
+
+  test("falls back to single .svg endpoint and strips XML header/comments if .json fails unexpectedly", async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes(".json")) {
+        return new Response("<html>Bad Gateway</html>", { status: 200 });
+      }
+      return new Response(OUTLINE_SVG, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const svg = await fetchIconifySvg("ri:home-4-line");
+    expect(requestedUrls).toEqual([
+      "https://api.iconify.design/ri.json?icons=home-4-line",
+      "https://api.iconify.design/ri/home-4-line.svg?width=24&height=24",
+    ]);
+    expect(svg).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1"/></svg>',
+    );
   });
 });
 

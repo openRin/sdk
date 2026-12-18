@@ -63,6 +63,30 @@
   transition: filter var(--rin-motion-fast);
 }
 
+.nav-icon-cell-placeholder {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--rin-border-strong, var(--rin-border));
+  opacity: 0.55;
+
+  &[data-loading="true"] {
+    animation: nav-icon-dot-pulse 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes nav-icon-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.1);
+  }
+}
+
 .nav-icon-cell:hover:not(:disabled) .nav-icon-cell-img {
   filter: brightness(0.45);
 }
