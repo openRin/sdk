@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  isModuleEnabled,
   type SettingsFormState,
   sessionState,
   useAdminI18n,
@@ -20,7 +19,7 @@ import {
   toast,
 } from "@openrin/ui";
 import { ChevronDown, User } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { ref } from "vue";
 
 const props = defineProps<{
   form: SettingsFormState;
@@ -29,7 +28,6 @@ const props = defineProps<{
 const { localeSelectOptions, t } = useAdminI18n();
 const { uploadAvatar, avatarLabels } = useAvatarUpload();
 
-const hasMediaModule = computed(() => isModuleEnabled("media"));
 const advancedExpanded = ref(false);
 
 function applyAdminAvatar(openUrl?: (url?: string) => Promise<void>) {
@@ -67,7 +65,6 @@ function toggleLocale(loc: SupportedLocale) {
       :label="t('adminSettings.siteDescription')"
     />
     <RinImageUpload
-      v-if="hasMediaModule"
       v-model="props.form.siteFavicon"
       :upload-fn="uploadAvatar"
       :label="t('adminSettings.siteFavicon')"
@@ -91,13 +88,6 @@ function toggleLocale(loc: SupportedLocale) {
         </RinButton>
       </template>
     </RinImageUpload>
-    <RinInput
-      v-else
-      id="s-favicon"
-      v-model="props.form.siteFavicon"
-      :label="t('adminSettings.siteFavicon')"
-      :placeholder="t('adminSettings.siteFaviconPlaceholder')"
-    />
   </AdminSectionCard>
 
   <AdminSectionCard :title="t('adminSettings.i18nSection')">

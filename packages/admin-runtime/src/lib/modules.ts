@@ -24,5 +24,8 @@ export function setModuleStates(next: Record<string, boolean>): Promise<void> {
 }
 
 export function isModuleEnabled(featureId: string): boolean {
+  if (hasLoadedModuleStates.value) {
+    return moduleStates.value[featureId] === true;
+  }
   return moduleStates.value[featureId] !== false;
 }

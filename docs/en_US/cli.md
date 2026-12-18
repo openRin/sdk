@@ -49,6 +49,7 @@ export default defineRinAppConfig({
 | :--- | :--- | :--- | :--- |
 | `plugins` | `readonly string[]` | `[]` | Default plugin/theme specs (`@scope/pkg`, `plugins/<id>`, `builtin:<id>`, `local:<path>`, or GitHub repos) |
 | `lockedPlugins` | `readonly string[]` | `[]` | Plugin IDs forced enabled regardless of database state |
+| `bindings` | `readonly HealthBindingKey[]` | — | Additional Cloudflare binding keys (`db`, `r2`, `siteMirror`, `queue`, `images`, `rateLimiter`, `ai`, `analyticsEngine`) merged into `DECLARED_BINDINGS` for `/api/v1/health` |
 | `adminTitle` | `string` | `"Rin Admin"` | `<title>` for the embedded Admin SPA HTML |
 | `extraIslandTriggerSelector` | `string` | — | Additional CSS selector forwarded to `bootIslands` for click-to-hydrate triggers |
 | `workerHooksModule` | `string` | — | Relative path to a module exporting `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
@@ -94,6 +95,7 @@ To avoid loading every plugin on cold start, `generateApiDispatchSource` compile
   - `"cron"` / `"queue"` / `"email"` → added to `API_CRON_PLUGIN_IDS`, `API_QUEUE_PLUGIN_IDS`, `API_EMAIL_PLUGIN_IDS`;
   - `"middleware"` / `"markdown"` or omitted `serverCapabilities` → marked always-active (`API_ALWAYS_ACTIVE_PLUGIN_IDS`).
 - **`API_EVENT_SUBSCRIBERS`**: static map of event names to subscriber plugin IDs (`"*"` marks the plugin always-active).
+- **`DECLARED_BINDINGS` (`server-plugins.ts`)**: merges `"db"`, `"queue"` (if any plugin uses the `queue` service), plugin `serverCapabilities.bindings`, active bindings in `wrangler.jsonc`/`wrangler.json`, and `rin.config.ts` `bindings` in canonical `HEALTH_BINDING_KEYS` order for `/api/v1/health`.
 
 ## Automated Cloudflare Deployment (`openrin deploy`)
 

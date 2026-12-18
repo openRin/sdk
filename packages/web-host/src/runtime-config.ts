@@ -1,4 +1,9 @@
-import type { FeatureManifest, PublicSiteConfig, ThemeMetadata } from "@openrin/contracts";
+import type {
+  FeatureManifest,
+  HealthBindingKey,
+  PublicSiteConfig,
+  ThemeMetadata,
+} from "@openrin/contracts";
 import { fetchSiteContextFast } from "@openrin/core";
 import type { Kernel } from "@openrin/plugin-kernel";
 import type {
@@ -47,6 +52,7 @@ export interface WorkerAppConfig {
   ssrPlugins: readonly RegisteredSsrPluginEntry[];
   featureManifests: readonly FeatureManifest[];
   forcedModuleIds: readonly string[];
+  declaredBindings?: readonly HealthBindingKey[];
   aotDispatch: ApiAotDispatch;
   siteContextFetcher?: (db: D1Database) => Promise<PublicSiteConfig>;
   queryParamCacheRoutes?: Readonly<Record<string, readonly string[]>>;

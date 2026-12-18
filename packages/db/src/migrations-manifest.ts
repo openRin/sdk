@@ -86,10 +86,23 @@ CREATE TABLE IF NOT EXISTS plugin_tables (
 );
 `;
 
+const SITE_ASSETS_SQL = `CREATE TABLE IF NOT EXISTS site_assets (
+  key TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  data_base64 TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+`;
+
 export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0000_kernel.sql",
     sql: KERNEL_SQL,
+  },
+  {
+    name: "0001_site_assets.sql",
+    sql: SITE_ASSETS_SQL,
   },
 ];
 

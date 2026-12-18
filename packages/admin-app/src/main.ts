@@ -9,16 +9,43 @@ import type { ReconcilePluginEntry } from "@openrin/plugin-kernel";
 import type { AdminPluginDefinition } from "@openrin/plugin-kernel/admin";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { router } from "./router/index.ts";
+import {
+  buildChunkRecoveryUrl,
+  type CreateAdminRouterOptions,
+  createAdminRouter,
+  DEFAULT_ADMIN_BASE,
+  normalizeAdminBase,
+} from "./router/index.ts";
 
 export interface RegisteredAdminPluginEntry extends ReconcilePluginEntry {
   readonly load: () => AdminPluginDefinition | Promise<AdminPluginDefinition>;
 }
 
+export interface MountAdminAppOptions {
+  readonly rootSelector?: string;
+  readonly base?: string;
+}
+
+export {
+  buildChunkRecoveryUrl,
+  type CreateAdminRouterOptions,
+  createAdminRouter,
+  DEFAULT_ADMIN_BASE,
+  normalizeAdminBase,
+};
+
 export function mountAdminApp(
   plugins: readonly RegisteredAdminPluginEntry[],
-  rootSelector = "#app",
+  rootSelectorOrOptions: string | MountAdminAppOptions = "#app",
 ): void {
+  const options: MountAdminAppOptions =
+    typeof rootSelectorOrOptions === "string"
+      ? { rootSelector: rootSelectorOrOptions }
+      : rootSelectorOrOptions;
+  const rootSelector = options.rootSelector ?? "#app";
+  const base = normalizeAdminBase(options.base ?? DEFAULT_ADMIN_BASE);
+  const router = createAdminRouter({ base });
+
   initAdminPluginHost(plugins);
   attachAdminRouter(router);
   void reconcileAdminPlugins(moduleStates.value)

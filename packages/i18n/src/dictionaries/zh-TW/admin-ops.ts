@@ -74,7 +74,6 @@ export const zh_TW_admin_ops = {
     stepBadgeDone: "已完成",
     stepBadgeCurrent: "目前步驟",
     stepBadgePending: "待上一步",
-    envSourceBadge: "即時讀取 RIN_PLUGINS",
     refreshRepos: "重新整理變數",
     refreshingRepos: "重新整理中...",
     reposRefreshedToast: "已同步最新 RIN_PLUGINS（共 {{count}} 項）",
@@ -131,7 +130,7 @@ export const zh_TW_admin_ops = {
     deploying: "觸發部署中...",
     deployConfirmTitle: "確認立即部署",
     deployConfirmDesc:
-      "將把目前 {{count}} 個外掛寫入儲存庫變數 RIN_PLUGINS，並在分支 {{branch}} 觸發 GitHub Actions 工作流程（{{workflow}}）重新建置部署。",
+      "將在分支 {{branch}} 觸發 GitHub Actions 工作流程（{{workflow}}），依目前配置的 {{count}} 個外掛重新建置並部署。",
     deployTriggeredToast: "已觸發 GitHub Actions 部署",
     viewRun: "查看紀錄",
     refreshRun: "重新整理",

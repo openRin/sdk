@@ -192,3 +192,5 @@ When Plugin A provides a service (such as `turnstile`) without owning HTTP route
 ```
 
 At runtime, the consumer reads `ctx.service("turnstile")` or uses `ctx.inject(["turnstile"], ...)` knowing the provider has already been reconciled for that request.
+
+Plugins can also declare `serverCapabilities.bindings` (a list of `HealthBindingKey` values such as `"r2"`, `"queue"`, `"ai"`, `"analyticsEngine"`) — and apps can add overrides via `rin.config.ts` `bindings` — so `@openrin/cli` emits `DECLARED_BINDINGS` into `.rin/generated/server-plugins.ts` and `/api/v1/health` reports exactly which Cloudflare bindings the application uses.

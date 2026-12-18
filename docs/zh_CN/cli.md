@@ -49,6 +49,7 @@ export default defineRinAppConfig({
 | :--- | :--- | :--- | :--- |
 | `plugins` | `readonly string[]` | `[]` | 默认加载的插件/主题列表，支持 `@scope/pkg`、`plugins/<id>`、`builtin:<id>`、`local:<path>` 或 GitHub 仓库 |
 | `lockedPlugins` | `readonly string[]` | `[]` | 强制锁定启用的插件 ID，后台无法禁用或清理 |
+| `bindings` | `readonly HealthBindingKey[]` | — | 额外声明的 Cloudflare 绑定键（`db`、`r2`、`siteMirror`、`queue`、`images`、`rateLimiter`、`ai`、`analyticsEngine`），会合并生成到 `DECLARED_BINDINGS` 供 `/api/v1/health` 返回 |
 | `adminTitle` | `string` | `"Rin Admin"` | 内嵌管理后台 HTML 的 `<title>` |
 | `extraIslandTriggerSelector` | `string` | — | 传递给 `bootIslands` 的额外点击水合 CSS 选择器 |
 | `workerHooksModule` | `string` | — | 相对路径模块，导出 `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
@@ -94,6 +95,7 @@ export default defineRinAppConfig({
   - `"cron"` / `"queue"` / `"email"` → 分别加入 `API_CRON_PLUGIN_IDS`、`API_QUEUE_PLUGIN_IDS`、`API_EMAIL_PLUGIN_IDS`；
   - `"middleware"` / `"markdown"` 或未声明 `serverCapabilities` → 标记为全局常驻（`root.mask` / `API_ALWAYS_ACTIVE_PLUGIN_IDS`）。
 - **`API_EVENT_SUBSCRIBERS`**：按 `events` 建立事件名到订阅插件 ID 列表的静态映射（`"*"` 视为常驻）。
+- **`DECLARED_BINDINGS`（`server-plugins.ts`）**：自动汇总 `"db"`、使用 `queue` 服务的插件、插件 `serverCapabilities.bindings`、`wrangler.jsonc`/`wrangler.json` 中未注释的绑定以及 `rin.config.ts` 的 `bindings`，按 `HEALTH_BINDING_KEYS` 规范顺序导出并透传给 `/api/v1/health`。
 
 ## Cloudflare 自动化部署（`openrin deploy`）
 

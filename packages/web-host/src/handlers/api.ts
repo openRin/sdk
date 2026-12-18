@@ -17,6 +17,7 @@ function getApiRouter(): { router: Router<ServerEnv>; bootMs: number } {
         plugins: config.serverPlugins,
         featureManifests: config.featureManifests,
         lockedModuleIds: config.forcedModuleIds,
+        declaredBindings: config.declaredBindings,
         aotDispatch: config.aotDispatch,
         onKernelInit: config.hooks?.onApiKernelInit,
       }),

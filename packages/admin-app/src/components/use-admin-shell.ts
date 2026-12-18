@@ -35,6 +35,7 @@ import {
 } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { pickLocalizedText } from "../pages/resource-helpers.ts";
 import { routeNavigationState } from "../router/index.ts";
 
 const PLUGIN_ICON_MAP: Record<string, typeof LayoutDashboard> = {
@@ -180,8 +181,8 @@ export function useAdminShell() {
     const key = `adminResource.res_${r.pluginId}_${r.id}`;
     const translated = t(key);
     if (translated !== key) return translated;
-    const ext = r as ResourceUiManifest & { i18n?: Record<string, string> };
-    return ext.i18n?.[locale.value] ?? r.label;
+    const ext = r as ResourceUiManifest & { i18n?: Readonly<Record<string, string>> };
+    return pickLocalizedText(r.label, ext.i18n, locale.value);
   }
 
   const pageTitle = computed(() => {
@@ -213,14 +214,16 @@ export function useAdminShell() {
       ...(item.featureId ? { featureId: item.featureId as FeatureId } : {}),
     });
 
-    const existingFeatureIds = new Set(
-      adminNavItems.value.map((item) => item.featureId).filter((id): id is string => Boolean(id)),
-    );
+    const existingPluginIds = new Set<string>();
+    for (const item of adminNavItems.value) {
+      if (item.featureId) existingPluginIds.add(item.featureId);
+      if (item.id) existingPluginIds.add(item.id);
+    }
     const existingPaths = new Set(adminNavItems.value.map((item) => item.to));
     const autoResources = resourceManifests.value
       .filter((r) => {
         const targetPath = `/resources/${r.pluginId}/${r.id}`;
-        return !existingPaths.has(targetPath) && !existingFeatureIds.has(r.pluginId);
+        return !existingPaths.has(targetPath) && !existingPluginIds.has(r.pluginId);
       })
       .map((r) => ({
         to: `/resources/${r.pluginId}/${r.id}`,

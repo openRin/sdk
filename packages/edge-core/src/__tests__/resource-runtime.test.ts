@@ -116,4 +116,75 @@ describe("ResourceRuntimeService (admin.registerResource)", () => {
     dispose();
     expect(runtime.getManifest().some((r) => r.pluginId === "gb")).toBe(false);
   });
+
+  it("preserves i18n, confirmI18n, and column presentation metadata in getManifest()", () => {
+    const runtime = new ResourceRuntimeService();
+    runtime.register("monitors", {
+      id: "checks",
+      label: "Checks",
+      i18n: { "zh-CN": "监控项", en: "Checks" },
+      permission: "site:manage",
+      source: {
+        kind: "adapter",
+        async list() {
+          return { items: [], total: 0 };
+        },
+      },
+      columns: [
+        {
+          key: "name",
+          label: "Name",
+          i18n: { "zh-CN": "名称" },
+          role: "title",
+        },
+        {
+          key: "latency",
+          label: "Latency",
+          type: "number",
+          role: "meta",
+          suffix: "ms",
+        },
+        {
+          key: "status",
+          label: "Status",
+          type: "badge",
+          role: "badge",
+          badgeLabels: { up: { "zh-CN": "正常", en: "Up" } },
+          valueLabels: { up: "Up" },
+        },
+      ],
+      filters: [
+        {
+          key: "status",
+          label: "Status",
+          i18n: { "zh-CN": "状态" },
+          options: [{ label: "Up", value: "up", i18n: { "zh-CN": "正常" } }],
+        },
+      ],
+      actions: [
+        {
+          id: "ping",
+          label: "Run Check",
+          i18n: { "zh-CN": "立即检测" },
+          scope: "both",
+          confirm: "Run check now?",
+          confirmI18n: { "zh-CN": "确认立即执行检测？" },
+          async handler() {
+            return { updated: 1 };
+          },
+        },
+      ],
+    });
+
+    const [manifest] = runtime.getManifest();
+    expect(manifest?.i18n).toEqual({ "zh-CN": "监控项", en: "Checks" });
+    expect(manifest?.columns[0]?.role).toBe("title");
+    expect(manifest?.columns[1]?.suffix).toBe("ms");
+    expect(manifest?.columns[2]?.badgeLabels).toEqual({ up: { "zh-CN": "正常", en: "Up" } });
+    expect(manifest?.columns[2]?.valueLabels).toEqual({ up: "Up" });
+    expect(manifest?.filters[0]?.i18n).toEqual({ "zh-CN": "状态" });
+    expect(manifest?.filters[0]?.options[0]?.i18n).toEqual({ "zh-CN": "正常" });
+    expect(manifest?.actions[0]?.i18n).toEqual({ "zh-CN": "立即检测" });
+    expect(manifest?.actions[0]?.confirmI18n).toEqual({ "zh-CN": "确认立即执行检测？" });
+  });
 });

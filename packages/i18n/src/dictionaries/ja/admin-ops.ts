@@ -79,7 +79,6 @@ export const ja_admin_ops = {
     stepBadgeDone: "完了",
     stepBadgeCurrent: "現在のステップ",
     stepBadgePending: "待機中",
-    envSourceBadge: "RIN_PLUGINS 同期",
     refreshRepos: "変数を再読込",
     refreshingRepos: "更新中...",
     reposRefreshedToast: "最新の RIN_PLUGINS を同期しました（計 {{count}} 件）",
@@ -137,7 +136,7 @@ export const ja_admin_ops = {
     deploying: "デプロイ起動中...",
     deployConfirmTitle: "デプロイの確認",
     deployConfirmDesc:
-      "{{count}} 件のプラグインを RIN_PLUGINS に書き込み、ブランチ {{branch}} でワークフロー（{{workflow}}）を起動します。",
+      "ブランチ {{branch}} で GitHub Actions ワークフロー（{{workflow}}）を実行し、現在設定されている {{count}} 件のプラグインで再ビルド・デプロイします。",
     deployTriggeredToast: "GitHub Actions デプロイを起動しました",
     viewRun: "ログを見る",
     refreshRun: "更新",

@@ -6,10 +6,17 @@ import {
   isModuleEnabled,
 } from "@openrin/admin-runtime";
 import { reactive } from "vue";
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHistory, type Router, type RouterHistory } from "vue-router";
 import AdminShell from "../components/AdminShell.vue";
 
 export type RouteSkeletonVariant = "list" | "grid" | "dashboard" | "form" | "editor" | "inline";
+
+export const DEFAULT_ADMIN_BASE = "/admin/";
+
+export interface CreateAdminRouterOptions {
+  readonly base?: string;
+  readonly history?: RouterHistory;
+}
 
 export const routeNavigationState = reactive({
   pending: false,
@@ -20,91 +27,18 @@ export const routeNavigationState = reactive({
   targetSkeleton: "list" as RouteSkeletonVariant,
 });
 
-export const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: "/",
-      name: "admin-shell",
-      component: AdminShell,
-      meta: { requiresAuth: true },
-      children: [
-        {
-          path: "resources/:pluginId/:resourceId",
-          name: "plugin-resource",
-          component: () => import("../pages/ResourcePage.vue"),
-          meta: { skeleton: "list" },
-        },
-      ],
-    },
-    {
-      path: "/:pathMatch(.*)*",
-      name: "admin-fallback",
-      component: AdminShell,
-      meta: { requiresAuth: true },
-    },
-  ],
-});
+export function normalizeAdminBase(base?: string): string {
+  const trimmed = base?.trim();
+  if (!trimmed) return DEFAULT_ADMIN_BASE;
+  const stripped = trimmed.replace(/^\/+|\/+$/g, "");
+  return stripped ? `/${stripped}/` : "/";
+}
 
-router.beforeEach(async (to) => {
-  routeNavigationState.pending = true;
-  routeNavigationState.targetPath = to.path;
-  routeNavigationState.targetTitleKey =
-    typeof to.meta.titleKey === "string" ? to.meta.titleKey : "";
-  routeNavigationState.targetWide = Boolean(to.meta.wide);
-  routeNavigationState.targetFlush = Boolean(to.meta.flush);
-  routeNavigationState.targetSkeleton =
-    (to.meta.skeleton as RouteSkeletonVariant | undefined) ?? "list";
-
-  try {
-    const initialized = await ensureSetupStatus();
-    if (!initialized) {
-      return to.path === "/setup" ? true : "/setup";
-    }
-    if (to.path === "/setup") {
-      return "/login";
-    }
-  } catch {
-    // Allow navigation when status check fails transiently
-  }
-
-  if (to.matched.some((record) => record.meta.requiresAuth)) {
-    const user = await ensureCurrentUser();
-    if (!user) {
-      return "/login";
-    }
-    if (!hasLoadedModuleStates.value) {
-      await coreApi.ensureModuleStates().catch(() => {});
-    }
-    if (to.name === "admin-fallback") {
-      const resolved = router.resolve(to.fullPath);
-      if (resolved.name && resolved.name !== "admin-fallback") {
-        return to.fullPath;
-      }
-      return "/";
-    }
-    if (to.matched.some((record) => record.meta.adminOnly) && user.role !== "admin") {
-      return "/";
-    }
-  }
-
-  const featureId = to.meta.featureId ?? to.params.pluginId;
-  if (typeof featureId === "string" && featureId) {
-    if (hasLoadedModuleStates.value) {
-      if (!isModuleEnabled(featureId)) {
-        return "/";
-      }
-    } else {
-      void coreApi.ensureModuleStates().catch(() => {});
-    }
-  }
-
-  return true;
-});
-
-router.afterEach(() => {
-  routeNavigationState.pending = false;
-});
+export function buildChunkRecoveryUrl(base: string, fullPath: string): string {
+  const prefix = normalizeAdminBase(base).replace(/\/+$/, "");
+  const cleanPath = fullPath.startsWith("/") ? fullPath : `/${fullPath}`;
+  return `${prefix}${cleanPath}` || "/";
+}
 
 const CHUNK_RELOAD_KEY = "rin:admin-chunk-reload";
 
@@ -120,10 +54,8 @@ function isChunkLoadError(err: unknown): boolean {
   );
 }
 
-function recoverFromStaleChunk(fullPath: string): void {
-  const base = import.meta.env.BASE_URL.replace(/\/+$/, "");
-  const cleanPath = fullPath.startsWith("/") ? fullPath : `/${fullPath}`;
-  const targetUrl = `${base}${cleanPath}` || "/";
+function recoverFromStaleChunk(fullPath: string, base: string): void {
+  const targetUrl = buildChunkRecoveryUrl(base, fullPath);
   try {
     const raw = window.sessionStorage.getItem(CHUNK_RELOAD_KEY);
     if (raw) {
@@ -146,16 +78,116 @@ function recoverFromStaleChunk(fullPath: string): void {
   window.location.assign(targetUrl);
 }
 
-router.onError((error, to) => {
-  routeNavigationState.pending = false;
-  if (isChunkLoadError(error)) {
-    recoverFromStaleChunk(to.fullPath);
-  }
-});
+let activePreloadErrorHandler: ((event: Event) => void) | null = null;
 
-if (typeof window !== "undefined") {
-  window.addEventListener("vite:preloadError", (event) => {
-    event.preventDefault();
-    recoverFromStaleChunk(router.currentRoute.value.fullPath);
+export function createAdminRouter(options?: CreateAdminRouterOptions): Router {
+  const base = normalizeAdminBase(options?.base ?? DEFAULT_ADMIN_BASE);
+  const router = createRouter({
+    history: options?.history ?? createWebHistory(base),
+    routes: [
+      {
+        path: "/",
+        name: "admin-shell",
+        component: AdminShell,
+        meta: { requiresAuth: true },
+        children: [
+          {
+            path: "resources/:pluginId/:resourceId",
+            name: "plugin-resource",
+            component: () => import("../pages/ResourcePage.vue"),
+            meta: { skeleton: "list" },
+          },
+        ],
+      },
+      {
+        path: "/:pathMatch(.*)*",
+        name: "admin-fallback",
+        component: AdminShell,
+        meta: { requiresAuth: true },
+      },
+    ],
   });
+
+  router.beforeEach(async (to, from) => {
+    const isSamePath = from.matched.length > 0 && to.path === from.path;
+    if (!isSamePath) {
+      routeNavigationState.pending = true;
+      routeNavigationState.targetPath = to.path;
+      routeNavigationState.targetTitleKey =
+        typeof to.meta.titleKey === "string" ? to.meta.titleKey : "";
+      routeNavigationState.targetWide = Boolean(to.meta.wide);
+      routeNavigationState.targetFlush = Boolean(to.meta.flush);
+      routeNavigationState.targetSkeleton =
+        (to.meta.skeleton as RouteSkeletonVariant | undefined) ?? "list";
+    }
+
+    try {
+      const initialized = await ensureSetupStatus();
+      if (!initialized) {
+        return to.path === "/setup" ? true : "/setup";
+      }
+      if (to.path === "/setup") {
+        return "/login";
+      }
+    } catch {
+      // Allow navigation when status check fails transiently
+    }
+
+    if (to.matched.some((record) => record.meta.requiresAuth)) {
+      const user = await ensureCurrentUser();
+      if (!user) {
+        return "/login";
+      }
+      if (!hasLoadedModuleStates.value) {
+        await coreApi.ensureModuleStates().catch(() => {});
+      }
+      if (to.name === "admin-fallback") {
+        const resolved = router.resolve(to.fullPath);
+        if (resolved.name && resolved.name !== "admin-fallback") {
+          return to.fullPath;
+        }
+        return "/";
+      }
+      if (to.matched.some((record) => record.meta.adminOnly) && user.role !== "admin") {
+        return "/";
+      }
+    }
+
+    const featureId = to.meta.featureId ?? to.params.pluginId;
+    if (typeof featureId === "string" && featureId) {
+      if (hasLoadedModuleStates.value) {
+        if (!isModuleEnabled(featureId)) {
+          return "/";
+        }
+      } else {
+        void coreApi.ensureModuleStates().catch(() => {});
+      }
+    }
+
+    return true;
+  });
+
+  router.afterEach(() => {
+    routeNavigationState.pending = false;
+  });
+
+  router.onError((error, to) => {
+    routeNavigationState.pending = false;
+    if (isChunkLoadError(error)) {
+      recoverFromStaleChunk(to.fullPath, base);
+    }
+  });
+
+  if (typeof window !== "undefined") {
+    if (activePreloadErrorHandler) {
+      window.removeEventListener("vite:preloadError", activePreloadErrorHandler);
+    }
+    activePreloadErrorHandler = (event: Event) => {
+      event.preventDefault();
+      recoverFromStaleChunk(router.currentRoute.value.fullPath, base);
+    };
+    window.addEventListener("vite:preloadError", activePreloadErrorHandler);
+  }
+
+  return router;
 }

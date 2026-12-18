@@ -1,12 +1,15 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { HealthBindingKey } from "@openrin/contracts";
 
 export interface RinAppConfig {
   /** Default plugin specs (e.g. "@openrin/plugin-auth", "plugins/entries"). */
   readonly plugins?: readonly string[];
   /** Plugin IDs forced enabled regardless of DB module state. */
   readonly lockedPlugins?: readonly string[];
+  /** Explicit Cloudflare binding keys to expose in `/api/v1/health` `declaredBindings`. */
+  readonly bindings?: readonly HealthBindingKey[];
   /** Title for the embedded Admin SPA HTML. */
   readonly adminTitle?: string;
   /** Extra CSS selector for island click-to-hydrate triggers (e.g. "[data-rin-new-comment]"). */

@@ -116,7 +116,6 @@ const {
             <h2 class="rin-text" data-size="sm" data-weight="semibold">
               {{ t("adminPlugins.reposTitle") }}
             </h2>
-            <RinBadge tone="muted">{{ t("adminPlugins.envSourceBadge") }}</RinBadge>
             <RinBadge v-if="status.hasPendingChanges" tone="accent">
               {{ t("adminPlugins.pendingBadge") }}
             </RinBadge>

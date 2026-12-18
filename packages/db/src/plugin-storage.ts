@@ -11,6 +11,7 @@ export interface PluginKvStoreLike {
  */
 export const CORE_HOST_TABLES: ReadonlySet<string> = new Set([
   "site_settings",
+  "site_assets",
   "d1_migrations",
   "plugin_kv",
   "plugin_tables",

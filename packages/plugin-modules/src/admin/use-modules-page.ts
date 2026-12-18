@@ -8,9 +8,18 @@ import {
 } from "@openrin/contracts";
 import type { TranslationKey } from "@openrin/i18n";
 import { confirmDialog, toast } from "@openrin/ui";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { pluginDeployApi } from "./deploy-api.ts";
+
+function firstQueryValue(value: unknown): string | undefined {
+  if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
+
+function isGhAppCallback(ghApp: string | undefined): boolean {
+  return ghApp === "created" || ghApp === "installed";
+}
 
 export function useModulesPage() {
   const { t, locale } = useAdminI18n();
@@ -23,7 +32,13 @@ export function useModulesPage() {
   const loading = ref(true);
   const saving = ref(false);
 
-  const activeTab = ref<"builtin" | "community">("builtin");
+  const initialGhApp = firstQueryValue(route.query.gh_app);
+  const initialTab = firstQueryValue(route.query.tab);
+  const initialManage = firstQueryValue(route.query.manage);
+
+  const activeTab = ref<"builtin" | "community">(
+    initialTab === "community" || isGhAppCallback(initialGhApp) ? "community" : "builtin",
+  );
   const searchQuery = ref("");
 
   const configDialogOpen = ref(false);
@@ -33,7 +48,7 @@ export function useModulesPage() {
   const activePurgeId = ref<string | null>(null);
   const activePurgeName = ref("");
 
-  const manageDialogOpen = ref(false);
+  const manageDialogOpen = ref(initialManage === "1" || isGhAppCallback(initialGhApp));
   const deployStatus = ref<PluginDeployStatusDTO | null>(
     pluginDeployApi.peekPluginDeployStatus() ?? null,
   );
@@ -111,19 +126,33 @@ export function useModulesPage() {
     }
   }
 
-  onMounted(async () => {
-    const ghApp = route.query.gh_app;
-    if (route.query.tab === "community" || ghApp === "created" || ghApp === "installed") {
+  function applyRouteQuery() {
+    const ghApp = firstQueryValue(route.query.gh_app);
+    const tab = firstQueryValue(route.query.tab);
+    const manage = firstQueryValue(route.query.manage);
+    if (tab === "community" || isGhAppCallback(ghApp)) {
       activeTab.value = "community";
     }
-    if (route.query.manage === "1" || ghApp === "created" || ghApp === "installed") {
+    if (manage === "1" || isGhAppCallback(ghApp)) {
       manageDialogOpen.value = true;
-      if (route.query.manage === "1") {
+      if (manage === "1") {
         void router.replace({ query: { ...route.query, manage: undefined } });
       }
     }
+  }
+
+  watch(
+    () => [route.query.tab, route.query.manage, route.query.gh_app] as const,
+    () => {
+      applyRouteQuery();
+    },
+  );
+
+  onMounted(async () => {
+    applyRouteQuery();
+    const ghApp = firstQueryValue(route.query.gh_app);
     void pluginDeployApi
-      .getPluginDeployStatus(false)
+      .getPluginDeployStatus(false, undefined, isGhAppCallback(ghApp))
       .then((s) => {
         deployStatus.value = s;
       })

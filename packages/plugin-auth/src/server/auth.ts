@@ -249,6 +249,7 @@ export function createAuthRoutes() {
         ? parseCacheEpochFromBatchResult(updateResults[1])
         : undefined;
 
+      c.header("X-Rin-Cache-Scope", shouldBumpEpoch ? "full" : "none");
       return c.json({ user: toUserDto(row), cacheEpoch });
     },
   );

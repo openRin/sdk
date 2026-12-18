@@ -74,7 +74,6 @@ export const zh_CN_admin_ops = {
     stepBadgeDone: "已完成",
     stepBadgeCurrent: "当前步骤",
     stepBadgePending: "待上一步",
-    envSourceBadge: "实时读取 RIN_PLUGINS",
     refreshRepos: "刷新变量",
     refreshingRepos: "刷新中...",
     reposRefreshedToast: "已同步最新 RIN_PLUGINS（共 {{count}} 项）",
@@ -130,7 +129,7 @@ export const zh_CN_admin_ops = {
     deploying: "部署触发中...",
     deployConfirmTitle: "确认立即部署",
     deployConfirmDesc:
-      "将把当前 {{count}} 个插件写入仓库变量 RIN_PLUGINS，并在分支 {{branch}} 触发 GitHub Actions 工作流（{{workflow}}）重新构建部署。",
+      "将在分支 {{branch}} 触发 GitHub Actions 工作流（{{workflow}}），按当前已配置的 {{count}} 个插件重新构建并部署。",
     deployTriggeredToast: "已触发 GitHub Actions 部署",
     viewRun: "查看日志",
     refreshRun: "刷新状态",

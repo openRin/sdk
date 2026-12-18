@@ -26,12 +26,14 @@ const {
   loading,
   selectedTheme,
   isSelectedApplied,
+  hasChanges,
   showSearch,
   filteredThemes,
   currentValues,
   getThemeName,
   getThemeDescription,
   getFieldLabel,
+  getFieldDescription,
   getFieldOptions,
   selectTheme,
   setFieldValue,
@@ -128,7 +130,12 @@ const {
               </p>
             </RinColumn>
 
-            <RinButton size="sm" :disabled="saving" @click="handleSave">
+            <RinButton
+              v-if="!isSelectedApplied || hasChanges || saving"
+              size="sm"
+              :disabled="saving"
+              @click="handleSave"
+            >
               {{
                 saving
                   ? t("adminThemes.saving")
@@ -153,7 +160,7 @@ const {
             :class="{ 'admin-theme-field-wide': field.type === 'textarea' }"
           >
             <label :for="`field-${field.key}`" class="rin-field-label">
-              {{ getFieldLabel(field.key, field.label) }}
+              {{ getFieldLabel(field) }}
             </label>
 
             <div v-if="field.type === 'color'" class="admin-theme-color-row">
@@ -175,7 +182,7 @@ const {
               v-else-if="field.type === 'select'"
               :id="`field-${field.key}`"
               :model-value="String(currentValues[field.key] ?? field.defaultValue)"
-              :options="getFieldOptions(field.options)"
+              :options="getFieldOptions(field)"
               @update:model-value="setFieldValue(field.key, $event)"
             />
 
@@ -215,8 +222,8 @@ const {
               @update:model-value="setFieldValue(field.key, $event)"
             />
 
-            <p v-if="field.description" class="rin-text" data-size="xs" data-tone="muted">
-              {{ field.description }}
+            <p v-if="getFieldDescription(field)" class="rin-text" data-size="xs" data-tone="muted">
+              {{ getFieldDescription(field) }}
             </p>
           </div>
         </RinGrid>

@@ -27,6 +27,35 @@ import {
 } from "./admin-settings-helpers.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
+const SITE_WIDE_SETTINGS_SECTIONS = new Set(["r2Cache", "turnstile"]);
+
+export function resolveSettingsCacheScope(
+  input: InferOutput<typeof UpdateSiteSettingsSchema>,
+): "full" | "friends" | "none" {
+  const hasSiteWideField =
+    input.siteName !== undefined ||
+    input.siteDescription !== undefined ||
+    input.siteAvatar !== undefined ||
+    input.siteFavicon !== undefined ||
+    input.siteFooter !== undefined ||
+    input.pageSize !== undefined ||
+    input.i18n !== undefined;
+  const sections = input.sections ?? {};
+  const sectionKeys = Object.keys(sections);
+  if (hasSiteWideField || sectionKeys.some((key) => SITE_WIDE_SETTINGS_SECTIONS.has(key))) {
+    return "full";
+  }
+  if (
+    sectionKeys.length === 1 &&
+    sectionKeys[0] === "friends" &&
+    sections.friends &&
+    Object.hasOwn(sections.friends, "noticeMd")
+  ) {
+    return "friends";
+  }
+  return "none";
+}
+
 export function createAdminSettingsRoutes(
   themes: readonly ThemeMetadata[] = [],
   moduleManifests: readonly FeatureManifest[] = BUILTIN_FEATURE_MANIFESTS,
@@ -177,6 +206,7 @@ export function createAdminSettingsRoutes(
         }
       }
 
+      c.header("X-Rin-Cache-Scope", resolveSettingsCacheScope(input));
       return c.json({
         ok: true,
         cacheEpoch,

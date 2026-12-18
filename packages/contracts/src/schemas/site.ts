@@ -35,6 +35,19 @@ export interface SetupStatusResponse {
   embeddedAdminEnabled: boolean;
 }
 
+export const HEALTH_BINDING_KEYS = [
+  "db",
+  "r2",
+  "siteMirror",
+  "queue",
+  "images",
+  "rateLimiter",
+  "ai",
+  "analyticsEngine",
+] as const;
+
+export type HealthBindingKey = (typeof HEALTH_BINDING_KEYS)[number];
+
 export interface HealthBindingsStatus {
   db: boolean;
   r2: boolean;
@@ -63,4 +76,5 @@ export interface HealthResponse {
   embeddedAdminEnabled: boolean;
   bindings: HealthBindingsStatus;
   bindingNames?: HealthBindingNames;
+  declaredBindings?: HealthBindingKey[];
 }

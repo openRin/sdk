@@ -192,3 +192,5 @@ registerRolePermissions({
 ```
 
 在服务端代码中，消费方通过 `ctx.service("turnstile")` 或 `ctx.inject(["turnstile"], ...)` 获取服务实例，无需担心服务提供方尚未挂载或无路由而未被加载。
+
+插件还可在 `serverCapabilities.bindings` 中声明依赖的 Cloudflare 绑定键（如 `"r2"`、`"queue"`、`"ai"`、`"analyticsEngine"`），应用也可通过 `rin.config.ts` 的 `bindings` 补充声明；`@openrin/cli` 会自动合并并在 `.rin/generated/server-plugins.ts` 中导出 `DECLARED_BINDINGS`，供 `/api/v1/health` 准确反映应用所需的绑定。

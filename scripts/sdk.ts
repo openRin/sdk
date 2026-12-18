@@ -107,13 +107,18 @@ async function buildUiPackage(pkgDir: string) {
 }
 
 async function buildAdminUiPackage(pkgDir: string) {
+  const distDir = resolve(pkgDir, "dist");
   await viteBuild({
     root: pkgDir,
     configFile: false,
     logLevel: "warn",
     plugins: [vue()],
+    css: {
+      preprocessorMaxWorkers: 0,
+      preprocessorOptions: { less: { math: "parens-division" } },
+    },
     build: {
-      outDir: resolve(pkgDir, "dist"),
+      outDir: distDir,
       emptyOutDir: true,
       lib: {
         entry: {
@@ -140,8 +145,16 @@ async function buildAdminUiPackage(pkgDir: string) {
     },
   });
 
+  const cssFiles = readdirSync(distDir).filter((f) => f.endsWith(".css"));
+  const indexEntry = resolve(distDir, "index.js");
+  if (cssFiles.length > 0 && existsSync(indexEntry)) {
+    const imports = cssFiles.map((f) => `import "./${f}";`).join("\n");
+    const prev = readFileSync(indexEntry, "utf8");
+    writeFileSync(indexEntry, `${imports}\n${prev}`);
+  }
+
   runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
-  normalizeDtsExtensions(resolve(pkgDir, "dist"));
+  normalizeDtsExtensions(distDir);
 }
 
 const VUE_PLUGIN_DIRS = new Set<SdkPackageDir>([
@@ -348,8 +361,58 @@ function assertExportsResolve(pkgRoot: string, pkg: PublishPackageJson) {
   }
 }
 
+function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson) {
+  const cssFiles = readdirSync(pkgRoot).filter((f) => f.endsWith(".css"));
+  if (cssFiles.length === 0) return;
+
+  if (pkg.sideEffects === false) {
+    throw new Error(
+      `${pkg.name} emits CSS (${cssFiles.join(", ")}) but dist/package.json has sideEffects: false`,
+    );
+  }
+
+  const jsEntries = new Set<string>();
+  for (const target of Object.values(pkg.exports)) {
+    const rel = typeof target === "string" ? target : target.default;
+    if (rel.endsWith(".js")) jsEntries.add(rel);
+  }
+  if (pkg.main?.endsWith(".js")) jsEntries.add(pkg.main);
+
+  const entrySources = [...jsEntries]
+    .map((rel) => resolve(pkgRoot, rel))
+    .filter((full) => existsSync(full))
+    .map((full) => readFileSync(full, "utf8"));
+
+  for (const cssFile of cssFiles) {
+    const imported = entrySources.some(
+      (src) => src.includes(`import "./${cssFile}"`) || src.includes(`import './${cssFile}'`),
+    );
+    if (!imported) {
+      throw new Error(
+        `${pkg.name} emits ${cssFile} in dist/ but no JS entry imports "./${cssFile}"`,
+      );
+    }
+  }
+}
+
+function assertAdminAppRouterBase(adminAppDistDir: string) {
+  const mainJsPath = resolve(adminAppDistDir, "main.js");
+  const mainJs = readFileSync(mainJsPath, "utf8");
+  if (!mainJs.includes('"/admin/"') && !mainJs.includes("'/admin/'")) {
+    throw new Error('@openrin/admin-app dist/main.js must contain default admin base "/admin/"');
+  }
+  const aliasMatch = mainJs.match(/createWebHistory(?:\s+as\s+([A-Za-z_$][\w$]*))?/);
+  const historyFn = aliasMatch?.[1] ?? "createWebHistory";
+  const bakedRootRe = new RegExp(`\\b${historyFn}\\s*\\(\\s*["']\\/["']\\s*\\)`);
+  if (bakedRootRe.test(mainJs) || /createWebHistory\s*\(\s*["']\/["']\s*\)/.test(mainJs)) {
+    throw new Error('@openrin/admin-app dist/main.js must not bake createWebHistory("/")');
+  }
+}
+
 async function verifyAllSdks() {
   await buildAllSdks();
+  assertAdminAppRouterBase(resolve(WORKSPACE_ROOT, "packages/admin-app/dist"));
+
   const tmpRoot = mkdtempSync(join(tmpdir(), "openrin-sdk-verify-"));
   try {
     const tarballs = packAllSdks(join(tmpRoot, "tarballs"));
@@ -366,9 +429,18 @@ async function verifyAllSdks() {
         readFileSync(join(pkgDest, "package.json"), "utf8"),
       ) as PublishPackageJson;
       assertExportsResolve(pkgDest, pkg);
+      assertCssSideEffectsAndImports(pkgDest, pkg);
     }
-    if (!existsSync(join(scopeDir, "db/migrations/0000_kernel.sql"))) {
-      throw new Error("@openrin/db tarball is missing migrations/0000_kernel.sql");
+    const srcDbMigrations = readdirSync(resolve(WORKSPACE_ROOT, "packages/db/migrations")).filter(
+      (f) => f.endsWith(".sql"),
+    );
+    if (srcDbMigrations.length === 0) {
+      throw new Error("packages/db/migrations contains no .sql files");
+    }
+    for (const sqlFile of srcDbMigrations) {
+      if (!existsSync(join(scopeDir, "db/migrations", sqlFile))) {
+        throw new Error(`@openrin/db tarball is missing migrations/${sqlFile}`);
+      }
     }
 
     writeFileSync(

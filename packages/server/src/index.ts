@@ -1,4 +1,9 @@
-import type { FeatureManifest, Permission, ThemeMetadata } from "@openrin/contracts";
+import type {
+  FeatureManifest,
+  HealthBindingKey,
+  Permission,
+  ThemeMetadata,
+} from "@openrin/contracts";
 import { hasPermission } from "@openrin/core";
 import { EdgeD1Driver } from "@openrin/edge-core/drivers";
 import type { Kernel } from "@openrin/plugin-kernel";
@@ -23,6 +28,7 @@ export interface CreateApiAppOptions {
   communityPlugins?: readonly RegisteredServerPluginEntry[];
   featureManifests?: readonly FeatureManifest[];
   lockedModuleIds?: readonly string[];
+  declaredBindings?: readonly HealthBindingKey[];
   aotDispatch?: AotPluginDispatch;
   onKernelInit?: (kernel: Kernel) => void;
 }
@@ -79,7 +85,13 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
     }
   });
 
-  app.lazy("/v1/health", () => import("./routes/health.ts").then((m) => m.createHealthRoutes()));
+  app.lazy("/v1/health", () =>
+    import("./routes/health.ts").then((m) => m.createHealthRoutes(options.declaredBindings)),
+  );
+
+  app.lazy("/v1/admin/assets", () =>
+    import("./routes/admin-assets.ts").then((m) => m.createAdminAssetsRoutes()),
+  );
 
   app.lazy("/v1/admin/resources", async () =>
     host.resources.createRouter<ServerEnv>({

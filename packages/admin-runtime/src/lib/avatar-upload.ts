@@ -5,6 +5,7 @@ import { invalidateCache } from "./cache.ts";
 import { apiRequest } from "./http.ts";
 import { useAdminI18n } from "./i18n.ts";
 import { type CompressedMediaResult, compressBlobToVariants } from "./image-compressor.ts";
+import { isModuleEnabled } from "./modules.ts";
 
 export function useAvatarUpload() {
   const { t } = useAdminI18n();
@@ -12,6 +13,13 @@ export function useAvatarUpload() {
   async function uploadAvatar(file: File): Promise<string> {
     const form = new FormData();
     form.append("file", file);
+    if (!isModuleEnabled("media")) {
+      const res = await apiRequest<{ url: string }>("/api/v1/admin/assets/upload", {
+        method: "POST",
+        body: form,
+      });
+      return res.url;
+    }
     try {
       const compressed: CompressedMediaResult | null = await compressBlobToVariants(file);
       if (compressed) {

@@ -307,8 +307,17 @@ describe("RIN_PLUGINS parser and sync", () => {
 
       const serverCode = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
       expect(serverCode).toContain("@openrin/plugin-auth/server");
+      expect(serverCode).toContain(
+        'export const DECLARED_BINDINGS: readonly HealthBindingKey[] = ["db"];',
+      );
+      const adminEntry = readFileSync(resolve(ws, ".rin/generated/admin-entry.ts"), "utf8");
+      expect(adminEntry).toContain(
+        "mountAdminApp(BUNDLED_ADMIN_PLUGINS, { base: import.meta.env.BASE_URL });",
+      );
       const workerEntry = readFileSync(resolve(ws, ".rin/generated/worker-entry.ts"), "utf8");
       expect(workerEntry).toContain("createWorkerHandler");
+      expect(workerEntry).toContain("DECLARED_BINDINGS");
+      expect(workerEntry).toContain("declaredBindings: DECLARED_BINDINGS");
 
       const subsetRes = await syncPlugins({
         rawEnv: "",
@@ -504,6 +513,59 @@ describe("RIN_PLUGINS parser and sync", () => {
       await expect(extractTarGz(evil, dir)).rejects.toThrow("Unsafe tar entry path");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("syncPlugins derives DECLARED_BINDINGS in canonical order from plugins, wrangler.jsonc, and appConfig", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-bindings-codegen-test-"));
+    try {
+      mkdirSync(resolve(ws, "plugins/ai-worker/src"), { recursive: true });
+      await Bun.write(
+        resolve(ws, "plugins/ai-worker/rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "ai-worker",
+          kind: "plugin",
+          name: "AI Worker",
+          server: "./src/server.ts",
+          serverCapabilities: {
+            routes: ["/v1/ai-worker"],
+            services: ["queue"],
+            bindings: ["ai", "r2"],
+          },
+        }),
+      );
+      await Bun.write(
+        resolve(ws, "plugins/ai-worker/src/server.ts"),
+        "export default { id: 'ai-worker', apply() {} };\n",
+      );
+      await Bun.write(
+        resolve(ws, "wrangler.jsonc"),
+        `{
+          "name": "test-app",
+          "d1_databases": [{ "binding": "DB", "database_name": "test-db" }],
+          "r2_buckets": [{ "binding": "SITE_BUCKET", "bucket_name": "site-mirror" }],
+          "analytics_engine_datasets": [{ "binding": "ANALYTICS_ENGINE", "dataset": "ds" }]
+          // Commented-out bindings must be ignored:
+          // "images": { "binding": "IMAGES" }
+        }`,
+      );
+
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: {
+          plugins: ["plugins/ai-worker"],
+          bindings: ["rateLimiter"],
+        },
+      });
+
+      const serverTs = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
+      expect(serverTs).toContain(
+        'export const DECLARED_BINDINGS: readonly HealthBindingKey[] = ["db","r2","siteMirror","queue","rateLimiter","ai","analyticsEngine"];',
+      );
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
     }
   });
 });

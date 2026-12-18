@@ -26,6 +26,7 @@ export function createResourceMutations(deps: {
     try {
       await coreApi.deleteAdminResource(deps.pluginId.value, deps.resourceId.value, id);
       await deps.loadAll();
+      toast.success(deps.t("adminResource.deleteSuccess"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : deps.t("common.error"));
     }
@@ -53,8 +54,7 @@ export function createResourceMutations(deps: {
         ids,
       );
       await deps.loadAll();
-      if (res?.message) toast.success(res.message);
-      else if (typeof res?.updated === "number") toast.success(deps.t("common.save"));
+      toast.success(res?.message || deps.t("adminResource.actionDone"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : deps.t("common.error"));
     }

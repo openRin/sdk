@@ -14,6 +14,7 @@ import {
   formatResourceMetaValue,
   inferColumnRole,
   type LocalizedStringMap,
+  pickLocalizedText,
 } from "./resource-helpers.ts";
 
 import { createResourceMutations } from "./use-resource-page-actions.ts";
@@ -46,7 +47,7 @@ export function useResourcePage() {
   const leafFields = computed(() => flattenLeafFields(formFields.value));
 
   const pickText = (fallback: string, i18n?: LocalizedStringMap) =>
-    i18n?.[locale.value] ?? fallback;
+    pickLocalizedText(fallback, i18n, locale.value);
   const translateOrFallback = (key: string, fallback: string) => {
     const res = t(key);
     return res !== key ? res : fallback;
@@ -70,7 +71,7 @@ export function useResourcePage() {
   const resolveActionConfirm = (act: ExtendedActionSpec) =>
     translateOrFallback(
       `adminResource.confirm_${pluginId.value}_${act.id}`,
-      act.confirm ? pickText(act.confirm, act.confirmI18n) : "",
+      act.confirm || act.confirmI18n ? pickText(act.confirm ?? "", act.confirmI18n) : "",
     );
 
   const batchActions = computed(() =>
@@ -211,6 +212,7 @@ export function useResourcePage() {
         payload[f.key] =
           f.type === "number" ? Number(val) : f.type === "boolean" ? Boolean(val) : val;
       }
+      const isEditing = Boolean(editingRowId.value);
       if (editingRowId.value) {
         await coreApi.updateAdminResource(
           pluginId.value,
@@ -223,7 +225,9 @@ export function useResourcePage() {
       }
       formOpen.value = false;
       await loadAll();
-      toast.success(t("common.save"));
+      toast.success(
+        isEditing ? t("adminResource.updateSuccess") : t("adminResource.createSuccess"),
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("common.error"));
     } finally {

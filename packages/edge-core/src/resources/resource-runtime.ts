@@ -15,7 +15,6 @@ import {
   parseResourceListQuery,
   type RegisteredResource,
   type ResourceActionSpec,
-  type ResourceListQuery,
   type ResourceUiManifest,
 } from "./resource-runtime-types.ts";
 
@@ -25,6 +24,7 @@ export type {
   ResourceColumnSpec,
   ResourceFilterSpec,
   ResourceListQuery,
+  ResourceLocalizedMap,
   ResourceSourceSpec,
   ResourceUiManifest,
 } from "./resource-runtime-types.ts";
@@ -74,15 +74,14 @@ export class ResourceRuntimeService {
   }
 
   getManifest(): ResourceUiManifest[] {
-    if (this.cachedManifest) {
-      return this.cachedManifest;
-    }
+    if (this.cachedManifest) return this.cachedManifest;
     this.cachedManifest = [...this.resources.values()]
       .sort((a, b) => (a.spec.navOrder ?? 100) - (b.spec.navOrder ?? 100))
       .map(({ pluginId, spec }) => ({
         pluginId,
         id: spec.id,
         label: spec.label,
+        ...(spec.i18n ? { i18n: spec.i18n } : {}),
         ...(spec.icon ? { icon: spec.icon } : {}),
         navOrder: spec.navOrder ?? 100,
         permission: spec.permission,
@@ -102,9 +101,11 @@ export class ResourceRuntimeService {
         actions: (spec.actions ?? []).map((a) => ({
           id: a.id,
           label: a.label,
+          ...(a.i18n ? { i18n: a.i18n } : {}),
           scope: a.scope,
           ...(a.tone ? { tone: a.tone } : {}),
           ...(a.confirm ? { confirm: a.confirm } : {}),
+          ...(a.confirmI18n ? { confirmI18n: a.confirmI18n } : {}),
         })),
       }));
     return this.cachedManifest;
@@ -124,9 +125,7 @@ export class ResourceRuntimeService {
     protectedTables?: ReadonlySet<string>;
   }): Router<TEnv> {
     const app = new Router<TEnv>();
-    if (options.requireAuth) {
-      app.use("*", options.requireAuth);
-    }
+    if (options.requireAuth) app.use("*", options.requireAuth);
 
     const resolveEntry = async (
       c: Parameters<MiddlewareHandler<TEnv>>[0],
@@ -134,12 +133,8 @@ export class ResourceRuntimeService {
       const pluginId = c.req.param("pluginId");
       const resourceId = c.req.param("resourceId");
       const entry = this.resources.get(this.key(pluginId, resourceId));
-      if (!entry) {
-        return null;
-      }
-      if (options.checkPermission) {
-        await options.checkPermission(c, entry.spec.permission);
-      }
+      if (!entry) return null;
+      if (options.checkPermission) await options.checkPermission(c, entry.spec.permission);
       return entry;
     };
 

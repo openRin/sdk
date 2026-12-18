@@ -102,6 +102,7 @@ export function createPublicMetaApp(options?: PublicMetaAppOptions) {
     if (
       method === "GET" &&
       !key.startsWith("_variants/") &&
+      !key.startsWith("_site/") &&
       !(key.toLowerCase().endsWith(".gif") && !resolveImagesBinding(c.env))
     ) {
       const reqUrl = new URL(c.req.raw.url);
@@ -126,11 +127,18 @@ export function createPublicMetaApp(options?: PublicMetaAppOptions) {
       }
     }
 
-    const res = await serveBlobKey(key, method, c.env, cacheOverride);
+    const res = await serveBlobKey(
+      key,
+      method,
+      c.env,
+      cacheOverride,
+      undefined,
+      c.req.raw.headers.get("If-None-Match"),
+    );
     if (!res) {
       return c.text("Not Found", 404);
     }
-    if (method === "GET") {
+    if (method === "GET" && res.status === 200) {
       return maybeTransformImageResponse(c.env, c.req.raw, res);
     }
     return res;

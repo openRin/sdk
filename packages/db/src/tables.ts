@@ -59,4 +59,11 @@ export interface KernelDbTables {
     table_name: string;
     created_at: string;
   };
+  site_assets: {
+    key: string;
+    content_type: string;
+    data_base64: string;
+    size_bytes: number;
+    created_at: string;
+  };
 }

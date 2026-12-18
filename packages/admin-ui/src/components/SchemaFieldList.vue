@@ -65,23 +65,80 @@ function toggleGroup(field: Extract<PluginConfigField, { type: "group" }>) {
   openGroups[field.key] = !isGroupOpen(field);
 }
 
+function pickLocalizedFieldValue<T>(
+  map: Readonly<Record<string, T>> | undefined,
+  activeLocale: string,
+  extract: (entry: T) => string | undefined,
+): string | undefined {
+  if (!map) return undefined;
+  const exact = map[activeLocale];
+  if (exact !== undefined) {
+    const val = extract(exact);
+    if (val !== undefined && val !== "") return val;
+  }
+
+  const entries = Object.entries(map);
+  const lower = activeLocale.toLowerCase();
+  for (const [k, entry] of entries) {
+    if (k.toLowerCase() === lower) {
+      const val = extract(entry);
+      if (val !== undefined && val !== "") return val;
+    }
+  }
+
+  const base = lower.split(/[-_]/)[0];
+  if (base) {
+    for (const [k, entry] of entries) {
+      if (k.toLowerCase() === base) {
+        const val = extract(entry);
+        if (val !== undefined && val !== "") return val;
+      }
+    }
+    for (const [k, entry] of entries) {
+      if (k.toLowerCase().split(/[-_]/)[0] === base) {
+        const val = extract(entry);
+        if (val !== undefined && val !== "") return val;
+      }
+    }
+  }
+
+  for (const [k, entry] of entries) {
+    const kl = k.toLowerCase();
+    if (kl === "en" || kl.startsWith("en-") || kl.startsWith("en_")) {
+      const val = extract(entry);
+      if (val !== undefined && val !== "") return val;
+    }
+  }
+
+  return undefined;
+}
+
 function fieldLabel(field: PluginConfigField): string {
-  return (field as ExtendedField).i18n?.[locale.value]?.label ?? field.label;
+  return (
+    pickLocalizedFieldValue((field as ExtendedField).i18n, locale.value, (e) => e.label) ??
+    field.label
+  );
 }
 
 function fieldDesc(field: PluginConfigField): string | undefined {
-  return (field as ExtendedField).i18n?.[locale.value]?.description ?? field.description;
+  return (
+    pickLocalizedFieldValue((field as ExtendedField).i18n, locale.value, (e) => e.description) ??
+    field.description
+  );
 }
 
 function fieldPlaceholder(field: LeafSchemaField): string | undefined {
-  return (field as ExtendedField).i18n?.[locale.value]?.placeholder ?? field.placeholder;
+  return (
+    pickLocalizedFieldValue((field as ExtendedField).i18n, locale.value, (e) => e.placeholder) ??
+    field.placeholder
+  );
 }
 
 function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
   const opts = (field as ExtendedField).options ?? field.options;
   return opts.map((o) => ({
     value: o.value,
-    label: (o as ExtendedOption).i18n?.[locale.value] ?? o.label,
+    label: pickLocalizedFieldValue((o as ExtendedOption).i18n, locale.value, (s) => s) ?? o.label,
   }));
 }
 </script>
@@ -119,34 +176,35 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
       </RinColumn>
     </div>
 
-    <RinCheckbox
-      v-else-if="field.type === 'boolean'"
-      :model-value="Boolean(props.draft[field.key])"
-      :label="fieldLabel(field)"
-      @update:model-value="props.draft[field.key] = $event"
-    />
-
-    <RinSelect
-      v-else-if="field.type === 'select'"
-      :id="`${props.idPrefix}-${field.key}`"
-      :model-value="String(props.draft[field.key] ?? '')"
-      :label="fieldLabel(field)"
-      :options="selectOptions(field)"
-      @update:model-value="props.draft[field.key] = $event"
-    />
-
-    <RinTextarea
-      v-else-if="field.type === 'textarea'"
-      :id="`${props.idPrefix}-${field.key}`"
-      :model-value="String(props.draft[field.key] ?? '')"
-      :label="fieldLabel(field)"
-      :rows="field.rows ?? 4"
-      :placeholder="fieldPlaceholder(field)"
-      @update:model-value="props.draft[field.key] = $event"
-    />
-
     <RinColumn v-else :gap="1">
+      <RinCheckbox
+        v-if="field.type === 'boolean'"
+        :model-value="Boolean(props.draft[field.key])"
+        :label="fieldLabel(field)"
+        @update:model-value="props.draft[field.key] = $event"
+      />
+
+      <RinSelect
+        v-else-if="field.type === 'select'"
+        :id="`${props.idPrefix}-${field.key}`"
+        :model-value="String(props.draft[field.key] ?? '')"
+        :label="fieldLabel(field)"
+        :options="selectOptions(field)"
+        @update:model-value="props.draft[field.key] = $event"
+      />
+
+      <RinTextarea
+        v-else-if="field.type === 'textarea'"
+        :id="`${props.idPrefix}-${field.key}`"
+        :model-value="String(props.draft[field.key] ?? '')"
+        :label="fieldLabel(field)"
+        :rows="field.rows ?? 4"
+        :placeholder="fieldPlaceholder(field)"
+        @update:model-value="props.draft[field.key] = $event"
+      />
+
       <RinInput
+        v-else
         :id="`${props.idPrefix}-${field.key}`"
         :model-value="String(props.draft[field.key] ?? '')"
         :label="fieldLabel(field)"
@@ -158,6 +216,7 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
         "
         @update:model-value="props.draft[field.key] = $event"
       />
+
       <span v-if="fieldDesc(field)" class="rin-text" data-size="xs" data-tone="muted">
         {{ fieldDesc(field) }}
       </span>
@@ -207,6 +266,7 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   width: 100%;
   background: transparent;
   border: 0;

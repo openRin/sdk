@@ -31,7 +31,7 @@ export async function writeGeneratedEntrypoints(
 import { mountAdminApp } from "@openrin/admin-app";
 import { BUNDLED_ADMIN_PLUGINS } from "./admin-plugins.ts";
 
-mountAdminApp(BUNDLED_ADMIN_PLUGINS);
+mountAdminApp(BUNDLED_ADMIN_PLUGINS, { base: import.meta.env.BASE_URL });
 `;
 
   const extraSel = appConfig.extraIslandTriggerSelector
@@ -61,6 +61,7 @@ import { API_AOT_DISPATCH } from "./api-dispatch.ts";
 import {
   BUNDLED_FEATURE_MANIFESTS,
   BUNDLED_SERVER_PLUGINS,
+  DECLARED_BINDINGS,
   FORCED_MODULE_IDS,
 } from "./server-plugins.ts";
 import {
@@ -76,6 +77,7 @@ export default createWorkerHandler({
   ssrPlugins: BUNDLED_SSR_PLUGINS,
   featureManifests: BUNDLED_FEATURE_MANIFESTS,
   forcedModuleIds: FORCED_MODULE_IDS,
+  declaredBindings: DECLARED_BINDINGS,
   aotDispatch: API_AOT_DISPATCH,
 ${hooksSpread}});
 `;

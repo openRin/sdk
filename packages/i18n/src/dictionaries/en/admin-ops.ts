@@ -80,7 +80,6 @@ export const en_admin_ops = {
     stepBadgeDone: "Done",
     stepBadgeCurrent: "Current Step",
     stepBadgePending: "Waiting",
-    envSourceBadge: "Live RIN_PLUGINS",
     refreshRepos: "Refresh",
     refreshingRepos: "Refreshing...",
     reposRefreshedToast: "Synced latest RIN_PLUGINS ({{count}} items)",
@@ -139,7 +138,7 @@ export const en_admin_ops = {
     deploying: "Triggering...",
     deployConfirmTitle: "Confirm Deployment",
     deployConfirmDesc:
-      "Syncs {{count}} plugin(s) to RIN_PLUGINS and dispatches workflow ({{workflow}}) on branch {{branch}}.",
+      "This will trigger the GitHub Actions workflow ({{workflow}}) on branch {{branch}} to rebuild and deploy with the {{count}} currently configured plugin(s).",
     deployTriggeredToast: "GitHub Actions deployment triggered",
     viewRun: "View Run",
     refreshRun: "Refresh",

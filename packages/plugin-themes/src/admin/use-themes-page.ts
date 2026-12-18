@@ -3,29 +3,22 @@ import {
   type AdminSettingsResponse,
   resolveLocalizedMetadata,
   type ThemeMetadata,
+  type ThemeSettingField,
   type ThemeSettingValues,
 } from "@openrin/contracts";
 import type { TranslationKey } from "@openrin/i18n";
 import { type RinSelectOption, toast } from "@openrin/ui";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import {
+  buildThemeDefaults,
+  type ExtendedThemeSettingField,
+  pickLocalizedText,
+  safeHexColor,
+  serializeThemeSettings,
+} from "./theme-settings-helpers.ts";
 
-export function safeHexColor(value: unknown, fallback: string): string {
-  const text = String(value ?? "").trim();
-  return /^#[0-9a-fA-F]{6}$/.test(text) ? text : fallback;
-}
-
-export function buildThemeDefaults(
-  theme: ThemeMetadata,
-  existing?: ThemeSettingValues,
-): ThemeSettingValues {
-  const next: ThemeSettingValues = {};
-  for (const field of theme.settingsSchema) {
-    const val = existing?.[field.key];
-    next[field.key] = val !== undefined ? val : field.defaultValue;
-  }
-  return next;
-}
+export { buildThemeDefaults, safeHexColor, serializeThemeSettings };
 
 export function useThemesPage() {
   const { t, locale } = useAdminI18n();
@@ -35,6 +28,7 @@ export function useThemesPage() {
   const appliedThemeId = ref("");
   const selectedThemeId = ref("");
   const draftSettingsByTheme = ref<Record<string, ThemeSettingValues>>({});
+  const savedSnapshotsByTheme = ref<Record<string, string>>({});
   const searchQuery = ref("");
   const saving = ref(false);
 
@@ -53,16 +47,36 @@ export function useThemesPage() {
     return resolveLocalizedMetadata(theme, locale.value).description;
   }
 
-  const getFieldLabel = (key: string, fallback: string) =>
-    translateOrFallback(`adminThemes.field_${key}`, fallback);
+  function getFieldLabel(field: ThemeSettingField): string {
+    const ext = field as ExtendedThemeSettingField;
+    const inline = pickLocalizedText(ext.i18n, locale.value, (entry) => entry.label);
+    if (inline) return inline;
+    return translateOrFallback(`adminThemes.field_${field.key}`, field.label);
+  }
+
+  function getFieldDescription(field: ThemeSettingField): string | undefined {
+    const ext = field as ExtendedThemeSettingField;
+    const inline = pickLocalizedText(ext.i18n, locale.value, (entry) => entry.description);
+    if (inline) return inline;
+    const key = `adminThemes.fieldDesc_${field.key}`;
+    const translated = t(key as TranslationKey);
+    if (translated !== key) return translated;
+    return field.description;
+  }
 
   function getFieldOptions(
-    options: readonly { label: string; value: string }[],
+    field: Extract<ThemeSettingField, { type: "select" }>,
   ): RinSelectOption[] {
-    return options.map((opt) => ({
-      value: opt.value,
-      label: translateOrFallback(`adminThemes.opt_${opt.value}`, opt.label),
-    }));
+    const opts = (field as ExtendedThemeSettingField).options ?? field.options;
+    return opts.map((opt) => {
+      const inline = pickLocalizedText(opt.i18n, locale.value, (entry) =>
+        typeof entry === "string" ? entry : entry.label,
+      );
+      return {
+        value: opt.value,
+        label: inline ?? translateOrFallback(`adminThemes.opt_${opt.value}`, opt.label),
+      };
+    });
   }
 
   function hydrateFromSettings(res: AdminSettingsResponse, initial: boolean) {
@@ -91,14 +105,25 @@ export function useThemesPage() {
     }
 
     const nextDrafts = { ...draftSettingsByTheme.value };
+    const nextSnapshots = { ...savedSnapshotsByTheme.value };
     for (const theme of res.themes) {
-      if (theme.id === resolvedActiveId && !nextDrafts[theme.id]) {
-        nextDrafts[theme.id] = buildThemeDefaults(theme, res.themeSettings);
-      } else if (!nextDrafts[theme.id]) {
-        nextDrafts[theme.id] = buildThemeDefaults(theme);
+      const baseline =
+        theme.id === resolvedActiveId
+          ? buildThemeDefaults(theme, res.themeSettings)
+          : buildThemeDefaults(theme);
+      const baselineSnapshot = serializeThemeSettings(baseline);
+      const prevDraft = nextDrafts[theme.id];
+      const prevSnapshot = nextSnapshots[theme.id];
+      if (
+        !prevDraft ||
+        (prevSnapshot !== undefined && serializeThemeSettings(prevDraft) === prevSnapshot)
+      ) {
+        nextDrafts[theme.id] = baseline;
       }
+      nextSnapshots[theme.id] = baselineSnapshot;
     }
     draftSettingsByTheme.value = nextDrafts;
+    savedSnapshotsByTheme.value = nextSnapshots;
   }
 
   const cachedSettings = apiClient.peekAdminSettings();
@@ -137,13 +162,32 @@ export function useThemesPage() {
     return draftSettingsByTheme.value[theme.id] ?? buildThemeDefaults(theme);
   });
 
+  const savedSettingsSnapshot = computed(() => {
+    const theme = selectedTheme.value;
+    if (!theme) return "{}";
+    return (
+      savedSnapshotsByTheme.value[theme.id] ?? serializeThemeSettings(buildThemeDefaults(theme))
+    );
+  });
+
+  const hasChanges = computed(
+    () => serializeThemeSettings(currentValues.value) !== savedSettingsSnapshot.value,
+  );
+
   function selectTheme(theme: ThemeMetadata) {
     selectedThemeId.value = theme.id;
     if (!draftSettingsByTheme.value[theme.id]) {
+      const defaults = buildThemeDefaults(theme);
       draftSettingsByTheme.value = {
         ...draftSettingsByTheme.value,
-        [theme.id]: buildThemeDefaults(theme),
+        [theme.id]: defaults,
       };
+      if (savedSnapshotsByTheme.value[theme.id] === undefined) {
+        savedSnapshotsByTheme.value = {
+          ...savedSnapshotsByTheme.value,
+          [theme.id]: serializeThemeSettings(defaults),
+        };
+      }
     }
   }
 
@@ -159,13 +203,18 @@ export function useThemesPage() {
   async function handleSave() {
     const theme = selectedTheme.value;
     if (!theme) return;
+    const savedValues = { ...currentValues.value };
     saving.value = true;
     try {
       await apiClient.updateTheme({
         activeThemeId: theme.id,
-        themeSettings: { ...currentValues.value },
+        themeSettings: savedValues,
       });
       appliedThemeId.value = theme.id;
+      savedSnapshotsByTheme.value = {
+        ...savedSnapshotsByTheme.value,
+        [theme.id]: serializeThemeSettings(savedValues),
+      };
       toast.success(t("adminThemes.saved", { name: getThemeName(theme) }));
     } catch (err) {
       toastApiError(err, t("adminThemes.saveFailed"));
@@ -184,12 +233,14 @@ export function useThemesPage() {
     loading,
     selectedTheme,
     isSelectedApplied,
+    hasChanges,
     showSearch,
     filteredThemes,
     currentValues,
     getThemeName,
     getThemeDescription,
     getFieldLabel,
+    getFieldDescription,
     getFieldOptions,
     selectTheme,
     setFieldValue,

@@ -1,25 +1,60 @@
 <script setup lang="ts">
-import { coreApi, isModuleEnabled, sessionState, useAdminI18n } from "@openrin/admin-runtime";
+import { coreApi, sessionState, useAdminI18n } from "@openrin/admin-runtime";
 import { AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
-import type { HealthResponse, SiteBootstrapResponse } from "@openrin/contracts";
+import {
+  type FeatureManifest,
+  type HealthResponse,
+  resolveLocalizedMetadata,
+  type SiteBootstrapResponse,
+} from "@openrin/contracts";
 import type { TranslationKey } from "@openrin/i18n";
 import { RENDER_VERSION } from "@openrin/markdown/types";
 import { RinBadge, RinCard, RinColumn, RinGrid, RinRow } from "@openrin/ui";
 import { computed, onMounted, ref } from "vue";
 
-const { t } = useAdminI18n();
+const ALL_BINDING_KEYS = [
+  "db",
+  "r2",
+  "siteMirror",
+  "queue",
+  "images",
+  "rateLimiter",
+  "ai",
+  "analyticsEngine",
+] as const;
+
+const DEFAULT_VISIBLE_BINDINGS = [
+  "db",
+  "r2",
+  "queue",
+  "images",
+  "rateLimiter",
+  "ai",
+  "analyticsEngine",
+] as const;
+
+const { t, locale } = useAdminI18n();
 const health = ref<HealthResponse | null>(null);
 const bootstrap = ref<SiteBootstrapResponse | null>(null);
+const moduleManifests = ref<FeatureManifest[]>(coreApi.peekAdminSettings()?.moduleManifests ?? []);
 const loading = ref(true);
 
+const manifestById = computed(() => new Map(moduleManifests.value.map((m) => [m.id, m])));
+
 function getModuleLabel(id: string): string {
+  const manifest = manifestById.value.get(id);
+  if (manifest) {
+    const resolved = resolveLocalizedMetadata(manifest, locale.value);
+    if (resolved.name !== manifest.name) return resolved.name;
+  }
   const key = `adminModules.mod_${id.replaceAll("-", "_")}` as TranslationKey;
   const translated = t(key);
-  return translated !== key ? translated : id;
+  if (translated !== key) return translated;
+  return manifest?.name || id;
 }
 
 interface BindingStatusRow {
-  id: string;
+  id: (typeof ALL_BINDING_KEYS)[number];
   label: string;
   tone: "success" | "warning" | "muted";
   statusText: string;
@@ -28,10 +63,19 @@ interface BindingStatusRow {
 const bindingRows = computed<BindingStatusRow[]>(() => {
   const b = health.value?.bindings;
   const names = health.value?.bindingNames;
+  const declaredBindings = (health.value as { declaredBindings?: readonly string[] } | null)
+    ?.declaredBindings;
+  const visibleKeys = new Set<string>(
+    declaredBindings !== undefined ? declaredBindings : DEFAULT_VISIBLE_BINDINGS,
+  );
+  for (const key of ALL_BINDING_KEYS) {
+    if (b?.[key]) visibleKeys.add(key);
+  }
+
   const boundLabel = (name?: string | null) =>
     name ? `${t("adminDashboard.bound")} · ${name}` : t("adminDashboard.bound");
 
-  return [
+  const rows: BindingStatusRow[] = [
     {
       id: "db",
       label: t("adminDashboard.bindingDb"),
@@ -44,16 +88,14 @@ const bindingRows = computed<BindingStatusRow[]>(() => {
       tone: b?.r2 ? "success" : "muted",
       statusText: b?.r2 ? boundLabel(names?.r2) : t("adminDashboard.s3Fallback"),
     },
-    ...(b?.siteMirror
-      ? [
-          {
-            id: "siteMirror",
-            label: t("adminDashboard.bindingSiteMirror"),
-            tone: "success" as const,
-            statusText: boundLabel(names?.siteMirror),
-          },
-        ]
-      : []),
+    {
+      id: "siteMirror",
+      label: t("adminDashboard.bindingSiteMirror"),
+      tone: b?.siteMirror ? "success" : "muted",
+      statusText: b?.siteMirror
+        ? boundLabel(names?.siteMirror)
+        : t("adminDashboard.siteMirrorFallback"),
+    },
     {
       id: "queue",
       label: t("adminDashboard.bindingQueue"),
@@ -89,6 +131,8 @@ const bindingRows = computed<BindingStatusRow[]>(() => {
         : t("adminDashboard.analyticsEngineFallback"),
     },
   ];
+
+  return rows.filter((row) => visibleKeys.has(row.id));
 });
 
 const cachedHealth = coreApi.peekHealth();
@@ -102,12 +146,17 @@ if (cachedHealth && cachedBootstrap) {
 
 onMounted(async () => {
   try {
-    const [healthRes, siteRes] = await Promise.all([
+    const isAdmin = sessionState.user?.role === "admin";
+    const [healthRes, siteRes, settingsRes] = await Promise.all([
       coreApi.getHealth(),
       coreApi.getSiteBootstrap(),
+      isAdmin ? coreApi.getAdminSettings().catch(() => null) : Promise.resolve(null),
     ]);
     health.value = healthRes;
     bootstrap.value = siteRes;
+    if (settingsRes?.moduleManifests) {
+      moduleManifests.value = settingsRes.moduleManifests;
+    }
   } finally {
     loading.value = false;
   }

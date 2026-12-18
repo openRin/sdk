@@ -11,6 +11,7 @@ export interface PluginConfigFieldBase<TType extends string, TValue> {
   readonly defaultValue?: TValue;
   readonly required?: boolean;
   readonly placeholder?: string;
+  readonly section?: "primary" | "advanced";
   readonly when?: PluginConfigCondition;
   readonly i18n?: Readonly<
     Record<
@@ -47,10 +48,18 @@ export type PluginConfigField =
     })
   | PluginConfigFieldBase<"boolean", boolean>
   | (PluginConfigFieldBase<"select", string> & {
-      readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+      readonly options: ReadonlyArray<{
+        readonly label: string;
+        readonly value: string;
+        readonly i18n?: Readonly<Record<string, string>>;
+      }>;
     })
   | (PluginConfigFieldBase<"multiselect", readonly string[]> & {
-      readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+      readonly options: ReadonlyArray<{
+        readonly label: string;
+        readonly value: string;
+        readonly i18n?: Readonly<Record<string, string>>;
+      }>;
     })
   | (PluginConfigFieldBase<"stringArray", readonly string[]> & {
       readonly maxItems?: number;
@@ -59,7 +68,18 @@ export type PluginConfigField =
       readonly key: string;
       readonly label: string;
       readonly description?: string;
+      readonly i18n?: Readonly<
+        Record<
+          string,
+          {
+            readonly label?: string;
+            readonly description?: string;
+          }
+        >
+      >;
       readonly type: "group";
+      readonly collapsible?: boolean;
+      readonly defaultCollapsed?: boolean;
       readonly when?: PluginConfigCondition;
       readonly fields: readonly PluginConfigField[];
     };

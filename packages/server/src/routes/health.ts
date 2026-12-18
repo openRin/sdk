@@ -1,4 +1,4 @@
-import type { HealthResponse } from "@openrin/contracts";
+import type { HealthBindingKey, HealthResponse } from "@openrin/contracts";
 import { SETTING_KEYS } from "@openrin/core";
 import {
   detectCloudflareBindings,
@@ -11,6 +11,7 @@ import { Router } from "../host/router.ts";
 async function buildHealthPayload(
   db: D1Database | null | undefined,
   env: RinEnv,
+  declaredBindings?: readonly HealthBindingKey[],
 ): Promise<{ payload: HealthResponse; ok: boolean }> {
   let dbOk = false;
   let initialized = false;
@@ -55,14 +56,19 @@ async function buildHealthPayload(
       ai: detected.ai?.bindingName ?? null,
       analyticsEngine: detected.analyticsEngine?.bindingName ?? null,
     },
+    ...(declaredBindings ? { declaredBindings: [...declaredBindings] } : {}),
   };
 
   return { payload, ok: dbOk };
 }
 
-export async function handleHealthRequest(env: RinEnv, isHead = false): Promise<Response> {
+export async function handleHealthRequest(
+  env: RinEnv,
+  isHead = false,
+  declaredBindings?: readonly HealthBindingKey[],
+): Promise<Response> {
   const resolvedEnv = normalizePrimaryD1Env(env);
-  const { payload, ok } = await buildHealthPayload(resolvedEnv.DB, resolvedEnv);
+  const { payload, ok } = await buildHealthPayload(resolvedEnv.DB, resolvedEnv, declaredBindings);
   const status = ok ? 200 : 503;
   if (isHead) {
     return new Response(null, {
@@ -73,11 +79,11 @@ export async function handleHealthRequest(env: RinEnv, isHead = false): Promise<
   return Response.json(payload, { status });
 }
 
-export function createHealthRoutes() {
+export function createHealthRoutes(declaredBindings?: readonly HealthBindingKey[]) {
   const app = new Router<ServerEnv>();
 
   app.get("/", async (c) => {
-    const { payload, ok } = await buildHealthPayload(c.get("db"), c.env);
+    const { payload, ok } = await buildHealthPayload(c.get("db"), c.env, declaredBindings);
     return c.json(payload, ok ? 200 : 503);
   });
 

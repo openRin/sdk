@@ -16,6 +16,8 @@ const toggleScript = `(() => {
   update();
   button.addEventListener("click", () => {
     const dark = root.classList.toggle("dark");
+    root.dataset.colorMode = dark ? "dark" : "light";
+    root.dataset.colorPreference = dark ? "dark" : "light";
     update();
     try { localStorage.setItem("rin-theme-mode", dark ? "dark" : "light"); } catch {}
   });

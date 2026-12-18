@@ -1,5 +1,6 @@
 import type { LocalizedMetaMap } from "../i18n/localized-meta.ts";
 import * as v from "../validate.ts";
+import { HEALTH_BINDING_KEYS } from "./site.ts";
 
 export const PLUGIN_ID_REGEX = /^[a-z0-9][a-z0-9-]{1,48}$/;
 
@@ -28,6 +29,7 @@ export const PluginServerCapabilitiesSchema = v.object({
   services: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   providesServices: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   requiresServices: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
+  bindings: v.optional(v.array(v.picklist(HEALTH_BINDING_KEYS))),
 });
 
 export type PluginServerCapabilities = v.InferOutput<typeof PluginServerCapabilitiesSchema>;

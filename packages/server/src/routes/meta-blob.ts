@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { buildR2CacheControl, normalizeR2CacheConfig } from "@openrin/contracts";
 import { getReadSession, SETTING_KEYS } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
@@ -147,12 +148,58 @@ export function decodeBlobKey(rawPath: string): string | null {
   }
 }
 
+async function serveSiteAssetFromD1(
+  key: string,
+  method: "GET" | "HEAD",
+  env: ServerEnv["Bindings"],
+  applyHeaders: (sourceHeaders: Headers) => Headers,
+  ifNoneMatch?: string | null,
+): Promise<Response | null> {
+  if (!key.startsWith("_site/") || !env?.DB) {
+    return null;
+  }
+  let row: { content_type: string; data_base64: string; size_bytes: number } | null = null;
+  try {
+    row = await getReadSession(env.DB)
+      .prepare(
+        "SELECT content_type, data_base64, size_bytes FROM site_assets WHERE key = ? LIMIT 1",
+      )
+      .bind(key)
+      .first<{ content_type: string; data_base64: string; size_bytes: number }>();
+  } catch {
+    return null;
+  }
+  if (!row) {
+    return null;
+  }
+
+  const etag = `"${key}-${row.size_bytes}"`;
+  const sourceHeaders = new Headers({
+    "Content-Type": row.content_type,
+    ETag: etag,
+    "Cache-Control": DEFAULT_MEDIA_CACHE_CONTROL,
+    "Content-Length": String(row.size_bytes),
+  });
+  if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+    return new Response(null, { status: 304, headers: applyHeaders(sourceHeaders) });
+  }
+  if (method === "HEAD") {
+    return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
+  }
+
+  const decoded = Buffer.from(row.data_base64, "base64");
+  const bytes = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength);
+  sourceHeaders.set("Content-Length", String(bytes.byteLength));
+  return new Response(bytes, { status: 200, headers: applyHeaders(sourceHeaders) });
+}
+
 export async function serveBlobKey(
   key: string,
   method: "GET" | "HEAD",
   env: ServerEnv["Bindings"],
   cacheControl?: string,
   preloadedS3?: StoredStorageConfig | null,
+  ifNoneMatch?: string | null,
 ): Promise<Response | null> {
   const applyHeaders = (sourceHeaders: Headers) => {
     const headers = buildSafeBlobHeaders(sourceHeaders);
@@ -166,77 +213,78 @@ export async function serveBlobKey(
   if (r2) {
     if (method === "HEAD") {
       const headObj = await r2.bucket.head(key);
-      if (!headObj) return null;
-      const sourceHeaders = new Headers();
-      if (typeof headObj.writeHttpMetadata === "function") {
-        headObj.writeHttpMetadata(sourceHeaders);
-      }
-      if (headObj.httpEtag) sourceHeaders.set("ETag", headObj.httpEtag);
-      sourceHeaders.set("Content-Length", String(headObj.size));
-      if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
-        try {
-          const rangeObj = await r2.bucket.get(key, { range: { offset: 0, length: 16 } });
-          if (rangeObj) {
-            const headBytes = new Uint8Array(await rangeObj.arrayBuffer()).subarray(0, 16);
-            const detected = sniffImageMimeFromBytes(headBytes);
-            if (detected) {
-              sourceHeaders.set("Content-Type", detected.mimeType);
-            }
-          }
-        } catch {
-          // Keep existing metadata if range read is unsupported
+      if (headObj) {
+        const sourceHeaders = new Headers();
+        if (typeof headObj.writeHttpMetadata === "function") {
+          headObj.writeHttpMetadata(sourceHeaders);
         }
+        if (headObj.httpEtag) sourceHeaders.set("ETag", headObj.httpEtag);
+        sourceHeaders.set("Content-Length", String(headObj.size));
+        if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
+          try {
+            const rangeObj = await r2.bucket.get(key, { range: { offset: 0, length: 16 } });
+            if (rangeObj) {
+              const headBytes = new Uint8Array(await rangeObj.arrayBuffer()).subarray(0, 16);
+              const detected = sniffImageMimeFromBytes(headBytes);
+              if (detected) {
+                sourceHeaders.set("Content-Type", detected.mimeType);
+              }
+            }
+          } catch {
+            // Keep existing metadata if range read is unsupported
+          }
+        }
+        return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
       }
-      return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
+      return serveSiteAssetFromD1(key, method, env, applyHeaders, ifNoneMatch);
     }
     const obj = await r2.bucket.get(key);
-    if (!obj) return null;
-    const sourceHeaders = new Headers();
-    if (typeof obj.writeHttpMetadata === "function") {
-      obj.writeHttpMetadata(sourceHeaders);
-    } else if (obj.httpMetadata?.contentType) {
-      sourceHeaders.set("Content-Type", obj.httpMetadata.contentType);
-    }
-    if (obj.httpEtag) sourceHeaders.set("ETag", obj.httpEtag);
-    if (typeof obj.size === "number") sourceHeaders.set("Content-Length", String(obj.size));
-    let responseBody: ReadableStream<Uint8Array> | Uint8Array | null = obj.body;
-    if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
-      const sniffed = await sniffBlobBodyMime(obj.body);
-      responseBody = sniffed.body;
-      if (sniffed.detected) {
-        sourceHeaders.set("Content-Type", sniffed.detected.mimeType);
+    if (obj) {
+      const sourceHeaders = new Headers();
+      if (typeof obj.writeHttpMetadata === "function") {
+        obj.writeHttpMetadata(sourceHeaders);
+      } else if (obj.httpMetadata?.contentType) {
+        sourceHeaders.set("Content-Type", obj.httpMetadata.contentType);
       }
+      if (obj.httpEtag) sourceHeaders.set("ETag", obj.httpEtag);
+      if (typeof obj.size === "number") sourceHeaders.set("Content-Length", String(obj.size));
+      let responseBody: ReadableStream<Uint8Array> | Uint8Array | null = obj.body;
+      if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
+        const sniffed = await sniffBlobBodyMime(obj.body);
+        responseBody = sniffed.body;
+        if (sniffed.detected) {
+          sourceHeaders.set("Content-Type", sniffed.detected.mimeType);
+        }
+      }
+      return new Response(responseBody as BodyInit | null, {
+        status: 200,
+        headers: applyHeaders(sourceHeaders),
+      });
     }
-    return new Response(responseBody as BodyInit | null, {
-      status: 200,
-      headers: applyHeaders(sourceHeaders),
-    });
+    return serveSiteAssetFromD1(key, method, env, applyHeaders, ifNoneMatch);
   }
 
   const s3Cfg = preloadedS3 !== undefined ? preloadedS3 : await readCachedS3Config(env.DB);
-  if (!s3Cfg?.s3Endpoint || !s3Cfg.s3Bucket || !s3Cfg.s3AccessKeyId || !s3Cfg.s3SecretAccessKey) {
-    return null;
-  }
-
-  const res = await fetchS3Object(s3Cfg, key, method);
-  if (!res) {
-    return null;
-  }
-
-  if (method === "GET" && isGenericBinaryMime(res.headers.get("content-type"))) {
-    const sourceHeaders = new Headers(res.headers);
-    const sniffed = await sniffBlobBodyMime(res.body);
-    if (sniffed.detected) {
-      sourceHeaders.set("Content-Type", sniffed.detected.mimeType);
+  if (s3Cfg?.s3Endpoint && s3Cfg.s3Bucket && s3Cfg.s3AccessKeyId && s3Cfg.s3SecretAccessKey) {
+    const res = await fetchS3Object(s3Cfg, key, method);
+    if (res) {
+      if (method === "GET" && isGenericBinaryMime(res.headers.get("content-type"))) {
+        const sourceHeaders = new Headers(res.headers);
+        const sniffed = await sniffBlobBodyMime(res.body);
+        if (sniffed.detected) {
+          sourceHeaders.set("Content-Type", sniffed.detected.mimeType);
+        }
+        return new Response(sniffed.body as BodyInit | null, {
+          status: 200,
+          headers: applyHeaders(sourceHeaders),
+        });
+      }
+      return new Response(method === "HEAD" ? null : res.body, {
+        status: 200,
+        headers: applyHeaders(res.headers),
+      });
     }
-    return new Response(sniffed.body as BodyInit | null, {
-      status: 200,
-      headers: applyHeaders(sourceHeaders),
-    });
   }
 
-  return new Response(method === "HEAD" ? null : res.body, {
-    status: 200,
-    headers: applyHeaders(res.headers),
-  });
+  return serveSiteAssetFromD1(key, method, env, applyHeaders, ifNoneMatch);
 }

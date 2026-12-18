@@ -54,11 +54,12 @@ export function useChannelEditor(
   }
 
   function localizeField(field: PluginConfigField) {
-    const loc = "i18n" in field ? field.i18n?.[locale.value] : undefined;
+    const loc = field.i18n?.[locale.value];
     const fallbackPlaceholder = "placeholder" in field ? (field.placeholder ?? "") : "";
+    const locPlaceholder = loc && "placeholder" in loc ? loc.placeholder : undefined;
     return {
       label: loc?.label || field.label,
-      placeholder: loc?.placeholder || fallbackPlaceholder,
+      placeholder: locPlaceholder || fallbackPlaceholder,
     };
   }
 

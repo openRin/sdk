@@ -2,6 +2,8 @@ import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
 import type { EdgeD1Driver } from "../drivers/d1-driver.ts";
 import type { D1ResourceSourceConfig } from "./resource-d1.ts";
 
+export type ResourceLocalizedMap = Readonly<Record<string, string>>;
+
 export interface ResourceListQuery {
   readonly page: number;
   readonly pageSize: number;
@@ -14,8 +16,13 @@ export interface ResourceListQuery {
 export interface ResourceColumnSpec {
   readonly key: string;
   readonly label: string;
+  readonly i18n?: ResourceLocalizedMap;
   readonly type?: "text" | "badge" | "date" | "boolean" | "url" | "number";
+  readonly role?: "title" | "subtitle" | "badge" | "meta";
+  readonly suffix?: string;
   readonly badgeTones?: Record<string, "success" | "warning" | "danger" | "muted" | "accent">;
+  readonly badgeLabels?: Readonly<Record<string, string | ResourceLocalizedMap>>;
+  readonly valueLabels?: Readonly<Record<string, string | ResourceLocalizedMap>>;
   readonly sortable?: boolean;
   readonly searchable?: boolean;
   readonly width?: string;
@@ -24,15 +31,22 @@ export interface ResourceColumnSpec {
 export interface ResourceFilterSpec {
   readonly key: string;
   readonly label: string;
-  readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly i18n?: ResourceLocalizedMap;
+  readonly options: ReadonlyArray<{
+    readonly label: string;
+    readonly value: string;
+    readonly i18n?: ResourceLocalizedMap;
+  }>;
 }
 
 export interface ResourceActionSpec {
   readonly id: string;
   readonly label: string;
+  readonly i18n?: ResourceLocalizedMap;
   readonly scope: "row" | "batch" | "both";
   readonly tone?: "default" | "danger";
   readonly confirm?: string;
+  readonly confirmI18n?: ResourceLocalizedMap;
   readonly handler: (ctx: {
     ids: readonly string[];
     db: EdgeD1Driver;
@@ -54,6 +68,7 @@ export type ResourceSourceSpec<TRow extends Record<string, unknown> = Record<str
 export interface AdminResourceSpec<TRow extends Record<string, unknown> = Record<string, unknown>> {
   readonly id: string;
   readonly label: string;
+  readonly i18n?: ResourceLocalizedMap;
   readonly icon?: string;
   readonly navOrder?: number;
   readonly permission: string;
@@ -74,6 +89,7 @@ export interface ResourceUiManifest {
   readonly pluginId: string;
   readonly id: string;
   readonly label: string;
+  readonly i18n?: ResourceLocalizedMap;
   readonly icon?: string;
   readonly navOrder: number;
   readonly permission: string;
@@ -89,9 +105,11 @@ export interface ResourceUiManifest {
   readonly actions: ReadonlyArray<{
     readonly id: string;
     readonly label: string;
+    readonly i18n?: ResourceLocalizedMap;
     readonly scope: "row" | "batch" | "both";
     readonly tone?: "default" | "danger";
     readonly confirm?: string;
+    readonly confirmI18n?: ResourceLocalizedMap;
   }>;
 }
 

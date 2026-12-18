@@ -1,4 +1,5 @@
 import { anyOf, exact, fallback, prefix, type WorkerRoute } from "./lib/router.ts";
+import { getWorkerAppConfig } from "./runtime-config.ts";
 import {
   handleFeedOrSitemap,
   handleSsr,
@@ -29,7 +30,11 @@ export const BASE_ROUTES: readonly WorkerRoute[] = [
       pathname === "/api/v1/health" && isSameOriginRead(request, url),
     handle: async ({ env, request }) => {
       const { handleHealthRequest } = await import("@openrin/server/health");
-      return handleHealthRequest(env, request.method === "HEAD");
+      return handleHealthRequest(
+        env,
+        request.method === "HEAD",
+        getWorkerAppConfig().declaredBindings,
+      );
     },
   },
   {

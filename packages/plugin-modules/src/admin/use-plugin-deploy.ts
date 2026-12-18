@@ -1,4 +1,4 @@
-import { coreApi, toastApiError, useAdminI18n, usePolling } from "@openrin/admin-runtime";
+import { toastApiError, useAdminI18n, usePolling } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import { confirmDialog, type RinDropdownMenuItem, toast } from "@openrin/ui";
 import { ExternalLink, Settings2, Unplug } from "lucide-vue-next";
@@ -7,6 +7,11 @@ import { useRoute, useRouter } from "vue-router";
 import { submitManifestForm } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
 import { createDeployRunHelpers } from "./use-plugin-deploy-actions.ts";
+
+function firstQueryValue(value: unknown): string | undefined {
+  if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
 
 export function usePluginDeploy(onEmit: {
   deployed: () => void;
@@ -84,17 +89,35 @@ export function usePluginDeploy(onEmit: {
     }
   }
 
-  onMounted(async () => {
-    const ghAppQuery = route.query.gh_app;
-    if (ghAppQuery === "created") {
-      toast.success(t("adminPlugins.appCreatedToast"));
-      void router.replace({ query: { ...route.query, gh_app: undefined } });
-    } else if (ghAppQuery === "installed") {
-      toast.success(t("adminPlugins.appInstalledToast"));
-      void router.replace({ query: { ...route.query, gh_app: undefined } });
-    }
+  async function handleGhAppCallback(ghAppQuery: string | undefined): Promise<boolean> {
+    if (ghAppQuery !== "created" && ghAppQuery !== "installed") return false;
+    toast.success(
+      t(
+        ghAppQuery === "created"
+          ? "adminPlugins.appCreatedToast"
+          : "adminPlugins.appInstalledToast",
+      ),
+    );
+    void router.replace({ query: { ...route.query, gh_app: undefined } });
     await loadStatus(ghAppQuery === "installed", false, true);
+    return true;
+  }
+
+  onMounted(async () => {
+    const handled = await handleGhAppCallback(firstQueryValue(route.query.gh_app));
+    if (!handled) {
+      await loadStatus(false, false, true);
+    }
   });
+
+  watch(
+    () => firstQueryValue(route.query.gh_app),
+    (next) => {
+      if (next === "created" || next === "installed") {
+        void handleGhAppCallback(next);
+      }
+    },
+  );
 
   async function handleCreateApp(appName?: string, org?: string) {
     creatingApp.value = true;
