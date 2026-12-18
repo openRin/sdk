@@ -1,13 +1,11 @@
 export const en_admin_ops = {
   adminModules: {
-    title: "Modules",
     saved: "Module state saved",
     mod_auth: "Authentication & Users",
     mod_notifications: "Notifications",
     mod_mcp: "MCP Server",
     communityBadge: "Community",
     builtinBadge: "Built-in",
-    lockedBadge: "Built-in",
     themeBadge: "Theme",
     manageTheme: "Customize",
     themeActivated: "Activated theme: {{name}}",
@@ -16,7 +14,6 @@ export const en_admin_ops = {
     noConfigSchema: "This plugin has no configurable options.",
     secretMaskHint: "Leave masked to keep existing secret",
     invalidNumber: "Must be a valid number",
-    invalidJson: "Must be valid JSON",
     configSaved: "Plugin configuration saved",
     configSaveError: "Failed to save plugin configuration",
     stateActive: "Active",
@@ -27,7 +24,6 @@ export const en_admin_ops = {
     requiresLabel: "Requires",
     optionalLabel: "Optional",
     tablesLabel: "Tables",
-    pendingMigrationsLabel: "Pending migrations",
     purgeAction: "Purge Data",
     purgeDialogTitle: "Purge {{name}} Data",
     purgeWarning:
@@ -46,7 +42,6 @@ export const en_admin_ops = {
     orphanedDesc:
       "These plugins are no longer installed, but their database tables, KV entries, or configs still remain.",
     orphanedMeta: "{{tables}} tables · {{kv}} KV · {{migrations}} migrations",
-    disableToPurge: "Disable plugin before purging data",
     tabBuiltin: "Built-in Modules",
     tabCommunity: "Community Plugins",
     searchPlaceholder: "Search installed modules or plugins...",
@@ -90,10 +85,7 @@ export const en_admin_ops = {
     repoSyncedToEnvToast: "Updated RIN_PLUGINS variable on GitHub",
     repoRemovedFromEnvToast: "Removed from RIN_PLUGINS. Click Deploy Now to apply.",
     syncErrorHint: "Failed to read RIN_PLUGINS from GitHub: {{error}}",
-    appTitle: "GitHub App Auto-Deploy",
-    stepCreated: "Created",
     stepInstalled: "Installed",
-    stepPending: "Pending",
     createOneClick: "Create GitHub App",
     creating: "Redirecting...",
     customOptions: "Custom Options",
@@ -128,8 +120,6 @@ export const en_admin_ops = {
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
     quickAddExample: "Fill example: openRin/theme-shiue#main",
-    repoAddedToast: "Saved to plugin list. Click Deploy Now to apply.",
-    repoRemovedToast: "Removed from list. Click Deploy Now to apply.",
     removeRepoTitle: "Remove Plugin Repository",
     removeRepoDesc:
       'Remove "{{repo}}" from the list? Changes take effect after you click Deploy Now.',
@@ -146,6 +136,5 @@ export const en_admin_ops = {
     runInProgress: "Deploying",
     runSuccess: "Deployed",
     runFailure: "Failed",
-    needInstallHint: "Create and install the GitHub App above to enable one-click deployment",
   },
 } as const;

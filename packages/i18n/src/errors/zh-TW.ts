@@ -1,11 +1,13 @@
-import type { CoreServerErrorKey } from "./en.ts";
+import type { AssertExactFlatKeys } from "../types.ts";
+import type { EN_SERVER_ERRORS } from "./en.ts";
 
-export const ZH_TW_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
+export const ZH_TW_SERVER_ERRORS = {
   "common.internalError": "伺服器內部錯誤",
   "common.endpointNotFound": "API 端點不存在",
   "common.requestFailed": "請求失敗（{{status}}）",
   "common.moduleDisabled": "功能模組「{{featureId}}」未啟用",
   "common.rateLimited": "請求過於頻繁，請稍後再試",
+  "common.insufficientPermissions": "權限不足",
   "auth.required": "請先登入",
   "auth.missingPermission": "缺少所需權限：{{permission}}",
   "auth.invalidCredentials": "使用者名稱或密碼錯誤",
@@ -15,18 +17,15 @@ export const ZH_TW_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
   "auth.invalidProfilePayload": "個人資料更新參數無效",
   "auth.currentPasswordRequired": "請輸入目前密碼",
   "auth.currentPasswordIncorrect": "目前密碼不正確",
-  "auth.profileUpdateFailed": "更新個人資料失敗",
   "auth.accountDisabled": "該帳號已被停用",
   "oauth.githubNotConfigured": "尚未設定 GitHub OAuth",
   "oauth.invalidState": "OAuth 狀態驗證失敗或缺少授權碼",
-  "oauth.userCreateFailed": "建立 OAuth 使用者失敗",
   "setup.invalidInput": "初始化參數無效",
   "setup.alreadyInitialized": "站點已完成初始化",
   "setup.createAdminFailed": "建立管理員帳號失敗",
   "users.invalidCreatePayload": "建立使用者參數無效",
   "users.invalidUpdatePayload": "更新使用者參數無效",
   "users.usernameExists": "使用者名稱「{{username}}」已存在",
-  "users.createFailed": "建立使用者失敗",
   "users.invalidId": "使用者 ID 無效",
   "users.notFound": "使用者不存在",
   "users.cannotDowngradeLastAdmin": "無法降級或停用最後一位活躍管理員",
@@ -36,7 +35,6 @@ export const ZH_TW_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
   "users.cannotDeleteOwner": "無法刪除名下仍有內容的使用者，請改為停用該帳號",
   "tokens.invalidPayload": "權杖請求參數無效",
   "tokens.nameExists": "名稱為「{{name}}」的存取權杖已存在",
-  "tokens.createFailed": "建立 API 權杖失敗",
   "tokens.invalidId": "權杖 ID 無效",
   "tokens.invalidBatchPayload": "批次權杖操作參數無效",
   "tokens.notFound": "權杖不存在",
@@ -71,4 +69,7 @@ export const ZH_TW_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
     "分支「{{branch}}」未找到工作流程「{{workflow}}」或未啟用 workflow_dispatch，請在「修改目標」中切換正確分支",
   "settings.moduleLocked": '模組 "{{id}}" 已由部署設定強制鎖定，無法於執行期停用',
   "queue.notConfigured": "未綁定 Cloudflare Queue (TASK_QUEUE)，背景任務與內容編譯需要設定佇列綁定",
-};
+  "media.storageNotConfigured": "未設定媒體儲存：請在 Cloudflare 主控台綁定 R2 或在設定中設定 S3",
+} as const;
+
+type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof ZH_TW_SERVER_ERRORS>;

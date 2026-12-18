@@ -1,11 +1,13 @@
-import type { CoreServerErrorKey } from "./en.ts";
+import type { AssertExactFlatKeys } from "../types.ts";
+import type { EN_SERVER_ERRORS } from "./en.ts";
 
-export const ZH_CN_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
+export const ZH_CN_SERVER_ERRORS = {
   "common.internalError": "服务器内部错误",
   "common.endpointNotFound": "API 接口不存在",
   "common.requestFailed": "请求失败（{{status}}）",
   "common.moduleDisabled": "功能模块“{{featureId}}”未启用",
   "common.rateLimited": "请求过于频繁，请稍后再试",
+  "common.insufficientPermissions": "权限不足",
   "auth.required": "请先登录",
   "auth.missingPermission": "缺少所需权限：{{permission}}",
   "auth.invalidCredentials": "用户名或密码错误",
@@ -15,18 +17,15 @@ export const ZH_CN_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
   "auth.invalidProfilePayload": "个人资料更新参数无效",
   "auth.currentPasswordRequired": "请输入当前密码",
   "auth.currentPasswordIncorrect": "当前密码不正确",
-  "auth.profileUpdateFailed": "更新个人资料失败",
   "auth.accountDisabled": "该账号已被禁用",
   "oauth.githubNotConfigured": "尚未配置 GitHub OAuth",
   "oauth.invalidState": "OAuth 状态校验失败或缺少授权码",
-  "oauth.userCreateFailed": "创建 OAuth 用户失败",
   "setup.invalidInput": "初始化参数无效",
   "setup.alreadyInitialized": "站点已完成初始化",
   "setup.createAdminFailed": "创建管理员账号失败",
   "users.invalidCreatePayload": "创建用户参数无效",
   "users.invalidUpdatePayload": "更新用户参数无效",
   "users.usernameExists": "用户名“{{username}}”已存在",
-  "users.createFailed": "创建用户失败",
   "users.invalidId": "用户 ID 无效",
   "users.notFound": "用户不存在",
   "users.cannotDowngradeLastAdmin": "无法降级或禁用最后一位活跃管理员",
@@ -36,7 +35,6 @@ export const ZH_CN_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
   "users.cannotDeleteOwner": "无法删除名下仍有内容的用户，请改为禁用该账号",
   "tokens.invalidPayload": "令牌请求参数无效",
   "tokens.nameExists": "名称为“{{name}}”的访问令牌已存在",
-  "tokens.createFailed": "创建 API 令牌失败",
   "tokens.invalidId": "令牌 ID 无效",
   "tokens.invalidBatchPayload": "批量令牌操作参数无效",
   "tokens.notFound": "令牌不存在",
@@ -71,4 +69,7 @@ export const ZH_CN_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
     '分支 "{{branch}}" 未找到工作流 "{{workflow}}" 或未启用 workflow_dispatch，请在「修改目标」中切换正确分支',
   "settings.moduleLocked": '模块 "{{id}}" 已由部署配置强制锁定，无法在运行时关闭',
   "queue.notConfigured": "未绑定 Cloudflare Queue (TASK_QUEUE)，后台任务与内容编译需要配置队列绑定",
-};
+  "media.storageNotConfigured": "未配置媒体存储：请在 Cloudflare 控制台绑定 R2 或在设置中配置 S3",
+} as const;
+
+type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof ZH_CN_SERVER_ERRORS>;

@@ -11,7 +11,7 @@ import type { ServerEnv } from "@openrin/server";
 import { invalidateAuthCache, requirePermission } from "@openrin/server/auth";
 import { cacheScopeMiddleware } from "@openrin/server/cache-scope";
 import { hashPassword } from "@openrin/server/crypto";
-import { AppError, validateJson } from "@openrin/server/errors";
+import { AppError, type ServerErrorKey, validateJson } from "@openrin/server/errors";
 import { parseIdParam, toUserDto } from "@openrin/server/utils";
 
 interface UserWithAdminCountRow extends TableRow<"users"> {
@@ -192,8 +192,10 @@ export function createUserRoutes() {
       });
       if (block && typeof block === "object" && "blocked" in block && block.blocked) {
         const rawMsgKey = (block as Record<string, unknown>).messageKey;
-        const messageKey = typeof rawMsgKey === "string" ? rawMsgKey : "users.cannotDeleteOwner";
-        throw new AppError("CONFLICT", 409, messageKey);
+        if (typeof rawMsgKey === "string" && rawMsgKey.length > 0) {
+          throw new AppError("CONFLICT", 409, rawMsgKey as ServerErrorKey);
+        }
+        throw new AppError("CONFLICT", 409, "users.cannotDeleteOwner");
       }
     }
 

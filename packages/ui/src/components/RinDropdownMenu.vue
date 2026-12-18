@@ -17,11 +17,13 @@ export interface RinDropdownMenuItem {
 const props = withDefaults(
   defineProps<{
     items: readonly RinDropdownMenuItem[];
+    size?: "sm" | "md" | "lg";
     align?: "start" | "center" | "end";
     sideOffset?: number;
     ariaLabel?: string;
   }>(),
   {
+    size: "sm",
     align: "end",
     sideOffset: 6,
     ariaLabel: "More actions",
@@ -68,7 +70,7 @@ function handleSelect(item: RinDropdownMenuItem) {
       <slot name="trigger">
         <RinButton
           variant="ghost"
-          size="sm"
+          :size="props.size"
           :aria-label="props.ariaLabel"
           :title="props.ariaLabel"
         >

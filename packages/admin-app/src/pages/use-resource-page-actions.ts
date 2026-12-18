@@ -1,4 +1,4 @@
-import { coreApi } from "@openrin/admin-runtime";
+import { type AdminTranslateFn, coreApi } from "@openrin/admin-runtime";
 import { confirmDialog, toast } from "@openrin/ui";
 import type { ComputedRef } from "vue";
 import type { ExtendedActionSpec } from "./resource-helpers.ts";
@@ -6,7 +6,7 @@ import type { ExtendedActionSpec } from "./resource-helpers.ts";
 export function createResourceMutations(deps: {
   pluginId: ComputedRef<string>;
   resourceId: ComputedRef<string>;
-  t: (key: string, params?: Record<string, string | number>) => string;
+  t: AdminTranslateFn;
   rowKey: (row: Record<string, unknown>) => string;
   rowDisplayName: (row: Record<string, unknown>) => string;
   resolveActionLabel: (act: ExtendedActionSpec) => string;

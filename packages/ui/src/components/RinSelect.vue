@@ -16,7 +16,7 @@ const props = withDefaults(
     options: readonly RinSelectOption[];
     label?: string;
     placeholder?: string;
-    size?: "sm" | "md";
+    size?: "sm" | "md" | "lg";
     disabled?: boolean;
     id?: string;
   }>(),

@@ -6,7 +6,6 @@ import {
   type PluginRuntimeInfoDTO,
   resolveLocalizedMetadata,
 } from "@openrin/contracts";
-import type { TranslationKey } from "@openrin/i18n";
 import { confirmDialog, toast } from "@openrin/ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -22,7 +21,7 @@ function isGhAppCallback(ghApp: string | undefined): boolean {
 }
 
 export function useModulesPage() {
-  const { t, locale } = useAdminI18n();
+  const { t, tryT, locale } = useAdminI18n();
   const route = useRoute();
   const router = useRouter();
 
@@ -57,9 +56,7 @@ export function useModulesPage() {
     const resolved = resolveLocalizedMetadata(plugin, locale.value);
     if (resolved.name !== plugin.name) return resolved.name;
     if (plugin.community || plugin.kind === "theme") return plugin.name;
-    const key = `adminModules.mod_${plugin.id.replaceAll("-", "_")}` as TranslationKey;
-    const translated = t(key);
-    return translated !== key ? translated : plugin.name;
+    return tryT(`adminModules.mod_${plugin.id.replaceAll("-", "_")}`) ?? plugin.name;
   }
 
   function getPluginDescription(plugin: PluginRuntimeInfoDTO): string {

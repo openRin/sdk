@@ -87,7 +87,7 @@ const { t } = useAdminI18n();
               @keydown.enter.prevent="props.addRecipient(field.key)"
             />
           </div>
-          <RinButton type="button" variant="secondary" size="sm" @click="props.addRecipient(field.key)">
+          <RinButton type="button" variant="secondary" @click="props.addRecipient(field.key)">
             <Plus :size="14" />
             <span>{{ t("common.add") }}</span>
           </RinButton>

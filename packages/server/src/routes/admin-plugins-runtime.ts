@@ -230,7 +230,7 @@ export function createAdminPluginRuntimeRoutes(
       const id = c.req.param("id");
       const entry = host.entries.get(id);
       if (!entry) {
-        throw new AppError("NOT_FOUND", 404, `Plugin "${id}" not found`);
+        throw AppError.raw("NOT_FOUND", 404, `Plugin "${id}" not found`);
       }
 
       const schema = entry.loadConfigSchema ? await entry.loadConfigSchema() : [];
@@ -243,7 +243,7 @@ export function createAdminPluginRuntimeRoutes(
       if (schema.length > 0) {
         const checked = validatePluginConfig(schema, merged);
         if (!checked.ok) {
-          throw new AppError("VALIDATION_ERROR", 400, checked.issues.join("; "));
+          throw AppError.raw("VALIDATION_ERROR", 400, checked.issues.join("; "));
         }
         configsMap[id] = checked.value;
       } else {
@@ -269,7 +269,7 @@ export function createAdminPluginRuntimeRoutes(
   app.get("/:id/purge-preview", requirePermission("site:manage"), async (c) => {
     const id = c.req.param("id");
     if (!PLUGIN_ID_REGEX.test(id)) {
-      throw new AppError("VALIDATION_ERROR", 400, "Invalid plugin id");
+      throw AppError.raw("VALIDATION_ERROR", 400, "Invalid plugin id");
     }
     return c.json(await getPluginPurgePreview(c.get("rawDb"), id));
   });
@@ -277,7 +277,7 @@ export function createAdminPluginRuntimeRoutes(
   app.delete("/:id/data", requirePermission("site:manage"), async (c) => {
     const id = c.req.param("id");
     if (!PLUGIN_ID_REGEX.test(id)) {
-      throw new AppError("VALIDATION_ERROR", 400, "Invalid plugin id");
+      throw AppError.raw("VALIDATION_ERROR", 400, "Invalid plugin id");
     }
     return c.json(await purgePluginDataById(host, c.env, c.get("rawDb"), c.get("db"), id));
   });

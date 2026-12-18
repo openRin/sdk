@@ -1,6 +1,6 @@
 {
   "name": "openrin-sdk",
-  "version": "1.0.1-alpha19",
+  "version": "1.0.1-alpha20",
   "packageManager": "bun@1.4.5",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build": "bun run sdk:build",
-    "check": "turbo check",
+    "check": "turbo check && bun packages/cli/src/cli.ts check-i18n --sdk",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "bun test packages/ scripts/",

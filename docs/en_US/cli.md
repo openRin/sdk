@@ -5,11 +5,12 @@
 ## Commands
 
 ```bash
-openrin sync          # Resolve plugin manifests and generate .rin/generated/*
-openrin build         # sync + build Admin SPA + build Web client assets & Worker
-openrin dev           # build + run wrangler dev (default port 4321)
-openrin dev --admin   # sync + start Admin Vite HMR server (default port 4322, proxies /api)
-openrin deploy        # Build, provision D1/Queue, preserve remote bindings, and deploy Worker
+openrin sync                           # Resolve plugin manifests and generate .rin/generated/*
+openrin build                          # sync + build Admin SPA + build Web client assets & Worker
+openrin dev                            # build + run wrangler dev (default port 4321)
+openrin dev --admin                    # sync + start Admin Vite HMR server (default port 4322, proxies /api)
+openrin deploy                         # Build, provision D1/Queue, preserve remote bindings, and deploy Worker
+openrin check-i18n [--sdk] [--cwd dir] # Static i18n check (duplicates, parity, missing/unused keys, placeholders)
 ```
 
 ### Build Output Layout
@@ -138,3 +139,57 @@ Deployment also passes `--keep-vars` to preserve Dashboard environment variables
 | `WORKER_CRONS` | Comma-separated cron expressions written to `triggers.crons` |
 | `WORKER_CUSTOM_DOMAINS` | Comma-separated custom domains written to `routes`, with the first domain also set as `vars.SITE_ORIGIN` |
 | `ALLOW_PROD_DEPLOY` | Safety guard: must be `"true"` for non-CI overrides targeting protected names (`rin-server` / `rin`) |
+
+## Static i18n Analysis (`openrin check-i18n`)
+
+`openrin check-i18n` runs a zero-dependency static analyzer across TypeScript, TSX, and Vue SFC files to catch i18n bugs before runtime:
+
+```bash
+openrin check-i18n              # Auto-detect SDK vs app mode in current workspace
+openrin check-i18n --sdk        # Force SDK monorepo mode
+openrin check-i18n --cwd ./app  # Check a specific workspace directory
+openrin check-i18n --json       # Output machine-readable JSON report
+```
+
+### Checks Performed
+
+1. **Duplicated & Shadowed Keys**:
+   - In-file duplicate object properties inside dictionary files, error maps, and `admin.addMessages(...)` literals (with exact file and line numbers).
+   - Cross-file collisions within the same locale (e.g. two split files under `dictionaries/en/` defining the same flattened key).
+   - Cross-layer shadowing (e.g. a plugin's `admin.addMessages(...)` redefining a key already owned by `@openrin/i18n`, `@openrin/admin-runtime`, or an app dictionary layer).
+2. **Locale Parity & Missing Call-Site Keys**:
+   - Verifies every configured locale (`en`, `zh-CN`, `zh-TW`, `ja` by default) defines the exact same set of non-empty keys per owned layer.
+   - Verifies every static `t("...")`, `*.t("...")`, `*Key: "..."` (`labelKey`, `titleKey`, `descKey`, `descriptionKey`, `placeholderKey`, `emptyKey`, `subtitleKey`, `confirmKey`, `errorKey`), `new AppError(..., "...")` (excluding `AppError.raw`), `validateJson`, `validationErrorResponse`, `localizedErrorPayload`, and `translateServerError` call resolves to a defined UI or server error key.
+3. **Unused Keys**:
+   - Flags any key defined in workspace-owned dictionaries or plugin `admin.addMessages(...)` that is never referenced in non-test source files, unless matched by an explicit `dynamicPatterns` regex or listed in `exportedKeys` / `allowUnusedKeys`.
+4. **Placeholder Parity**:
+   - Extracts `{{name}}` and `{name}` interpolation placeholders for every key and verifies all locales match the baseline (`en`) placeholder set.
+
+### Configuration (`i18n-check.config.json` or `rin.config.ts`)
+
+Place an optional `i18n-check.config.json` in the workspace root (or set `i18nCheck` inside `rin.config.ts`):
+
+```json
+{
+  "locales": ["en", "zh-CN", "zh-TW", "ja"],
+  "dynamicPatterns": [
+    "^adminModules\\.mod_",
+    "^adminUsers\\.role_",
+    "^adminThemes\\.(name_|field_|fieldDesc_|opt_)"
+  ],
+  "exportedKeys": ["nav.home", "nav.admin"],
+  "allowUnusedKeys": [],
+  "extraDictionaryPaths": [],
+  "scanDirs": ["packages", "plugins"]
+}
+```
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `mode` | `"sdk" \| "app"` | Auto-detected | `"sdk"` when `packages/i18n/src/dictionaries` exists; `"app"` otherwise |
+| `locales` | `readonly string[]` | `["en", "zh-CN", "zh-TW", "ja"]` | Locales checked for key and placeholder parity |
+| `dynamicPatterns` | `readonly string[]` | `[]` | Explicit regex strings for legitimate dynamic prefix lookups |
+| `exportedKeys` | `readonly string[]` | `[]` | Keys exported for downstream apps (exempt from unused-key checks) |
+| `allowUnusedKeys` | `readonly string[]` | `[]` | Explicit list of keys exempt from unused-key checks |
+| `extraDictionaryPaths` | `readonly string[]` | `[]` | Additional dictionary directories or locale-map files to analyze |
+| `scanDirs` | `readonly string[]` | Existing `packages`, `plugins`, `src`, `apps` | Directories scanned for source call sites and inline registrations |

@@ -1,6 +1,5 @@
 export const en_admin_settings = {
   adminSettings: {
-    title: "Settings",
     migrationsTitle: "Database Migrations Required",
     migrationsDesc:
       "This Worker includes newer database schema changes that have not yet been applied to your D1 database.",
@@ -16,7 +15,6 @@ export const en_admin_settings = {
     siteFavicon: "Site Icon (Favicon)",
     siteDescription: "Description",
     useAdminAvatar: "Use Admin Avatar",
-    adminAvatarApplied: "Admin avatar applied — save settings to take effect",
     noAdminAvatar: "No admin avatar set yet. Upload one in your profile first.",
     siteFooter: "Custom Footer (Markdown / Safe HTML)",
     siteFooterPlaceholder:
@@ -24,7 +22,6 @@ export const en_admin_settings = {
     siteFooterPreview: "Footer Preview",
     defaultLocale: "Default Language",
     enabledLocales: "Enabled Languages",
-    corsSection: "CORS",
     oauthSection: "OAuth Login",
     corsOrigins: "Allowed Admin Origins",
     corsPlaceholder: "https://admin.yourdomain.com",
@@ -59,16 +56,10 @@ export const en_admin_settings = {
     aiUseExternalOverride: "Configure external OpenAI-compatible API override (optional)",
     workersAiModel: "Workers AI Model",
     workersAiModelHint: "Leave blank to use the default model @cf/meta/llama-3.1-8b-instruct-fast",
-    webhookSection: "Webhook",
     moderationSection: "Moderation & Anti-Spam",
-    integrationsSection: "AI, Webhook & Moderation",
-    aiKeySet: "AI Key set",
-    webhookSecretSet: "Webhook secret set",
     aiApiUrl: "API Base URL",
     aiModel: "Model",
     aiApiKey: "AI API Key",
-    webhookUrl: "Webhook URL",
-    webhookSecret: "Webhook Secret",
     turnstileEnabled: "Enable Cloudflare Turnstile verification",
     turnstileSiteKey: "Turnstile Site Key",
     turnstileSecretKey: "Turnstile Secret Key",

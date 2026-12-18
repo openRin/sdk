@@ -1,3 +1,5 @@
+import type { AssertExactDictionary } from "../types.ts";
+import type { en } from "./en.ts";
 import { zh_CN_admin_access } from "./zh-CN/admin-access.ts";
 import { zh_CN_admin_core } from "./zh-CN/admin-core.ts";
 import { zh_CN_admin_ops } from "./zh-CN/admin-ops.ts";
@@ -12,8 +14,6 @@ export const zhCN = {
   ...zh_CN_admin_settings,
 } as const;
 
-export type TranslationDictionary = {
-  [Section in keyof typeof zhCN]: {
-    [Key in keyof (typeof zhCN)[Section]]: string;
-  };
-};
+export type { TranslationDictionary } from "./en.ts";
+
+type _AssertParity = AssertExactDictionary<typeof en, typeof zhCN>;

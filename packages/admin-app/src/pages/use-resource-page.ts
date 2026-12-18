@@ -21,7 +21,7 @@ import { createResourceMutations } from "./use-resource-page-actions.ts";
 
 export function useResourcePage() {
   const route = useRoute();
-  const { t, locale } = useAdminI18n();
+  const { t, tryT, locale } = useAdminI18n();
 
   const pluginId = computed(() => String(route.params.pluginId ?? ""));
   const resourceId = computed(() => String(route.params.resourceId ?? ""));
@@ -48,10 +48,7 @@ export function useResourcePage() {
 
   const pickText = (fallback: string, i18n?: LocalizedStringMap) =>
     pickLocalizedText(fallback, i18n, locale.value);
-  const translateOrFallback = (key: string, fallback: string) => {
-    const res = t(key);
-    return res !== key ? res : fallback;
-  };
+  const translateOrFallback = (key: string, fallback: string) => tryT(key) ?? fallback;
 
   const manifestLabel = computed(() => {
     if (!manifest.value) return "";

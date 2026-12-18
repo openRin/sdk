@@ -1,20 +1,30 @@
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type SupportedLocale } from "@openrin/contracts";
 import {
-  createTranslator,
+  type DynamicTranslateFn,
+  type I18nKeyRegistry,
   normalizeLocaleTag,
-  type TranslateFn,
+  type TranslateParams,
   type TranslationKey,
+  type TryTranslateFn,
+  tryTranslate,
 } from "@openrin/i18n";
 import type { RinLocaleMenuItem, RinSelectOption } from "@openrin/ui";
 import { computed, ref } from "vue";
 import { lookupAdminPluginMessage } from "./admin-kernel.ts";
 import { type AdminExtKey, lookupAdminExtMessage } from "./i18n-ext.ts";
 
-export type AdminTranslationKey = TranslationKey | AdminExtKey;
-export type AdminTranslateFn = (
-  key: AdminTranslationKey | (string & {}),
-  params?: Record<string, string | number>,
-) => string;
+type AdminExtKeyMap = { readonly [K in AdminExtKey]: true };
+
+declare module "@openrin/i18n" {
+  interface I18nKeyRegistry extends AdminExtKeyMap {}
+}
+
+declare module "@openrin/plugin-kernel/admin" {
+  interface AdminI18nKeyRegistry extends I18nKeyRegistry {}
+}
+
+export type AdminTranslationKey = TranslationKey;
+export type AdminTranslateFn = (key: AdminTranslationKey, params?: TranslateParams) => string;
 
 const STORAGE_KEY = "rin-admin-locale";
 
@@ -61,7 +71,6 @@ export function setAdminLocale(next: SupportedLocale | string): void {
   }
 }
 
-const sharedTranslator = computed(() => createTranslator(activeLocale.value));
 const sharedLocaleMenuItems = computed<RinLocaleMenuItem[]>(() =>
   SUPPORTED_LOCALES.map((loc) => ({
     locale: loc,
@@ -74,7 +83,7 @@ const sharedLocaleSelectOptions: RinSelectOption[] = SUPPORTED_LOCALES.map((loc)
   label: LOCALE_LABELS[loc],
 }));
 
-function formatParams(template: string, params?: Record<string, string | number>): string {
+function formatParams(template: string, params?: TranslateParams): string {
   if (!params) return template;
   return template.replace(/\{\{(\w+)\}\}|\{(\w+)\}/g, (match, doubleKey, singleKey) => {
     const k = (doubleKey ?? singleKey) as string;
@@ -83,23 +92,29 @@ function formatParams(template: string, params?: Record<string, string | number>
 }
 
 export function useAdminI18n() {
-  const t: AdminTranslateFn = (key, params) => {
-    const keyStr = String(key);
-    const pluginMessage = lookupAdminPluginMessage(activeLocale.value, keyStr);
+  const tryT: TryTranslateFn = (key, params) => {
+    const pluginMessage = lookupAdminPluginMessage(activeLocale.value, key);
     if (pluginMessage !== undefined) {
       return formatParams(pluginMessage, params);
     }
-    const extMessage = lookupAdminExtMessage(activeLocale.value, keyStr);
+    const extMessage = lookupAdminExtMessage(activeLocale.value, key);
     if (extMessage !== undefined) {
       return formatParams(extMessage, params);
     }
-    return sharedTranslator.value(key as Parameters<TranslateFn>[0], params);
+    return tryTranslate(activeLocale.value, key, params);
   };
+
+  const tDynamic: DynamicTranslateFn = (key, params) =>
+    tryT(key, params) ?? formatParams(key, params);
+
+  const t: AdminTranslateFn = (key, params) => tDynamic(key, params);
 
   return {
     locale: activeLocale,
     setLocale: setAdminLocale,
     t,
+    tryT,
+    tDynamic,
     localeMenuItems: sharedLocaleMenuItems,
     localeSelectOptions: sharedLocaleSelectOptions,
   };

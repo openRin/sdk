@@ -7,6 +7,7 @@ import {
   normalizeLocaleTag,
   registerTranslations,
   resolveLocaleFromPath,
+  tryTranslate,
 } from "../index.ts";
 
 describe("@openrin/i18n", () => {
@@ -25,16 +26,17 @@ describe("@openrin/i18n", () => {
     }
   });
 
-  test("translator formats parameters cleanly and supports registerTranslations", () => {
+  test("translator formats parameters cleanly and supports registerTranslations + tryTranslate", () => {
     registerTranslations("en", { custom: { greeting: "Hello {{name}}!" } });
     registerTranslations("zh-CN", { custom: { greeting: "你好 {{name}}！" } });
     const t = createTranslator("en");
     expect(t("entry.pageInfo", { page: 2, totalPages: 5 })).toBe("Page 2 of 5");
-    expect(t("custom.greeting", { name: "Rin" })).toBe("Hello Rin!");
-    const tZh = createTranslator("zh-CN");
-    expect(tZh("custom.greeting", { name: "Rin" })).toBe("你好 Rin！");
-    const tJa = createTranslator("ja");
-    expect(tJa("custom.greeting", { name: "Rin" })).toBe("你好 Rin！");
+    expect(tryTranslate("en", "entry.pageInfo", { page: 2, totalPages: 5 })).toBe("Page 2 of 5");
+    expect(tryTranslate("en", "custom.greeting", { name: "Rin" })).toBe("Hello Rin!");
+    expect(tryTranslate("zh-CN", "custom.greeting", { name: "Rin" })).toBe("你好 Rin！");
+    expect(tryTranslate("ja", "custom.greeting", { name: "Rin" })).toBe("你好 Rin！");
+    expect(tryTranslate("en", "nonexistent.key")).toBeUndefined();
+    expect(tryTranslate("en", "nodot")).toBeUndefined();
   });
 
   test("resolveLocaleFromPath handles prefix-except-default and case-insensitive segments", () => {

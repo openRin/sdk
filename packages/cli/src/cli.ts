@@ -1,5 +1,6 @@
 import { deployCloudflareWorker } from "./cloudflare/deploy-cf.ts";
 import { buildApp, syncAppPlugins } from "./commands/build.ts";
+import { checkI18nCommand } from "./commands/check-i18n.ts";
 import { devApp } from "./commands/dev.ts";
 
 async function main() {
@@ -19,8 +20,15 @@ async function main() {
     case "deploy":
       await deployCloudflareWorker(root);
       break;
+    case "check-i18n": {
+      const result = await checkI18nCommand(root, rest);
+      if (!result.ok) process.exit(1);
+      break;
+    }
     default:
-      console.error("Usage: openrin <sync|build|dev [--admin]|deploy>");
+      console.error(
+        "Usage: openrin <sync|build|dev [--admin]|deploy|check-i18n [--sdk] [--cwd <dir>]>",
+      );
       process.exit(1);
   }
 }

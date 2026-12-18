@@ -14,6 +14,8 @@ import type {
   RouterContext,
 } from "../host/router.ts";
 
+export type { ServerErrorKey };
+
 export interface AppErrorOptions {
   params?: Record<string, string | number>;
   details?: unknown;
@@ -35,29 +37,24 @@ export class AppError extends Error {
     status: ContentfulStatusCode,
     messageKey: ServerErrorKey,
     options?: AppErrorOptions,
-  );
-  constructor(code: ApiErrorCode, status: ContentfulStatusCode, message: string, details?: unknown);
-  constructor(
-    code: ApiErrorCode,
-    status: ContentfulStatusCode,
-    messageOrKey: string,
-    optionsOrDetails?: AppErrorOptions | unknown,
   ) {
-    const looksLikeKey = !messageOrKey.includes(" ") && messageOrKey.includes(".");
-    const opts =
-      looksLikeKey && optionsOrDetails && typeof optionsOrDetails === "object"
-        ? (optionsOrDetails as AppErrorOptions)
-        : undefined;
-    super(messageOrKey);
+    super(messageKey);
     this.code = code;
     this.status = status;
-    if (looksLikeKey) {
-      this.messageKey = messageOrKey as ServerErrorKey;
-      this.params = opts?.params;
-      this.details = opts?.details;
-    } else {
-      this.details = optionsOrDetails;
-    }
+    this.messageKey = messageKey;
+    this.params = options?.params;
+    this.details = options?.details;
+  }
+
+  static raw(
+    code: ApiErrorCode,
+    status: ContentfulStatusCode,
+    message: string,
+    details?: unknown,
+  ): AppError {
+    const err = new AppError(code, status, message as ServerErrorKey, { details });
+    (err as { messageKey?: ServerErrorKey }).messageKey = undefined;
+    return err;
   }
 }
 

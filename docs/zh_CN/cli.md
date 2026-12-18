@@ -5,11 +5,12 @@
 ## 命令一览
 
 ```bash
-openrin sync          # 解析插件清单并生成 .rin/generated/*
-openrin build         # sync + 构建 Admin SPA + 构建 Web 客户端与 Worker
-openrin dev           # build + 启动 wrangler dev（默认端口 4321）
-openrin dev --admin   # sync + 启动 Admin Vite 热更新服务（默认端口 4322，代理 /api）
-openrin deploy        # 同步构建、自动创建 D1/Queue、保留远端绑定并部署 Worker
+openrin sync                           # 解析插件清单并生成 .rin/generated/*
+openrin build                          # sync + 构建 Admin SPA + 构建 Web 客户端与 Worker
+openrin dev                            # build + 启动 wrangler dev（默认端口 4321）
+openrin dev --admin                    # sync + 启动 Admin Vite 热更新服务（默认端口 4322，代理 /api）
+openrin deploy                         # 同步构建、自动创建 D1/Queue、保留远端绑定并部署 Worker
+openrin check-i18n [--sdk] [--cwd dir] # 静态多语言检查（重复键、语种对齐、缺失/冗余键、占位符一致性）
 ```
 
 ### 各命令产物路径
@@ -138,3 +139,57 @@ flowchart LR
 | `WORKER_CRONS` | 逗号分隔的 Cron 表达式列表，写入 `triggers.crons` |
 | `WORKER_CUSTOM_DOMAINS` | 逗号分隔的自定义域名列表，自动配置 `routes` 并将首个域名写入 `vars.SITE_ORIGIN` |
 | `ALLOW_PROD_DEPLOY` | 本地保护开关：当目标为受保护名称（`rin-server` / `rin`）且非 CI/预配置模式时需显式设为 `true` |
+
+## 静态多语言分析（`openrin check-i18n`）
+
+`openrin check-i18n` 内置零依赖静态分析器，扫描 TypeScript、TSX 与 Vue 单文件组件，在编译与校验阶段自动拦截多语言隐患：
+
+```bash
+openrin check-i18n              # 自动识别 SDK 或应用仓库模式
+openrin check-i18n --sdk        # 强制以 SDK Monorepo 模式检查
+openrin check-i18n --cwd ./app  # 指定待检查的工作区目录
+openrin check-i18n --json       # 输出机器可读的 JSON 报告
+```
+
+### 四项核心检查
+
+1. **重复键与跨层覆盖（Duplicated Keys）**：
+   - 文件内重复属性：定位词典文件、错误表及 `admin.addMessages(...)` 对象字面量中重复定义的键与精确行号。
+   - 同语种跨文件冲突：捕获同一语种拆分子文件（如 `dictionaries/en/*.ts`）中重复定义的扁平键。
+   - 跨层覆盖冲突：检测不同词典层（`@openrin/i18n`、`@openrin/admin-runtime`、应用词典、插件 `admin.addMessages(...)`）之间的重复定义。
+2. **语种对齐与缺失键（Missing Keys & Locale Parity）**：
+   - 校验每个工作区词典层在全部语种（默认 `en`、`zh-CN`、`zh-TW`、`ja`）中定义完全一致且非空的键集合。
+   - 校验源码中所有静态 `t("...")`、`*.t("...")`、`*Key: "..."`（`labelKey`、`titleKey`、`descKey`、`descriptionKey`、`placeholderKey`、`emptyKey`、`subtitleKey`、`confirmKey`、`errorKey`）、`new AppError(..., "...")`（排除 `AppError.raw`）、`validateJson`、`validationErrorResponse`、`localizedErrorPayload` 与 `translateServerError` 调用点均存在对应定义。
+3. **冗余未使用键（Unused Keys）**：
+   - 检查工作区自有词典与插件 `admin.addMessages(...)` 中从未在非测试源码中被引用的键，除非命中显式声明的 `dynamicPatterns` 正则或列入 `exportedKeys` / `allowUnusedKeys`。
+4. **占位符一致性（Placeholder Parity）**：
+   - 提取所有语种文案中的 `{{name}}` 与 `{name}` 插值占位符，确保与基准语种（`en`）完全一致。
+
+### 配置文件（`i18n-check.config.json` 或 `rin.config.ts`）
+
+可在工作区根目录添加 `i18n-check.config.json`（或在 `rin.config.ts` 中配置 `i18nCheck` 字段）：
+
+```json
+{
+  "locales": ["en", "zh-CN", "zh-TW", "ja"],
+  "dynamicPatterns": [
+    "^adminModules\\.mod_",
+    "^adminUsers\\.role_",
+    "^adminThemes\\.(name_|field_|fieldDesc_|opt_)"
+  ],
+  "exportedKeys": ["nav.home", "nav.admin"],
+  "allowUnusedKeys": [],
+  "extraDictionaryPaths": [],
+  "scanDirs": ["packages", "plugins"]
+}
+```
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `mode` | `"sdk" \| "app"` | 自动检测 | 存在 `packages/i18n/src/dictionaries` 时为 `"sdk"`，否则为 `"app"` |
+| `locales` | `readonly string[]` | `["en", "zh-CN", "zh-TW", "ja"]` | 参与对齐与占位符检查的目标语种 |
+| `dynamicPatterns` | `readonly string[]` | `[]` | 合法动态前缀查表的显式正则列表 |
+| `exportedKeys` | `readonly string[]` | `[]` | SDK 导出供下游应用消费的键（豁免未使用检查） |
+| `allowUnusedKeys` | `readonly string[]` | `[]` | 显式豁免未使用检查的键列表 |
+| `extraDictionaryPaths` | `readonly string[]` | `[]` | 额外纳入分析的词典目录或语种映射文件路径 |
+| `scanDirs` | `readonly string[]` | 存在的 `packages`、`plugins`、`src`、`apps` | 源码调用点与内联注册扫描目录 |

@@ -39,9 +39,32 @@
 }
 
 .rin-input {
-  height: 2.25rem;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--rin-control-h-md);
+  padding-block: 0;
   padding-inline: 0.75rem;
   font-size: 0.875rem;
+  line-height: 1.25;
+
+  &[data-size="sm"] {
+    height: var(--rin-control-h-sm);
+    padding-inline: 0.625rem;
+    font-size: 0.75rem;
+  }
+
+  &[data-size="md"] {
+    height: var(--rin-control-h-md);
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  &[data-size="lg"] {
+    height: var(--rin-control-h-lg);
+    padding-inline: 0.875rem;
+    font-size: 0.875rem;
+  }
 }
 
 .rin-textarea {
@@ -116,7 +139,13 @@
 }
 
 .rin-select-trigger {
+  box-sizing: border-box;
   width: 100%;
+  height: var(--rin-control-h-md);
+  padding-block: 0;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -143,14 +172,20 @@
   }
 
   &[data-size="sm"] {
-    height: 2rem;
+    height: var(--rin-control-h-sm);
     padding-inline: 0.625rem;
     font-size: 0.75rem;
   }
 
   &[data-size="md"] {
-    height: 2.25rem;
+    height: var(--rin-control-h-md);
     padding-inline: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  &[data-size="lg"] {
+    height: var(--rin-control-h-lg);
+    padding-inline: 0.875rem;
     font-size: 0.875rem;
   }
 }
@@ -196,6 +231,9 @@
     font-size: 0.75rem;
   }
   &[data-size="md"] {
+    font-size: 0.875rem;
+  }
+  &[data-size="lg"] {
     font-size: 0.875rem;
   }
 

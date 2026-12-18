@@ -1,4 +1,4 @@
-import { coreApi, toastApiError } from "@openrin/admin-runtime";
+import { type AdminTranslateFn, coreApi, toastApiError } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import { confirmDialog, type RinDropdownMenuItem, toast } from "@openrin/ui";
 import { ExternalLink, Trash2 } from "lucide-vue-next";
@@ -7,7 +7,7 @@ import { buildRepoGitHubUrl, isBuiltinPluginSpec } from "../plugin-deploy/helper
 import { pluginDeployApi } from "./deploy-api.ts";
 
 export function createDeployRunHelpers(deps: {
-  t: (key: string, params?: Record<string, string | number>) => string;
+  t: AdminTranslateFn;
   status: Ref<PluginDeployStatusDTO>;
   savingRepos: Ref<boolean>;
   deploying: Ref<boolean>;

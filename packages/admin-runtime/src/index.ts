@@ -44,6 +44,7 @@ export {
 } from "./lib/http.ts";
 export {
   type AdminTranslateFn,
+  type AdminTranslationKey,
   getAdminLocale,
   setAdminLocale,
   useAdminI18n,

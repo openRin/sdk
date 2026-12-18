@@ -159,7 +159,7 @@ export function createSetupRoutes() {
 
     const adminUser = batchResults[0]?.results?.[0] as TableRow<"users"> | undefined;
     if (!adminUser) {
-      throw new AppError("INTERNAL_ERROR", 500, "setup.failed");
+      throw new AppError("INTERNAL_ERROR", 500, "setup.createAdminFailed");
     }
     if (isValidCacheKey(c.env.DB)) {
       initializedCache.set(c.env.DB, true);

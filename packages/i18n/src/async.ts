@@ -1,11 +1,21 @@
 import type { SupportedLocale } from "@openrin/contracts/lite";
-import type { TranslationDictionary } from "./dictionaries/zh-CN.ts";
+import type { TranslationDictionary } from "./dictionaries/en.ts";
+import type { I18nKey, I18nKeyRegistry, TranslationKey } from "./index.ts";
 import { interpolate } from "./interpolate.ts";
 import { lookupRegisteredTranslation } from "./registry.ts";
-import type { TranslateFn, TranslationKey } from "./translator.ts";
+import type { TranslateFn } from "./translator.ts";
+import type { DynamicTranslateFn, TranslateParams, TryTranslateFn } from "./types.ts";
 
 export { registerTranslations, type TranslationSections } from "./registry.ts";
-export type { TranslateFn, TranslationKey };
+export type {
+  DynamicTranslateFn,
+  I18nKey,
+  I18nKeyRegistry,
+  TranslateFn,
+  TranslateParams,
+  TranslationKey,
+  TryTranslateFn,
+};
 
 const loadedDicts = new Map<SupportedLocale, TranslationDictionary>();
 

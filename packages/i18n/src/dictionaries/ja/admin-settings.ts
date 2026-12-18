@@ -1,6 +1,5 @@
 export const ja_admin_settings = {
   adminSettings: {
-    title: "サイト設定",
     migrationsTitle: "未適用のデータベースマイグレーション",
     migrationsDesc:
       "現在の Worker には D1 データベースへ未適用のスキーマ変更が含まれています。下のボタンから適用してください。",
@@ -16,7 +15,6 @@ export const ja_admin_settings = {
     siteFavicon: "サイトアイコン (Favicon)",
     siteDescription: "サイト説明",
     useAdminAvatar: "管理者アバターを使用",
-    adminAvatarApplied: "管理者アバターを適用しました。設定を保存して反映してください",
     noAdminAvatar: "管理者アバターが未設定です。左下のプロフィールからアップロードしてください",
     siteFooter: "カスタムフッター（Markdown / 安全な HTML）",
     siteFooterPlaceholder:
@@ -24,7 +22,6 @@ export const ja_admin_settings = {
     siteFooterPreview: "フッタープレビュー",
     defaultLocale: "デフォルト言語",
     enabledLocales: "有効な言語",
-    corsSection: "CORS 設定",
     oauthSection: "OAuth ログイン",
     corsOrigins: "許可された管理画面オリジン",
     corsPlaceholder: "https://admin.yourdomain.com",
@@ -59,16 +56,10 @@ export const ja_admin_settings = {
     aiUseExternalOverride: "外部 OpenAI 互換 API を追加設定する（任意・設定時は優先）",
     workersAiModel: "Workers AI モデル",
     workersAiModelHint: "空欄の場合は既定モデル @cf/meta/llama-3.1-8b-instruct-fast を使用します",
-    webhookSection: "Webhook 通知",
     moderationSection: "モデレーション・認証",
-    integrationsSection: "AI・Webhook・承認設定",
-    aiKeySet: "AI キー設定済み",
-    webhookSecretSet: "Webhook シークレット設定済み",
     aiApiUrl: "API ベース URL",
     aiModel: "モデル",
     aiApiKey: "AI API Key",
-    webhookUrl: "Webhook URL",
-    webhookSecret: "Webhook Secret",
     turnstileEnabled: "Cloudflare Turnstile 認証を有効化",
     turnstileSiteKey: "Turnstile Site Key",
     turnstileSecretKey: "Turnstile Secret Key",

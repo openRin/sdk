@@ -6,7 +6,6 @@ import {
   type ThemeSettingField,
   type ThemeSettingValues,
 } from "@openrin/contracts";
-import type { TranslationKey } from "@openrin/i18n";
 import { type RinSelectOption, toast } from "@openrin/ui";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -21,7 +20,7 @@ import {
 export { buildThemeDefaults, safeHexColor, serializeThemeSettings };
 
 export function useThemesPage() {
-  const { t, locale } = useAdminI18n();
+  const { t, tryT, locale } = useAdminI18n();
   const router = useRouter();
 
   const themes = ref<ThemeMetadata[]>([]);
@@ -33,8 +32,7 @@ export function useThemesPage() {
   const saving = ref(false);
 
   function translateOrFallback(key: string, fallback: string): string {
-    const translated = t(key as TranslationKey);
-    return translated !== key ? translated : fallback;
+    return tryT(key) ?? fallback;
   }
 
   function getThemeName(theme: ThemeMetadata): string {
@@ -58,10 +56,7 @@ export function useThemesPage() {
     const ext = field as ExtendedThemeSettingField;
     const inline = pickLocalizedText(ext.i18n, locale.value, (entry) => entry.description);
     if (inline) return inline;
-    const key = `adminThemes.fieldDesc_${field.key}`;
-    const translated = t(key as TranslationKey);
-    if (translated !== key) return translated;
-    return field.description;
+    return tryT(`adminThemes.fieldDesc_${field.key}`) ?? field.description;
   }
 
   function getFieldOptions(

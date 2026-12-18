@@ -148,6 +148,24 @@ registerServerErrors("zh-CN", {
 throw new AppError("NOT_FOUND", 404, "incidents.notFound", { params: { id: 42 } });
 ```
 
+#### 编译期类型扩展（`declare module "@openrin/i18n"`）
+
+应用与插件可通过 TypeScript 模块声明合并扩展 `I18nKeyRegistry` 与 `ServerErrorKeyRegistry`，让 `t(...)`、`AppError` 及 `translateServerError(...)` 在编译期严格校验自定义业务键（并可配合 `AssertExactDictionary` / `AssertExactFlatKeys` 强制约束各语种词典结构一致）：
+
+```ts
+import type { FlattenDictionaryKeys } from "@openrin/i18n";
+import type { incidentTranslations } from "./dictionaries/en.ts";
+import type { incidentServerErrors } from "./errors/en.ts";
+
+declare module "@openrin/i18n" {
+  interface I18nKeyRegistry
+    extends Record<FlattenDictionaryKeys<typeof incidentTranslations>, true> {}
+  interface ServerErrorKeyRegistry extends Record<keyof typeof incidentServerErrors, true> {}
+}
+```
+
+结合 CI 中的 `openrin check-i18n`，即可在构建前自动拦截缺失键、跨层重复、冗余未使用键与占位符不一致问题（详见 [OpenRin CLI 指南](./cli.md)）。
+
 ### 3. `registerRolePermissions` — 扩展 RBAC 权限矩阵
 
 `@openrin/contracts` 默认定义了 3 个平台角色（`admin`、`author`、`member`）与 4 项基础权限（`site:manage`、`users:manage`、`modules:manage`、`media:upload`）。业务应用或插件可以通过 `@openrin/core` 的 `registerRolePermissions` 增量授予自定义权限，并与 `requirePermission(...)` 及 `:own` / `:any` 归属通配规则无缝协作：

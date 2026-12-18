@@ -1,13 +1,11 @@
 export const ja_admin_ops = {
   adminModules: {
-    title: "機能モジュール",
     saved: "モジュール設定を保存しました",
     mod_auth: "認証・ユーザー",
     mod_notifications: "通知センター",
     mod_mcp: "MCP サーバー",
     communityBadge: "コミュニティ",
     builtinBadge: "ビルトイン",
-    lockedBadge: "ビルトイン",
     themeBadge: "テーマ",
     manageTheme: "テーマ設定",
     themeActivated: "テーマを切り替えました：{{name}}",
@@ -16,7 +14,6 @@ export const ja_admin_ops = {
     noConfigSchema: "このプラグインに設定項目はありません。",
     secretMaskHint: "マスクのままにすると既存のシークレットを保持します",
     invalidNumber: "有効な数値を入力してください",
-    invalidJson: "有効な JSON を入力してください",
     configSaved: "プラグイン設定を保存しました",
     configSaveError: "プラグイン設定の保存に失敗しました",
     stateActive: "稼働中",
@@ -27,7 +24,6 @@ export const ja_admin_ops = {
     requiresLabel: "必須依存",
     optionalLabel: "任意依存",
     tablesLabel: "テーブル",
-    pendingMigrationsLabel: "保留中のマイグレーション",
     purgeAction: "データを完全削除",
     purgeDialogTitle: "{{name}} のデータを削除",
     purgeWarning:
@@ -46,7 +42,6 @@ export const ja_admin_ops = {
     orphanedDesc:
       "以下のプラグインはアンインストール済みですが、テーブル、KV、または設定データがデータベースに残っています。",
     orphanedMeta: "{{tables}} テーブル · {{kv}} KV · {{migrations}} マイグレーション",
-    disableToPurge: "データを削除する前にプラグインを無効にしてください",
     tabBuiltin: "組み込みモジュール",
     tabCommunity: "コミュニティプラグイン",
     searchPlaceholder: "インストール済みモジュールを検索...",
@@ -89,10 +84,7 @@ export const ja_admin_ops = {
     repoSyncedToEnvToast: "GitHub の RIN_PLUGINS 変数を更新しました",
     repoRemovedFromEnvToast: "RIN_PLUGINS から削除しました。「今すぐデプロイ」で反映されます",
     syncErrorHint: "GitHub から RIN_PLUGINS の読み込みに失敗しました: {{error}}",
-    appTitle: "GitHub App 自動デプロイ",
-    stepCreated: "作成済み",
     stepInstalled: "インストール済み",
-    stepPending: "未設定",
     createOneClick: "GitHub App をワンクリック作成",
     creating: "リダイレクト中...",
     customOptions: "詳細オプション",
@@ -127,8 +119,6 @@ export const ja_admin_ops = {
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
     quickAddExample: "例を入力: openRin/theme-shiue#main",
-    repoAddedToast: "一覧に保存しました。「今すぐデプロイ」で反映されます",
-    repoRemovedToast: "一覧から削除しました。「今すぐデプロイ」で反映されます",
     removeRepoTitle: "プラグインリポジトリを削除",
     removeRepoDesc: "「{{repo}}」を一覧から削除しますか？反映には「今すぐデプロイ」が必要です。",
     emptyRepos: "コミュニティプラグインがまだ追加されていません",
@@ -144,6 +134,5 @@ export const ja_admin_ops = {
     runInProgress: "デプロイ中",
     runSuccess: "成功",
     runFailure: "失敗",
-    needInstallHint: "上の GitHub App を作成・インストールするとワンクリックデプロイできます",
   },
 } as const;

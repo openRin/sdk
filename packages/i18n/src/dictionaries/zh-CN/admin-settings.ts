@@ -1,6 +1,5 @@
 export const zh_CN_admin_settings = {
   adminSettings: {
-    title: "站点设置",
     migrationsTitle: "发现待应用的数据库迁移",
     migrationsDesc:
       "当前 Worker 包含尚未同步到 D1 数据库的新表结构变更，点击下方按钮即可完成升级。",
@@ -16,7 +15,6 @@ export const zh_CN_admin_settings = {
     siteFavicon: "站点图标 (Favicon)",
     siteDescription: "站点简介",
     useAdminAvatar: "使用管理员头像",
-    adminAvatarApplied: "已应用管理员头像，请点击保存设置生效",
     noAdminAvatar: "当前管理员尚未设置头像，请先在左下角个人资料中上传",
     siteFooter: "自定义页脚（Markdown / 安全 HTML）",
     siteFooterPlaceholder:
@@ -24,7 +22,6 @@ export const zh_CN_admin_settings = {
     siteFooterPreview: "页脚预览",
     defaultLocale: "默认语言",
     enabledLocales: "启用语言",
-    corsSection: "跨域访问（CORS）",
     oauthSection: "OAuth 登录",
     corsOrigins: "允许的管理端来源（Origin）",
     corsPlaceholder: "https://admin.yourdomain.com",
@@ -59,16 +56,10 @@ export const zh_CN_admin_settings = {
     aiUseExternalOverride: "额外配置外部 OpenAI 兼容 API（可选，配置后优先使用）",
     workersAiModel: "Workers AI 模型",
     workersAiModelHint: "留空将使用默认模型 @cf/meta/llama-3.1-8b-instruct-fast",
-    webhookSection: "Webhook 通知",
     moderationSection: "审核与人机验证",
-    integrationsSection: "AI、Webhook 与审核",
-    aiKeySet: "AI 密钥已配置",
-    webhookSecretSet: "Webhook 密钥已配置",
     aiApiUrl: "API 基础地址",
     aiModel: "模型",
     aiApiKey: "AI API Key",
-    webhookUrl: "Webhook URL",
-    webhookSecret: "Webhook Secret",
     turnstileEnabled: "启用 Cloudflare Turnstile 人机验证",
     turnstileSiteKey: "Turnstile Site Key",
     turnstileSecretKey: "Turnstile Secret Key",

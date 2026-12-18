@@ -45,8 +45,11 @@ describe("server error i18n", () => {
   test("registerServerErrors extends lookup and isServerErrorKey dynamically", () => {
     registerServerErrors("en", { "custom.notReady": "Not ready: {{name}}" });
     registerServerErrors("zh-CN", { "custom.notReady": "尚未就绪：{{name}}" });
-    expect(isServerErrorKey("custom.notReady")).toBe(true);
-    expect(translateServerError("zh-CN", "custom.notReady", { name: "job" })).toBe("尚未就绪：job");
-    expect(translateServerError("ja", "custom.notReady", { name: "job" })).toBe("Not ready: job");
+    const customKey = "custom.notReady";
+    expect(isServerErrorKey(customKey)).toBe(true);
+    if (isServerErrorKey(customKey)) {
+      expect(translateServerError("zh-CN", customKey, { name: "job" })).toBe("尚未就绪：job");
+      expect(translateServerError("ja", customKey, { name: "job" })).toBe("Not ready: job");
+    }
   });
 });

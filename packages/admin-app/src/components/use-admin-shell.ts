@@ -10,7 +10,6 @@ import {
 } from "@openrin/admin-runtime";
 import type { FeatureId } from "@openrin/contracts";
 import type { ResourceUiManifest } from "@openrin/edge-core/resources";
-import type { TranslationKey } from "@openrin/i18n";
 import {
   Activity,
   AlertTriangle,
@@ -72,7 +71,7 @@ function resolveNavIcon(icon: unknown): typeof LayoutDashboard {
 export function useAdminShell() {
   const route = useRoute();
   const router = useRouter();
-  const { t, locale, localeMenuItems, setLocale } = useAdminI18n();
+  const { t, tryT, tDynamic, locale, localeMenuItems, setLocale } = useAdminI18n();
   const isDark = ref(false);
   const mobileNavOpen = ref(false);
   const resourceManifests = ref<ResourceUiManifest[]>([]);
@@ -178,9 +177,8 @@ export function useAdminShell() {
   );
 
   function resolveResourceLabel(r: ResourceUiManifest): string {
-    const key = `adminResource.res_${r.pluginId}_${r.id}`;
-    const translated = t(key);
-    if (translated !== key) return translated;
+    const translated = tryT(`adminResource.res_${r.pluginId}_${r.id}`);
+    if (translated !== undefined) return translated;
     const ext = r as ResourceUiManifest & { i18n?: Readonly<Record<string, string>> };
     return pickLocalizedText(r.label, ext.i18n, locale.value);
   }
@@ -196,7 +194,7 @@ export function useAdminShell() {
     const key = routeNavigationState.pending
       ? routeNavigationState.targetTitleKey
       : route.meta.titleKey;
-    return typeof key === "string" && key ? t(key as TranslationKey) : t("admin.dashboard");
+    return typeof key === "string" && key ? tDynamic(key) : t("admin.dashboard");
   });
 
   function isNavActive(to: string): boolean {
@@ -207,7 +205,7 @@ export function useAdminShell() {
   const navSections = computed(() => {
     const toEntry = (item: (typeof adminNavItems.value)[number]) => ({
       to: item.to,
-      label: item.labelKey ? t(item.labelKey as TranslationKey) : (item.label ?? item.id),
+      label: item.labelKey ? tDynamic(item.labelKey) : (item.label ?? item.id),
       icon: resolveNavIcon(item.icon),
       adminOnly: Boolean(item.adminOnly),
       order: item.order,

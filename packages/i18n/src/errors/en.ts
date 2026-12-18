@@ -4,6 +4,7 @@ export const EN_SERVER_ERRORS = {
   "common.requestFailed": "Request failed ({{status}})",
   "common.moduleDisabled": 'Feature module "{{featureId}}" is disabled',
   "common.rateLimited": "Too many requests, please try again later",
+  "common.insufficientPermissions": "Insufficient permissions",
   "auth.required": "Authentication required",
   "auth.missingPermission": "Missing required permission: {{permission}}",
   "auth.invalidCredentials": "Invalid username or password",
@@ -13,18 +14,15 @@ export const EN_SERVER_ERRORS = {
   "auth.invalidProfilePayload": "Invalid profile update payload",
   "auth.currentPasswordRequired": "Current password is required",
   "auth.currentPasswordIncorrect": "Current password is incorrect",
-  "auth.profileUpdateFailed": "Failed to update profile",
   "auth.accountDisabled": "User account is disabled",
   "oauth.githubNotConfigured": "GitHub OAuth is not configured",
   "oauth.invalidState": "Invalid OAuth state or missing code",
-  "oauth.userCreateFailed": "Failed to create OAuth user",
   "setup.invalidInput": "Invalid setup input",
   "setup.alreadyInitialized": "Site is already initialized",
   "setup.createAdminFailed": "Failed to create administrator user",
   "users.invalidCreatePayload": "Invalid user creation payload",
   "users.invalidUpdatePayload": "Invalid user update payload",
   "users.usernameExists": 'Username "{{username}}" already exists',
-  "users.createFailed": "Failed to create user",
   "users.invalidId": "Invalid user ID",
   "users.notFound": "User not found",
   "users.cannotDowngradeLastAdmin": "Cannot downgrade or disable the last active administrator",
@@ -35,7 +33,6 @@ export const EN_SERVER_ERRORS = {
     "Cannot delete user who owns existing content; disable the account instead",
   "tokens.invalidPayload": "Invalid PAT request",
   "tokens.nameExists": 'API token named "{{name}}" already exists',
-  "tokens.createFailed": "Failed to create API token",
   "tokens.invalidId": "Invalid token ID",
   "tokens.invalidBatchPayload": "Invalid batch token payload",
   "tokens.notFound": "Token not found",
@@ -72,6 +69,8 @@ export const EN_SERVER_ERRORS = {
     'Module "{{id}}" is locked by deployment configuration and cannot be disabled',
   "queue.notConfigured":
     "Cloudflare Queue binding (TASK_QUEUE) is required for background tasks and content compilation",
+  "media.storageNotConfigured":
+    "No media storage configured: bind R2 in Cloudflare Dashboard or configure S3 in Settings",
 } as const;
 
 export type CoreServerErrorKey = keyof typeof EN_SERVER_ERRORS;

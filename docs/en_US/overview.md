@@ -148,6 +148,24 @@ registerServerErrors("zh-CN", {
 throw new AppError("NOT_FOUND", 404, "incidents.notFound", { params: { id: 42 } });
 ```
 
+#### Type-Safe Key Augmentation (`declare module "@openrin/i18n"`)
+
+Apps and plugins can augment `I18nKeyRegistry` and `ServerErrorKeyRegistry` via TypeScript module augmentation so `t(...)`, `AppError`, and `translateServerError(...)` strictly type-check custom domain keys at compile time (and use `AssertExactDictionary` / `AssertExactFlatKeys` to enforce locale parity in types):
+
+```ts
+import type { FlattenDictionaryKeys } from "@openrin/i18n";
+import type { incidentTranslations } from "./dictionaries/en.ts";
+import type { incidentServerErrors } from "./errors/en.ts";
+
+declare module "@openrin/i18n" {
+  interface I18nKeyRegistry
+    extends Record<FlattenDictionaryKeys<typeof incidentTranslations>, true> {}
+  interface ServerErrorKeyRegistry extends Record<keyof typeof incidentServerErrors, true> {}
+}
+```
+
+Pair this with `openrin check-i18n` in CI to catch missing keys, cross-layer duplicates, unused keys, and placeholder mismatches automatically (see [OpenRin CLI Guide](./cli.md#static-i18n-analysis-openrin-check-i18n)).
+
 ### 3. `registerRolePermissions` — Extend the RBAC Matrix
 
 `@openrin/contracts` ships 3 base roles (`admin`, `author`, `member`) and 4 platform permissions (`site:manage`, `users:manage`, `modules:manage`, `media:upload`). Apps and plugins extend these grants via `@openrin/core`'s `registerRolePermissions`, integrating seamlessly with `requirePermission(...)` and `:own` / `:any` ownership semantics:

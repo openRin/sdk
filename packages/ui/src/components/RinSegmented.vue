@@ -12,10 +12,12 @@ const props = withDefaults(
   defineProps<{
     modelValue: string;
     options: readonly RinSegmentedOption[];
+    size?: "sm" | "md" | "lg";
     ariaLabel?: string;
     role?: "tablist" | "group";
   }>(),
   {
+    size: "sm",
     ariaLabel: undefined,
     role: "tablist",
   },
@@ -71,7 +73,13 @@ function handleKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="containerRef" class="rin-segmented" :role="props.role" :aria-label="props.ariaLabel">
+  <div
+    ref="containerRef"
+    class="rin-segmented"
+    :data-size="props.size"
+    :role="props.role"
+    :aria-label="props.ariaLabel"
+  >
     <button
       v-for="(option, index) in props.options"
       :key="option.value"

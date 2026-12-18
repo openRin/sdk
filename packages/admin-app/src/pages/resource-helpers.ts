@@ -1,3 +1,4 @@
+import type { AdminTranslateFn } from "@openrin/admin-runtime";
 import type {
   ResourceActionSpec,
   ResourceColumnSpec,
@@ -111,7 +112,7 @@ export function formatResourceBadgeValue(
   col: ExtendedColumnSpec,
   raw: unknown,
   locale: string,
-  t: (key: string) => string,
+  t: AdminTranslateFn,
 ): string {
   if (col.type === "boolean") {
     return raw ? t("adminResource.yes") : t("adminResource.no");

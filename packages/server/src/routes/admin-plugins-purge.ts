@@ -68,13 +68,13 @@ export async function purgePluginDataById(
   const manifests = host.getAllManifests();
   const lockedIds = parseLockedModuleIds(env.RIN_FORCE_PLUGINS, manifests);
   if (lockedIds.has(id)) {
-    throw new AppError("BAD_REQUEST", 400, "Locked plugins cannot be purged");
+    throw AppError.raw("BAD_REQUEST", 400, "Locked plugins cannot be purged");
   }
 
   const overrides = await readModuleOverrides(rawDb);
   const states = resolveModuleStates(overrides, manifests, lockedIds);
   if (host.entries.has(id) && states[id]) {
-    throw new AppError("BAD_REQUEST", 400, "Disable the plugin before purging its data");
+    throw AppError.raw("BAD_REQUEST", 400, "Disable the plugin before purging its data");
   }
 
   const entry = host.entries.get(id);

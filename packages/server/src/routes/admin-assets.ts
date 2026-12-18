@@ -62,7 +62,7 @@ async function validateAndNormalizeAsset(
   rawBytes: Uint8Array,
 ): Promise<{ bytes: Uint8Array; contentType: string; ext: string }> {
   if (rawBytes.byteLength === 0) {
-    throw new AppError("VALIDATION_ERROR", 400, "Uploaded file is empty");
+    throw AppError.raw("VALIDATION_ERROR", 400, "Uploaded file is empty");
   }
 
   const sniffed = sniffImageMimeFromBytes(rawBytes);
@@ -77,7 +77,7 @@ async function validateAndNormalizeAsset(
     const rawSvg = textDecoder.decode(rawBytes);
     const sanitized = await sanitizeRenderedHtml(rawSvg);
     if (!/<svg\b/i.test(sanitized)) {
-      throw new AppError("VALIDATION_ERROR", 400, "Invalid SVG image");
+      throw AppError.raw("VALIDATION_ERROR", 400, "Invalid SVG image");
     }
     return {
       bytes: textEncoder.encode(sanitized),
@@ -86,7 +86,7 @@ async function validateAndNormalizeAsset(
     };
   }
 
-  throw new AppError(
+  throw AppError.raw(
     "VALIDATION_ERROR",
     400,
     "Unsupported image format (allowed: png, webp, jpeg, gif, ico, avif, svg)",
@@ -101,12 +101,12 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
     try {
       formData = await c.req.raw.formData();
     } catch {
-      throw new AppError("VALIDATION_ERROR", 400, "Expected multipart/form-data payload");
+      throw AppError.raw("VALIDATION_ERROR", 400, "Expected multipart/form-data payload");
     }
 
     const rawEntry = formData.get("file");
     if (!(rawEntry instanceof File)) {
-      throw new AppError("VALIDATION_ERROR", 400, 'Missing "file" upload field');
+      throw AppError.raw("VALIDATION_ERROR", 400, 'Missing "file" upload field');
     }
 
     const rawDb = c.get("rawDb");
@@ -117,7 +117,7 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
 
     const rawBytes = new Uint8Array(await rawEntry.arrayBuffer());
     if (rawBytes.byteLength > maxBytes) {
-      throw new AppError(
+      throw AppError.raw(
         "BAD_REQUEST",
         413,
         `Asset exceeds maximum size limit (${Math.round(maxBytes / 1024)} KB)`,
@@ -126,7 +126,7 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
 
     const { bytes, contentType, ext } = await validateAndNormalizeAsset(rawEntry, rawBytes);
     if (bytes.byteLength > maxBytes) {
-      throw new AppError(
+      throw AppError.raw(
         "BAD_REQUEST",
         413,
         `Asset exceeds maximum size limit (${Math.round(maxBytes / 1024)} KB)`,

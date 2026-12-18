@@ -14,11 +14,18 @@ export type AdminSlotName =
   | "root:overlay"
   | (string & {});
 
+// biome-ignore lint/suspicious/noEmptyInterface: augmented by admin-runtime and downstream apps
+export interface AdminI18nKeyRegistry {}
+
+export type AdminNavLabelKey = keyof AdminI18nKeyRegistry extends never
+  ? string
+  : keyof AdminI18nKeyRegistry & string;
+
 export interface AdminNavItemDefinition {
   readonly id: string;
   readonly to: string;
   readonly label?: string;
-  readonly labelKey?: string;
+  readonly labelKey?: AdminNavLabelKey;
   readonly icon: unknown;
   readonly section?: "overview" | "content" | "appearance" | "system" | (string & {});
   readonly order?: number;
@@ -30,7 +37,10 @@ export interface AdminRouteDefinition {
   readonly name: string;
   readonly path: string;
   readonly component: unknown;
-  readonly meta?: Record<string, unknown>;
+  readonly meta?: {
+    readonly titleKey?: AdminNavLabelKey;
+    readonly [key: string]: unknown;
+  };
 }
 
 export interface AdminSlotDefinition {

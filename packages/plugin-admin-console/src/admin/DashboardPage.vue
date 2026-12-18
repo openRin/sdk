@@ -7,7 +7,6 @@ import {
   resolveLocalizedMetadata,
   type SiteBootstrapResponse,
 } from "@openrin/contracts";
-import type { TranslationKey } from "@openrin/i18n";
 import { RENDER_VERSION } from "@openrin/markdown/types";
 import { RinBadge, RinCard, RinColumn, RinGrid, RinRow } from "@openrin/ui";
 import { computed, onMounted, ref } from "vue";
@@ -33,7 +32,7 @@ const DEFAULT_VISIBLE_BINDINGS = [
   "analyticsEngine",
 ] as const;
 
-const { t, locale } = useAdminI18n();
+const { t, tryT, locale } = useAdminI18n();
 const health = ref<HealthResponse | null>(null);
 const bootstrap = ref<SiteBootstrapResponse | null>(null);
 const moduleManifests = ref<FeatureManifest[]>(coreApi.peekAdminSettings()?.moduleManifests ?? []);
@@ -47,10 +46,7 @@ function getModuleLabel(id: string): string {
     const resolved = resolveLocalizedMetadata(manifest, locale.value);
     if (resolved.name !== manifest.name) return resolved.name;
   }
-  const key = `adminModules.mod_${id.replaceAll("-", "_")}` as TranslationKey;
-  const translated = t(key);
-  if (translated !== key) return translated;
-  return manifest?.name || id;
+  return tryT(`adminModules.mod_${id.replaceAll("-", "_")}`) ?? (manifest?.name || id);
 }
 
 interface BindingStatusRow {

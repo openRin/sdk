@@ -1,11 +1,13 @@
-import type { CoreServerErrorKey } from "./en.ts";
+import type { AssertExactFlatKeys } from "../types.ts";
+import type { EN_SERVER_ERRORS } from "./en.ts";
 
-export const JA_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
+export const JA_SERVER_ERRORS = {
   "common.internalError": "サーバー内部エラーが発生しました",
   "common.endpointNotFound": "API エンドポイントが見つかりません",
   "common.requestFailed": "リクエストに失敗しました（{{status}}）",
   "common.moduleDisabled": "機能モジュール「{{featureId}}」は無効です",
   "common.rateLimited": "リクエストが多すぎます。しばらくしてから再試行してください",
+  "common.insufficientPermissions": "権限が不足しています",
   "auth.required": "認証が必要です",
   "auth.missingPermission": "必要な権限がありません：{{permission}}",
   "auth.invalidCredentials": "ユーザー名またはパスワードが正しくありません",
@@ -15,18 +17,15 @@ export const JA_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
   "auth.invalidProfilePayload": "プロフィール更新の入力が無効です",
   "auth.currentPasswordRequired": "現在のパスワードを入力してください",
   "auth.currentPasswordIncorrect": "現在のパスワードが正しくありません",
-  "auth.profileUpdateFailed": "プロフィールの更新に失敗しました",
   "auth.accountDisabled": "このアカウントは無効化されています",
   "oauth.githubNotConfigured": "GitHub OAuth が設定されていません",
   "oauth.invalidState": "OAuth の状態検証に失敗したかコードが不足しています",
-  "oauth.userCreateFailed": "OAuth ユーザーの作成に失敗しました",
   "setup.invalidInput": "初期設定の入力が無効です",
   "setup.alreadyInitialized": "サイトはすでに初期化されています",
   "setup.createAdminFailed": "管理者ユーザーの作成に失敗しました",
   "users.invalidCreatePayload": "ユーザー作成の入力が無効です",
   "users.invalidUpdatePayload": "ユーザー更新の入力が無効です",
   "users.usernameExists": "ユーザー名「{{username}}」はすでに存在します",
-  "users.createFailed": "ユーザーの作成に失敗しました",
   "users.invalidId": "ユーザー ID が無効です",
   "users.notFound": "ユーザーが見つかりません",
   "users.cannotDowngradeLastAdmin": "最後の有効な管理者を降格または無効化できません",
@@ -37,7 +36,6 @@ export const JA_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
     "コンテンツを所有しているユーザーは削除できません。代わりにアカウントを無効化してください",
   "tokens.invalidPayload": "API トークンのリクエストが無効です",
   "tokens.nameExists": "「{{name}}」という名前の API トークンはすでに存在します",
-  "tokens.createFailed": "API トークンの作成に失敗しました",
   "tokens.invalidId": "トークン ID が無効です",
   "tokens.invalidBatchPayload": "一括トークン操作の入力が無効です",
   "tokens.notFound": "トークンが見つかりません",
@@ -74,4 +72,8 @@ export const JA_SERVER_ERRORS: Record<CoreServerErrorKey, string> = {
     "モジュール「{{id}}」はデプロイ設定により固定されているため無効化できません",
   "queue.notConfigured":
     "Cloudflare Queue バインディング (TASK_QUEUE) が未設定です。バックグラウンド処理とコンテンツコンパイルには必須です",
-};
+  "media.storageNotConfigured":
+    "メディアストレージが未設定です。Cloudflare ダッシュボードで R2 をバインドするか、設定で S3 を構成してください",
+} as const;
+
+type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof JA_SERVER_ERRORS>;

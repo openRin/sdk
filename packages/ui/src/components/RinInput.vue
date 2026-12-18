@@ -5,6 +5,7 @@ export interface RinInputProps {
   modelValue: string;
   label?: string;
   type?: "text" | "password" | "email" | "url" | "search" | "number" | "datetime-local";
+  size?: "sm" | "md" | "lg";
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -15,6 +16,7 @@ export interface RinInputProps {
 
 const props = withDefaults(defineProps<RinInputProps>(), {
   type: "text",
+  size: "md",
   required: false,
   disabled: false,
 });
@@ -45,6 +47,7 @@ function handleInput(event: Event) {
       :required="props.required"
       :disabled="props.disabled"
       :autocomplete="props.autocomplete"
+      :data-size="props.size"
       class="rin-input"
       @input="handleInput"
     />
