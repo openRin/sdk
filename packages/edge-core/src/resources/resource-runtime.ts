@@ -18,15 +18,22 @@ import {
   type ResourceUiManifest,
 } from "./resource-runtime-types.ts";
 
-export type {
-  AdminResourceSpec,
-  ResourceActionSpec,
-  ResourceColumnSpec,
-  ResourceFilterSpec,
-  ResourceListQuery,
-  ResourceLocalizedMap,
-  ResourceSourceSpec,
-  ResourceUiManifest,
+export {
+  type AdminResourceSpec,
+  defineAdminResource,
+  type ResourceActionSpec,
+  type ResourceColumnSpec,
+  type ResourceFilterSpec,
+  type ResourceListQuery,
+  type ResourceLocalizedMap,
+  type ResourceSourceSpec,
+  type ResourceUiManifest,
+  type StrictAdminResourceSpec,
+  type StrictResourceActionSpec,
+  type StrictResourceColumnSpec,
+  type StrictResourceFilterOption,
+  type StrictResourceFilterSpec,
+  type StrictResourceLocalizedMap,
 } from "./resource-runtime-types.ts";
 
 export class ResourceRuntimeService {

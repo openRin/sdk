@@ -44,7 +44,7 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
           label: "寄件信箱（需已接入 Cloudflare Email Sending）",
           placeholder: "noreply@yourdomain.com",
         },
-        ja: { label: "送信元メールアドレス" },
+        ja: { label: "送信元メールアドレス", placeholder: "noreply@yourdomain.com" },
       },
     },
     {
@@ -55,7 +55,7 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "发件人显示名称（可选）", placeholder: "Rin 博客" },
         "zh-TW": { label: "寄件者顯示名稱（選填）", placeholder: "Rin 部落格" },
-        ja: { label: "送信者表示名（任意）" },
+        ja: { label: "送信者表示名（任意）", placeholder: "Rin ブログ" },
       },
     },
     {
@@ -67,7 +67,7 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "目标邮箱（支持多个）", placeholder: "admin@example.com" },
         "zh-TW": { label: "目標信箱（支援多個）", placeholder: "admin@example.com" },
-        ja: { label: "宛先メールアドレス（複数可）" },
+        ja: { label: "宛先メールアドレス（複数可）", placeholder: "admin@example.com" },
       },
     },
     {
@@ -87,9 +87,18 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
       type: "string",
       placeholder: "Only required when send_email binding is not attached",
       i18n: {
-        "zh-CN": { label: "Cloudflare Account ID（未绑定 send_email 时填写）" },
-        "zh-TW": { label: "Cloudflare Account ID（未綁定 send_email 時填寫）" },
-        ja: { label: "Cloudflare Account ID（バインディング未使用時）" },
+        "zh-CN": {
+          label: "Cloudflare Account ID（未绑定 send_email 时填写）",
+          placeholder: "仅在未绑定 send_email 时需要填写",
+        },
+        "zh-TW": {
+          label: "Cloudflare Account ID（未綁定 send_email 時填寫）",
+          placeholder: "僅在未綁定 send_email 時需要填寫",
+        },
+        ja: {
+          label: "Cloudflare Account ID（バインディング未使用時）",
+          placeholder: "send_email バインディング未接続時のみ必要",
+        },
       },
     },
     {
@@ -98,9 +107,18 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
       type: "secret",
       placeholder: "Email Sending: Edit token",
       i18n: {
-        "zh-CN": { label: "Cloudflare API Token（未绑定 send_email 时填写）" },
-        "zh-TW": { label: "Cloudflare API Token（未綁定 send_email 時填寫）" },
-        ja: { label: "Cloudflare API Token（バインディング未使用時）" },
+        "zh-CN": {
+          label: "Cloudflare API Token（未绑定 send_email 时填写）",
+          placeholder: "包含 Email Sending: Edit 权限的令牌",
+        },
+        "zh-TW": {
+          label: "Cloudflare API Token（未綁定 send_email 時填寫）",
+          placeholder: "包含 Email Sending: Edit 權限的權杖",
+        },
+        ja: {
+          label: "Cloudflare API Token（バインディング未使用時）",
+          placeholder: "Email Sending: Edit 権限のトークン",
+        },
       },
     },
   ],

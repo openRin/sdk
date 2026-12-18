@@ -1,6 +1,6 @@
 # MCP Server
 
-`@openrin/plugin-mcp` (plugin ID: `mcp`) exposes a Streamable HTTP **Model Context Protocol (MCP)** JSON-RPC 2.0 endpoint at `/mcp` and provides an extensible `mcp` DI service so any domain or community plugin can publish tools to AI agents (Claude, Cursor, Antigravity, etc.) with a few lines of TypeScript.
+`@openrin/plugin-mcp` (plugin ID: `mcp`) exposes a Streamable HTTP **Model Context Protocol (MCP)** JSON-RPC 2.0 endpoint at `/api/mcp` (`https://blog.example.com/api/mcp`) and provides an extensible `mcp` DI service so any domain or community plugin can publish tools to AI agents (Claude, Cursor, Antigravity, etc.) with a few lines of TypeScript.
 
 ## Purpose & When to Enable
 
@@ -14,18 +14,19 @@
 | **Plugin ID** | `mcp` |
 | **Package** | `@openrin/plugin-mcp` |
 | **Entrypoint** | `server`: `./src/server.ts` |
-| **Routes (`serverCapabilities.routes`)** | `/mcp` |
+| **Routes (`serverCapabilities.routes`)** | `/mcp` (externally mounted at `/api/mcp`) |
 | **Capabilities (`serverCapabilities.services`)** | `["mcp"]` |
 | **Injected Services** | Required: `router`; Optional: `internalFetch` (used by `registerApiTool` for in-process API dispatch) |
 | **Service Provided** | `mcp` (`McpService`) |
 
-### Protocol & Endpoint Behavior (`/mcp`)
+### Protocol & Endpoint Behavior (`/api/mcp`)
 
+- **Public Endpoint URL**: `https://blog.example.com/api/mcp`
 - **Authentication**: Requires an authenticated user (`Authorization: Bearer rin_pat_...`, JWT Bearer, or session cookie). Returns `401` with `WWW-Authenticate: Bearer` when unauthenticated.
 - **HTTP Methods**:
-  - `POST /mcp`: handles single and batched JSON-RPC 2.0 payloads; JSON-RPC notifications (omitting `id`) return `202`;
-  - `DELETE /mcp`: returns `204` for client session close compatibility;
-  - `GET /mcp`: returns `405 Method Not Allowed` (`Allow: POST, DELETE, OPTIONS`).
+  - `POST /api/mcp`: handles single and batched JSON-RPC 2.0 payloads; JSON-RPC notifications (omitting `id`) return `202`;
+  - `DELETE /api/mcp`: returns `204` for client session close compatibility;
+  - `GET /api/mcp`: returns `405 Method Not Allowed` (`Allow: POST, DELETE, OPTIONS`).
 - **Protocol Versions**: `2025-06-18`, `2025-03-26` (default), `2024-11-05`; `serverInfo: { name: "rin-mcp", version: "1.0.0" }`.
 - **JSON-RPC Methods**:
   - `initialize`: negotiates protocol version and declares `capabilities.tools`;
@@ -60,13 +61,30 @@ None.
 
 ## Admin UI, Settings & Slots
 
-None. Users create `rin_pat_*` tokens under **Admin → API Tokens (`/tokens`)** (provided by `plugin-auth`) to connect MCP clients.
+None. Users create `rin_pat_*` tokens under **Admin → API Tokens (`https://blog.example.com/admin/tokens`)** (provided by `plugin-auth`) to connect MCP clients.
+
+### MCP Client Configuration
+
+Add the following snippet to any Streamable HTTP MCP client (Claude Code, Cursor, Antigravity, etc.) with your generated `rin_pat_*` token:
+
+```json
+{
+  "mcpServers": {
+    "rin": {
+      "url": "https://blog.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer rin_pat_your_token_here"
+      }
+    }
+  }
+}
+```
 
 ## Extending or Integrating
 
 ### 1. Declare `"mcp"` in `rin.plugin.json`
 
-Add `"mcp"` to `serverCapabilities.services` so AOT dispatch activates your plugin whenever `/mcp` is called:
+Add `"mcp"` to `serverCapabilities.services` so AOT dispatch activates your plugin whenever `/api/mcp` is called:
 
 ```json
 {

@@ -23,17 +23,79 @@ export function localizeNotificationMeta(
   };
 }
 
+function pickLocalizedValue<T>(
+  map: Readonly<Record<string, T | undefined>> | undefined,
+  locale: string,
+  extract: (entry: T) => string | undefined,
+): string | undefined {
+  if (!map) return undefined;
+  const exact = map[locale];
+  if (exact !== undefined) {
+    const val = extract(exact)?.trim();
+    if (val) return val;
+  }
+
+  const entries = Object.entries(map);
+  const lower = locale.toLowerCase();
+  for (const [k, entry] of entries) {
+    if (entry !== undefined && k.toLowerCase() === lower) {
+      const val = extract(entry)?.trim();
+      if (val) return val;
+    }
+  }
+
+  const base = lower.split(/[-_]/)[0];
+  if (base) {
+    for (const [k, entry] of entries) {
+      if (entry !== undefined && k.toLowerCase() === base) {
+        const val = extract(entry)?.trim();
+        if (val) return val;
+      }
+    }
+    for (const [k, entry] of entries) {
+      if (entry !== undefined && k.toLowerCase().split(/[-_]/)[0] === base) {
+        const val = extract(entry)?.trim();
+        if (val) return val;
+      }
+    }
+  }
+
+  for (const [k, entry] of entries) {
+    if (entry === undefined) continue;
+    const kl = k.toLowerCase();
+    if (kl === "en" || kl.startsWith("en-") || kl.startsWith("en_")) {
+      const val = extract(entry)?.trim();
+      if (val) return val;
+    }
+  }
+  return undefined;
+}
+
 export function localizeNotificationField(
   locale: SupportedLocale,
   field: PluginConfigField,
-): { label: string; placeholder: string } {
-  const loc = field.i18n?.[locale];
+): { label: string; description: string; placeholder: string } {
   const fallbackPlaceholder = "placeholder" in field ? (field.placeholder ?? "") : "";
-  const locPlaceholder = loc && "placeholder" in loc ? loc.placeholder : undefined;
+  const label = pickLocalizedValue(field.i18n, locale, (e) => e.label) ?? field.label;
+  const description =
+    pickLocalizedValue(field.i18n, locale, (e) => e.description) ?? field.description ?? "";
+  const placeholder =
+    pickLocalizedValue(field.i18n, locale, (e) => {
+      const p = (e as { readonly placeholder?: string }).placeholder;
+      return typeof p === "string" ? p : undefined;
+    }) ?? fallbackPlaceholder;
   return {
-    label: loc?.label || field.label,
-    placeholder: locPlaceholder || fallbackPlaceholder,
+    label,
+    description,
+    placeholder,
   };
+}
+
+export function localizeNotificationOptionLabel(
+  locale: SupportedLocale,
+  option: { readonly label: string; readonly i18n?: Readonly<Record<string, string | undefined>> },
+): string {
+  return pickLocalizedValue(option.i18n, locale, (s) => s) ?? option.label;
 }
 
 export function resolveEventDefaultTemplate(

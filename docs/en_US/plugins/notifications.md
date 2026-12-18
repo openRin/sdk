@@ -26,7 +26,22 @@
 | :--- | :--- | :--- | :--- |
 | `webhook` | `webhook` | `url` (required), `secret` (secret), `headersJson` | HTTP POST JSON (8s timeout) with `X-Rin-Event`; adds `X-Rin-Signature: sha256=<hmac>` when `secret` is set |
 | `email-resend` | `email` | `apiKey` (secret, required), `from` (required), `to` (`stringArray`), `replyTo` | Sends HTML + plaintext email via the Resend HTTP API |
-| `email-cloudflare` | `email` | `from` (required), `fromName`, `to` (`stringArray`), `replyTo`, `accountId`, `apiToken` (secret) | Uses native Cloudflare Worker `send_email` binding (`resolveEmailBinding`) when bound; automatically falls back to Cloudflare Email Sending REST API |
+| `email-cloudflare` | `email` | `from` (required), `fromName`, `to` (`stringArray`), `replyTo`, `accountId`, `apiToken` (secret) | Uses native Cloudflare Worker `send_email` binding (`resolveEmailBinding`, auto-detecting `EMAIL`, `SEND_EMAIL`, `CF_EMAIL`, `RIN_EMAIL`) when bound; automatically falls back to Cloudflare Email Sending REST API |
+
+#### Cloudflare Native `send_email` Binding (`wrangler.jsonc`)
+
+To send via a native Cloudflare Workers binding (no `accountId` or `apiToken` required), declare a `send_email` binding in `wrangler.jsonc`. `resolveEmailBinding` auto-detects `EMAIL`, `SEND_EMAIL`, `CF_EMAIL`, and `RIN_EMAIL` in priority order:
+
+```jsonc
+{
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "destination_address": "admin@blog.example.com"
+    }
+  ]
+}
+```
 
 ### Built-in Events & Queue Handlers
 
@@ -37,19 +52,19 @@
   - `notifications:send-channel`: delivers to a single `channelId`.
   - Falls back to legacy `SETTING_KEYS.WEBHOOK_CONFIG` if no enabled `webhook` channel exists.
 
-### Server API Routes (`/v1/admin/notifications`)
+### Server API Routes (`/api/v1/admin/notifications`)
 
 All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware("none")`:
 
 | Method & Path | Description |
 | :--- | :--- |
-| `GET /v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` (including locale-resolved `defaultTemplate` and `defaultTemplates`) |
-| `GET /v1/admin/notifications/channels` | Lists channels with `secret` fields masked and indicated via `setSecrets` |
-| `POST /v1/admin/notifications/channels` | Creates a notification channel |
-| `PUT /v1/admin/notifications/channels/:id` | Updates a channel (blank `secret` fields preserve previously saved secrets) |
-| `PATCH /v1/admin/notifications/channels/:id/toggle` | Toggles `enabled` on/off |
-| `DELETE /v1/admin/notifications/channels/:id` | Deletes a channel |
-| `POST /v1/admin/notifications/channels/:id/test` | Sends a live test using the event's `samplePayload` (works even if channel is disabled) |
+| `GET /api/v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` (including locale-resolved `defaultTemplate` and `defaultTemplates`) |
+| `GET /api/v1/admin/notifications/channels` | Lists channels with `secret` fields masked and indicated via `setSecrets` |
+| `POST /api/v1/admin/notifications/channels` | Creates a notification channel |
+| `PUT /api/v1/admin/notifications/channels/:id` | Updates a channel (blank `secret` fields preserve previously saved secrets) |
+| `PATCH /api/v1/admin/notifications/channels/:id/toggle` | Toggles `enabled` on/off |
+| `DELETE /api/v1/admin/notifications/channels/:id` | Deletes a channel |
+| `POST /api/v1/admin/notifications/channels/:id/test` | Sends a live test using the event's `samplePayload` (works even if channel is disabled) |
 
 ## Database Tables & Migrations
 
@@ -59,7 +74,7 @@ All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware(
 
 ## Admin UI, Routes & Navigation
 
-- **Route & Nav**: Registers `/notifications` (`name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event filters, per-event built-in template placeholders with one-click load, and one-click test sends.
+- **Route & Nav**: Registers `/admin/notifications` (`https://blog.example.com/admin/notifications`, `name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event filters, per-event built-in template placeholders with one-click load, and one-click test sends.
 
 ## Extending or Integrating
 
@@ -102,7 +117,7 @@ export default defineServerPlugin({
 });
 ```
 
-> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin.plugin.json`. AOT dispatch mounts your plugin both for `/v1/admin/notifications` and inside `API_QUEUE_PLUGIN_IDS` so Cloudflare Queue workers have your custom events (`defaultTemplates`, `extractVars`) and providers registered during `notifications:dispatch`.
+> Include `"notifier"` in `serverCapabilities.services` inside your plugin's `rin.plugin.json`. AOT dispatch mounts your plugin both for `/api/v1/admin/notifications` and inside `API_QUEUE_PLUGIN_IDS` so Cloudflare Queue workers have your custom events (`defaultTemplates`, `extractVars`) and providers registered during `notifications:dispatch`.
 
 ### 2. Register a Custom Delivery Provider (e.g., Slack)
 

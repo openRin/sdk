@@ -1,3 +1,10 @@
+import type { SupportedLocale } from "./locale-constants.ts";
+
+export type NonEnglishLocale = Exclude<SupportedLocale, "en">;
+
+export type RequiredLocaleMap<T> = Readonly<Record<NonEnglishLocale, T>> &
+  Readonly<Partial<Record<"en", T>>>;
+
 export interface LocalizedMetaEntry {
   name?: string;
   description?: string;

@@ -2,6 +2,7 @@ import { relative, resolve } from "node:path";
 import { loadI18nCheckConfig } from "./i18n-check-config.ts";
 import { discoverStaticLayers } from "./i18n-check-discover.ts";
 import { scanWorkspaceSources } from "./i18n-check-scanner.ts";
+import { auditManifestsAndSchemas } from "./i18n-check-schemas.ts";
 import type {
   DictionaryLayer,
   DuplicatePropertyIssue,
@@ -251,6 +252,9 @@ export async function runI18nCheck(
       });
     }
   }
+
+  // Check 5: Plugin manifests (rin.plugin.json) & declarative schemas
+  auditManifestsAndSchemas(root, config, baseLocale, allLayers, issues);
 
   return {
     ok: issues.length === 0,

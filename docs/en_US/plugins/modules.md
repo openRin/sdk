@@ -19,24 +19,28 @@
 
 ### Server API Routes
 
-#### 1. GitHub App Deploy Routes Mounted by `@openrin/plugin-modules` (`/v1/admin/plugins`)
+#### 1. GitHub App Deploy Routes Mounted by `@openrin/plugin-modules` (`/api/v1/admin/plugins`)
 
 All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Scope: none` on mutations:
 
 | Method & Path | Description |
 | :--- | :--- |
-| `POST /v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest form payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
-| `GET /v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?tab=deploy&gh_app=created` |
-| `GET /v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules?tab=deploy&gh_app=installed` |
-| `POST /v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
-| `DELETE /v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
-| `GET /v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to also list available repos, branches, workflows, and latest workflow run |
-| `PATCH /v1/admin/plugins/target` | Updates target `repoFullName`, `defaultBranch`, and `workflowFile` |
-| `PUT /v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes the GitHub Actions variable `RIN_PLUGINS`, and sets `pendingDeploy: true` |
-| `POST /v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
-| `GET /v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
-| `GET /v1/admin/plugins/release-channels` | Returns current build info, configured `RIN_VERSION`, and npm dist-tags across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`); source-only `dev` is resolved without npm dist-tags; pass `?refresh=1` to bypass the 5-minute cache |
-| `PUT /v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`, `dev`) or pinned semver version, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
+| `POST /api/v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest form payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
+| `GET /api/v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?tab=deploy&gh_app=created` |
+| `GET /api/v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules?tab=deploy&gh_app=installed` |
+| `POST /api/v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
+| `DELETE /api/v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
+| `GET /api/v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to also list available repos, branches, workflows, and latest workflow run |
+| `PATCH /api/v1/admin/plugins/target` | Updates target `repoFullName`, `defaultBranch`, and `workflowFile` |
+| `PUT /api/v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes the GitHub Actions variable `RIN_PLUGINS`, and sets `pendingDeploy: true` |
+| `POST /api/v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
+| `GET /api/v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
+| `GET /api/v1/admin/plugins/release-channels` | Returns current build info, configured `RIN_VERSION`, and npm dist-tags across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`); source-only `dev` is resolved without npm dist-tags; pass `?refresh=1` to bypass the 5-minute cache |
+| `PUT /api/v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`, `dev`) or pinned semver version, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
+
+> **GitHub App callback URLs**: During one-click creation, the GitHub App Manifest automatically populates both callback URLs from your current Admin origin. If you move to a new custom domain later, update these URLs in your GitHub App settings:
+> - **Manifest Redirect URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/callback`
+> - **Installation Setup URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/install-callback`
 
 > **Release channels**: npm packages are published across 4 channels (`release`, `rc`, `alpha`, `nightly`). Bleeding-edge `dev` builds directly from `main` source (never published to npm) and requires confirming an instability & data-safety warning in Admin before switching.
 
@@ -44,10 +48,10 @@ All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Sc
 
 `ModulesPage.vue` also calls these core host routes:
 
-- `GET /v1/admin/plugins/runtime`: returns runtime snapshots of bundled plugins and themes (state, services, `ownedTables`, pending migrations, `configSchema`, masked `config`) plus `orphans`.
-- `PATCH /v1/admin/modules`: toggles module states (`403 settings.moduleLocked` for locked plugins) and applies newly enabled plugin migrations.
-- `PUT /v1/admin/plugins/:id/config`: validates and persists plugin configuration against `configSchema` (preserving blank secrets), bumps `cacheEpoch`, and reconciles.
-- `GET /v1/admin/plugins/:id/purge-preview` / `DELETE /v1/admin/plugins/:id/data`: inspects and purges disabled/orphaned plugin storage (runs `onUninstall`, drops `ownedTables`, deletes `plugin_kv`, clears `plugins.configs` and migration rows).
+- `GET /api/v1/admin/plugins/runtime`: returns runtime snapshots of bundled plugins and themes (state, services, `ownedTables`, pending migrations, `configSchema`, masked `config`) plus `orphans`.
+- `PATCH /api/v1/admin/modules`: toggles module states (`403 settings.moduleLocked` for locked plugins) and applies newly enabled plugin migrations.
+- `PUT /api/v1/admin/plugins/:id/config`: validates and persists plugin configuration against `configSchema` (preserving blank secrets), bumps `cacheEpoch`, and reconciles.
+- `GET /api/v1/admin/plugins/:id/purge-preview` / `DELETE /api/v1/admin/plugins/:id/data`: inspects and purges disabled/orphaned plugin storage (runs `onUninstall`, drops `ownedTables`, deletes `plugin_kv`, clears `plugins.configs` and migration rows).
 
 ## Database Tables & Migrations
 

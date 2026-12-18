@@ -1,6 +1,6 @@
 # MCP 服务器
 
-`@openrin/plugin-mcp`（插件 ID：`mcp`）在边缘运行时提供符合 Streamable HTTP 规范的 **Model Context Protocol（MCP）** JSON-RPC 2.0 端点（`/mcp`），并通过微内核 `mcp` 服务暴露可扩展的工具注册表，让任何业务或社区插件都能以几行代码把 API 或自定义能力暴露给 AI Agent（如 Claude、Cursor、Antigravity 等）。
+`@openrin/plugin-mcp`（插件 ID：`mcp`）在边缘运行时提供符合 Streamable HTTP 规范的 **Model Context Protocol（MCP）** JSON-RPC 2.0 端点（`/api/mcp`，完整地址 `https://blog.example.com/api/mcp`），并通过微内核 `mcp` 服务暴露可扩展的工具注册表，让任何业务或社区插件都能以几行代码把 API 或自定义能力暴露给 AI Agent（如 Claude、Cursor、Antigravity 等）。
 
 ## 用途与启用时机
 
@@ -14,18 +14,19 @@
 | **Plugin ID** | `mcp` |
 | **Package** | `@openrin/plugin-mcp` |
 | **目标入口** | `server`: `./src/server.ts` |
-| **声明路由（`serverCapabilities.routes`）** | `/mcp` |
+| **声明路由（`serverCapabilities.routes`）** | `/mcp`（对外挂载路径 `/api/mcp`） |
 | **能力服务（`serverCapabilities.services`）** | `["mcp"]` |
 | **注入依赖（`inject`）** | 必选：`router`；可选：`internalFetch`（供 `registerApiTool` 零网络开销内部调用 API 路由） |
 | **提供服务** | `mcp`（`McpService`） |
 
-### 协议与端点行为（`/mcp`）
+### 协议与端点行为（`/api/mcp`）
 
+- **对外端点地址**：`https://blog.example.com/api/mcp`
 - **认证要求**：所有请求均需通过认证（支持个人访问令牌 `Authorization: Bearer rin_pat_...`、JWT 或 Session Cookie）；未登录时返回 `401` 并附带 `WWW-Authenticate: Bearer`。
 - **HTTP 方法**：
-  - `POST /mcp`：处理单条或批量（JSON 数组）JSON-RPC 2.0 消息；无 `id` 的通知消息返回 `202`；
-  - `DELETE /mcp`：返回 `204`（会话关闭兼容）；
-  - `GET /mcp`：返回 `405 Method Not Allowed`（`Allow: POST, DELETE, OPTIONS`）。
+  - `POST /api/mcp`：处理单条或批量（JSON 数组）JSON-RPC 2.0 消息；无 `id` 的通知消息返回 `202`；
+  - `DELETE /api/mcp`：返回 `204`（会话关闭兼容）；
+  - `GET /api/mcp`：返回 `405 Method Not Allowed`（`Allow: POST, DELETE, OPTIONS`）。
 - **支持的协议版本**：`2025-06-18`、`2025-03-26`（默认）、`2024-11-05`，`serverInfo` 为 `{ name: "rin-mcp", version: "1.0.0" }`。
 - **支持的 JSON-RPC 方法**：
   - `initialize`：协商协议版本并声明 `capabilities.tools`；
@@ -60,13 +61,30 @@ export interface McpService {
 
 ## 后台界面、设置与插槽贡献
 
-无管理后台界面。用户可在 `plugin-auth` 提供的 **管理后台 → API 令牌（`/tokens`）** 中生成 `rin_pat_*` 令牌连接 MCP 客户端。
+无管理后台界面。用户可在 `plugin-auth` 提供的 **管理后台 → API 令牌（`https://blog.example.com/admin/tokens`）** 中生成 `rin_pat_*` 令牌连接 MCP 客户端。
+
+### MCP 客户端配置示例
+
+将以下配置添加到支持 Streamable HTTP 的 MCP 客户端（如 Claude Code、Cursor、Antigravity 等），替换为你生成的 `rin_pat_*` 令牌：
+
+```json
+{
+  "mcpServers": {
+    "rin": {
+      "url": "https://blog.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer rin_pat_your_token_here"
+      }
+    }
+  }
+}
+```
 
 ## 其他插件如何扩展或集成
 
 ### 1. 在 `rin.plugin.json` 中声明 `"mcp"` 服务
 
-在消费 `mcp` 服务的插件清单中加入 `"services": ["mcp"]`，这样当请求命中 `/mcp` 时，AOT 分发表会自动加载你的插件并注册工具：
+在消费 `mcp` 服务的插件清单中加入 `"services": ["mcp"]`，这样当请求命中 `/api/mcp` 时，AOT 分发表会自动加载你的插件并注册工具：
 
 ```json
 {

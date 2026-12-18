@@ -66,6 +66,17 @@ None. Stored inside the kernel `site_settings` table.
 - **Settings Slot**: Registers `TurnstileSettingsSection.vue` into `settings:sections` (ID: `turnstile-settings`, `order: 50`) for toggling Turnstile and saving Site Key / Secret Key.
 - **Scoped Messages**: Registers `adminModules.mod_turnstile` (`en`, `zh-CN`, `zh-TW`, `ja`).
 
+### Cloudflare Turnstile Hostname Checklist & Admin Configuration
+
+When creating a widget in the Cloudflare Dashboard (**Turnstile → Add Widget**), add your hostnames under **Hostname Management**:
+
+- **Production hostname**: `blog.example.com`
+- **Local development (optional)**: `localhost`
+
+After copying the **Site Key** and **Secret Key**, enable and save them in Admin Settings:
+
+- **Admin configuration URL**: `https://blog.example.com/admin/settings`
+
 ## Extending or Integrating
 
 ### 1. Declare `requiresServices` in `rin.plugin.json`

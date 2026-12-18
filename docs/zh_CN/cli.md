@@ -156,7 +156,7 @@ openrin check-i18n --cwd ./app  # 指定待检查的工作区目录
 openrin check-i18n --json       # 输出机器可读的 JSON 报告
 ```
 
-### 四项核心检查
+### 核心检查项
 
 1. **重复键与跨层覆盖（Duplicated Keys）**：
    - 文件内重复属性：定位词典文件、错误表及 `admin.addMessages(...)` 对象字面量中重复定义的键与精确行号。
@@ -169,6 +169,10 @@ openrin check-i18n --json       # 输出机器可读的 JSON 报告
    - 检查工作区自有词典与插件 `admin.addMessages(...)` 中从未在非测试源码中被引用的键，除非命中显式声明的 `dynamicPatterns` 正则或列入 `exportedKeys` / `allowUnusedKeys`。
 4. **占位符一致性（Placeholder Parity）**：
    - 提取所有语种文案中的 `{{name}}` 与 `{name}` 插值占位符，确保与基准语种（`en`）完全一致。
+5. **插件清单多语言（`manifest-i18n`）**：
+   - 扫描根目录、`packages/*` 与 `plugins/*` 中的 `rin.plugin.json`，要求 `i18n` 中为每个非基准语种（`zh-CN`、`zh-TW`、`ja`）提供非空 `name`（以及当顶层 `description` 非空时提供非空 `description`）。
+6. **声明式 Schema 多语言（`schema-i18n`）**：
+   - 扫描 `ThemeSettingsSchema`、`ThemeMetadata`、`PluginConfigSchema`、`AdminResourceSpec`（`resources.register(...)` / `defineAdminResource(...)`）、`NotificationEventDefinition`（`registerEvent(...)`）与 `NotificationProviderDefinition`（`registerProvider(...)`），校验字段标签、描述、自然语言占位符、下拉选项、资源列/筛选/操作及通知事件四语种 `defaultTemplates` 的完整翻译。
 
 ### 配置文件（`i18n-check.config.json` 或 `rin.config.ts`）
 

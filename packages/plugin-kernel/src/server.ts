@@ -11,7 +11,15 @@ import type {
 import type { PluginConfigField, PluginConfigSchema } from "./schema.ts";
 import type { Disposer, InjectSpec, PluginDefinition, PluginRuntimeContext } from "./types.ts";
 
-export type { PluginConfigField, PluginConfigSchema, PluginRuntimeContext };
+export {
+  definePluginConfigSchema,
+  type PluginConfigField,
+  type PluginConfigSchema,
+  type StrictPluginConfigField,
+  type StrictPluginConfigOption,
+  type StrictPluginConfigSchema,
+} from "./schema.ts";
+export type { PluginRuntimeContext };
 
 import type {
   AiService,

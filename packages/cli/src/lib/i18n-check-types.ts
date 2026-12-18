@@ -61,7 +61,9 @@ export type I18nCheckCategory =
   | "locale-parity"
   | "missing-key"
   | "unused-key"
-  | "placeholder-mismatch";
+  | "placeholder-mismatch"
+  | "manifest-i18n"
+  | "schema-i18n";
 
 export interface I18nCheckIssue {
   readonly category: I18nCheckCategory;

@@ -14,13 +14,15 @@ export interface PluginConfigFieldBase<TType extends string, TValue> {
   readonly section?: "primary" | "advanced";
   readonly when?: PluginConfigCondition;
   readonly i18n?: Readonly<
-    Record<
-      string,
-      {
-        readonly label?: string;
-        readonly description?: string;
-        readonly placeholder?: string;
-      }
+    Partial<
+      Record<
+        string,
+        {
+          readonly label?: string;
+          readonly description?: string;
+          readonly placeholder?: string;
+        }
+      >
     >
   >;
 }
@@ -51,14 +53,16 @@ export type PluginConfigField =
       readonly options: ReadonlyArray<{
         readonly label: string;
         readonly value: string;
-        readonly i18n?: Readonly<Record<string, string>>;
+        readonly i18n?: Readonly<Partial<Record<string, string>>>;
+        readonly unlocalized?: boolean;
       }>;
     })
   | (PluginConfigFieldBase<"multiselect", readonly string[]> & {
       readonly options: ReadonlyArray<{
         readonly label: string;
         readonly value: string;
-        readonly i18n?: Readonly<Record<string, string>>;
+        readonly i18n?: Readonly<Partial<Record<string, string>>>;
+        readonly unlocalized?: boolean;
       }>;
     })
   | (PluginConfigFieldBase<"stringArray", readonly string[]> & {
@@ -69,12 +73,14 @@ export type PluginConfigField =
       readonly label: string;
       readonly description?: string;
       readonly i18n?: Readonly<
-        Record<
-          string,
-          {
-            readonly label?: string;
-            readonly description?: string;
-          }
+        Partial<
+          Record<
+            string,
+            {
+              readonly label?: string;
+              readonly description?: string;
+            }
+          >
         >
       >;
       readonly type: "group";
@@ -85,6 +91,15 @@ export type PluginConfigField =
     };
 
 export type PluginConfigSchema = readonly PluginConfigField[];
+
+export {
+  definePluginConfigSchema,
+  type StrictPluginConfigField,
+  type StrictPluginConfigFieldBase,
+  type StrictPluginConfigFieldI18nEntry,
+  type StrictPluginConfigOption,
+  type StrictPluginConfigSchema,
+} from "./schema-strict.ts";
 
 export const SECRET_MASK_SENTINEL = "••••••••";
 

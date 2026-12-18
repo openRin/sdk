@@ -273,6 +273,14 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
               subject: "[{{siteName}}] 自定义告警",
               body: "内容：{{content}}\n时间：{{timestamp}}",
             },
+            "zh-TW": {
+              subject: "[{{siteName}}] 自訂告警",
+              body: "內容：{{content}}\n時間：{{timestamp}}",
+            },
+            ja: {
+              subject: "[{{siteName}}] カスタムアラート",
+              body: "内容：{{content}}\n時刻：{{timestamp}}",
+            },
             en: {
               subject: "[{{siteName}}] Custom Alert",
               body: "Content: {{content}}\nTime: {{timestamp}}",

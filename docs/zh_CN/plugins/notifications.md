@@ -26,7 +26,22 @@
 | :--- | :--- | :--- | :--- |
 | `webhook` | `webhook` | `url`（必填）、`secret`（secret）、`headersJson` | 发送 HTTP POST JSON（超时 8 秒），附带 `X-Rin-Event`；配置 `secret` 时附加 `X-Rin-Signature: sha256=<hmac>` |
 | `email-resend` | `email` | `apiKey`（secret，必填）、`from`（必填）、`to`（多邮箱）、`replyTo` | 调用 Resend HTTP API 发送 HTML + 纯文本邮件 |
-| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`）；未绑定时自动回退至 Cloudflare Email Sending REST API |
+| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`，自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）；未绑定时自动回退至 Cloudflare Email Sending REST API |
+
+#### Cloudflare 原生 `send_email` 绑定配置示例
+
+若希望通过 Workers 原生绑定发送邮件（免填 `accountId` 与 `apiToken`），可在 `wrangler.jsonc` 中添加 `send_email` 绑定（`resolveEmailBinding` 按优先级自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）：
+
+```jsonc
+{
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "destination_address": "admin@blog.example.com"
+    }
+  ]
+}
+```
 
 ### 内置事件与队列任务
 
@@ -37,19 +52,19 @@
   - `notifications:send-channel`：按 `channelId` 执行单渠道投递。
   - 若尚无启用的 `webhook` 渠道但配置了旧版 `SETTING_KEYS.WEBHOOK_CONFIG`，会自动兼容派发旧 Webhook。
 
-### 服务端 API 路由（`/v1/admin/notifications`）
+### 服务端 API 路由（`/api/v1/admin/notifications`）
 
 所有接口均要求 `requirePermission("site:manage")` 与 `cacheScopeMiddleware("none")`：
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events`（含按站点语言解析的 `defaultTemplate` 与各语言 `defaultTemplates`） |
-| `GET /v1/admin/notifications/channels` | 列出所有通知渠道（`secret` 类型字段自动脱敏，以 `setSecrets` 标记已配置的密钥键名） |
-| `POST /v1/admin/notifications/channels` | 新建通知渠道 |
-| `PUT /v1/admin/notifications/channels/:id` | 更新渠道配置（留空的 `secret` 字段自动保留原值） |
-| `PATCH /v1/admin/notifications/channels/:id/toggle` | 快速启停渠道 |
-| `DELETE /v1/admin/notifications/channels/:id` | 删除渠道 |
-| `POST /v1/admin/notifications/channels/:id/test` | 使用目标事件的 `samplePayload` 立即测试投递（允许测试已禁用渠道） |
+| `GET /api/v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events`（含按站点语言解析的 `defaultTemplate` 与各语言 `defaultTemplates`） |
+| `GET /api/v1/admin/notifications/channels` | 列出所有通知渠道（`secret` 类型字段自动脱敏，以 `setSecrets` 标记已配置的密钥键名） |
+| `POST /api/v1/admin/notifications/channels` | 新建通知渠道 |
+| `PUT /api/v1/admin/notifications/channels/:id` | 更新渠道配置（留空的 `secret` 字段自动保留原值） |
+| `PATCH /api/v1/admin/notifications/channels/:id/toggle` | 快速启停渠道 |
+| `DELETE /api/v1/admin/notifications/channels/:id` | 删除渠道 |
+| `POST /api/v1/admin/notifications/channels/:id/test` | 使用目标事件的 `samplePayload` 立即测试投递（允许测试已禁用渠道） |
 
 ## 数据库表与迁移
 
@@ -59,7 +74,7 @@
 
 ## 后台界面、路由与导航贡献
 
-- **路由 & 导航**：注册 `/notifications`（路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、按事件预览与一键填入内置默认模板，以及一键测试发送。
+- **路由 & 导航**：注册 `/admin/notifications`（完整地址 `https://blog.example.com/admin/notifications`，路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、按事件预览与一键填入内置默认模板，以及一键测试发送。
 
 ## 其他插件如何扩展或集成
 
@@ -102,7 +117,7 @@ export default defineServerPlugin({
 });
 ```
 
-> 在你的插件 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，AOT 调度器不仅会在 `/v1/admin/notifications` 路由下激活该插件，也会将其自动纳入 `API_QUEUE_PLUGIN_IDS`，确保 Queue Worker 消费 `notifications:dispatch` 时能正确加载自定义事件模板、变量提取函数与第三方投递渠道。
+> 在你的插件 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，AOT 调度器不仅会在 `/api/v1/admin/notifications` 路由下激活该插件，也会将其自动纳入 `API_QUEUE_PLUGIN_IDS`，确保 Queue Worker 消费 `notifications:dispatch` 时能正确加载自定义事件模板、变量提取函数与第三方投递渠道。
 
 ### 2. 注册第三方通知渠道（例如 Telegram / Slack）
 

@@ -20,14 +20,27 @@
 
 ### 服务端 API 路由（由 `@openrin/plugin-auth` 统一提供）
 
-`oauth-github` 通过 `auth.registerOAuthProvider({ id: "github", ... })` 注册后，所有 HTTP 路由均由 `@openrin/plugin-auth` 的通用 OAuth2 引擎接管：
+`oauth-github` 通过 `auth.registerOAuthProvider({ id: "github", ... })` 注册后，所有 HTTP 路由均由 `@openrin/plugin-auth` 的通用 OAuth2 引擎接管（挂载于 `/api` 前缀下）：
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /v1/auth/methods` | 启用并配置完成后自动包含 `{ id: "github", kind: "oauth", label: "GitHub", startUrl: "/api/v1/auth/oauth/github", linkUrl: "/api/v1/auth/oauth/github?intent=link", supportsLink: true }` |
-| `GET /v1/auth/oauth/providers` | 返回所有已启用的 OAuth 提供商列表 `{ providers: [{ id: "github", name: "GitHub" }, ...] }` |
-| `GET /v1/auth/oauth/github?redirect=/path` | 生成防 CSRF `state` Cookie 并重定向到 GitHub 授权页（支持 `?intent=link` 绑定当前已登录账号） |
-| `GET /v1/auth/oauth/github/callback` | 校验 `state`、调用 `GitHubOAuthProvider` 换取用户信息、执行登录/自动创建 `member` 账号或绑定流程、签发 `rin_session` Cookie、触发 `auth:after-login` 并安全重定向 |
+| `GET /api/v1/auth/methods` | 启用并配置完成后自动包含 `{ id: "github", kind: "oauth", label: "GitHub", startUrl: "/api/v1/auth/oauth/github", linkUrl: "/api/v1/auth/oauth/github?intent=link", supportsLink: true }` |
+| `GET /api/v1/auth/oauth/providers` | 返回所有已启用的 OAuth 提供商列表 `{ providers: [{ id: "github", name: "GitHub" }, ...] }` |
+| `GET /api/v1/auth/oauth/github?redirect=/path` | 生成防 CSRF `state` Cookie 并重定向到 GitHub 授权页（支持 `?intent=link` 绑定当前已登录账号） |
+| `GET /api/v1/auth/oauth/github/callback` | 校验 `state`、调用 `GitHubOAuthProvider` 换取用户信息、执行登录/自动创建 `member` 账号或绑定流程、签发 `rin_session` Cookie、触发 `auth:after-login` 并安全重定向 |
+
+## GitHub OAuth App 配置
+
+在 GitHub **Settings → Developer settings → OAuth Apps → New OAuth App** 中创建应用并填写以下地址：
+
+| 配置项 | 值 |
+| :--- | :--- |
+| **Homepage URL** | `https://blog.example.com` |
+| **Authorization callback URL** | `https://blog.example.com/api/v1/auth/oauth/github/callback` |
+
+创建完成后获取 **Client ID** 与 **Client Secret**，前往管理后台设置页完成填写并启用：
+
+- **后台配置入口**：`https://blog.example.com/admin/settings`
 
 ### 站点设置段（`admin:settings-sections`）
 

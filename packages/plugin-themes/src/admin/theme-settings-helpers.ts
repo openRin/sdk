@@ -4,8 +4,10 @@ export type LocalizedFieldI18nEntry = {
   readonly label?: string;
   readonly description?: string;
 };
-export type LocalizedFieldI18nMap = Readonly<Record<string, LocalizedFieldI18nEntry>>;
-export type LocalizedOptionI18nMap = Readonly<Record<string, string | { readonly label?: string }>>;
+export type LocalizedFieldI18nMap = Readonly<Partial<Record<string, LocalizedFieldI18nEntry>>>;
+export type LocalizedOptionI18nMap = Readonly<
+  Partial<Record<string, string | { readonly label?: string }>>
+>;
 
 export type ExtendedThemeSettingOption = {
   readonly label: string;
@@ -19,7 +21,7 @@ export type ExtendedThemeSettingField = ThemeSettingField & {
 };
 
 export function pickLocalizedText<T>(
-  map: Readonly<Record<string, T>> | undefined,
+  map: Readonly<Partial<Record<string, T>>> | undefined,
   locale: string,
   extract: (entry: T) => string | undefined,
 ): string | undefined {

@@ -44,6 +44,7 @@ export const webhookProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "Webhook 地址" },
         "zh-TW": { label: "Webhook 位址" },
+        ja: { label: "Webhook URL" },
       },
     },
     {
@@ -54,7 +55,7 @@ export const webhookProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "签名密钥（Secret）", placeholder: "可选 HMAC-SHA256 签名密钥" },
         "zh-TW": { label: "簽章金鑰（Secret）", placeholder: "選用 HMAC-SHA256 簽章金鑰" },
-        ja: { label: "署名シークレット" },
+        ja: { label: "署名シークレット", placeholder: "任意の HMAC-SHA256 署名シークレット" },
       },
     },
     {

@@ -1,8 +1,10 @@
-import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
+import type { RequiredLocaleMap } from "@openrin/contracts";
+import type { PluginConfigSchema, StrictPluginConfigSchema } from "@openrin/plugin-kernel/schema";
 import type { EdgeD1Driver } from "../drivers/d1-driver.ts";
 import type { D1ResourceSourceConfig } from "./resource-d1.ts";
 
-export type ResourceLocalizedMap = Readonly<Record<string, string>>;
+export type ResourceLocalizedMap = Readonly<Partial<Record<string, string>>>;
+export type StrictResourceLocalizedMap = RequiredLocaleMap<string>;
 
 export interface ResourceListQuery {
   readonly page: number;
@@ -36,6 +38,7 @@ export interface ResourceFilterSpec {
     readonly label: string;
     readonly value: string;
     readonly i18n?: ResourceLocalizedMap;
+    readonly unlocalized?: boolean;
   }>;
 }
 
@@ -83,6 +86,56 @@ export interface AdminResourceSpec<TRow extends Record<string, unknown> = Record
   };
   readonly actions?: readonly ResourceActionSpec[];
   readonly invalidateTags?: readonly string[] | ((row: Partial<TRow>) => readonly string[]);
+}
+
+export interface StrictResourceColumnSpec extends Omit<ResourceColumnSpec, "i18n"> {
+  readonly i18n: StrictResourceLocalizedMap;
+}
+
+export type StrictResourceFilterOption =
+  | {
+      readonly label: string;
+      readonly value: string;
+      readonly i18n: StrictResourceLocalizedMap;
+      readonly unlocalized?: false;
+    }
+  | {
+      readonly label: string;
+      readonly value: string;
+      readonly unlocalized: true;
+      readonly i18n?: ResourceLocalizedMap;
+    };
+
+export interface StrictResourceFilterSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly i18n: StrictResourceLocalizedMap;
+  readonly options: readonly StrictResourceFilterOption[];
+}
+
+export interface StrictResourceActionSpec extends Omit<ResourceActionSpec, "i18n"> {
+  readonly i18n: StrictResourceLocalizedMap;
+}
+
+export interface StrictAdminResourceSpec<
+  TRow extends Record<string, unknown> = Record<string, unknown>,
+> extends Omit<AdminResourceSpec<TRow>, "i18n" | "columns" | "filters" | "form" | "actions"> {
+  readonly i18n: StrictResourceLocalizedMap;
+  readonly columns: readonly StrictResourceColumnSpec[];
+  readonly filters?: readonly StrictResourceFilterSpec[];
+  readonly form?: {
+    readonly create?: boolean;
+    readonly edit?: boolean;
+    readonly delete?: boolean;
+    readonly fields: StrictPluginConfigSchema;
+  };
+  readonly actions?: readonly StrictResourceActionSpec[];
+}
+
+export function defineAdminResource<TRow extends Record<string, unknown> = Record<string, unknown>>(
+  spec: StrictAdminResourceSpec<TRow>,
+): AdminResourceSpec<TRow> {
+  return spec as AdminResourceSpec<TRow>;
 }
 
 export interface ResourceUiManifest {

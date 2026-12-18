@@ -169,6 +169,10 @@ openrin check-i18n --json       # Output machine-readable JSON report
    - Flags any key defined in workspace-owned dictionaries or plugin `admin.addMessages(...)` that is never referenced in non-test source files, unless matched by an explicit `dynamicPatterns` regex or listed in `exportedKeys` / `allowUnusedKeys`.
 4. **Placeholder Parity**:
    - Extracts `{{name}}` and `{name}` interpolation placeholders for every key and verifies all locales match the baseline (`en`) placeholder set.
+5. **Plugin Manifest i18n (`manifest-i18n`)**:
+   - Scans `rin.plugin.json` across workspace root, `packages/*`, and `plugins/*`, requiring every non-base locale (`zh-CN`, `zh-TW`, `ja`) to provide a non-empty `name` (and non-empty `description` whenever top-level `description` is set).
+6. **Declarative Schema i18n (`schema-i18n`)**:
+   - Audits `ThemeSettingsSchema`, `ThemeMetadata`, `PluginConfigSchema`, `AdminResourceSpec` (`resources.register(...)` / `defineAdminResource(...)`), `NotificationEventDefinition` (`registerEvent(...)`), and `NotificationProviderDefinition` (`registerProvider(...)`) for complete non-base locale translations across field labels, descriptions, prose placeholders, select options, resource columns/filters/actions, and all 4 locales in notification `defaultTemplates`.
 
 ### Configuration (`i18n-check.config.json` or `rin.config.ts`)
 

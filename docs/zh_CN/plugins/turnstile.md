@@ -66,6 +66,17 @@ export interface TurnstileService {
 - **设置插槽**：向 `settings:sections` 挂载 `TurnstileSettingsSection.vue`（ID：`turnstile-settings`，`order: 50`），提供启用开关、Site Key 与 Secret Key 表单。
 - **后台多语言文案**：通过 `admin.addMessages` 注册 `adminModules.mod_turnstile`（`en` / `zh-CN` / `zh-TW` / `ja`）。
 
+### Cloudflare Turnstile 域名白名单与后台配置
+
+在 Cloudflare Dashboard **Turnstile → Add Widget** 中创建小组件时，请确认 **Hostname Management** 已加入站点域名：
+
+- **生产域名**：`blog.example.com`
+- **本地开发域名（可选）**：`localhost`
+
+获取 **Site Key** 与 **Secret Key** 后，前往管理后台填写并开启：
+
+- **后台配置入口**：`https://blog.example.com/admin/settings`
+
 ## 其他插件如何扩展或集成
 
 ### 1. 在 `rin.plugin.json` 中声明 `requiresServices`

@@ -20,14 +20,27 @@
 
 ### Server API Routes (Served by `@openrin/plugin-auth`)
 
-Because `oauth-github` registers itself via `auth.registerOAuthProvider({ id: "github", ... })`, all HTTP routes are served by `@openrin/plugin-auth`'s generic OAuth2 engine:
+Because `oauth-github` registers itself via `auth.registerOAuthProvider({ id: "github", ... })`, all HTTP routes are served by `@openrin/plugin-auth`'s generic OAuth2 engine (mounted under `/api`):
 
 | Method & Path | Description |
 | :--- | :--- |
-| `GET /v1/auth/methods` | Includes `{ id: "github", kind: "oauth", label: "GitHub", startUrl: "/api/v1/auth/oauth/github", linkUrl: "/api/v1/auth/oauth/github?intent=link", supportsLink: true }` when configured |
-| `GET /v1/auth/oauth/providers` | Returns `{ providers: [{ id: "github", name: "GitHub" }, ...] }` for all enabled OAuth providers |
-| `GET /v1/auth/oauth/github?redirect=/path` | Generates an anti-CSRF `state` cookie and redirects to GitHub (`?intent=link` links to the signed-in account) |
-| `GET /v1/auth/oauth/github/callback` | Validates `state`, exchanges the authorization code via `GitHubOAuthProvider`, signs in / provisions a `member` account (or links when `intent=link`), issues the `rin_session` cookie, emits `auth:after-login`, and redirects back |
+| `GET /api/v1/auth/methods` | Includes `{ id: "github", kind: "oauth", label: "GitHub", startUrl: "/api/v1/auth/oauth/github", linkUrl: "/api/v1/auth/oauth/github?intent=link", supportsLink: true }` when configured |
+| `GET /api/v1/auth/oauth/providers` | Returns `{ providers: [{ id: "github", name: "GitHub" }, ...] }` for all enabled OAuth providers |
+| `GET /api/v1/auth/oauth/github?redirect=/path` | Generates an anti-CSRF `state` cookie and redirects to GitHub (`?intent=link` links to the signed-in account) |
+| `GET /api/v1/auth/oauth/github/callback` | Validates `state`, exchanges the authorization code via `GitHubOAuthProvider`, signs in / provisions a `member` account (or links when `intent=link`), issues the `rin_session` cookie, emits `auth:after-login`, and redirects back |
+
+## GitHub OAuth App Configuration
+
+Create an OAuth App under GitHub **Settings → Developer settings → OAuth Apps → New OAuth App** with the following URLs:
+
+| Field | Value |
+| :--- | :--- |
+| **Homepage URL** | `https://blog.example.com` |
+| **Authorization callback URL** | `https://blog.example.com/api/v1/auth/oauth/github/callback` |
+
+Copy the generated **Client ID** and **Client Secret**, then enable and save them in Admin Settings:
+
+- **Admin configuration path**: `https://blog.example.com/admin/settings`
 
 ### Settings Section (`admin:settings-sections`)
 

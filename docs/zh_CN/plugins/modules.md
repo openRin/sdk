@@ -19,24 +19,28 @@
 
 ### 服务端 API 路由
 
-#### 1. 由 `@openrin/plugin-modules` 注册的 GitHub App 部署路由（`/v1/admin/plugins`）
+#### 1. 由 `@openrin/plugin-modules` 注册的 GitHub App 部署路由（`/api/v1/admin/plugins`）
 
 全部要求 `requirePermission("site:manage")`，写操作自动附加 `X-Rin-Cache-Scope: none`：
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `POST /v1/admin/plugins/github-app/manifest` | 生成 GitHub App Manifest 表单载荷与 10 分钟防 CSRF `rin_gh_app_state` Cookie，支持个人账号或组织（`org`）创建 |
-| `GET /v1/admin/plugins/github-app/callback` | 接收 GitHub 回调 `code`，换取 App ID、Slug 与私钥 PEM，保存至 `site_settings` 并跳转回 `/admin/modules?tab=deploy&gh_app=created` |
-| `GET /v1/admin/plugins/github-app/install-callback` | 绑定 GitHub App `installation_id`，自动探测仓库、分支与部署 Workflow 文件并跳转回 `/admin/modules?tab=deploy&gh_app=installed` |
-| `POST /v1/admin/plugins/github-app/sync-installations` | 手动重新同步 GitHub App 安装信息及仓库 `RIN_PLUGINS` 变量 |
-| `DELETE /v1/admin/plugins/github-app` | 解除 GitHub App 绑定并重置配置 |
-| `GET /v1/admin/plugins/status` | 查询部署状态与当前 `RIN_PLUGINS` 列表；传入 `?refresh=1`（及可选 `repo=...`）时同时刷新可选仓库、分支、Workflow 与最近一次构建状态 |
-| `PATCH /v1/admin/plugins/target` | 切换部署目标仓库（`repoFullName`）、分支（`defaultBranch`）与 Workflow 文件（`workflowFile`） |
-| `PUT /v1/admin/plugins/repos` | 校验并规范化社区插件仓库列表，直接写入 GitHub 仓库变量 `RIN_PLUGINS` 并标记 `pendingDeploy: true` |
-| `POST /v1/admin/plugins/deploy` | 通过 GitHub API 触发 `workflow_dispatch`，自动重新构建并部署包含新插件的 Worker |
-| `GET /v1/admin/plugins/deploy-status` | 轮询最近一次 Workflow Run 的执行状态与结果链接 |
-| `GET /v1/admin/plugins/release-channels` | 返回当前构建版本、已配置的 `RIN_VERSION` 与 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）的最新版本；源码通道 `dev` 不读取 npm dist-tag；传入 `?refresh=1` 可强制刷新 5 分钟缓存 |
-| `PUT /v1/admin/plugins/version` | 校验目标发布通道（`release`、`rc`、`alpha`、`nightly`、`dev`）或精确语义化版本号，写入 `RIN_VERSION` 仓库变量，并支持 `deploy: true` 立即触发重部署 |
+| `POST /api/v1/admin/plugins/github-app/manifest` | 生成 GitHub App Manifest 表单载荷与 10 分钟防 CSRF `rin_gh_app_state` Cookie，支持个人账号或组织（`org`）创建 |
+| `GET /api/v1/admin/plugins/github-app/callback` | 接收 GitHub 回调 `code`，换取 App ID、Slug 与私钥 PEM，保存至 `site_settings` 并跳转回 `/admin/modules?tab=deploy&gh_app=created` |
+| `GET /api/v1/admin/plugins/github-app/install-callback` | 绑定 GitHub App `installation_id`，自动探测仓库、分支与部署 Workflow 文件并跳转回 `/admin/modules?tab=deploy&gh_app=installed` |
+| `POST /api/v1/admin/plugins/github-app/sync-installations` | 手动重新同步 GitHub App 安装信息及仓库 `RIN_PLUGINS` 变量 |
+| `DELETE /api/v1/admin/plugins/github-app` | 解除 GitHub App 绑定并重置配置 |
+| `GET /api/v1/admin/plugins/status` | 查询部署状态与当前 `RIN_PLUGINS` 列表；传入 `?refresh=1`（及可选 `repo=...`）时同时刷新可选仓库、分支、Workflow 与最近一次构建状态 |
+| `PATCH /api/v1/admin/plugins/target` | 切换部署目标仓库（`repoFullName`）、分支（`defaultBranch`）与 Workflow 文件（`workflowFile`） |
+| `PUT /api/v1/admin/plugins/repos` | 校验并规范化社区插件仓库列表，直接写入 GitHub 仓库变量 `RIN_PLUGINS` 并标记 `pendingDeploy: true` |
+| `POST /api/v1/admin/plugins/deploy` | 通过 GitHub API 触发 `workflow_dispatch`，自动重新构建并部署包含新插件的 Worker |
+| `GET /api/v1/admin/plugins/deploy-status` | 轮询最近一次 Workflow Run 的执行状态与结果链接 |
+| `GET /api/v1/admin/plugins/release-channels` | 返回当前构建版本、已配置的 `RIN_VERSION` 与 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）的最新版本；源码通道 `dev` 不读取 npm dist-tag；传入 `?refresh=1` 可强制刷新 5 分钟缓存 |
+| `PUT /api/v1/admin/plugins/version` | 校验目标发布通道（`release`、`rc`、`alpha`、`nightly`、`dev`）或精确语义化版本号，写入 `RIN_VERSION` 仓库变量，并支持 `deploy: true` 立即触发重部署 |
+
+> **GitHub App 回调地址说明**：通过后台一键创建时，GitHub App Manifest 会自动按当前管理后台的访问域名（Origin）填充以下两个回调地址；若后续更换了自定义域名，需在 GitHub App 设置中同步更新：
+> - **App 创建回调（Redirect URL）**：`https://blog.example.com/api/v1/admin/plugins/github-app/callback`
+> - **安装完成回调（Setup URL）**：`https://blog.example.com/api/v1/admin/plugins/github-app/install-callback`
 
 > **发布通道说明**：npm 仅分发 4 个发布通道（`release`、`rc`、`alpha`、`nightly`）；最前沿的 `dev` 通道直接从 `main` 分支源码构建（不发布至 npm），在后台切换至 `dev` 时会强制弹出稳定性与数据安全风险提示弹窗。
 
@@ -44,10 +48,10 @@
 
 `ModulesPage.vue` 同时调用以下宿主内核端点完成模块管理：
 
-- `GET /v1/admin/plugins/runtime`：返回所有已打包插件与主题的运行时快照（状态、依赖服务、`ownedTables`、待执行迁移、`configSchema`、脱敏 `config`）及已卸载插件遗留的 `orphans` 列表。
-- `PATCH /v1/admin/modules`：批量切换模块开关（锁定插件返回 `403 settings.moduleLocked`），开启包含迁移的插件时自动执行对应迁移。
-- `PUT /v1/admin/plugins/:id/config`：按插件 `configSchema` 校验并保存配置（留空 `secret` 自动保留旧密钥），递增 `cacheEpoch` 并重新调和（`reconcile`）。
-- `GET /v1/admin/plugins/:id/purge-preview` / `DELETE /v1/admin/plugins/:id/data`：预览并彻底清理已禁用或孤立插件的数据（触发 `onUninstall`，删除 `ownedTables`、`plugin_kv`、`plugins.configs` 与迁移记录）。
+- `GET /api/v1/admin/plugins/runtime`：返回所有已打包插件与主题的运行时快照（状态、依赖服务、`ownedTables`、待执行迁移、`configSchema`、脱敏 `config`）及已卸载插件遗留的 `orphans` 列表。
+- `PATCH /api/v1/admin/modules`：批量切换模块开关（锁定插件返回 `403 settings.moduleLocked`），开启包含迁移的插件时自动执行对应迁移。
+- `PUT /api/v1/admin/plugins/:id/config`：按插件 `configSchema` 校验并保存配置（留空 `secret` 自动保留旧密钥），递增 `cacheEpoch` 并重新调和（`reconcile`）。
+- `GET /api/v1/admin/plugins/:id/purge-preview` / `DELETE /api/v1/admin/plugins/:id/data`：预览并彻底清理已禁用或孤立插件的数据（触发 `onUninstall`，删除 `ownedTables`、`plugin_kv`、`plugins.configs` 与迁移记录）。
 
 ## 数据库表与迁移
 

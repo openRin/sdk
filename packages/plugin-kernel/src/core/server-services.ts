@@ -190,7 +190,7 @@ export interface NotificationEventDefinition {
   readonly variables?: readonly string[];
   readonly samplePayload?: Record<string, unknown>;
   readonly defaultTemplate?: NotificationEventTemplate;
-  readonly defaultTemplates?: Partial<Record<SupportedLocale, NotificationEventTemplate>>;
+  readonly defaultTemplates?: Readonly<Record<SupportedLocale, NotificationEventTemplate>>;
   readonly extractVars?: (
     payload: Record<string, unknown>,
     ctx: {

@@ -45,6 +45,7 @@ export const resendEmailProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "Resend API Key" },
         "zh-TW": { label: "Resend API Key" },
+        ja: { label: "Resend API Key" },
       },
     },
     {
@@ -56,7 +57,7 @@ export const resendEmailProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "发件人地址（From）", placeholder: "Rin <noreply@yourdomain.com>" },
         "zh-TW": { label: "寄件者位址（From）", placeholder: "Rin <noreply@yourdomain.com>" },
-        ja: { label: "送信元アドレス（From）" },
+        ja: { label: "送信元アドレス（From）", placeholder: "Rin <noreply@yourdomain.com>" },
       },
     },
     {
@@ -68,7 +69,7 @@ export const resendEmailProvider: NotificationProviderDefinition = {
       i18n: {
         "zh-CN": { label: "目标邮箱（支持多个）", placeholder: "admin@example.com" },
         "zh-TW": { label: "目標信箱（支援多個）", placeholder: "admin@example.com" },
-        ja: { label: "宛先メールアドレス（複数可）" },
+        ja: { label: "宛先メールアドレス（複数可）", placeholder: "admin@example.com" },
       },
     },
     {
