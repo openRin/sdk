@@ -5,7 +5,7 @@ import {
   SUPPORTED_LOCALES,
 } from "@openrin/contracts/lite";
 import { parseLockedModuleIds } from "@openrin/core";
-import { loadTranslator } from "@openrin/i18n/async";
+import { loadPublicTranslator } from "@openrin/i18n/public";
 import { normalizeLocaleTag, resolveLocaleFromPath } from "@openrin/i18n/routing";
 import {
   buildThemeLocaleLinks,
@@ -64,7 +64,7 @@ export async function resolveBuiltinNavItems(
   const effectiveSite = await resolveEffectiveSite(site, workerEnv, ssrHost);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const translators = await Promise.all(
-    SUPPORTED_LOCALES.map(async (locale) => [locale, await loadTranslator(locale)] as const),
+    SUPPORTED_LOCALES.map(async (locale) => [locale, await loadPublicTranslator(locale)] as const),
   );
 
   const orderedTargets: string[] = [];
@@ -128,7 +128,7 @@ export async function buildRenderContextFromSite(
   );
   const [theme, t, effectiveSite] = await Promise.all([
     Promise.resolve(loadActiveThemeFromConfig(site.activeThemeId)),
-    loadTranslator(resolvedLocale.locale),
+    loadPublicTranslator(resolvedLocale.locale),
     alreadyResolved ? Promise.resolve(site) : resolveEffectiveSite(site, workerEnv, ssrHost),
   ]);
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);

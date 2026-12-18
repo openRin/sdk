@@ -629,4 +629,72 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  test("syncPlugins emits enhancer-core without prose plugins and enhancer with entries or proseEnhancer: true", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-enhancer-codegen-test-"));
+    try {
+      const writeStubPlugin = async (id: string) => {
+        mkdirSync(resolve(ws, `plugins/${id}/src`), { recursive: true });
+        await Bun.write(
+          resolve(ws, `plugins/${id}/rin.plugin.json`),
+          JSON.stringify({
+            manifestVersion: 2,
+            id,
+            kind: "plugin",
+            name: id,
+            server: "./src/server.ts",
+          }),
+        );
+        await Bun.write(
+          resolve(ws, `plugins/${id}/src/server.ts`),
+          `export default { id: ${JSON.stringify(id)}, apply() {} };\n`,
+        );
+      };
+
+      await writeStubPlugin("stats");
+      await writeStubPlugin("entries");
+
+      // Non-prose app -> enhancer-core
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/stats"] },
+      });
+      expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
+        'import "@openrin/web-host/client/enhancer-core";\n',
+      );
+
+      // Explicit proseEnhancer: true overrides auto-detection
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/stats"], proseEnhancer: true },
+      });
+      expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
+        'import "@openrin/web-host/client/enhancer";\n',
+      );
+
+      // Bundled "entries" plugin auto-enables full prose enhancer
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/stats", "plugins/entries"] },
+      });
+      expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
+        'import "@openrin/web-host/client/enhancer";\n',
+      );
+
+      // Explicit proseEnhancer: false forces enhancer-core even with entries
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/entries"], proseEnhancer: false },
+      });
+      expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
+        'import "@openrin/web-host/client/enhancer-core";\n',
+      );
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

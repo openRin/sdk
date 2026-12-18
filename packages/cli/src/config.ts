@@ -14,6 +14,8 @@ export interface RinAppConfig {
   readonly adminTitle?: string;
   /** Extra CSS selector for island click-to-hydrate triggers (e.g. "[data-rin-new-comment]"). */
   readonly extraIslandTriggerSelector?: string;
+  /** Enable prose enhancer (Shiki/KaTeX/Mermaid/lightbox). Auto-detected from bundled plugins when omitted. */
+  readonly proseEnhancer?: boolean;
   /** Relative path to a module exporting `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }`. */
   readonly workerHooksModule?: string;
   /** Relative path to a module exporting `postDeploy(ctx)` for custom post-deploy steps (e.g. R2 mirror). */

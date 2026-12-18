@@ -1,13 +1,13 @@
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type SupportedLocale } from "@openrin/contracts";
-import {
-  type DynamicTranslateFn,
-  type I18nKeyRegistry,
-  normalizeLocaleTag,
-  type TranslateParams,
-  type TranslationKey,
-  type TryTranslateFn,
-  tryTranslate,
+import type {
+  DynamicTranslateFn,
+  I18nKeyRegistry,
+  TranslateParams,
+  TranslationKey,
+  TryTranslateFn,
 } from "@openrin/i18n";
+import { loadTryTranslator } from "@openrin/i18n/async";
+import { normalizeLocaleTag } from "@openrin/i18n/routing";
 import type { RinLocaleMenuItem, RinSelectOption } from "@openrin/ui";
 import { computed, ref } from "vue";
 import { lookupAdminPluginMessage } from "./admin-kernel.ts";
@@ -50,6 +50,10 @@ function detectInitialLocale(): SupportedLocale {
 }
 
 const activeLocale = ref<SupportedLocale>(detectInitialLocale());
+const loadedTranslators = new Map<SupportedLocale, TryTranslateFn>();
+const pendingLoads = new Map<SupportedLocale, Promise<void>>();
+const loadedLocaleRevision = ref(0);
+let localeSwitchSeq = 0;
 
 export function getAdminLocale(): SupportedLocale {
   return activeLocale.value;
@@ -59,11 +63,35 @@ if (typeof document !== "undefined") {
   document.documentElement.lang = activeLocale.value;
 }
 
-export function setAdminLocale(next: SupportedLocale | string): void {
+export async function ensureAdminLocaleLoaded(
+  locale: SupportedLocale = activeLocale.value,
+): Promise<void> {
+  if (loadedTranslators.has(locale)) return;
+  let pending = pendingLoads.get(locale);
+  if (!pending) {
+    pending = loadTryTranslator(locale)
+      .then((translator) => {
+        loadedTranslators.set(locale, translator);
+        loadedLocaleRevision.value += 1;
+      })
+      .finally(() => {
+        pendingLoads.delete(locale);
+      });
+    pendingLoads.set(locale, pending);
+  }
+  await pending;
+}
+
+export async function setAdminLocale(next: SupportedLocale | string): Promise<void> {
   const normalized = normalizeLocaleTag(next);
   if (!normalized) return;
+  const seq = ++localeSwitchSeq;
+  await ensureAdminLocaleLoaded(normalized);
+  if (seq !== localeSwitchSeq) return;
   activeLocale.value = normalized;
-  document.documentElement.lang = normalized;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = normalized;
+  }
   try {
     window.localStorage.setItem(STORAGE_KEY, normalized);
   } catch {
@@ -93,15 +121,23 @@ function formatParams(template: string, params?: TranslateParams): string {
 
 export function useAdminI18n() {
   const tryT: TryTranslateFn = (key, params) => {
-    const pluginMessage = lookupAdminPluginMessage(activeLocale.value, key);
+    const locale = activeLocale.value;
+    const pluginMessage = lookupAdminPluginMessage(locale, key);
     if (pluginMessage !== undefined) {
       return formatParams(pluginMessage, params);
     }
-    const extMessage = lookupAdminExtMessage(activeLocale.value, key);
+    const extMessage = lookupAdminExtMessage(locale, key);
     if (extMessage !== undefined) {
       return formatParams(extMessage, params);
     }
-    return tryTranslate(activeLocale.value, key, params);
+    const translator = loadedTranslators.get(locale);
+    if (translator) {
+      return translator(key, params);
+    }
+    // Subscribe reactive callers and kick off on-demand loading if called before mount.
+    void loadedLocaleRevision.value;
+    void ensureAdminLocaleLoaded(locale);
+    return undefined;
   };
 
   const tDynamic: DynamicTranslateFn = (key, params) =>

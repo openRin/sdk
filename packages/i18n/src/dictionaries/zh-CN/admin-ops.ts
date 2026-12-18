@@ -1,4 +1,7 @@
-export const zh_CN_admin_ops = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_ops } from "../en/admin-ops.ts";
+
+const _zh_CN_admin_ops = {
   adminModules: {
     saved: "模块配置已保存",
     mod_auth: "身份认证与用户",
@@ -129,3 +132,7 @@ export const zh_CN_admin_ops = {
     runFailure: "部署失败",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_ops, typeof _zh_CN_admin_ops>;
+
+export const zh_CN_admin_ops: DictionaryShape<typeof en_admin_ops> = _zh_CN_admin_ops;

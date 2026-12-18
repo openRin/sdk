@@ -1,4 +1,7 @@
-export const ja_admin_core = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_core } from "../en/admin-core.ts";
+
+const _ja_admin_core = {
   admin: {
     dashboard: "ダッシュボード",
     modules: "機能モジュール",
@@ -14,22 +17,13 @@ export const ja_admin_core = {
     publicSite: "サイトを見る",
   },
   common: {
-    loading: "読み込み中...",
-    error: "エラーが発生しました",
-    darkMode: "ダークモード",
-    lightMode: "ライトモード",
-    language: "言語",
     save: "保存",
     saving: "保存中...",
-    cancel: "キャンセル",
     create: "新規作成",
     add: "追加",
     edit: "編集",
     delete: "削除",
     refresh: "更新",
-    copy: "コピー",
-    copied: "コピー完了",
-    copyFailed: "コピーに失敗しました。手動でコピーしてください",
     all: "すべて",
     enable: "有効化",
     disable: "無効化",
@@ -38,10 +32,6 @@ export const ja_admin_core = {
     status: "状態",
     type: "種別",
     moreActions: "その他の操作",
-    openMenu: "メニューを開く",
-    closeMenu: "メニューを閉じる",
-    confirm: "確認",
-    openInNewTab: "新しいタブで開く",
   },
   adminDashboard: {
     healthy: "正常",
@@ -78,3 +68,7 @@ export const ja_admin_core = {
     selectItem: "{{label}} を選択",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_core, typeof _ja_admin_core>;
+
+export const ja_admin_core: DictionaryShape<typeof en_admin_core> = _ja_admin_core;

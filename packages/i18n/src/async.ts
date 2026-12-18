@@ -45,28 +45,25 @@ async function loadDictionary(locale: SupportedLocale): Promise<TranslationDicti
   return dict;
 }
 
-export async function loadTranslator(locale: SupportedLocale): Promise<TranslateFn> {
-  const [dict, fallbackDict] =
-    locale === "zh-CN"
-      ? [await loadDictionary(locale), undefined]
-      : await Promise.all([loadDictionary(locale), loadDictionary("zh-CN")]);
+export async function loadTryTranslator(locale: SupportedLocale): Promise<TryTranslateFn> {
+  const dict = await loadDictionary(locale);
 
   return (key, params) => {
     const dot = key.indexOf(".");
-    if (dot <= 0) return interpolate(key, params);
+    if (dot <= 0) return undefined;
     const section = key.slice(0, dot);
     const item = key.slice(dot + 1);
     const sectionObj = (dict as Record<string, Record<string, string> | undefined>)[section];
-    const fallbackSection = (fallbackDict as Record<string, Record<string, string> | undefined>)?.[
-      section
-    ];
     const template =
       sectionObj?.[item] ??
       lookupRegisteredTranslation(locale, section, item) ??
-      fallbackSection?.[item] ??
       lookupRegisteredTranslation("zh-CN", section, item) ??
-      lookupRegisteredTranslation("en", section, item) ??
-      key;
-    return interpolate(template, params);
+      lookupRegisteredTranslation("en", section, item);
+    return template !== undefined ? interpolate(template, params) : undefined;
   };
+}
+
+export async function loadTranslator(locale: SupportedLocale): Promise<TranslateFn> {
+  const tryT = await loadTryTranslator(locale);
+  return (key, params) => tryT(key, params) ?? interpolate(key, params);
 }

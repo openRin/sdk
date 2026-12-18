@@ -13,7 +13,8 @@ bun add -D @openrin/i18n
 - `@openrin/i18n` — Built-in locale dictionaries and `createTranslator`.
 - `@openrin/i18n/routing` — `resolveLocaleFromPath` and `buildLocalizedPath`.
 - `@openrin/i18n/errors` — Server error localization helpers.
-- `@openrin/i18n/async` — On-demand dictionary loader.
+- `@openrin/i18n/async` — On-demand full dictionary loader.
+- `@openrin/i18n/public` — On-demand public/SSR-only dictionary loader (excludes Admin UI strings).
 
 ## Example
 

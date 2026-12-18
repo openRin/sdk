@@ -70,12 +70,15 @@ function normalizeDtsExtensions(dir: string) {
 async function buildUiPackage(pkgDir: string) {
   await viteBuild({
     root: pkgDir,
+    mode: "production",
     configFile: false,
     logLevel: "warn",
-    plugins: [vue()],
+    oxc: { jsx: { development: false } },
+    plugins: [vue({ isProduction: true })],
     build: {
       outDir: resolve(pkgDir, "dist"),
       emptyOutDir: true,
+      sourcemap: false,
       lib: {
         entry: {
           index: resolve(pkgDir, "src/index.ts"),
@@ -100,8 +103,35 @@ async function buildUiPackage(pkgDir: string) {
     },
   });
 
-  runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
-  runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.ssr.json"], pkgDir);
+  runOrThrow(
+    [
+      "bun",
+      "x",
+      "tsc",
+      "--runExternalCode",
+      "-p",
+      "tsconfig.build.json",
+      "--sourceMap",
+      "false",
+      "--declarationMap",
+      "false",
+    ],
+    pkgDir,
+  );
+  runOrThrow(
+    [
+      "bun",
+      "x",
+      "tsc",
+      "-p",
+      "tsconfig.ssr.json",
+      "--sourceMap",
+      "false",
+      "--declarationMap",
+      "false",
+    ],
+    pkgDir,
+  );
   normalizeDtsExtensions(resolve(pkgDir, "dist"));
   cpSync(resolve(pkgDir, "src/styles"), resolve(pkgDir, "dist/styles"), { recursive: true });
 }
@@ -110,9 +140,11 @@ async function buildAdminUiPackage(pkgDir: string) {
   const distDir = resolve(pkgDir, "dist");
   await viteBuild({
     root: pkgDir,
+    mode: "production",
     configFile: false,
     logLevel: "warn",
-    plugins: [vue()],
+    oxc: { jsx: { development: false } },
+    plugins: [vue({ isProduction: true })],
     css: {
       preprocessorMaxWorkers: 0,
       preprocessorOptions: { less: { math: "parens-division" } },
@@ -120,6 +152,7 @@ async function buildAdminUiPackage(pkgDir: string) {
     build: {
       outDir: distDir,
       emptyOutDir: true,
+      sourcemap: false,
       lib: {
         entry: {
           index: resolve(pkgDir, "src/index.ts"),
@@ -153,7 +186,21 @@ async function buildAdminUiPackage(pkgDir: string) {
     writeFileSync(indexEntry, `${imports}\n${prev}`);
   }
 
-  runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
+  runOrThrow(
+    [
+      "bun",
+      "x",
+      "tsc",
+      "--runExternalCode",
+      "-p",
+      "tsconfig.build.json",
+      "--sourceMap",
+      "false",
+      "--declarationMap",
+      "false",
+    ],
+    pkgDir,
+  );
   normalizeDtsExtensions(distDir);
 }
 
@@ -213,9 +260,11 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
   const distDir = resolve(pkgDir, "dist");
   await viteBuild({
     root: pkgDir,
+    mode: "production",
     configFile: false,
     logLevel: "warn",
-    plugins: [vue()],
+    oxc: { jsx: { development: false } },
+    plugins: [vue({ isProduction: true })],
     css: {
       preprocessorMaxWorkers: 0,
       preprocessorOptions: { less: { math: "parens-division" } },
@@ -223,6 +272,7 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
     build: {
       outDir: distDir,
       emptyOutDir: true,
+      sourcemap: false,
       lib: {
         entry: entries,
         formats: ["es"],
@@ -242,66 +292,135 @@ async function buildVueEntriesPackage(pkgDir: string, sourcePkg: SourcePackageJs
     writeFileSync(resolve(distDir, primaryEntry), `${imports}\n${prev}`);
   }
 
-  runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
+  runOrThrow(
+    [
+      "bun",
+      "x",
+      "tsc",
+      "--runExternalCode",
+      "-p",
+      "tsconfig.build.json",
+      "--sourceMap",
+      "false",
+      "--declarationMap",
+      "false",
+    ],
+    pkgDir,
+  );
   normalizeDtsExtensions(distDir);
   copyPluginManifest(pkgDir, distDir);
 }
 
 async function buildAllSdks() {
-  const workspaceVersions = loadWorkspaceVersions();
-  const rootLicense = resolve(WORKSPACE_ROOT, "LICENSE");
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevViteUserNodeEnv = process.env.VITE_USER_NODE_ENV;
+  process.env.NODE_ENV = "production";
+  delete process.env.VITE_USER_NODE_ENV;
+  try {
+    const workspaceVersions = loadWorkspaceVersions();
+    const rootLicense = resolve(WORKSPACE_ROOT, "LICENSE");
 
-  for (const dir of SDK_PACKAGE_DIRS) {
-    const pkgDir = resolve(WORKSPACE_ROOT, "packages", dir);
-    const distDir = resolve(pkgDir, "dist");
-    const sourcePkg = readSourcePkg(dir);
-    rmSync(distDir, { recursive: true, force: true });
+    for (const dir of SDK_PACKAGE_DIRS) {
+      const pkgDir = resolve(WORKSPACE_ROOT, "packages", dir);
+      const distDir = resolve(pkgDir, "dist");
+      const sourcePkg = readSourcePkg(dir);
+      rmSync(distDir, { recursive: true, force: true });
 
-    if (dir === "ui") {
-      await buildUiPackage(pkgDir);
-    } else if (dir === "admin-ui") {
-      await buildAdminUiPackage(pkgDir);
-    } else if (dir === "admin-runtime") {
-      runOrThrow(["bun", "x", "tsc", "--runExternalCode", "-p", "tsconfig.build.json"], pkgDir);
-    } else if (VUE_PLUGIN_DIRS.has(dir)) {
-      await buildVueEntriesPackage(pkgDir, sourcePkg);
-      if (dir === "admin-app" && existsSync(resolve(pkgDir, "index.html"))) {
-        cpSync(resolve(pkgDir, "index.html"), resolve(distDir, "index.html"));
-      }
-    } else {
-      runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.build.json"], pkgDir);
-      if (dir === "db") {
-        cpSync(resolve(pkgDir, "migrations"), resolve(distDir, "migrations"), {
-          recursive: true,
-        });
-      } else if (dir === "web-host") {
-        runOrThrow(["bun", "x", "tsc", "-p", "tsconfig.client.build.json"], pkgDir);
-        cpSync(resolve(pkgDir, "src/styles"), resolve(distDir, "styles"), { recursive: true });
-      } else if (dir === "cli") {
-        const cliJs = resolve(distDir, "cli.js");
-        if (existsSync(cliJs)) {
-          const code = readFileSync(cliJs, "utf8");
-          if (!code.startsWith("#!")) {
-            writeFileSync(cliJs, `#!/usr/bin/env bun\n${code}`);
-          }
-          chmodSync(cliJs, 0o755);
+      if (dir === "ui") {
+        await buildUiPackage(pkgDir);
+      } else if (dir === "admin-ui") {
+        await buildAdminUiPackage(pkgDir);
+      } else if (dir === "admin-runtime") {
+        runOrThrow(
+          [
+            "bun",
+            "x",
+            "tsc",
+            "--runExternalCode",
+            "-p",
+            "tsconfig.build.json",
+            "--sourceMap",
+            "false",
+            "--declarationMap",
+            "false",
+          ],
+          pkgDir,
+        );
+      } else if (VUE_PLUGIN_DIRS.has(dir)) {
+        await buildVueEntriesPackage(pkgDir, sourcePkg);
+        if (dir === "admin-app" && existsSync(resolve(pkgDir, "index.html"))) {
+          cpSync(resolve(pkgDir, "index.html"), resolve(distDir, "index.html"));
         }
       } else {
-        copyPluginManifest(pkgDir, distDir);
+        runOrThrow(
+          [
+            "bun",
+            "x",
+            "tsc",
+            "-p",
+            "tsconfig.build.json",
+            "--sourceMap",
+            "false",
+            "--declarationMap",
+            "false",
+          ],
+          pkgDir,
+        );
+        if (dir === "db") {
+          cpSync(resolve(pkgDir, "migrations"), resolve(distDir, "migrations"), {
+            recursive: true,
+          });
+        } else if (dir === "web-host") {
+          runOrThrow(
+            [
+              "bun",
+              "x",
+              "tsc",
+              "-p",
+              "tsconfig.client.build.json",
+              "--sourceMap",
+              "false",
+              "--declarationMap",
+              "false",
+            ],
+            pkgDir,
+          );
+          cpSync(resolve(pkgDir, "src/styles"), resolve(distDir, "styles"), { recursive: true });
+        } else if (dir === "cli") {
+          const cliJs = resolve(distDir, "cli.js");
+          if (existsSync(cliJs)) {
+            const code = readFileSync(cliJs, "utf8");
+            if (!code.startsWith("#!")) {
+              writeFileSync(cliJs, `#!/usr/bin/env bun\n${code}`);
+            }
+            chmodSync(cliJs, 0o755);
+          }
+        } else {
+          copyPluginManifest(pkgDir, distDir);
+        }
       }
-    }
 
-    const publishPkg = buildPublishManifest(sourcePkg, workspaceVersions);
-    writeFileSync(resolve(distDir, "package.json"), `${JSON.stringify(publishPkg, null, 2)}\n`);
+      const publishPkg = buildPublishManifest(sourcePkg, workspaceVersions);
+      writeFileSync(resolve(distDir, "package.json"), `${JSON.stringify(publishPkg, null, 2)}\n`);
 
-    if (existsSync(rootLicense)) {
-      cpSync(rootLicense, resolve(distDir, "LICENSE"));
+      if (existsSync(rootLicense)) {
+        cpSync(rootLicense, resolve(distDir, "LICENSE"));
+      }
+      const pkgReadme = resolve(pkgDir, "README.md");
+      if (existsSync(pkgReadme)) {
+        cpSync(pkgReadme, resolve(distDir, "README.md"));
+      }
+      console.log(`Built ${publishPkg.name}@${publishPkg.version} -> packages/${dir}/dist`);
     }
-    const pkgReadme = resolve(pkgDir, "README.md");
-    if (existsSync(pkgReadme)) {
-      cpSync(pkgReadme, resolve(distDir, "README.md"));
+  } finally {
+    if (prevNodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = prevNodeEnv;
     }
-    console.log(`Built ${publishPkg.name}@${publishPkg.version} -> packages/${dir}/dist`);
+    if (prevViteUserNodeEnv !== undefined) {
+      process.env.VITE_USER_NODE_ENV = prevViteUserNodeEnv;
+    }
   }
 }
 
@@ -395,6 +514,17 @@ function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson
   }
 }
 
+function assertNoSourceMaps(dir: string, pkgName: string) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      assertNoSourceMaps(full, pkgName);
+    } else if (name.endsWith(".map")) {
+      throw new Error(`${pkgName} tarball unexpectedly contains source map: ${full}`);
+    }
+  }
+}
+
 function assertAdminAppRouterBase(adminAppDistDir: string) {
   const mainJsPath = resolve(adminAppDistDir, "main.js");
   const mainJs = readFileSync(mainJsPath, "utf8");
@@ -430,6 +560,7 @@ async function verifyAllSdks() {
       ) as PublishPackageJson;
       assertExportsResolve(pkgDest, pkg);
       assertCssSideEffectsAndImports(pkgDest, pkg);
+      assertNoSourceMaps(pkgDest, pkg.name);
     }
     const srcDbMigrations = readdirSync(resolve(WORKSPACE_ROOT, "packages/db/migrations")).filter(
       (f) => f.endsWith(".sql"),

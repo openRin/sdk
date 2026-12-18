@@ -1,4 +1,7 @@
-export const ja_admin_settings = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_settings } from "../en/admin-settings.ts";
+
+const _ja_admin_settings = {
   adminSettings: {
     migrationsTitle: "未適用のデータベースマイグレーション",
     migrationsDesc:
@@ -114,3 +117,7 @@ export const ja_admin_settings = {
     revokeToken: "トークンを取り消す",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_settings, typeof _ja_admin_settings>;
+
+export const ja_admin_settings: DictionaryShape<typeof en_admin_settings> = _ja_admin_settings;

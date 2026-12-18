@@ -270,6 +270,11 @@ export const BUNDLED_ADMIN_PLUGINS: readonly BundledAdminPluginEntry[] = [${admi
       resolve(generatedDir, "plugin-assets.json"),
       `${JSON.stringify(assetsConfig, null, 2)}\n`,
     ),
-    writeGeneratedEntrypoints(workspaceRoot, generatedDir, appConfig),
+    writeGeneratedEntrypoints(
+      workspaceRoot,
+      generatedDir,
+      appConfig,
+      pluginEntries.map((entry) => ({ id: entry.manifest.id })),
+    ),
   ]);
 }

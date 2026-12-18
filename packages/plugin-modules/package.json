@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-modules",
-  "version": "1.0.1-alpha22",
+  "version": "1.0.1-alpha23",
   "description": "Manage built-in modules, community plugins, configuration, and GitHub App deployment",
   "license": "MIT",
   "repository": {

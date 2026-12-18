@@ -1,6 +1,7 @@
 import "./styles/main.less";
 import {
   attachAdminRouter,
+  ensureAdminLocaleLoaded,
   initAdminPluginHost,
   moduleStates,
   reconcileAdminPlugins,
@@ -48,13 +49,16 @@ export function mountAdminApp(
 
   initAdminPluginHost(plugins);
   attachAdminRouter(router);
-  void reconcileAdminPlugins(moduleStates.value)
-    .catch((err) => {
+  void Promise.all([
+    reconcileAdminPlugins(moduleStates.value).catch((err) => {
       console.error("[admin] initial plugin reconcile failed:", err);
-    })
-    .finally(() => {
-      const app = createApp(App);
-      app.use(router);
-      app.mount(rootSelector);
-    });
+    }),
+    ensureAdminLocaleLoaded().catch((err) => {
+      console.error("[admin] initial locale load failed:", err);
+    }),
+  ]).finally(() => {
+    const app = createApp(App);
+    app.use(router);
+    app.mount(rootSelector);
+  });
 }

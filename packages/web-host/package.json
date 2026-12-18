@@ -1,6 +1,6 @@
 {
   "name": "@openrin/web-host",
-  "version": "1.0.1-alpha22",
+  "version": "1.0.1-alpha23",
   "description": "Shared Cloudflare Worker runtime, SSR host, edge cache, and client asset host for OpenRin applications.",
   "license": "MIT",
   "repository": {
@@ -17,7 +17,9 @@
     "**/*.less",
     "**/*.css",
     "./client/enhancer.js",
-    "./src/client/enhancer.ts"
+    "./client/enhancer-core.js",
+    "./src/client/enhancer.ts",
+    "./src/client/enhancer-core.ts"
   ],
   "type": "module",
   "main": "./src/index.ts",
@@ -32,6 +34,7 @@
     "./router": "./src/lib/router.ts",
     "./admin-html": "./src/lib/admin-html.ts",
     "./client/enhancer": "./src/client/enhancer.ts",
+    "./client/enhancer-core": "./src/client/enhancer-core.ts",
     "./client/islands-boot": "./src/client/islands-boot.ts",
     "./styles/main.less": "./src/styles/main.less",
     "./styles/web-ssr.less": "./src/styles/web-ssr.less"

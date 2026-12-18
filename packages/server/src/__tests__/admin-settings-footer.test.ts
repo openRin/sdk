@@ -156,8 +156,8 @@ describe("admin settings siteFooter API", () => {
     expect(stored.footerHtml).toContain('<a href="https://beian.miit.gov.cn/">ICP</a>');
   });
 
-  test("rejects siteFooter longer than 131072 chars with 400 VALIDATION_ERROR", async () => {
-    const { env, authHeader } = await setupTestEnv();
+  test("rejects siteFooter longer than 131072 chars with 400 VALIDATION_ERROR and preserves 131072-char raw HTML verbatim", async () => {
+    const { sqlite, env, authHeader } = await setupTestEnv();
     const api = createApiApp();
 
     const oversized = "a".repeat(131073);
@@ -173,20 +173,51 @@ describe("admin settings siteFooter API", () => {
     const body = (await res.json()) as ApiErrorResponse;
     expect(body.error.code).toBe("VALIDATION_ERROR");
 
-    // Exactly 131072 chars succeeds
+    // Exactly 131072 chars of raw HTML succeeds and is stored verbatim
+    const prefix =
+      '<style>.f{background:linear-gradient(90deg,#000,#fff)}</style><div onload="ok()">';
+    const suffix = "</div>";
+    const maxLenHtml = `${prefix}${"x".repeat(131072 - prefix.length - suffix.length)}${suffix}`;
+    expect(maxLenHtml.length).toBe(131072);
     const maxLenRes = await api.fetch(
       new Request("https://example.test/v1/admin/settings", {
         method: "PATCH",
         headers: { Authorization: authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ siteFooter: "a".repeat(131072) }),
+        body: JSON.stringify({ siteFooter: maxLenHtml }),
       }),
       env,
     );
     expect(maxLenRes.status).toBe(200);
+    const stored = readStoredFooter(sqlite);
+    expect(stored.footerMd).toBe(maxLenHtml);
+    expect(stored.footerHtml).toBe(maxLenHtml);
   });
 
   test("renderSiteFooterHtml returns empty string for blank input", () => {
     expect(renderSiteFooterHtml("")).toBe("");
     expect(renderSiteFooterHtml("   \n\t  ")).toBe("");
+  });
+
+  test("renderSiteFooterHtml renders Markdown links, emphasis, code, line breaks, and paragraphs", () => {
+    expect(
+      renderSiteFooterHtml(
+        "[京ICP备00000000号](https://beian.miit.gov.cn/) · **Powered by [Rin](https://example.com/a*b*c?x=1&y=2)**",
+      ),
+    ).toBe(
+      '<p><a href="https://beian.miit.gov.cn/">京ICP备00000000号</a> · <strong>Powered by <a href="https://example.com/a*b*c?x=1&amp;y=2">Rin</a></strong></p>',
+    );
+
+    expect(
+      renderSiteFooterHtml(
+        "Line 1 with *italic* & `**raw** <tag>`\nLine 2: [About](/about) · [HTTP](http://example.org) · [Mail](mailto:hi@example.com)\n\nSecond paragraph with 2 < 3 & 4 > 1",
+      ),
+    ).toBe(
+      '<p>Line 1 with <em>italic</em> &amp; <code>**raw** &lt;tag&gt;</code><br>Line 2: <a href="/about">About</a> · <a href="http://example.org">HTTP</a> · <a href="mailto:hi@example.com">Mail</a></p>\n<p>Second paragraph with 2 &lt; 3 &amp; 4 &gt; 1</p>',
+    );
+
+    // Disallowed link schemes are not rendered as anchor tags
+    expect(renderSiteFooterHtml("[Click](javascript:alert(1)) [Proto](//evil.test)")).toBe(
+      "<p>[Click](javascript:alert(1)) [Proto](//evil.test)</p>",
+    );
   });
 });

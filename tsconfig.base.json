@@ -11,6 +11,8 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
+    "sourceMap": false,
+    "declarationMap": false,
     "jsx": "react-jsx",
     "jsxImportSource": "@openrin/theme-sdk"
   }

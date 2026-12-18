@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { WebAssetManifest } from "@openrin/web-host/asset-manifest";
 import { build, type Manifest } from "vite";
 import type { Unstable_RawConfig } from "wrangler";
+import { stripLegacyKatexFonts, withProductionNodeEnv } from "../lib/vite-prod.ts";
 
 function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManifest {
   function entry(key: string) {
@@ -122,24 +123,37 @@ export async function buildWeb(root: string): Promise<void> {
     // Ignore missing plugin-assets.json
   }
 
-  await build({
-    root: rinDir,
-    configFile: false,
-    logLevel: "warn",
-    publicDir: false,
-    css: {
-      preprocessorMaxWorkers: 0,
-      preprocessorOptions: {
-        less: { math: "parens-division" },
+  await withProductionNodeEnv(() =>
+    build({
+      root: rinDir,
+      mode: "production",
+      configFile: false,
+      logLevel: "warn",
+      publicDir: false,
+      define: {
+        "process.env.NODE_ENV": '"production"',
       },
-    },
-    build: {
-      outDir: clientDistDir,
-      emptyOutDir: true,
-      manifest: true,
-      rollupOptions: { input: inputs },
-    },
-  });
+      oxc: {
+        jsx: { development: false },
+      },
+      resolve: {
+        dedupe: ["katex"],
+      },
+      plugins: [stripLegacyKatexFonts()],
+      css: {
+        preprocessorMaxWorkers: 0,
+        preprocessorOptions: {
+          less: { math: "parens-division" },
+        },
+      },
+      build: {
+        outDir: clientDistDir,
+        emptyOutDir: true,
+        manifest: true,
+        rollupOptions: { input: inputs },
+      },
+    }),
+  );
 
   const manifestPath = resolve(clientDistDir, ".vite/manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Manifest;
@@ -157,34 +171,43 @@ export async function buildWeb(root: string): Promise<void> {
     );
   }
 
-  await build({
-    root: rinDir,
-    configFile: false,
-    logLevel: "warn",
-    publicDir: false,
-    define: { __RIN_ASSET_MANIFEST__: JSON.stringify(prodManifest) },
-    ssr: {
-      target: "webworker",
-      noExternal: true,
-      resolve: { conditions: ["workerd", "worker", "browser", "module", "import"] },
-    },
-    build: {
-      ssr: resolve(rinDir, "generated/worker-entry.ts"),
-      outDir: serverDistDir,
-      emptyOutDir: true,
-      minify: true,
-      target: "es2022",
-      rollupOptions: {
-        external: [/^cloudflare:/, /^node:/],
-        output: {
-          format: "es",
-          codeSplitting: true,
-          entryFileNames: "index.js",
-          chunkFileNames: "chunks/[name]-[hash].js",
+  await withProductionNodeEnv(() =>
+    build({
+      root: rinDir,
+      mode: "production",
+      configFile: false,
+      logLevel: "warn",
+      publicDir: false,
+      define: {
+        __RIN_ASSET_MANIFEST__: JSON.stringify(prodManifest),
+        "process.env.NODE_ENV": '"production"',
+      },
+      oxc: {
+        jsx: { development: false },
+      },
+      ssr: {
+        target: "webworker",
+        noExternal: true,
+        resolve: { conditions: ["workerd", "worker", "browser", "module", "import"] },
+      },
+      build: {
+        ssr: resolve(rinDir, "generated/worker-entry.ts"),
+        outDir: serverDistDir,
+        emptyOutDir: true,
+        minify: true,
+        target: "es2022",
+        rollupOptions: {
+          external: [/^cloudflare:/, /^node:/],
+          output: {
+            format: "es",
+            codeSplitting: true,
+            entryFileNames: "index.js",
+            chunkFileNames: "chunks/[name]-[hash].js",
+          },
         },
       },
-    },
-  });
+    }),
+  );
 
   await writeWranglerConfig(root, serverDistDir);
 }

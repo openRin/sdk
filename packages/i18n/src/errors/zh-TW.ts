@@ -1,7 +1,7 @@
 import type { AssertExactFlatKeys } from "../types.ts";
-import type { EN_SERVER_ERRORS } from "./en.ts";
+import type { CoreServerErrorKey, EN_SERVER_ERRORS } from "./en.ts";
 
-export const ZH_TW_SERVER_ERRORS = {
+const _ZH_TW_SERVER_ERRORS = {
   "common.internalError": "伺服器內部錯誤",
   "common.endpointNotFound": "API 端點不存在",
   "common.requestFailed": "請求失敗（{{status}}）",
@@ -72,4 +72,7 @@ export const ZH_TW_SERVER_ERRORS = {
   "media.storageNotConfigured": "未設定媒體儲存：請在 Cloudflare 主控台綁定 R2 或在設定中設定 S3",
 } as const;
 
-type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof ZH_TW_SERVER_ERRORS>;
+type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof _ZH_TW_SERVER_ERRORS>;
+
+export const ZH_TW_SERVER_ERRORS: Readonly<Record<CoreServerErrorKey, string>> =
+  _ZH_TW_SERVER_ERRORS;

@@ -1,6 +1,8 @@
 import { relative, resolve } from "node:path";
 import type { RinAppConfig } from "../config.ts";
 
+const PROSE_PLUGIN_IDS = new Set(["entries", "moments", "comments"]);
+
 function toImportPath(fromDir: string, targetPath: string): string {
   const rel = relative(fromDir, targetPath).replaceAll("\\", "/");
   return rel.startsWith(".") ? rel : `./${rel}`;
@@ -10,6 +12,7 @@ export async function writeGeneratedEntrypoints(
   workspaceRoot: string,
   generatedDir: string,
   appConfig: RinAppConfig,
+  bundledPlugins: readonly { readonly id: string }[] = [],
 ): Promise<void> {
   const title = appConfig.adminTitle ?? "Rin Admin";
   const adminIndexHtml = `<!doctype html>
@@ -82,6 +85,12 @@ export default createWorkerHandler({
 ${hooksSpread}});
 `;
 
+  const enableProse =
+    appConfig.proseEnhancer ?? bundledPlugins.some((p) => PROSE_PLUGIN_IDS.has(p.id));
+  const enhancerImport = enableProse
+    ? "@openrin/web-host/client/enhancer"
+    : "@openrin/web-host/client/enhancer-core";
+
   await Promise.all([
     Bun.write(resolve(generatedDir, "admin-index.html"), adminIndexHtml),
     Bun.write(resolve(generatedDir, "admin-entry.ts"), adminEntryTs),
@@ -91,9 +100,6 @@ ${hooksSpread}});
       resolve(generatedDir, "main.less"),
       '@import "@openrin/web-host/styles/main.less";\n',
     ),
-    Bun.write(
-      resolve(generatedDir, "enhancer.ts"),
-      'import "@openrin/web-host/client/enhancer";\n',
-    ),
+    Bun.write(resolve(generatedDir, "enhancer.ts"), `import ${JSON.stringify(enhancerImport)};\n`),
   ]);
 }

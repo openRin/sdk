@@ -1,4 +1,7 @@
-export const ja_public = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_public } from "../en/public.ts";
+
+const _ja_public = {
   nav: {
     home: "ホーム",
     admin: "管理画面",
@@ -33,4 +36,23 @@ export const ja_public = {
     createSite: "セットアップ完了",
     creating: "初期化中...",
   },
+  common: {
+    loading: "読み込み中...",
+    error: "エラーが発生しました",
+    darkMode: "ダークモード",
+    lightMode: "ライトモード",
+    language: "言語",
+    cancel: "キャンセル",
+    copy: "コピー",
+    copied: "コピー完了",
+    copyFailed: "コピーに失敗しました。手動でコピーしてください",
+    openMenu: "メニューを開く",
+    closeMenu: "メニューを閉じる",
+    confirm: "確認",
+    openInNewTab: "新しいタブで開く",
+  },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_public, typeof _ja_public>;
+
+export const ja_public: DictionaryShape<typeof en_public> = _ja_public;

@@ -1,5 +1,4 @@
 import type { ApiErrorResponse } from "@openrin/contracts";
-import { translateServerError } from "@openrin/i18n/errors";
 import { type CacheFetchResult, cachedFetch, invalidateCache } from "./cache.ts";
 import { getAdminLocale } from "./i18n.ts";
 
@@ -70,11 +69,15 @@ export async function apiRequestWithMeta<T>(
     } catch {
       payload = null;
     }
+    let message = payload?.error?.message;
+    if (!message) {
+      const { translateServerError } = await import("@openrin/i18n/errors");
+      message = translateServerError(locale, "common.requestFailed", { status: response.status });
+    }
     throw new ApiClientError(
       response.status,
       payload?.error?.code ?? "INTERNAL_ERROR",
-      payload?.error?.message ??
-        translateServerError(locale, "common.requestFailed", { status: response.status }),
+      message,
       payload?.error?.messageKey,
     );
   }

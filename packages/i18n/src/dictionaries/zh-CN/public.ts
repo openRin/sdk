@@ -1,4 +1,7 @@
-export const zh_CN_public = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_public } from "../en/public.ts";
+
+const _zh_CN_public = {
   nav: {
     home: "首页",
     admin: "管理后台",
@@ -33,4 +36,23 @@ export const zh_CN_public = {
     createSite: "完成初始化",
     creating: "初始化中...",
   },
+  common: {
+    loading: "加载中...",
+    error: "发生错误",
+    darkMode: "深色模式",
+    lightMode: "浅色模式",
+    language: "语言",
+    cancel: "取消",
+    copy: "复制",
+    copied: "已复制",
+    copyFailed: "复制失败，请手动复制",
+    openMenu: "打开菜单",
+    closeMenu: "关闭菜单",
+    confirm: "确认",
+    openInNewTab: "在新标签页打开",
+  },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_public, typeof _zh_CN_public>;
+
+export const zh_CN_public: DictionaryShape<typeof en_public> = _zh_CN_public;

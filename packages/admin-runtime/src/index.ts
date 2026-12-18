@@ -45,6 +45,7 @@ export {
 export {
   type AdminTranslateFn,
   type AdminTranslationKey,
+  ensureAdminLocaleLoaded,
   getAdminLocale,
   setAdminLocale,
   useAdminI18n,

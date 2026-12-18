@@ -1,4 +1,7 @@
-export const zh_TW_admin_access = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_access } from "../en/admin-access.ts";
+
+const _zh_TW_admin_access = {
   adminThemes: {
     manageCommunity: "管理社群外掛與主題",
     title: "主題外觀",
@@ -140,3 +143,7 @@ export const zh_TW_admin_access = {
     uploaded: "圖片已上傳",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_access, typeof _zh_TW_admin_access>;
+
+export const zh_TW_admin_access: DictionaryShape<typeof en_admin_access> = _zh_TW_admin_access;

@@ -1,4 +1,7 @@
-export const ja_admin_ops = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_ops } from "../en/admin-ops.ts";
+
+const _ja_admin_ops = {
   adminModules: {
     saved: "モジュール設定を保存しました",
     mod_auth: "認証・ユーザー",
@@ -136,3 +139,7 @@ export const ja_admin_ops = {
     runFailure: "失敗",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_ops, typeof _ja_admin_ops>;
+
+export const ja_admin_ops: DictionaryShape<typeof en_admin_ops> = _ja_admin_ops;

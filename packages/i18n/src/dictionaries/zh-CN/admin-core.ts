@@ -1,4 +1,7 @@
-export const zh_CN_admin_core = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_core } from "../en/admin-core.ts";
+
+const _zh_CN_admin_core = {
   admin: {
     dashboard: "概览",
     modules: "功能模块",
@@ -14,22 +17,13 @@ export const zh_CN_admin_core = {
     publicSite: "访问站点",
   },
   common: {
-    loading: "加载中...",
-    error: "发生错误",
-    darkMode: "深色模式",
-    lightMode: "浅色模式",
-    language: "语言",
     save: "保存",
     saving: "保存中...",
-    cancel: "取消",
     create: "新建",
     add: "添加",
     edit: "编辑",
     delete: "删除",
     refresh: "刷新",
-    copy: "复制",
-    copied: "已复制",
-    copyFailed: "复制失败，请手动复制",
     all: "全部",
     enable: "启用",
     disable: "停用",
@@ -38,10 +32,6 @@ export const zh_CN_admin_core = {
     status: "状态",
     type: "类型",
     moreActions: "更多操作",
-    openMenu: "打开菜单",
-    closeMenu: "关闭菜单",
-    confirm: "确认",
-    openInNewTab: "在新标签页打开",
   },
   adminDashboard: {
     healthy: "正常",
@@ -78,3 +68,7 @@ export const zh_CN_admin_core = {
     selectItem: "选择 {{label}}",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_core, typeof _zh_CN_admin_core>;
+
+export const zh_CN_admin_core: DictionaryShape<typeof en_admin_core> = _zh_CN_admin_core;

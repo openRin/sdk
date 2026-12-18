@@ -1,4 +1,7 @@
-export const zh_CN_admin_settings = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_settings } from "../en/admin-settings.ts";
+
+const _zh_CN_admin_settings = {
   adminSettings: {
     migrationsTitle: "发现待应用的数据库迁移",
     migrationsDesc:
@@ -110,3 +113,8 @@ export const zh_CN_admin_settings = {
     revokeToken: "撤销令牌",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_settings, typeof _zh_CN_admin_settings>;
+
+export const zh_CN_admin_settings: DictionaryShape<typeof en_admin_settings> =
+  _zh_CN_admin_settings;

@@ -1,7 +1,7 @@
 import type { AssertExactFlatKeys } from "../types.ts";
-import type { EN_SERVER_ERRORS } from "./en.ts";
+import type { CoreServerErrorKey, EN_SERVER_ERRORS } from "./en.ts";
 
-export const JA_SERVER_ERRORS = {
+const _JA_SERVER_ERRORS = {
   "common.internalError": "サーバー内部エラーが発生しました",
   "common.endpointNotFound": "API エンドポイントが見つかりません",
   "common.requestFailed": "リクエストに失敗しました（{{status}}）",
@@ -76,4 +76,6 @@ export const JA_SERVER_ERRORS = {
     "メディアストレージが未設定です。Cloudflare ダッシュボードで R2 をバインドするか、設定で S3 を構成してください",
 } as const;
 
-type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof JA_SERVER_ERRORS>;
+type _AssertParity = AssertExactFlatKeys<typeof EN_SERVER_ERRORS, typeof _JA_SERVER_ERRORS>;
+
+export const JA_SERVER_ERRORS: Readonly<Record<CoreServerErrorKey, string>> = _JA_SERVER_ERRORS;

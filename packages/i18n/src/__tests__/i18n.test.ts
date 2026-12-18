@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { SUPPORTED_LOCALES } from "@openrin/contracts";
+import { loadTranslator, loadTryTranslator } from "../async.ts";
 import {
   buildLocalizedPath,
   createTranslator,
@@ -9,6 +10,7 @@ import {
   resolveLocaleFromPath,
   tryTranslate,
 } from "../index.ts";
+import { loadPublicTranslator } from "../public.ts";
 
 describe("@openrin/i18n", () => {
   test("all dictionaries share identical top-level and nested keys", () => {
@@ -84,5 +86,38 @@ describe("@openrin/i18n", () => {
     expect(buildLocalizedPath("/post/hello", "en", "zh-CN")).toBe("/en/post/hello");
     expect(buildLocalizedPath("/post/hello", "zh-TW", "en")).toBe("/zh-tw/post/hello");
     expect(normalizeLocaleTag("zh-tw")).toBe("zh-TW");
+  });
+
+  test("loadPublicTranslator loads public + SSR common keys and custom registrations without admin strings", async () => {
+    registerTranslations("en", { blogCustom: { label: "Blog {{tag}}" } });
+    registerTranslations("zh-CN", { blogCustom: { label: "博客 {{tag}}" } });
+
+    const tEn = await loadPublicTranslator("en");
+    expect(tEn("nav.home")).toBe("Home");
+    expect(tEn("common.language")).toBe("Language");
+    expect(tEn("common.darkMode")).toBe("Dark mode");
+    expect(tEn("common.cancel")).toBe("Cancel");
+    expect(tEn("common.copy")).toBe("Copy");
+    expect(tEn("entry.pageInfo", { page: 1, totalPages: 3 })).toBe("Page 1 of 3");
+    expect(tEn("blogCustom.label" as never, { tag: "Edge" })).toBe("Blog Edge");
+    // Admin-only keys are intentionally omitted from the public SSR bundle.
+    expect(tEn("admin.dashboard")).toBe("admin.dashboard");
+
+    const tJa = await loadPublicTranslator("ja");
+    expect(tJa("nav.home")).toBe("ホーム");
+    expect(tJa("common.language")).toBe("言語");
+    expect(tJa("blogCustom.label" as never, { tag: "Edge" })).toBe("博客 Edge");
+  });
+
+  test("loadTryTranslator and loadTranslator resolve full dictionaries lazily", async () => {
+    const tryEn = await loadTryTranslator("en");
+    expect(tryEn("admin.dashboard")).toBe("Dashboard");
+    expect(tryEn("common.save")).toBe("Save");
+    expect(tryEn("common.language")).toBe("Language");
+    expect(tryEn("missing.key")).toBeUndefined();
+
+    const tZhTw = await loadTranslator("zh-TW");
+    expect(tZhTw("admin.dashboard")).toBe("概覽");
+    expect(tZhTw("common.cancel")).toBe("取消");
   });
 });

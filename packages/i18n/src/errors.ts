@@ -17,7 +17,10 @@ export type { CoreServerErrorKey } from "./errors/en.ts";
 export type { ServerErrorKey, ServerErrorKeyRegistry };
 export { matchLocaleTag, registerServerErrors, resolveRequestLocale };
 
-export const SERVER_ERROR_MESSAGES: Record<SupportedLocale, Record<CoreServerErrorKey, string>> = {
+export const SERVER_ERROR_MESSAGES: Record<
+  SupportedLocale,
+  Readonly<Record<CoreServerErrorKey, string>>
+> = {
   en: EN_SERVER_ERRORS,
   "zh-CN": ZH_CN_SERVER_ERRORS,
   "zh-TW": ZH_TW_SERVER_ERRORS,

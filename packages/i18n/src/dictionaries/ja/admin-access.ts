@@ -1,4 +1,7 @@
-export const ja_admin_access = {
+import type { AssertExactDictionary, DictionaryShape } from "../../types.ts";
+import type { en_admin_access } from "../en/admin-access.ts";
+
+const _ja_admin_access = {
   adminThemes: {
     manageCommunity: "コミュニティプラグイン・テーマを管理",
     title: "テーマ",
@@ -145,3 +148,7 @@ export const ja_admin_access = {
     uploaded: "画像をアップロードしました",
   },
 } as const;
+
+type _AssertParity = AssertExactDictionary<typeof en_admin_access, typeof _ja_admin_access>;
+
+export const ja_admin_access: DictionaryShape<typeof en_admin_access> = _ja_admin_access;
