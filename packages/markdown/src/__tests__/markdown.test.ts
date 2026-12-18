@@ -8,6 +8,7 @@ import {
   extractImagesFromMarkdown,
   extractPlainText,
   joinMarkdownBlocks,
+  RENDER_VERSION,
   renderMarkdownEdgeFallback,
   sanitizeRenderedHtml,
   splitMarkdownBlocks,
@@ -490,5 +491,69 @@ describe("@openrin/markdown", () => {
     const syncAllowed = renderMarkdownEdgeSync(md, { allowStyleBlocks: true });
     expect(syncAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
     expect(syncAllowed.plainText).toBe("Hello Body text");
+  });
+
+  test("bumps RENDER_VERSION to 4 and preserves rich UI-mockup inline HTML + expanded safe CSS while blocking XSS", async () => {
+    expect(RENDER_VERSION).toBe(4);
+
+    const richUiMockup = [
+      '<div style="display: inline-flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; justify-self: center; flex-basis: 120px; order: 2; grid-column: 1 / -1; grid-row: span 2; word-break: break-word; overflow-wrap: anywhere; text-overflow: ellipsis; text-indent: 1em; list-style: none; border-collapse: collapse; visibility: visible; pointer-events: none; user-select: none; position: fixed">',
+      '<button type="button" onclick="alert(1)" style="background: #2da44e; color: #fff; border-radius: 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; user-select: none;">Deploy</button>',
+      '<span style="background: url(https://evil.test/x.png); color: red">url-blocked</span>',
+      '<span style="width: expression(alert(1))">expr-blocked</span>',
+      '<span style="behavior: url(xss.htc); -moz-binding: url(x.xml)">legacy-blocked</span>',
+      "<script>alert('xss')</script>",
+      "</div>",
+    ].join("");
+
+    const edgeCompiled = await renderMarkdownEdgeFallback(richUiMockup);
+    const browserCompiled = await renderMarkdownBrowser(richUiMockup);
+    const syncCompiled = renderMarkdownEdgeSync(richUiMockup);
+
+    expect(edgeCompiled.renderVersion).toBe(4);
+    expect(browserCompiled.renderVersion).toBe(4);
+    expect(syncCompiled.renderVersion).toBe(4);
+
+    const outputs = [
+      await sanitizeRenderedHtml(richUiMockup),
+      sanitizeRenderedHtmlBrowser(richUiMockup),
+      edgeCompiled.renderedHtml,
+      browserCompiled.renderedHtml,
+      syncCompiled.renderedHtml,
+    ];
+
+    for (const out of outputs) {
+      expect(out).toContain("background: #2da44e");
+      expect(out).toContain("color: #fff");
+      expect(out).toContain("border-radius: 6px");
+      expect(out).toContain("display: inline-flex");
+      expect(out).toContain("flex-direction: column");
+      expect(out).toContain("align-items: center");
+      expect(out).toContain("justify-content: space-between");
+      expect(out).toContain("gap: 8px");
+      expect(out).toContain("user-select: none");
+      expect(out).toContain("pointer-events: none");
+      expect(out).toContain("word-break: break-word");
+      expect(out).toContain("overflow-wrap: anywhere");
+      expect(out).toContain("text-overflow: ellipsis");
+      expect(out).toContain("align-self: stretch");
+      expect(out).toContain("justify-self: center");
+      expect(out).toContain("flex-basis: 120px");
+      expect(out).toContain("order: 2");
+      expect(out).toContain("grid-column: 1 / -1");
+      expect(out).toContain("grid-row: span 2");
+      expect(out).toContain("list-style: none");
+      expect(out).toContain("border-collapse: collapse");
+      expect(out).toContain("text-indent: 1em");
+      expect(out).toContain("visibility: visible");
+
+      expect(out).not.toContain("<script");
+      expect(out).not.toContain("onclick");
+      expect(out).not.toContain("url(");
+      expect(out).not.toContain("expression(");
+      expect(out).not.toContain("behavior:");
+      expect(out).not.toContain("-moz-binding");
+      expect(out).not.toContain("position:");
+    }
   });
 });

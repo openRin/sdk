@@ -6,8 +6,9 @@ import type { EntryFeatures, RenderMode, TocItem } from "@openrin/contracts";
  * - v1: Initial Markdown HTML render
  * - v2: Callout cards and syntax highlighting
  * - v3: Self-closing callout SVG fix and main-aligned callout markup
+ * - v4: #616 rich HTML/CSS/SVG + optional <style> sanitizer upgrade
  */
-export const RENDER_VERSION = 3;
+export const RENDER_VERSION = 4;
 
 export interface CompiledMarkdownResult {
   renderedHtml: string;
