@@ -1,4 +1,4 @@
-import type { StoredStorageConfig } from "../settings-store.ts";
+import type { StoredStorageConfig } from "../infra/settings-store.ts";
 
 const ACTIVE_CONTENT_TYPES = new Set([
   "text/html",

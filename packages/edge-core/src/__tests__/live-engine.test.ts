@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { LiveEngineService } from "../live-engine.ts";
+import { LiveEngineService } from "../live/live-engine.ts";
 
 describe("LiveEngineService (<cf-live>)", () => {
   it("serves boot script, sanitizes Mode A fragments, and handles disabled fragments gracefully", async () => {

@@ -4,9 +4,9 @@ import {
   detectCloudflareBindings,
   normalizePrimaryD1Env,
   resolveMirrorBucket,
-} from "../cf-bindings.ts";
+} from "../bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "../env.ts";
-import { Router } from "../router.ts";
+import { Router } from "../host/router.ts";
 
 async function buildHealthPayload(
   db: D1Database | null | undefined,

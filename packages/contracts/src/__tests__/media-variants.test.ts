@@ -11,7 +11,7 @@ import {
   resolveImageSource,
   rewriteResponsiveImagesInHtml,
   selectTargetPresetsForDimensions,
-} from "../media-variants.ts";
+} from "../media/media-variants.ts";
 
 describe("media-variants helpers", () => {
   test("buildVariantStorageKey and pickPresetForWidth", () => {

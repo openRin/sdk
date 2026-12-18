@@ -1,5 +1,10 @@
 import type { ServerEnv } from "../env.ts";
-import { getCookie, type MiddlewareHandler, type RouterContext, setCookie } from "../router.ts";
+import {
+  getCookie,
+  type MiddlewareHandler,
+  type RouterContext,
+  setCookie,
+} from "../host/router.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
 export const D1_BOOKMARK_COOKIE = "rin_d1_bm";

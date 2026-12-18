@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import type { StoredStorageConfig } from "../settings-store.ts";
+import type { StoredStorageConfig } from "../infra/settings-store.ts";
 import { encodeStorageKey, normalizeHttpUrl } from "./headers.ts";
 
 const encoder = new TextEncoder();

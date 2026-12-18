@@ -1,0 +1,162 @@
+# 通知中心
+
+`@openrin/plugin-notifications`（插件 ID：`notifications`）是 OpenRin 的统一异步通知分发中心。它内置 Webhook、Resend 邮件与 Cloudflare Email Sending 三个投递渠道，支持模板渲染、基于 Cloudflare Queue 的异步消费与自动扇出（Fan-out），并允许任何插件注册自定义通知事件与第三方投递渠道（如 Telegram、Discord、Slack、飞书等）。
+
+## 用途与启用时机
+
+- **何时启用**：当业务事件（新评论、新告警、表单提交、账号审核等）需要通过邮件、Webhook 或聊天机器人通知管理员或团队成员时启用。
+- **锁定状态**：可选插件（`"locked": false`，`"defaultEnabled": true`）；禁用后可随时重新启用或彻底清理 `notification_channels` 表。
+
+## 清单与能力
+
+| 字段 | 值 |
+| :--- | :--- |
+| **Plugin ID** | `notifications` |
+| **Package** | `@openrin/plugin-notifications` |
+| **目标入口** | `server`: `./src/server.ts`，`admin`: `./src/admin.ts`，`migrations`: `./src/migrations.ts` |
+| **声明路由（`serverCapabilities.routes`）** | `/v1/admin/notifications` |
+| **订阅事件（`serverCapabilities.events`）** | `admin:settings-sections`（兼容旧版 `webhook` 设置段） |
+| **能力服务（`serverCapabilities.services`）** | `["queue", "notifier"]` |
+| **注入依赖（`inject`）** | 必选：`router`、`notifier`；可选：`queue` |
+| **声明表（`ownedTables`）** | `["notification_channels"]` |
+
+### 内置通知渠道（Providers）
+
+| Provider ID | 类别 | 配置字段（Schema） | 说明 |
+| :--- | :--- | :--- | :--- |
+| `webhook` | `webhook` | `url`（必填）、`secret`（secret）、`headersJson` | 发送 HTTP POST JSON（超时 8 秒），附带 `X-Rin-Event`；配置 `secret` 时附加 `X-Rin-Signature: sha256=<hmac>` |
+| `email-resend` | `email` | `apiKey`（secret，必填）、`from`（必填）、`to`（多邮箱）、`replyTo` | 调用 Resend HTTP API 发送 HTML + 纯文本邮件 |
+| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`）；未绑定时自动回退至 Cloudflare Email Sending REST API |
+
+### 内置事件与队列任务
+
+- **内置事件**：`test.ping`（测试通知，变量 `siteName`、`title`、`content`、`url`）。
+- **队列任务**：
+  - `notifications:dispatch`（以及兼容旧任务名 `webhook`）：加载所有启用的匹配渠道；当匹配渠道数超过 `5` 且存在 `TASK_QUEUE` 绑定时，自动通过 `sendBatch` 扇出为逐条 `notifications:send-channel` 任务，否则并发投递并批量回写每个渠道的 `last_status`、`last_error`、`last_sent_at`。
+  - `notifications:send-channel`：按 `channelId` 执行单渠道投递。
+  - 若尚无启用的 `webhook` 渠道但配置了旧版 `SETTING_KEYS.WEBHOOK_CONFIG`，会自动兼容派发旧 Webhook。
+
+### 服务端 API 路由（`/v1/admin/notifications`）
+
+所有接口均要求 `requirePermission("site:manage")` 与 `cacheScopeMiddleware("none")`：
+
+| 方法与路径 | 说明 |
+| :--- | :--- |
+| `GET /v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events` |
+| `GET /v1/admin/notifications/channels` | 列出所有通知渠道（`secret` 类型字段自动脱敏，以 `setSecrets` 标记已配置的密钥键名） |
+| `POST /v1/admin/notifications/channels` | 新建通知渠道 |
+| `PUT /v1/admin/notifications/channels/:id` | 更新渠道配置（留空的 `secret` 字段自动保留原值） |
+| `PATCH /v1/admin/notifications/channels/:id/toggle` | 快速启停渠道 |
+| `DELETE /v1/admin/notifications/channels/:id` | 删除渠道 |
+| `POST /v1/admin/notifications/channels/:id/test` | 使用目标事件的 `samplePayload` 立即测试投递（允许测试已禁用渠道） |
+
+## 数据库表与迁移
+
+迁移文件 `src/migrations.ts`（`0001_init_notifications.sql`）创建单表：
+
+- **`notification_channels`**：`id`, `name`, `provider_id`, `enabled`, `events_json`（默认 `'["*"]'`）, `config_json`, `templates_json`, `last_status`, `last_error`, `last_sent_at`, `created_at`, `updated_at`，以及 `provider_id`、`enabled` 两个索引。
+
+## 后台界面、路由与导航贡献
+
+- **路由 & 导航**：注册 `/notifications`（路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、模板定制与一键测试发送。
+
+## 其他插件如何扩展或集成
+
+### 1. 注册自定义业务事件并触发通知
+
+```ts
+import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+
+export default defineServerPlugin({
+  id: "incidents",
+  inject: { required: ["router"], optional: ["notifier"] },
+  apply(ctx) {
+    ctx.inject(["notifier"], (nCtx) => {
+      const notifier = nCtx.require("notifier");
+      const disposer = notifier.registerEvent?.({
+        id: "incident.created",
+        name: "Incident Created",
+        i18n: {
+          "zh-CN": { name: "新建故障告警", description: "当服务监测触发故障时发送通知" },
+        },
+        variables: ["siteName", "service", "severity", "url"],
+        samplePayload: { service: "API Gateway", severity: "critical" },
+        defaultTemplate: {
+          subject: "[{{siteName}}] Incident: {{service}}",
+          body: "Service {{service}} reported {{severity}} status.",
+        },
+      });
+      if (disposer) nCtx.onDispose(disposer);
+    });
+
+    // 在业务逻辑中异步触发通知：
+    // await ctx.service("notifier")?.notify("incident.created", { service: "API", severity: "critical" });
+  },
+});
+```
+
+> 在你的插件 `rin-plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，可确保管理后台打开通知中心时能够列出你的自定义事件与渠道。
+
+### 2. 注册第三方通知渠道（例如 Telegram / Slack）
+
+```ts
+import { defineServerPlugin, type NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
+
+const slackProvider: NotificationProviderDefinition = {
+  id: "chat-slack",
+  name: "Slack Incoming Webhook",
+  category: "chat",
+  supportsSubject: false,
+  supportsHtml: false,
+  configSchema: [
+    { key: "webhookUrl", label: "Incoming Webhook URL", type: "secret", required: true },
+  ],
+  async send(ctx) {
+    const url = String(ctx.channelConfig.webhookUrl ?? "").trim();
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `${ctx.rendered.subject}\n${ctx.rendered.text}` }),
+    });
+    return res.ok ? { ok: true, status: res.status } : { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  },
+};
+
+export default defineServerPlugin({
+  id: "notify-slack",
+  inject: { required: ["notifier"] },
+  apply(ctx) {
+    const disposer = ctx.require("notifier").registerProvider?.(slackProvider);
+    if (disposer) ctx.onDispose(disposer);
+  },
+});
+```
+
+## 源码目录结构
+
+```text
+packages/plugin-notifications/
+├── package.json
+├── rin-plugin.json
+└── src/
+    ├── server.ts                       # 注册内置 Providers/Events、路由、Queue 任务与兼容设置段
+    ├── admin.ts                        # 注册 /notifications 后台页面与导航项
+    ├── migrations.ts                   # 0001_init_notifications.sql（notification_channels）
+    ├── providers/
+    │   ├── webhook.ts                  # Webhook + HMAC-SHA256 签名渠道
+    │   ├── resend.ts                   # Resend 邮件渠道
+    │   └── cloudflare-email.ts         # Cloudflare send_email 绑定 / REST 回退渠道
+    ├── server/
+    │   ├── dispatcher.ts               # 渠道匹配、扇出（>5 渠道）与投递状态批写
+    │   ├── events.ts                   # 内置 test.ping 事件定义
+    │   ├── routes.ts                   # /v1/admin/notifications REST API
+    │   ├── templates.ts                # 模板变量替换与 HTML/纯文本/JSON 渲染
+    │   └── webhook.ts                  # 旧版 webhook.config 兼容派发器
+    └── admin/
+        ├── api.ts
+        ├── ChannelDriverFields.vue
+        ├── ChannelEditorDialog.vue
+        ├── NotificationsPage.vue
+        ├── notifications.less
+        └── use-channel-editor.ts
+```

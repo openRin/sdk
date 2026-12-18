@@ -1,0 +1,147 @@
+import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
+import type { EdgeD1Driver } from "../drivers/d1-driver.ts";
+import type { D1ResourceSourceConfig } from "./resource-d1.ts";
+
+export interface ResourceListQuery {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly q?: string;
+  readonly sort?: string;
+  readonly dir?: "asc" | "desc";
+  readonly filters: Record<string, string>;
+}
+
+export interface ResourceColumnSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly type?: "text" | "badge" | "date" | "boolean" | "url" | "number";
+  readonly badgeTones?: Record<string, "success" | "warning" | "danger" | "muted" | "accent">;
+  readonly sortable?: boolean;
+  readonly searchable?: boolean;
+  readonly width?: string;
+}
+
+export interface ResourceFilterSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+}
+
+export interface ResourceActionSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly scope: "row" | "batch" | "both";
+  readonly tone?: "default" | "danger";
+  readonly confirm?: string;
+  readonly handler: (ctx: {
+    ids: readonly string[];
+    db: EdgeD1Driver;
+  }) => Promise<{ updated?: number; message?: string } | undefined>;
+  readonly invalidateTags?: readonly string[] | ((ids: readonly string[]) => readonly string[]);
+}
+
+export type ResourceSourceSpec<TRow extends Record<string, unknown> = Record<string, unknown>> =
+  | D1ResourceSourceConfig
+  | {
+      readonly kind: "adapter";
+      readonly list: (q: ResourceListQuery) => Promise<{ items: TRow[]; total: number }>;
+      readonly get?: (id: string) => Promise<TRow | null>;
+      readonly create?: (data: Record<string, unknown>) => Promise<TRow>;
+      readonly update?: (id: string, data: Record<string, unknown>) => Promise<TRow | null>;
+      readonly remove?: (id: string) => Promise<boolean | undefined>;
+    };
+
+export interface AdminResourceSpec<TRow extends Record<string, unknown> = Record<string, unknown>> {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string;
+  readonly navOrder?: number;
+  readonly permission: string;
+  readonly source: ResourceSourceSpec<TRow>;
+  readonly columns: readonly ResourceColumnSpec[];
+  readonly filters?: readonly ResourceFilterSpec[];
+  readonly form?: {
+    readonly create?: boolean;
+    readonly edit?: boolean;
+    readonly delete?: boolean;
+    readonly fields: PluginConfigSchema;
+  };
+  readonly actions?: readonly ResourceActionSpec[];
+  readonly invalidateTags?: readonly string[] | ((row: Partial<TRow>) => readonly string[]);
+}
+
+export interface ResourceUiManifest {
+  readonly pluginId: string;
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string;
+  readonly navOrder: number;
+  readonly permission: string;
+  readonly primaryKey: string;
+  readonly columns: readonly ResourceColumnSpec[];
+  readonly filters: readonly ResourceFilterSpec[];
+  readonly form?: {
+    readonly create: boolean;
+    readonly edit: boolean;
+    readonly delete: boolean;
+    readonly fields: unknown[];
+  };
+  readonly actions: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly scope: "row" | "batch" | "both";
+    readonly tone?: "default" | "danger";
+    readonly confirm?: string;
+  }>;
+}
+
+export interface RegisteredResource {
+  readonly pluginId: string;
+  readonly spec: AdminResourceSpec<Record<string, unknown>>;
+  readonly allowedSelectCols: readonly string[];
+  readonly searchableCols: readonly string[];
+  readonly allowedFilterCols: ReadonlySet<string>;
+  readonly allowedWriteCols: ReadonlySet<string>;
+  readonly actionsById: ReadonlyMap<string, ResourceActionSpec>;
+}
+
+export function collectFormKeys(fields: PluginConfigSchema): Set<string> {
+  const keys = new Set<string>();
+  for (const field of fields) {
+    if (field.type === "group") {
+      for (const child of collectFormKeys(field.fields)) keys.add(child);
+    } else {
+      keys.add(field.key);
+    }
+  }
+  return keys;
+}
+
+export function parseResourceListQuery(
+  query: (name: string) => string | undefined,
+  filterSpecs: readonly ResourceFilterSpec[] = [],
+): ResourceListQuery {
+  const page = Math.max(1, Number(query("page") ?? "1") || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(query("pageSize") ?? "20") || 20));
+  const q = query("q")?.trim() || undefined;
+  const sort = query("sort")?.trim() || undefined;
+  const dirParam = query("dir");
+  const dir = dirParam === "asc" || dirParam === "desc" ? dirParam : undefined;
+  const filters: Record<string, string> = {};
+  for (const f of filterSpecs) {
+    const val = query(`filter[${f.key}]`) ?? query(f.key);
+    if (val !== undefined && val !== "") filters[f.key] = val;
+  }
+  return { page, pageSize, q, sort, dir, filters };
+}
+
+export function filterAllowedBody(
+  rawBody: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rawBody)) {
+    if (allowedKeys.has(k)) filtered[k] = v;
+  }
+  return filtered;
+}

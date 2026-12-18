@@ -1,0 +1,268 @@
+import type {
+  LocalizedMetaMap,
+  MiddlewareHandler,
+  Permission,
+  RinD1Database,
+  Role,
+  Router,
+  SupportedLocale,
+  UserDTO,
+} from "@openrin/contracts";
+import type { PluginConfigField, PluginConfigSchema } from "../schema.ts";
+import type { Disposer, InjectSpec, PluginDefinition, PluginRuntimeContext } from "../types.ts";
+
+export type { PluginConfigField, PluginConfigSchema, PluginRuntimeContext };
+
+export interface PluginMigration {
+  readonly name: string;
+  readonly sql: string;
+  readonly ownedTables?: readonly string[];
+}
+
+export interface PluginKvStore {
+  get<T = unknown>(key: string): Promise<T | null>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(prefix?: string): Promise<Array<{ key: string; value: unknown; updatedAt: string }>>;
+}
+
+export interface DbService {
+  readonly raw: RinD1Database;
+  kv(pluginId: string): PluginKvStore;
+  tableName(pluginId: string, name: string): string;
+}
+
+export interface SettingsService {
+  get<T = unknown>(key: string, fallback: T): Promise<T>;
+  getPluginConfig<T = Record<string, unknown>>(pluginId: string): Promise<T>;
+  bumpCacheEpoch(): Promise<number>;
+}
+
+export interface RouterService {
+  route(prefix: string, sub: Router): Disposer;
+  lazy(prefix: string, loader: () => Promise<Router>): Disposer;
+  use(path: string, handler: MiddlewareHandler): Disposer;
+}
+
+export interface CronContext {
+  readonly db: RinD1Database;
+  readonly env: Record<string, unknown>;
+  readonly controller: unknown;
+  readonly execCtx: unknown;
+}
+
+export interface CronService {
+  register(id: string, handler: (ctx: CronContext) => Promise<void>): Disposer;
+}
+
+export interface InboundEmailMessage {
+  readonly from: string;
+  readonly to: string;
+  readonly headers: Headers;
+  readonly raw: ReadableStream<Uint8Array>;
+  readonly rawSize: number;
+  setReject(reason: string): void;
+  forward(rcptTo: string, headers?: Headers): Promise<unknown>;
+  reply?(message: unknown): Promise<unknown>;
+}
+
+export interface EmailHandlerContext {
+  readonly db: RinD1Database;
+  readonly env: Record<string, unknown>;
+  readonly message: InboundEmailMessage;
+  readonly execCtx: unknown;
+}
+
+export interface EmailService {
+  register(id: string, handler: (ctx: EmailHandlerContext) => Promise<void> | void): Disposer;
+}
+
+export interface QueueTaskContext {
+  readonly db: RinD1Database;
+  readonly env: Record<string, unknown>;
+  readonly attempts: number;
+  readonly isFinalAttempt: boolean;
+}
+
+export interface QueueService {
+  register(
+    taskType: string,
+    handler: (data: Record<string, unknown>, ctx: QueueTaskContext) => Promise<void>,
+  ): Disposer;
+  enqueue(
+    env: Record<string, unknown>,
+    execCtx: unknown,
+    task: { type: string; data: Record<string, unknown> },
+  ): Promise<"queue" | "async">;
+}
+
+export interface McpToolExecutionContext {
+  readonly origin: string;
+  readonly headers: Headers;
+  readonly user: UserDTO | null;
+  readonly authMode: "cookie" | "bearer" | "pat" | null;
+  readonly sessionId: string | null;
+  readonly db?: RinD1Database;
+  readonly rawDb: RinD1Database;
+  internalFetch(request: Request): Promise<Response>;
+}
+
+export interface McpToolResult {
+  readonly data: unknown;
+  readonly isError?: boolean;
+  readonly mutated?: boolean;
+  readonly cacheScope?: string;
+}
+
+export interface McpToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+  readonly mutating: boolean;
+  readonly anyPermissions?: readonly Permission[];
+  execute(args: Record<string, unknown>, ctx: McpToolExecutionContext): Promise<McpToolResult>;
+}
+
+export interface McpApiToolSpec {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly path: string | ((args: Record<string, unknown>) => string);
+  readonly mutating?: boolean;
+  readonly anyPermissions?: readonly Permission[];
+  readonly buildBody?: (args: Record<string, unknown>) => unknown;
+}
+
+export interface McpService {
+  registerTool(def: McpToolDefinition): Disposer;
+  registerApiTool(spec: McpApiToolSpec): Disposer;
+  listTools(role: Role): McpToolDefinition[];
+  executeTool(
+    name: string,
+    args: Record<string, unknown>,
+    ctx: McpToolExecutionContext,
+  ): Promise<McpToolResult | null>;
+}
+
+export interface MarkdownService {
+  registerPreParser(fn: (markdown: string) => string): Disposer;
+  registerPostRenderer(fn: (html: string, markdown: string) => string): Disposer;
+  getHooks(): {
+    beforeParse: Array<(markdown: string) => string>;
+    afterRender: Array<(html: string, markdown: string) => string>;
+  };
+}
+
+export interface CacheService {
+  invalidateIsolate(): void;
+}
+
+export interface AuthService {
+  hasPermission(role: Role, permission: Permission): boolean;
+}
+
+export interface AiService {
+  generateText(
+    prompt: string,
+    options?: { system?: string; maxTokens?: number },
+  ): Promise<string | null>;
+  isConfigured(): Promise<boolean>;
+}
+
+export interface StorageService {
+  getPublicUrl(key: string): string;
+  putObject(
+    key: string,
+    body: ArrayBuffer | Uint8Array | string,
+    contentType: string,
+  ): Promise<void>;
+  deleteObject(key: string): Promise<void>;
+}
+
+export interface NotificationEventDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly i18n?: LocalizedMetaMap;
+  readonly variables?: readonly string[];
+  readonly samplePayload?: Record<string, unknown>;
+  readonly defaultTemplate?: { readonly subject: string; readonly body: string };
+  readonly extractVars?: (
+    payload: Record<string, unknown>,
+    ctx: { readonly siteName: string; readonly siteOrigin: string },
+  ) => Record<string, string>;
+}
+
+export interface NotificationSendContext {
+  readonly event: string;
+  readonly payload: Record<string, unknown>;
+  readonly channelConfig: Record<string, unknown>;
+  readonly rendered: {
+    readonly subject: string;
+    readonly html: string;
+    readonly text: string;
+    readonly jsonBody?: string;
+  };
+  readonly env: Record<string, unknown>;
+  readonly db: RinD1Database;
+  readonly siteName: string;
+  readonly siteOrigin: string;
+}
+
+export interface NotificationSendResult {
+  readonly ok: boolean;
+  readonly status?: number;
+  readonly error?: string;
+}
+
+export interface NotificationProviderDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly category: "email" | "webhook" | "chat" | "custom";
+  readonly i18n?: LocalizedMetaMap;
+  readonly supportsSubject?: boolean;
+  readonly supportsHtml?: boolean;
+  readonly configSchema: PluginConfigSchema;
+  readonly getRuntimeStatus?: (
+    env: Record<string, unknown>,
+  ) => { available: boolean; detail?: string } | Promise<{ available: boolean; detail?: string }>;
+  send(ctx: NotificationSendContext): Promise<NotificationSendResult>;
+}
+
+export type NotificationDispatchFn = (
+  event: string,
+  payload: Record<string, unknown>,
+) => Promise<void>;
+
+export interface NotifierService {
+  notify(event: string, payload: Record<string, unknown>): Promise<void>;
+  enqueue?(event: string, payload: Record<string, unknown>): Promise<void>;
+  registerProvider?(provider: NotificationProviderDefinition): Disposer;
+  registerEvent?(event: NotificationEventDefinition): Disposer;
+  listProviders?(): readonly NotificationProviderDefinition[];
+  listEvents?(): readonly NotificationEventDefinition[];
+  setDispatcher?(dispatcher: NotificationDispatchFn): Disposer;
+}
+
+export interface SearchService {
+  search(query: string, options?: { locale?: SupportedLocale; limit?: number }): Promise<unknown[]>;
+  reindexAll?(): Promise<number>;
+}
+
+export type InternalFetchService = (
+  request: Request,
+  env: unknown,
+  execCtx?: unknown,
+) => Response | Promise<Response>;
+
+export interface AnalyticsService {
+  recordVisit(input: {
+    resourceId?: number;
+    path?: string;
+    ip?: string;
+    region?: string;
+    meta?: Record<string, unknown>;
+  }): Promise<void>;
+}

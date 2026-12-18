@@ -24,7 +24,7 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./plugins": "./src/lib/plugins.ts",
-    "./deploy": "./src/deploy-cf.ts"
+    "./deploy": "./src/cloudflare/deploy-cf.ts"
   },
   "scripts": {
     "check": "tsc --noEmit"

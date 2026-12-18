@@ -20,9 +20,9 @@ import {
   union,
   unknown,
   type ValidationIssue,
-} from "./validate-core.ts";
+} from "./validate/validate-core.ts";
 
-export * from "./validate-core.ts";
+export * from "./validate/validate-core.ts";
 
 export function optional<S extends Schema<any, any>>(
   schema: S,

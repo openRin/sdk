@@ -5,8 +5,8 @@ import {
   type MiddlewareHandler,
   RouterContext,
   type RouterExecutionContext,
-} from "./router-context.ts";
-import { executeResolvedMatch, runMiddlewareChain } from "./router-dispatch.ts";
+} from "./router/router-context.ts";
+import { executeResolvedMatch, runMiddlewareChain } from "./router/router-dispatch.ts";
 import {
   buildWarmIndexForLayers,
   createMwLayer,
@@ -15,11 +15,11 @@ import {
   type ResolvedMatch,
   resolveLayerList,
   type WarmIndex,
-} from "./router-layers.ts";
-import { classifyPattern, EMPTY_PARAMS, normalizePrefix } from "./router-match.ts";
+} from "./router/router-layers.ts";
+import { classifyPattern, EMPTY_PARAMS, normalizePrefix } from "./router/router-match.ts";
 
-export * from "./router-context.ts";
-export * from "./router-cookies.ts";
+export * from "./router/router-context.ts";
+export * from "./router/router-cookies.ts";
 
 export class Router<E extends EnvSpec = any> {
   private readonly layers: Layer<E>[] = [];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { EdgeD1Driver } from "../drivers/d1-driver.ts";
-import { ResourceRuntimeService } from "../resource-runtime.ts";
+import { ResourceRuntimeService } from "../resources/resource-runtime.ts";
 import { createTestEdgeD1 } from "./test-helpers.ts";
 
 describe("ResourceRuntimeService (admin.registerResource)", () => {

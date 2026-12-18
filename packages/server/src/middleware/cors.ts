@@ -1,7 +1,7 @@
 import { readSetting, SETTING_KEYS } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
-import { getIsolateCache, invalidateIsolateCache } from "../isolate-cache.ts";
-import type { MiddlewareHandler } from "../router.ts";
+import type { MiddlewareHandler } from "../host/router.ts";
+import { getIsolateCache, invalidateIsolateCache } from "../infra/isolate-cache.ts";
 
 const CORS_CACHE_TTL_MS = 30_000;
 

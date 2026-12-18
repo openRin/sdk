@@ -1,0 +1,148 @@
+# Modules & Deploy
+
+`@openrin/plugin-modules` (plugin ID: `modules`) powers the **Modules & Plugins** management console in Admin and provides a zero-CLI GitHub App Manifest workflow to install community plugins, sync the `RIN_PLUGINS` repository variable, and trigger Cloudflare Worker redeployments directly from the browser. It pairs seamlessly with `@openrin/server`'s built-in plugin runtime endpoints.
+
+## Purpose & When to Enable
+
+- **When to enable**: Required for apps that expose runtime module toggles, schema-driven plugin configuration, orphaned data purging, or one-click community plugin installation.
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`.
+
+## Manifest & Capabilities
+
+| Field | Value |
+| :--- | :--- |
+| **Plugin ID** | `modules` |
+| **Package** | `@openrin/plugin-modules` |
+| **Entrypoints** | `server`: `./src/server.ts`, `admin`: `./src/admin.ts` |
+| **Routes (`serverCapabilities.routes`)** | `/v1/admin/plugins` |
+| **Injected Services** | `router` |
+
+### Server API Routes
+
+#### 1. GitHub App Deploy Routes Mounted by `@openrin/plugin-modules` (`/v1/admin/plugins`)
+
+All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Scope: none` on mutations:
+
+| Method & Path | Description |
+| :--- | :--- |
+| `POST /v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest form payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
+| `GET /v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?gh_app=created` |
+| `GET /v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules?gh_app=installed` |
+| `POST /v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
+| `DELETE /v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
+| `GET /v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to also list available repos, branches, workflows, and latest workflow run |
+| `PATCH /v1/admin/plugins/target` | Updates target `repoFullName`, `defaultBranch`, and `workflowFile` |
+| `PUT /v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes the GitHub Actions variable `RIN_PLUGINS`, and sets `pendingDeploy: true` |
+| `POST /v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
+| `GET /v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
+
+#### 2. Companion Runtime Routes in `@openrin/server`
+
+`ModulesPage.vue` also calls these core host routes:
+
+- `GET /v1/admin/plugins/runtime`: returns runtime snapshots of bundled plugins and themes (state, services, `ownedTables`, pending migrations, `configSchema`, masked `config`) plus `orphans`.
+- `PATCH /v1/admin/modules`: toggles module states (`403 settings.moduleLocked` for locked plugins) and applies newly enabled plugin migrations.
+- `PUT /v1/admin/plugins/:id/config`: validates and persists plugin configuration against `configSchema` (preserving blank secrets), bumps `cacheEpoch`, and reconciles.
+- `GET /v1/admin/plugins/:id/purge-preview` / `DELETE /v1/admin/plugins/:id/data`: inspects and purges disabled/orphaned plugin storage (runs `onUninstall`, drops `ownedTables`, deletes `plugin_kv`, clears `plugins.configs` and migration rows).
+
+## Database Tables & Migrations
+
+No dedicated tables. Persists configuration in kernel `site_settings`:
+
+- `SETTING_KEYS.PLUGIN_DEPLOY_CONFIG` (`plugins.github_app`, private): GitHub App credentials, installation binding, and last deploy run;
+- `SETTING_KEYS.MODULES_STATES` (`modules.states`, public): module enable/disable overrides;
+- `SETTING_KEYS.PLUGIN_CONFIGS` (`plugins.configs`, private): per-plugin config JSON map.
+
+## Admin UI, Routes & Navigation
+
+- **Route & Nav**: Registers `/modules` (`name: "modules"`, `adminOnly: true`, nav section `system`, `order: 10`).
+- **UI Components**:
+  - `ModulesPage.vue` & `ModulePluginRow.vue`: lists plugins and themes with status badges, lock indicators, dependency metadata, and toggles;
+  - `PluginConfigDialog.vue`: renders schema-driven forms from each plugin's `configSchema` with secret masking;
+  - `PluginPurgeDialog.vue`: displays table row counts, KV counts, and migrations before destructive cleanup;
+  - `PluginDeploySection.vue` & `plugin-deploy/*`: guided stepper (`PluginSetupStepper.vue`) to create/install a GitHub App, add/remove community plugin repos, select deploy workflows, and trigger rebuilds.
+
+## Extending or Integrating
+
+Declare `configSchema` in your `rin-plugin.json` (and optionally `onUninstall` in `server.ts`) to automatically get Admin configuration dialogs and safe data purge support:
+
+```json
+// plugins/my-plugin/rin-plugin.json
+{
+  "manifestVersion": 2,
+  "id": "my-plugin",
+  "kind": "plugin",
+  "name": "My Plugin",
+  "server": "./src/server.ts",
+  "configSchema": "./src/config-schema.ts"
+}
+```
+
+```ts
+// plugins/my-plugin/src/config-schema.ts
+import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
+
+const schema: PluginConfigSchema = [
+  { key: "apiEndpoint", label: "API Endpoint", type: "url", required: true },
+  { key: "apiKey", label: "API Key", type: "secret" },
+  { key: "maxItems", label: "Max Items", type: "number", default: 20, min: 1, max: 100 },
+];
+
+export default schema;
+```
+
+```ts
+// plugins/my-plugin/src/server.ts
+import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+
+export default defineServerPlugin({
+  id: "my-plugin",
+  apply(ctx, config) {
+    // config is already validated and defaulted against configSchema
+    ctx.logger.info("Loaded config", { maxItems: config.maxItems });
+  },
+  async onUninstall({ kv }) {
+    // Invoked when an admin purges the disabled plugin
+    await kv.delete("cached-state");
+  },
+});
+```
+
+## Source Layout
+
+```text
+packages/plugin-modules/
+├── package.json
+├── rin-plugin.json
+└── src/
+    ├── server.ts                         # Server entrypoint: lazy /v1/admin/plugins deploy routes
+    ├── admin.ts                          # Admin entrypoint: /modules route and nav item
+    ├── deploy/
+    │   ├── plugin-deploy.ts              # Permission & cache-scope wrapper
+    │   ├── deploy-manifest-routes.ts     # GitHub App Manifest creation, callbacks & sync
+    │   ├── deploy-sync-routes.ts         # status / target / repos / deploy / deploy-status
+    │   ├── deploy-store.ts               # site_settings(plugins.github_app) store
+    │   ├── github-app.ts                 # Re-exports
+    │   ├── github-app-auth.ts            # RS256 JWT signing & installation token exchange
+    │   ├── github-app-api.ts             # GitHub API calls & RIN_PLUGINS variable sync
+    │   └── github-app-workflows.ts       # Branch/workflow discovery & workflow_dispatch
+    ├── admin/
+    │   ├── ModulesPage.vue
+    │   ├── ModulePluginRow.vue
+    │   ├── PluginConfigDialog.vue
+    │   ├── PluginPurgeDialog.vue
+    │   ├── PluginDeploySection.vue
+    │   ├── deploy-api.ts
+    │   ├── use-modules-page.ts
+    │   ├── use-plugin-deploy.ts
+    │   ├── use-plugin-deploy-actions.ts
+    │   ├── modules-page.less
+    │   └── plugin-deploy.less
+    └── plugin-deploy/
+        ├── AddPluginRepoDialog.vue
+        ├── DeployTargetDialog.vue
+        ├── GitHubAppCreateDialog.vue
+        ├── PluginManageDialog.vue
+        ├── PluginSetupStepper.vue
+        └── helpers.ts
+```

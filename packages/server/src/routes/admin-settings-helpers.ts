@@ -15,17 +15,17 @@ import {
 import { renderMarkdownEdgeFallback } from "@openrin/markdown/edge";
 import type { AdminSettingsSection, PreserveSecretEntry } from "@openrin/plugin-kernel/server";
 import { resolveThemeSettings } from "@openrin/theme-sdk";
-import { resolveR2Bucket, resolveWorkersAi } from "../cf-bindings.ts";
+import { resolveR2Bucket, resolveWorkersAi } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
-import { AppError } from "../errors.ts";
-import { HOST_SETTINGS_SECTIONS } from "../host-settings-sections.ts";
-import type { ServerPluginHost } from "../plugin-host.ts";
+import { HOST_SETTINGS_SECTIONS } from "../host/host-settings-sections.ts";
+import type { ServerPluginHost } from "../host/plugin-host.ts";
+import { AppError } from "../infra/errors.ts";
 import {
   DEFAULT_SITE_FOOTER,
   type StoredSiteFooter,
   validateOriginUrl,
-} from "../settings-store.ts";
-import { safeJsonParse } from "../utils.ts";
+} from "../infra/settings-store.ts";
+import { safeJsonParse } from "../infra/utils.ts";
 
 export interface RawSettingRow {
   key: string;

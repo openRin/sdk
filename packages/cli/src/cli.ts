@@ -1,6 +1,6 @@
-import { buildApp, syncAppPlugins } from "./build.ts";
-import { deployCloudflareWorker } from "./deploy-cf.ts";
-import { devApp } from "./dev.ts";
+import { deployCloudflareWorker } from "./cloudflare/deploy-cf.ts";
+import { buildApp, syncAppPlugins } from "./commands/build.ts";
+import { devApp } from "./commands/dev.ts";
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);

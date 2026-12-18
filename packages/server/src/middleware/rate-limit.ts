@@ -1,7 +1,7 @@
-import { resolveRateLimiter } from "../cf-bindings.ts";
+import { resolveRateLimiter } from "../bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "../env.ts";
-import { AppError } from "../errors.ts";
-import type { MiddlewareHandler, RouterContext } from "../router.ts";
+import type { MiddlewareHandler, RouterContext } from "../host/router.ts";
+import { AppError } from "../infra/errors.ts";
 
 export interface RateLimitOptions {
   scope: string;

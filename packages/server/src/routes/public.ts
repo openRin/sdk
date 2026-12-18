@@ -5,7 +5,7 @@ import {
   resolveBundledModuleStates,
 } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
-import { Router } from "../router.ts";
+import { Router } from "../host/router.ts";
 
 export function createPublicSiteRoutes(
   themes: readonly ThemeMetadata[] = [],

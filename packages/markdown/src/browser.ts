@@ -1,17 +1,17 @@
 import { Marked } from "marked";
-import { transformCallouts } from "./callouts.ts";
 import {
   detectFeatures,
   extractPlainText,
   highlightCodeEdge,
   injectHeadingIdsAndExtractToc,
 } from "./edge.ts";
+import { transformCallouts } from "./render/callouts.ts";
 import {
   escapeMathHtml,
   preprocessMathPlaceholders,
   restoreMathPlaceholdersAsRaw,
-} from "./math.ts";
-import { sanitizeRenderedHtml } from "./sanitize.ts";
+} from "./render/math.ts";
+import { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
 import {
   type BrowserMarkdownOptions,
   type CompiledMarkdownResult,
@@ -134,5 +134,5 @@ export function renderMarkdownEdgeSync(markdown: string): CompiledMarkdownResult
 }
 
 export { extractPlainText } from "./edge.ts";
-export { sanitizeRenderedHtml } from "./sanitize.ts";
+export { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
 export * from "./types.ts";

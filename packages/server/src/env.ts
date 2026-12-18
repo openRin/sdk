@@ -1,6 +1,6 @@
 import type { UserDTO } from "@openrin/contracts";
-import type { ServerPluginHost } from "./plugin-host.ts";
-import type { ServerTiming } from "./timing.ts";
+import type { ServerPluginHost } from "./host/plugin-host.ts";
+import type { ServerTiming } from "./infra/timing.ts";
 
 export interface RinEnv {
   DB: D1Database;

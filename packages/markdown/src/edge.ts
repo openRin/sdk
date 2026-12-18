@@ -1,9 +1,9 @@
 import type { EntryFeatures, TocItem } from "@openrin/contracts";
 import { Marked } from "marked";
-import { transformCallouts } from "./callouts.ts";
-import { highlightCodeEdge } from "./highlight.ts";
-import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./math.ts";
-import { sanitizeRenderedHtmlRewriter } from "./sanitize-rewriter.ts";
+import { transformCallouts } from "./render/callouts.ts";
+import { highlightCodeEdge } from "./render/highlight.ts";
+import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./render/math.ts";
+import { sanitizeRenderedHtmlRewriter } from "./sanitize/sanitize-rewriter.ts";
 import { type CompiledMarkdownResult, RENDER_VERSION } from "./types.ts";
 
 let edgeMarkedInstance: Marked | null = null;
@@ -187,8 +187,12 @@ export async function renderMarkdownEdgeFallback(
   };
 }
 
-export { extractImagesFromMarkdown, joinMarkdownBlocks, splitMarkdownBlocks } from "./blocks.ts";
-export { transformCallouts } from "./callouts.ts";
-export { highlightCodeEdge } from "./highlight.ts";
-export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize-rewriter.ts";
+export {
+  extractImagesFromMarkdown,
+  joinMarkdownBlocks,
+  splitMarkdownBlocks,
+} from "./render/blocks.ts";
+export { transformCallouts } from "./render/callouts.ts";
+export { highlightCodeEdge } from "./render/highlight.ts";
+export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize/sanitize-rewriter.ts";
 export { type CompiledMarkdownResult, RENDER_VERSION } from "./types.ts";

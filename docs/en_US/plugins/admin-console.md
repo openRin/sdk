@@ -1,0 +1,134 @@
+# Admin Console
+
+`@openrin/plugin-admin-console` (plugin ID: `admin-console`) is the core Admin SPA console plugin. It registers the admin dashboard, unified site settings page, and top-level pending database migration notices, and exposes the `dashboard:widgets` and `settings:sections` extension slots to other plugins.
+
+## Purpose & When to Enable
+
+- **When to enable**: Include in every application using `@openrin/admin-app`.
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin-plugin.json`. It is an admin-only plugin with no server bundle.
+
+## Manifest & Capabilities
+
+| Field | Value |
+| :--- | :--- |
+| **Plugin ID** | `admin-console` |
+| **Package** | `@openrin/plugin-admin-console` |
+| **Entrypoint** | `admin`: `./src/admin.ts` (no `server` / `ssr` / `migrations`) |
+| **Injected Services** | `inject: ["admin"]` (`AdminRegistryService` from `@openrin/plugin-kernel/admin`) |
+| **Backend APIs Consumed** | Provided by `@openrin/server`: `GET /v1/health`, `GET /v1/site`, `GET`/`PATCH /v1/admin/settings`, `GET /v1/admin/migrations`, `POST /v1/admin/migrations/apply` |
+
+## Database Tables & Migrations
+
+None. General site settings are persisted in the kernel `site_settings` table managed by `@openrin/server`.
+
+## Admin UI, Routes & Slots
+
+### Routes & Navigation
+
+| Route Name | Path | Nav Section / Order | Access | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `dashboard` | `/` (`path: ""`) | `overview` / `1` | Authenticated | Displays system health (version, `RENDER_VERSION`), Cloudflare binding statuses (D1, R2, Site Mirror, Queue, Images, Rate Limiter, Workers AI, Analytics Engine), enabled module badges, and the admin-only `dashboard:widgets` slot |
+| `settings` | `/settings` | `system` / `40` | `adminOnly: true` | Hosts the unified settings form (`SettingsPage.vue`), renders `PluginSlot("settings:sections")`, provides dirty-state tracking with `AdminFloatingBar` reset/save, and dispatches `window.dispatchEvent(new CustomEvent("rin:settings-saved"))` after save |
+
+### Slot Contributions
+
+| Target Slot | Slot ID | Order | Component | Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, and collapsible CORS origins |
+| `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | Renders a warning banner with one-click apply when an admin has pending D1 migrations (`migrationState.pending.length > 0`) |
+
+### Slots Hosted for Other Plugins
+
+- **`dashboard:widgets`**: Rendered for admins (`sessionState.user?.role === "admin"`).
+- **`settings:sections`**: Receives `:slot-props="{ form }"` (`SettingsFormState`) so plugins participate in the unified dirty-check and save bar.
+
+## Extending or Integrating
+
+### 1. Add a Dashboard Widget
+
+```ts
+import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
+import MyMetricsWidget from "./admin/MyMetricsWidget.vue";
+
+export default defineAdminPlugin({
+  id: "my-metrics",
+  inject: ["admin"],
+  apply(ctx) {
+    const admin = ctx.require("admin");
+    ctx.onDispose(
+      admin.addSlot("dashboard:widgets", {
+        id: "my-metrics:summary",
+        component: MyMetricsWidget,
+        order: 30,
+      }),
+    );
+  },
+});
+```
+
+### 2. Contribute a Unified Settings Section
+
+Register the UI component in `admin.ts` under `settings:sections` and register the matching server-side `AdminSettingsSection` via the `admin:settings-sections` event in `server.ts`:
+
+```ts
+// admin.ts
+import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
+import MySettingsSection from "./admin/MySettingsSection.vue";
+
+export default defineAdminPlugin({
+  id: "my-feature",
+  inject: ["admin"],
+  apply(ctx) {
+    const admin = ctx.require("admin");
+    ctx.onDispose(
+      admin.addSlot("settings:sections", {
+        id: "my-feature-settings",
+        component: MySettingsSection,
+        order: 60,
+      }),
+    );
+  },
+});
+```
+
+```ts
+// server.ts
+import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+
+export default defineServerPlugin({
+  id: "my-feature",
+  apply(ctx) {
+    ctx.on("admin:settings-sections", (sections) => [
+      ...sections,
+      {
+        id: "myFeature",
+        read({ byKey }) {
+          return { enabled: byKey.get("my_feature.enabled") === "true" };
+        },
+        write({ input, updates }) {
+          updates.push({
+            key: "my_feature.enabled",
+            value: Boolean(input.enabled),
+            isPublic: false,
+          });
+        },
+      },
+    ]);
+  },
+});
+```
+
+## Source Layout
+
+```text
+packages/plugin-admin-console/
+├── package.json
+├── rin-plugin.json
+└── src/
+    ├── admin.ts                          # Admin entrypoint: routes, nav items, slots
+    └── admin/
+        ├── AdminSystemNotices.vue        # shell:notices pending migrations callout
+        ├── DashboardPage.vue             # Dashboard + dashboard:widgets host
+        ├── GeneralSettingsSection.vue    # General / i18n / CORS settings section
+        └── SettingsPage.vue              # Unified settings form + settings:sections host
+```

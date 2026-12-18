@@ -2,20 +2,20 @@ import type { FeatureManifest, Permission, ThemeMetadata } from "@openrin/contra
 import { hasPermission } from "@openrin/core";
 import { EdgeD1Driver } from "@openrin/edge-core/drivers";
 import type { Kernel } from "@openrin/plugin-kernel";
-import { normalizePrimaryD1Env, resolvePrimaryD1 } from "./cf-bindings.ts";
+import { normalizePrimaryD1Env, resolvePrimaryD1 } from "./bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "./env.ts";
-import { AppError, handleAppError, localizedErrorPayload } from "./errors.ts";
-import { requireAuth, resolveAuthMiddleware } from "./middleware/auth.ts";
-import { dynamicCorsMiddleware } from "./middleware/cors.ts";
-import { d1SessionMiddleware } from "./middleware/d1-session.ts";
 import {
   type AotPluginDispatch,
   attachHostToApp,
   type RegisteredServerPluginEntry,
   ServerPluginHost,
-} from "./plugin-host.ts";
-import { Router } from "./router.ts";
-import { serverTimingMiddleware } from "./timing.ts";
+} from "./host/plugin-host.ts";
+import { Router } from "./host/router.ts";
+import { AppError, handleAppError, localizedErrorPayload } from "./infra/errors.ts";
+import { serverTimingMiddleware } from "./infra/timing.ts";
+import { requireAuth, resolveAuthMiddleware } from "./middleware/auth.ts";
+import { dynamicCorsMiddleware } from "./middleware/cors.ts";
+import { d1SessionMiddleware } from "./middleware/d1-session.ts";
 
 export interface CreateApiAppOptions {
   themes?: readonly ThemeMetadata[];
@@ -139,7 +139,7 @@ export {
   resolveRateLimiter,
   resolveTaskQueue,
   resolveWorkersAi,
-} from "./cf-bindings.ts";
+} from "./bindings/cf-bindings.ts";
 export type { RinEnv, ServerEnv } from "./env.ts";
 export {
   type AotPluginDispatch,
@@ -147,5 +147,5 @@ export {
   invalidateServerPluginSnapshot,
   type RegisteredServerPluginEntry,
   ServerPluginHost,
-} from "./plugin-host.ts";
-export { Router } from "./router.ts";
+} from "./host/plugin-host.ts";
+export { Router } from "./host/router.ts";

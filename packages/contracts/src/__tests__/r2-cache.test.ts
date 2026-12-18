@@ -3,7 +3,7 @@ import {
   buildR2CacheControl,
   DEFAULT_R2_CACHE_CONFIG,
   normalizeR2CacheConfig,
-} from "../r2-cache.ts";
+} from "../media/r2-cache.ts";
 
 describe("r2-cache config and Cache-Control builder", () => {
   test("default HTML policy omits max-age", () => {

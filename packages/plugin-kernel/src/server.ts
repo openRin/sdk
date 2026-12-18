@@ -32,9 +32,9 @@ import type {
   SearchService,
   SettingsService,
   StorageService,
-} from "./server-services.ts";
+} from "./core/server-services.ts";
 
-export * from "./server-services.ts";
+export * from "./core/server-services.ts";
 
 export interface PreserveSecretEntry {
   key: string;

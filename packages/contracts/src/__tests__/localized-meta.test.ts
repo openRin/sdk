@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { resolveLocalizedMetadata } from "../localized-meta.ts";
-import { RinPluginManifestSchema } from "../plugins.ts";
+import { resolveLocalizedMetadata } from "../i18n/localized-meta.ts";
+import { RinPluginManifestSchema } from "../schemas/plugins.ts";
 import * as v from "../validate.ts";
 
 describe("resolveLocalizedMetadata", () => {

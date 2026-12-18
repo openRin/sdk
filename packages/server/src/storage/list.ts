@@ -1,6 +1,6 @@
-import { resolveR2Bucket } from "../cf-bindings.ts";
+import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
-import type { StoredStorageConfig } from "../settings-store.ts";
+import type { StoredStorageConfig } from "../infra/settings-store.ts";
 import { buildPublicBlobUrl } from "./headers.ts";
 import { executeSignedS3, signAndFetchS3 } from "./s3-signing.ts";
 

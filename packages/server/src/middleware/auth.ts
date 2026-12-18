@@ -1,16 +1,16 @@
 import type { Permission, Role, UserDTO, UserStatus } from "@openrin/contracts";
 import { hasPermission } from "@openrin/core";
-import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../crypto.ts";
 import type { ServerEnv } from "../env.ts";
-import { AppError } from "../errors.ts";
+import { getCookie, type MiddlewareHandler } from "../host/router.ts";
+import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
+import { AppError } from "../infra/errors.ts";
 import {
   type CachedAuthHit,
   getIsolateCache,
   invalidateIsolateCache,
   setBoundedMapEntry,
-} from "../isolate-cache.ts";
-import { getCookie, type MiddlewareHandler } from "../router.ts";
-import { toUserDto } from "../utils.ts";
+} from "../infra/isolate-cache.ts";
+import { toUserDto } from "../infra/utils.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
 export const SESSION_COOKIE_NAME = "rin_session";

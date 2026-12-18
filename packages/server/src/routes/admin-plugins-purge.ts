@@ -13,9 +13,9 @@ import {
   purgePluginStorage,
 } from "@openrin/db";
 import type { RinEnv } from "../env.ts";
-import { AppError } from "../errors.ts";
-import { invalidateServerPluginSnapshot, type ServerPluginHost } from "../plugin-host.ts";
-import { safeJsonParse } from "../utils.ts";
+import { invalidateServerPluginSnapshot, type ServerPluginHost } from "../host/plugin-host.ts";
+import { AppError } from "../infra/errors.ts";
+import { safeJsonParse } from "../infra/utils.ts";
 
 export async function readPluginConfigsMap(
   db: D1Database,

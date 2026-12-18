@@ -13,11 +13,11 @@ import {
   SETTING_KEYS,
 } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
-import { AppError, validateJson } from "../errors.ts";
+import { invalidateServerPluginSnapshot, type ServerPluginHost } from "../host/plugin-host.ts";
+import { Router } from "../host/router.ts";
+import { AppError, validateJson } from "../infra/errors.ts";
+import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
-import { invalidateServerPluginSnapshot, type ServerPluginHost } from "../plugin-host.ts";
-import { Router } from "../router.ts";
-import { safeJsonParse } from "../utils.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
 export function createAdminSystemRoutes(

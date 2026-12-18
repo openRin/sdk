@@ -1,16 +1,16 @@
 import type { RinD1Database } from "@openrin/contracts";
 import { SETTING_KEYS } from "@openrin/core";
 import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
-import { normalizePrimaryD1Env } from "./cf-bindings.ts";
+import { normalizePrimaryD1Env } from "./bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "./env.ts";
-import { invalidateIsolateCache } from "./isolate-cache.ts";
 import {
   type AotPluginDispatch,
   type RegisteredServerPluginEntry,
   ServerPluginHost,
-} from "./plugin-host.ts";
-import { Router } from "./router.ts";
-import type { BackgroundTaskPayload } from "./task-queue.ts";
+} from "./host/plugin-host.ts";
+import { Router } from "./host/router.ts";
+import { invalidateIsolateCache } from "./infra/isolate-cache.ts";
+import type { BackgroundTaskPayload } from "./infra/task-queue.ts";
 
 async function readCacheEpoch(db: D1Database): Promise<number> {
   try {

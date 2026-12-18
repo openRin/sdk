@@ -6,7 +6,7 @@ import {
   resolveD1Location,
   resolveDeployTargetNames,
   resolveQueueName,
-} from "../deploy-cf.ts";
+} from "../cloudflare/deploy-cf.ts";
 
 describe("deploy-cf helpers", () => {
   test("prefers matching workers.dev URL and escapes regex metacharacters", () => {

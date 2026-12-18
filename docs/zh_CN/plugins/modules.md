@@ -1,0 +1,148 @@
+# 模块与社区插件部署
+
+`@openrin/plugin-modules`（插件 ID：`modules`）提供管理后台中的 **功能模块** 控制面板，以及基于 GitHub App Manifest 流程的社区插件免命令行安装与一键触发重部署能力。它与 `@openrin/server` 内置的运行时插件管理接口无缝协作，完整覆盖模块启停、Schema 表单配置、孤立数据清理以及 GitHub Actions `RIN_PLUGINS` 变量同步。
+
+## 用途与启用时机
+
+- **何时启用**：任何支持模块化开关、插件动态配置或从后台安装社区插件/主题的应用都应启用。
+- **锁定状态**：在 `rin-plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`。
+
+## 清单与能力
+
+| 字段 | 值 |
+| :--- | :--- |
+| **Plugin ID** | `modules` |
+| **Package** | `@openrin/plugin-modules` |
+| **目标入口** | `server`: `./src/server.ts`，`admin`: `./src/admin.ts` |
+| **声明路由（`serverCapabilities.routes`）** | `/v1/admin/plugins` |
+| **注入依赖（`inject`）** | `router` |
+
+### 服务端 API 路由
+
+#### 1. 由 `@openrin/plugin-modules` 注册的 GitHub App 部署路由（`/v1/admin/plugins`）
+
+全部要求 `requirePermission("site:manage")`，写操作自动附加 `X-Rin-Cache-Scope: none`：
+
+| 方法与路径 | 说明 |
+| :--- | :--- |
+| `POST /v1/admin/plugins/github-app/manifest` | 生成 GitHub App Manifest 表单载荷与 10 分钟防 CSRF `rin_gh_app_state` Cookie，支持个人账号或组织（`org`）创建 |
+| `GET /v1/admin/plugins/github-app/callback` | 接收 GitHub 回调 `code`，换取 App ID、Slug 与私钥 PEM，保存至 `site_settings` 并跳转回 `/admin/modules?gh_app=created` |
+| `GET /v1/admin/plugins/github-app/install-callback` | 绑定 GitHub App `installation_id`，自动探测仓库、分支与部署 Workflow 文件并跳转回 `/admin/modules?gh_app=installed` |
+| `POST /v1/admin/plugins/github-app/sync-installations` | 手动重新同步 GitHub App 安装信息及仓库 `RIN_PLUGINS` 变量 |
+| `DELETE /v1/admin/plugins/github-app` | 解除 GitHub App 绑定并重置配置 |
+| `GET /v1/admin/plugins/status` | 查询部署状态与当前 `RIN_PLUGINS` 列表；传入 `?refresh=1`（及可选 `repo=...`）时同时刷新可选仓库、分支、Workflow 与最近一次构建状态 |
+| `PATCH /v1/admin/plugins/target` | 切换部署目标仓库（`repoFullName`）、分支（`defaultBranch`）与 Workflow 文件（`workflowFile`） |
+| `PUT /v1/admin/plugins/repos` | 校验并规范化社区插件仓库列表，直接写入 GitHub 仓库变量 `RIN_PLUGINS` 并标记 `pendingDeploy: true` |
+| `POST /v1/admin/plugins/deploy` | 通过 GitHub API 触发 `workflow_dispatch`，自动重新构建并部署包含新插件的 Worker |
+| `GET /v1/admin/plugins/deploy-status` | 轮询最近一次 Workflow Run 的执行状态与结果链接 |
+
+#### 2. 由 `@openrin/server` 宿主协同提供的运行时插件接口
+
+`ModulesPage.vue` 同时调用以下宿主内核端点完成模块管理：
+
+- `GET /v1/admin/plugins/runtime`：返回所有已打包插件与主题的运行时快照（状态、依赖服务、`ownedTables`、待执行迁移、`configSchema`、脱敏 `config`）及已卸载插件遗留的 `orphans` 列表。
+- `PATCH /v1/admin/modules`：批量切换模块开关（锁定插件返回 `403 settings.moduleLocked`），开启包含迁移的插件时自动执行对应迁移。
+- `PUT /v1/admin/plugins/:id/config`：按插件 `configSchema` 校验并保存配置（留空 `secret` 自动保留旧密钥），递增 `cacheEpoch` 并重新调和（`reconcile`）。
+- `GET /v1/admin/plugins/:id/purge-preview` / `DELETE /v1/admin/plugins/:id/data`：预览并彻底清理已禁用或孤立插件的数据（触发 `onUninstall`，删除 `ownedTables`、`plugin_kv`、`plugins.configs` 与迁移记录）。
+
+## 数据库表与迁移
+
+无独立数据库表或迁移。配置存储在内核 `site_settings` 表中：
+
+- `SETTING_KEYS.PLUGIN_DEPLOY_CONFIG`（`plugins.github_app`，非公开）：保存 GitHub App 凭据、安装绑定与最近一次部署记录；
+- `SETTING_KEYS.MODULES_STATES`（`modules.states`，公开）：模块开关覆盖表；
+- `SETTING_KEYS.PLUGIN_CONFIGS`（`plugins.configs`，非公开）：各插件的 Schema 配置值。
+
+## 后台界面、路由与导航贡献
+
+- **路由 & 导航**：注册 `/modules`（路由名 `modules`，`adminOnly: true`，导航分组 `system`，`order: 10`）。
+- **核心交互组件**：
+  - `ModulesPage.vue` & `ModulePluginRow.vue`：分类展示平台/业务/社区插件与主题的状态、锁定徽章、依赖信息与开关；
+  - `PluginConfigDialog.vue`：基于插件 `configSchema` 自动渲染配置表单（支持密钥脱敏与保留）；
+  - `PluginPurgeDialog.vue`：展示待清理的表行数、KV 键数与迁移记录，二次确认后清理；
+  - `PluginDeploySection.vue` & `plugin-deploy/*`：分步向导（`PluginSetupStepper.vue`），支持零命令行创建/安装 GitHub App、增删社区插件仓库、切换部署 Workflow 并一键触发重新部署。
+
+## 其他插件如何扩展或集成
+
+只需在你的插件清单中声明 `configSchema`（以及可选的 `onUninstall` 钩子），即可自动获得 **管理后台 → 功能模块** 的可视化配置弹窗与安全数据清理能力：
+
+```json
+// plugins/my-plugin/rin-plugin.json
+{
+  "manifestVersion": 2,
+  "id": "my-plugin",
+  "kind": "plugin",
+  "name": "My Plugin",
+  "server": "./src/server.ts",
+  "configSchema": "./src/config-schema.ts"
+}
+```
+
+```ts
+// plugins/my-plugin/src/config-schema.ts
+import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
+
+const schema: PluginConfigSchema = [
+  { key: "apiEndpoint", label: "API Endpoint", type: "url", required: true },
+  { key: "apiKey", label: "API Key", type: "secret" },
+  { key: "maxItems", label: "Max Items", type: "number", default: 20, min: 1, max: 100 },
+];
+
+export default schema;
+```
+
+```ts
+// plugins/my-plugin/src/server.ts
+import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+
+export default defineServerPlugin({
+  id: "my-plugin",
+  apply(ctx, config) {
+    // config 已按 configSchema 自动填充默认值并校验
+    ctx.logger.info("Loaded config", { maxItems: config.maxItems });
+  },
+  async onUninstall({ kv }) {
+    // 管理员点击 Purge 时触发，可在此执行额外清理
+    await kv.delete("cached-state");
+  },
+});
+```
+
+## 源码目录结构
+
+```text
+packages/plugin-modules/
+├── package.json
+├── rin-plugin.json
+└── src/
+    ├── server.ts                         # Server 入口：懒加载 /v1/admin/plugins 部署路由
+    ├── admin.ts                          # Admin 入口：注册 /modules 路由与导航
+    ├── deploy/
+    │   ├── plugin-deploy.ts              # 权限与缓存作用域包装
+    │   ├── deploy-manifest-routes.ts     # GitHub App Manifest 创建、回调与同步
+    │   ├── deploy-sync-routes.ts         # status / target / repos / deploy / deploy-status
+    │   ├── deploy-store.ts               # site_settings(plugins.github_app) 持久化
+    │   ├── github-app.ts                 # 聚合导出
+    │   ├── github-app-auth.ts            # RS256 JWT 签发与 Installation Token
+    │   ├── github-app-api.ts             # GitHub API 请求与 RIN_PLUGINS 变量读写
+    │   └── github-app-workflows.ts       # 分支/Workflow 发现与 workflow_dispatch
+    ├── admin/
+    │   ├── ModulesPage.vue
+    │   ├── ModulePluginRow.vue
+    │   ├── PluginConfigDialog.vue
+    │   ├── PluginPurgeDialog.vue
+    │   ├── PluginDeploySection.vue
+    │   ├── deploy-api.ts
+    │   ├── use-modules-page.ts
+    │   ├── use-plugin-deploy.ts
+    │   ├── use-plugin-deploy-actions.ts
+    │   ├── modules-page.less
+    │   └── plugin-deploy.less
+    └── plugin-deploy/
+        ├── AddPluginRepoDialog.vue
+        ├── DeployTargetDialog.vue
+        ├── GitHubAppCreateDialog.vue
+        ├── PluginManageDialog.vue
+        ├── PluginSetupStepper.vue
+        └── helpers.ts
+```

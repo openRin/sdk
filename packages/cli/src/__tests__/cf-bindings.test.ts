@@ -3,7 +3,7 @@ import {
   fetchRemoteWorkerBindings,
   mergeRemoteBindingsIntoWranglerConfig,
   type RemoteWorkerBinding,
-} from "../cf-bindings.ts";
+} from "../cloudflare/cf-bindings.ts";
 
 describe("Cloudflare remote binding preservation", () => {
   test("preserves Dashboard-added R2 bucket binding without clobbering DB or ASSETS", () => {

@@ -1,13 +1,13 @@
-export { createFiberContext } from "./context.ts";
-export { EventBus } from "./events.ts";
-export { Fiber } from "./fiber.ts";
-export { type CreateKernelOptions, createKernel, Kernel } from "./kernel.ts";
-export { PluginReconciler } from "./reconciler.ts";
+export { createFiberContext } from "./core/context.ts";
+export { EventBus } from "./core/events.ts";
+export { Fiber } from "./core/fiber.ts";
+export { type CreateKernelOptions, createKernel, Kernel } from "./core/kernel.ts";
+export { PluginReconciler } from "./core/reconciler.ts";
 export {
   type ServiceChangeListener,
   type ServiceRecord,
   ServiceRegistry,
-} from "./service.ts";
+} from "./core/service.ts";
 export {
   type Disposer,
   definePlugin,
