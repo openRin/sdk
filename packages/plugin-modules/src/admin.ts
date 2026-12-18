@@ -33,11 +33,11 @@ export default defineAdminPlugin({
       admin.addRoute({
         name: "modules-deploy",
         path: "/modules/deploy",
-        component: () => import("./admin/PluginDeployPage.vue"),
+        component: () => import("./admin/ModulesPage.vue"),
         meta: {
-          titleKey: "adminPlugins.manageDialogTitle",
+          titleKey: "admin.modules",
           adminOnly: true,
-          skeleton: "form",
+          skeleton: "grid",
         },
       }),
     );

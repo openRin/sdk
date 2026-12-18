@@ -88,8 +88,12 @@ export function usePluginDeploy(onEmit?: {
     }
   }
 
+  let handledCallbackKey: string | null = null;
+
   async function handleGhAppCallback(ghAppQuery: string | undefined): Promise<boolean> {
     if (ghAppQuery !== "created" && ghAppQuery !== "installed") return false;
+    if (handledCallbackKey === ghAppQuery) return true;
+    handledCallbackKey = ghAppQuery;
     toast.success(
       t(
         ghAppQuery === "created"
@@ -97,7 +101,16 @@ export function usePluginDeploy(onEmit?: {
           : "adminPlugins.appInstalledToast",
       ),
     );
-    void router.replace({ query: { ...route.query, gh_app: undefined } });
+    void router.replace({
+      path: "/modules",
+      query: {
+        ...route.query,
+        tab: "deploy",
+        manage: undefined,
+        deploy: undefined,
+        gh_app: undefined,
+      },
+    });
     await loadStatus(ghAppQuery === "installed", false, true);
     return true;
   }

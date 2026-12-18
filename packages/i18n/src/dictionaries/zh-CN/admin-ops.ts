@@ -45,6 +45,7 @@ const _zh_CN_admin_ops = {
     orphanedMeta: "{{tables}} 张表 · {{kv}} 条 KV · {{migrations}} 条迁移",
     tabBuiltin: "内置模块",
     tabCommunity: "社区插件",
+    tabDeploy: "部署与更新",
     searchPlaceholder: "搜索已安装模块或插件...",
     searchEmptyTitle: "未找到匹配的已安装模块",
     searchEmptyDesc: "当前分类下没有匹配“{{query}}”的模块或插件。",
@@ -58,10 +59,6 @@ const _zh_CN_admin_ops = {
     appUnconfiguredBadge: "未配置",
   },
   adminPlugins: {
-    manageDialogTitle: "社区插件与部署管理",
-    manageDialogDesc:
-      "管理发布通道、社区插件仓库（RIN_PLUGINS）并通过 GitHub App 触发自动构建部署。",
-    backToModules: "返回模块管理",
     versionConfigure: "配置通道",
     collapse: "收起",
     connectionTitle: "GitHub App 与部署连接",
@@ -152,11 +149,20 @@ const _zh_CN_admin_ops = {
     channelRc: "RC（候选版）",
     channelAlpha: "Alpha（内测版）",
     channelNightly: "Nightly（每日构建）",
+    channelDev: "Dev（源码主干 · 不稳定）",
     channelHintRelease: "推荐生产站点使用，经过完整验证的正式版本。",
     channelHintRc: "正式版发布前的候选版本，特性已冻结且整体稳定。",
     channelHintAlpha: "早期预览构建，适合抢先体验与测试新功能。",
     channelHintNightly: "每日自动构建，包含最新开发分支的代码。",
-    channelDevSourceNote: "如需最前沿的 dev（main 分支），请直接从源码构建，不通过 npm 分发。",
+    channelHintDev:
+      "直接从 main 分支源码构建（不通过 npm 分发），可能存在不稳定与结构变更，升级前请务必备份 D1 数据库与重要站点数据。",
+    channelDevSourceBadge: "从 main 源码构建",
+    devWarningTitle: "切换到 Dev 源码通道的风险提示",
+    devWarningBody:
+      "dev 通道直接从 main 分支源码构建（非 npm 稳定发版），可能包含未完成的功能、破坏性变更或运行异常，不建议在生产站点使用，仅推荐测试或体验最新代码。",
+    devWarningBackupTip:
+      "数据安全提醒：开发分支可能包含数据库结构变更与不可逆迁移，切换或升级前请务必备份 D1 数据库与重要站点数据。",
+    devWarningConfirm: "我已知晓风险，切换至 Dev",
     versionPinLabel: "锁定版本号（Semver）",
     versionPinPlaceholder: "例如 1.0.0",
     versionPinHint: "每次部署都将固定使用该版本，直到你手动修改。",

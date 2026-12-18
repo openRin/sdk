@@ -3,6 +3,7 @@ import type { PluginDeployStatusDTO } from "@openrin/contracts";
 import {
   RinBadge,
   RinButton,
+  RinCallout,
   RinCard,
   RinColumn,
   RinInput,
@@ -10,8 +11,17 @@ import {
   RinSegmented,
   RinSelect,
 } from "@openrin/ui";
-import { ChevronDown, ChevronUp, RefreshCw, Rocket, Save, Tag } from "lucide-vue-next";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Rocket,
+  Save,
+  Tag,
+} from "lucide-vue-next";
 import { ref, toRef } from "vue";
+import DevChannelWarningDialog from "../plugin-deploy/DevChannelWarningDialog.vue";
 import { useReleaseChannel } from "./use-release-channel.ts";
 
 const props = defineProps<{
@@ -43,11 +53,14 @@ const {
   effectiveTargetVersion,
   effectiveUpdateAvailable,
   effectiveUpToDate,
+  isDevChannel,
   effectiveSpec,
+  devWarningOpen,
   canSave,
   canDeploy,
   setMode,
   setChannel,
+  confirmDevChannel,
   load,
   handleSave,
   handleDeploy,
@@ -68,8 +81,11 @@ const {
             {{ t("adminPlugins.versionTitle") }}
           </h2>
           <RinBadge v-if="info?.currentVersion" tone="muted">v{{ info.currentVersion }}</RinBadge>
-          <RinBadge tone="default">{{ activeChannelBadge }}</RinBadge>
-          <RinBadge v-if="effectiveUpdateAvailable && effectiveTargetVersion" tone="accent">
+          <RinBadge :tone="isDevChannel ? 'warning' : 'default'">{{ activeChannelBadge }}</RinBadge>
+          <RinBadge v-if="isDevChannel" tone="muted">
+            {{ t("adminPlugins.channelDevSourceBadge") }}
+          </RinBadge>
+          <RinBadge v-else-if="effectiveUpdateAvailable && effectiveTargetVersion" tone="accent">
             {{ t("adminPlugins.versionUpdateAvailable", { version: effectiveTargetVersion }) }}
           </RinBadge>
           <RinBadge v-else-if="effectiveUpToDate" tone="success">
@@ -151,12 +167,17 @@ const {
             </RinRow>
           </RinRow>
 
-          <RinColumn :gap="1">
-            <span class="rin-text" data-size="xs" data-tone="muted">
+          <RinColumn :gap="2">
+            <RinCallout v-if="isDevChannel" tone="warning" compact>
+              <div class="release-dev-callout">
+                <AlertTriangle :size="15" class="release-dev-callout-icon" />
+                <span class="rin-text release-dev-callout-text" data-size="xs">
+                  {{ activeChannelHint }}
+                </span>
+              </div>
+            </RinCallout>
+            <span v-else class="rin-text" data-size="xs" data-tone="muted">
               {{ mode === "channel" ? activeChannelHint : t("adminPlugins.versionPinHint") }}
-            </span>
-            <span v-if="mode === 'channel'" class="rin-text" data-size="xs" data-tone="muted">
-              {{ t("adminPlugins.channelDevSourceNote") }}
             </span>
             <span
               v-if="!props.connected"
@@ -171,6 +192,8 @@ const {
       </div>
     </RinColumn>
   </RinCard>
+
+  <DevChannelWarningDialog v-model:open="devWarningOpen" @confirm="confirmDevChannel" />
 </template>
 
 <style scoped lang="less">
@@ -229,6 +252,22 @@ const {
 
 .release-manual-hint {
   margin-top: 0.125rem;
+}
+
+.release-dev-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.release-dev-callout-icon {
+  color: var(--rin-warning);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.release-dev-callout-text {
+  line-height: 1.5;
 }
 
 @media (max-width: 640px) {

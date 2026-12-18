@@ -1,4 +1,4 @@
-export const RELEASE_CHANNELS = ["release", "rc", "alpha", "nightly"] as const;
+export const RELEASE_CHANNELS = ["release", "rc", "alpha", "nightly", "dev"] as const;
 export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number];
 
 export interface BuildInfoDTO {

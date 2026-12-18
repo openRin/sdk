@@ -9,16 +9,12 @@ import {
 import { confirmDialog, toast } from "@openrin/ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import {
+  isGhAppCallbackValue,
+  type ModulesTab,
+  resolveModulesRouteState,
+} from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
-
-function firstQueryValue(value: unknown): string | undefined {
-  if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : undefined;
-  return typeof value === "string" ? value : undefined;
-}
-
-function isGhAppCallback(ghApp: string | undefined): boolean {
-  return ghApp === "created" || ghApp === "installed";
-}
 
 export function useModulesPage() {
   const { t, tryT, locale } = useAdminI18n();
@@ -31,11 +27,7 @@ export function useModulesPage() {
   const loading = ref(true);
   const saving = ref(false);
 
-  const initialTab = firstQueryValue(route.query.tab);
-
-  const activeTab = ref<"builtin" | "community">(
-    initialTab === "community" ? "community" : "builtin",
-  );
+  const activeTab = ref<ModulesTab>(resolveModulesRouteState(route.path, route.query).tab);
   const searchQuery = ref("");
 
   const configDialogOpen = ref(false);
@@ -94,10 +86,11 @@ export function useModulesPage() {
   });
 
   const manageBadgeMeta = computed(() => {
-    if (deployStatus.value?.installation) {
+    if (!deployStatus.value) return null;
+    if (deployStatus.value.installation) {
       return { label: t("adminModules.appConnectedBadge"), tone: "success" as const };
     }
-    if (deployStatus.value?.app) {
+    if (deployStatus.value.app) {
       return { label: t("adminModules.appNeedsInstallBadge"), tone: "accent" as const };
     }
     return { label: t("adminModules.appUnconfiguredBadge"), tone: "muted" as const };
@@ -120,37 +113,56 @@ export function useModulesPage() {
     }
   }
 
-  function applyRouteQuery(): boolean {
-    const ghApp = firstQueryValue(route.query.gh_app);
-    const tab = firstQueryValue(route.query.tab);
-    const manage = firstQueryValue(route.query.manage);
-    const deploy = firstQueryValue(route.query.deploy);
-    if (manage === "1" || deploy === "1" || isGhAppCallback(ghApp)) {
-      const nextQuery = isGhAppCallback(ghApp) ? { gh_app: ghApp } : undefined;
-      void router.replace({ path: "/modules/deploy", query: nextQuery });
-      return true;
+  function applyRouteQuery(): void {
+    const resolved = resolveModulesRouteState(route.path, route.query);
+    activeTab.value = resolved.tab;
+    const rawGhApp = Array.isArray(route.query.gh_app) ? route.query.gh_app[0] : route.query.gh_app;
+    if (resolved.shouldCanonicalize && !isGhAppCallbackValue(rawGhApp ?? undefined)) {
+      void router.replace({ path: "/modules", query: resolved.canonicalQuery });
     }
-    if (tab === "community") {
-      activeTab.value = "community";
-    }
-    return false;
+  }
+
+  function setTab(next: ModulesTab): void {
+    activeTab.value = next;
+    void router.replace({
+      path: "/modules",
+      query: {
+        ...route.query,
+        manage: undefined,
+        deploy: undefined,
+        tab: next === "builtin" ? undefined : next,
+      },
+    });
+  }
+
+  function handleDeployStatusChange(next: PluginDeployStatusDTO): void {
+    deployStatus.value = next;
   }
 
   watch(
-    () => [route.query.tab, route.query.manage, route.query.deploy, route.query.gh_app] as const,
+    () =>
+      [
+        route.path,
+        route.query.tab,
+        route.query.manage,
+        route.query.deploy,
+        route.query.gh_app,
+      ] as const,
     () => {
       applyRouteQuery();
     },
   );
 
   onMounted(async () => {
-    if (applyRouteQuery()) return;
-    void pluginDeployApi
-      .getPluginDeployStatus(false, undefined, false)
-      .then((s) => {
-        deployStatus.value = s;
-      })
-      .catch(() => {});
+    applyRouteQuery();
+    if (activeTab.value !== "deploy") {
+      void pluginDeployApi
+        .getPluginDeployStatus(false, undefined, false)
+        .then((s) => {
+          deployStatus.value = s;
+        })
+        .catch(() => {});
+    }
     await refreshAll(false);
   });
 
@@ -243,7 +255,7 @@ export function useModulesPage() {
   }
 
   function switchToOtherTab() {
-    activeTab.value = activeTab.value === "builtin" ? "community" : "builtin";
+    setTab(activeTab.value === "builtin" ? "community" : "builtin");
   }
 
   return {
@@ -277,6 +289,8 @@ export function useModulesPage() {
     findFallbackTheme,
     activateTheme,
     confirmDisableTheme,
+    setTab,
+    handleDeployStatusChange,
     switchToOtherTab,
   };
 }

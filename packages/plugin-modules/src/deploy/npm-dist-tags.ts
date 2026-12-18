@@ -76,9 +76,12 @@ export function buildReleaseChannelsDto(input: {
     : null;
   const fallback = bi?.releaseChannel ? normalizeRinVersionSpec(bi.releaseChannel) : null;
   const effective = configured ?? fallback ?? "release";
-  const targetVersion = isReleaseChannel(effective)
-    ? (input.channels[effective] ?? null)
-    : effective;
+  const isSourceChannel = effective === "dev";
+  const targetVersion = isSourceChannel
+    ? null
+    : isReleaseChannel(effective)
+      ? (input.channels[effective] ?? null)
+      : effective;
   return {
     currentVersion,
     sdkVersion: bi?.sdkVersion || "",
@@ -87,7 +90,9 @@ export function buildReleaseChannelsDto(input: {
     mode: configured && !isReleaseChannel(configured) ? "pinned" : "channel",
     channels: input.channels,
     targetVersion,
-    updateAvailable: Boolean(targetVersion && currentVersion && targetVersion !== currentVersion),
+    updateAvailable: Boolean(
+      !isSourceChannel && targetVersion && currentVersion && targetVersion !== currentVersion,
+    ),
     checkedAt: input.checkedAt,
     ...(input.fetchError ? { fetchError: input.fetchError } : {}),
   };

@@ -47,6 +47,7 @@ const _ja_admin_ops = {
     orphanedMeta: "{{tables}} テーブル · {{kv}} KV · {{migrations}} マイグレーション",
     tabBuiltin: "組み込みモジュール",
     tabCommunity: "コミュニティプラグイン",
+    tabDeploy: "デプロイと更新",
     searchPlaceholder: "インストール済みモジュールを検索...",
     searchEmptyTitle: "一致するモジュールが見つかりません",
     searchEmptyDesc: "「{{query}}」に一致するインストール済みモジュールはありません。",
@@ -61,10 +62,6 @@ const _ja_admin_ops = {
     appUnconfiguredBadge: "未設定",
   },
   adminPlugins: {
-    manageDialogTitle: "コミュニティプラグイン & デプロイ管理",
-    manageDialogDesc:
-      "リリースチャネルやコミュニティプラグイン（RIN_PLUGINS）を管理し、GitHub App から自動デプロイを実行します。",
-    backToModules: "モジュール管理へ戻る",
     versionConfigure: "チャネル設定",
     collapse: "折りたたむ",
     connectionTitle: "GitHub App とデプロイ接続",
@@ -159,12 +156,20 @@ const _ja_admin_ops = {
     channelRc: "RC（リリース候補版）",
     channelAlpha: "Alpha（アルファ版）",
     channelNightly: "Nightly（ナイトリー）",
+    channelDev: "Dev（main ソース · 不安定）",
     channelHintRelease: "本番サイト推奨。十分に検証された安定リリースです。",
     channelHintRc: "正式リリース前に安定化されたリリース候補版です。",
     channelHintAlpha: "新機能をいち早く試せる初期プレビュー版です。",
     channelHintNightly: "最新の開発ブランチから毎日自動ビルドされます。",
-    channelDevSourceNote:
-      "最新の dev（main ブランチ）は npm ではなくソースからビルドしてください。",
+    channelHintDev:
+      "main ブランチのソースから直接ビルドされます（npm 配布なし）。不安定な変更を含む場合があるため、更新前に必ず D1 データベースと重要なデータをバックアップしてください。",
+    channelDevSourceBadge: "main ソースからビルド",
+    devWarningTitle: "Dev ソースチャネルへ切り替えますか？",
+    devWarningBody:
+      "dev チャネルは検証済みの npm リリースではなく main ブランチのソースから直接ビルドされます。未完成の機能や破壊的変更、動作の不安定さを含む可能性があり、本番サイトでの使用は推奨されません。",
+    devWarningBackupTip:
+      "データ保護に関する注意：開発中のコミットにはデータベース構造の変更や不可逆なマイグレーションが含まれる場合があります。切り替えや更新の前に、必ず D1 データベースと重要なサイトデータをバックアップしてください。",
+    devWarningConfirm: "リスクを理解した上で Dev に切り替え",
     versionPinLabel: "固定バージョン（Semver）",
     versionPinPlaceholder: "例: 1.0.0",
     versionPinHint: "手動で変更するまで、デプロイはこのバージョンに固定されます。",

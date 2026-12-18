@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-oauth-github",
-  "version": "1.0.1-alpha29",
+  "version": "1.0.1-alpha30",
   "description": "GitHub OAuth sign-in and account linking",
   "license": "MIT",
   "repository": {

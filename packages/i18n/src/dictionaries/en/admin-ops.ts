@@ -44,6 +44,7 @@ export const en_admin_ops = {
     orphanedMeta: "{{tables}} tables · {{kv}} KV · {{migrations}} migrations",
     tabBuiltin: "Built-in Modules",
     tabCommunity: "Community Plugins",
+    tabDeploy: "Deploy & Updates",
     searchPlaceholder: "Search installed modules or plugins...",
     searchEmptyTitle: "No matching installed modules",
     searchEmptyDesc: 'No installed modules match "{{query}}" in this tab.',
@@ -58,10 +59,6 @@ export const en_admin_ops = {
     appUnconfiguredBadge: "Not Set Up",
   },
   adminPlugins: {
-    manageDialogTitle: "Community Plugins & Deployment",
-    manageDialogDesc:
-      "Manage release channels, community plugin repositories (RIN_PLUGINS), and GitHub Actions deployments.",
-    backToModules: "Back to Modules",
     versionConfigure: "Configure",
     collapse: "Collapse",
     connectionTitle: "GitHub App & Deployment",
@@ -158,11 +155,20 @@ export const en_admin_ops = {
     channelRc: "RC (Release Candidate)",
     channelAlpha: "Alpha",
     channelNightly: "Nightly",
+    channelDev: "Dev (main source · unstable)",
     channelHintRelease: "Recommended for production sites. Thoroughly tested releases.",
     channelHintRc: "Release candidates stabilized ahead of a production release.",
     channelHintAlpha: "Early preview builds for testing new features ahead of release.",
     channelHintNightly: "Automated daily builds from the latest development branch.",
-    channelDevSourceNote: "Need bleeding-edge dev (main)? Build from source instead of npm.",
+    channelHintDev:
+      "Builds directly from the main branch source (not via npm). May be unstable—back up your D1 database before upgrading.",
+    channelDevSourceBadge: "Built from main source",
+    devWarningTitle: "Switch to Dev (Source) Channel?",
+    devWarningBody:
+      "The dev channel builds directly from the main branch source rather than a tested npm release. It may contain unfinished features, breaking changes, or runtime instability, and is not recommended for production sites.",
+    devWarningBackupTip:
+      "Data safety notice: Development commits may introduce breaking database schema changes. Always back up your D1 database and important site data before switching or upgrading.",
+    devWarningConfirm: "I understand the risks, switch to Dev",
     versionPinLabel: "Pinned Version (Semver)",
     versionPinPlaceholder: "e.g. 1.0.0",
     versionPinHint: "Deploys will stay on this exact version until you change it.",

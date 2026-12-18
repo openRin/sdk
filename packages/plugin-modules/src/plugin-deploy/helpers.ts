@@ -7,6 +7,7 @@ export const RELEASE_CHANNEL_KEYS = {
   rc: ["adminPlugins.channelRc", "adminPlugins.channelHintRc"],
   alpha: ["adminPlugins.channelAlpha", "adminPlugins.channelHintAlpha"],
   nightly: ["adminPlugins.channelNightly", "adminPlugins.channelHintNightly"],
+  dev: ["adminPlugins.channelDev", "adminPlugins.channelHintDev"],
 } as const satisfies Record<ReleaseChannel, readonly [string, string]>;
 
 export function isReleaseChannelValue(value: string): value is ReleaseChannel {
@@ -31,24 +32,31 @@ export function resolveChannelPreview(input: {
   targetVersion: string | null;
   updateAvailable: boolean;
   upToDate: boolean;
+  isSourceChannel: boolean;
   effectiveSpec: string;
 } {
-  const targetVersion =
-    input.mode === "channel"
+  const isSourceChannel = input.mode === "channel" && input.selectedChannel === "dev";
+  const targetVersion = isSourceChannel
+    ? null
+    : input.mode === "channel"
       ? (input.channels[input.selectedChannel] ?? null)
       : input.pinnedVersion || null;
   const effectiveSpec =
     input.mode === "channel" ? input.selectedChannel : input.pinnedVersion || input.selectedChannel;
   const updateAvailable = Boolean(
-    input.currentVersion && targetVersion && targetVersion !== input.currentVersion,
+    !isSourceChannel &&
+      input.currentVersion &&
+      targetVersion &&
+      targetVersion !== input.currentVersion,
   );
   const upToDate = Boolean(
-    input.currentVersion &&
+    !isSourceChannel &&
+      input.currentVersion &&
       targetVersion &&
       targetVersion === input.currentVersion &&
       !input.fetchError,
   );
-  return { targetVersion, updateAvailable, upToDate, effectiveSpec };
+  return { targetVersion, updateAvailable, upToDate, isSourceChannel, effectiveSpec };
 }
 
 export function isBuiltinPluginSpec(spec: string): boolean {
@@ -76,6 +84,53 @@ export function buildRepoGitHubUrl(spec: string): string {
   if (!ref && !subpath) return base;
   const branch = encodeURIComponent(ref || "HEAD");
   return subpath ? `${base}/tree/${branch}/${subpath}` : `${base}/tree/${branch}`;
+}
+
+export type ModulesTab = "builtin" | "community" | "deploy";
+
+function firstQueryValue(value: unknown): string | undefined {
+  if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
+
+export function isGhAppCallbackValue(value: string | undefined): value is "created" | "installed" {
+  return value === "created" || value === "installed";
+}
+
+export function resolveModulesRouteState(
+  path: string,
+  query: Record<string, unknown>,
+): {
+  tab: ModulesTab;
+  shouldCanonicalize: boolean;
+  canonicalQuery: Record<string, string | undefined>;
+} {
+  const ghApp = firstQueryValue(query.gh_app);
+  const tabParam = firstQueryValue(query.tab);
+  const manage = firstQueryValue(query.manage);
+  const deploy = firstQueryValue(query.deploy);
+  const isLegacyPath = path === "/modules/deploy" || path.endsWith("/modules/deploy");
+  const hasCallback = isGhAppCallbackValue(ghApp);
+  const isLegacyDeployQuery = manage === "1" || deploy === "1";
+
+  if (isLegacyPath || isLegacyDeployQuery || hasCallback || tabParam === "deploy") {
+    const shouldCanonicalize =
+      isLegacyPath || isLegacyDeployQuery || (hasCallback && tabParam !== "deploy");
+    return {
+      tab: "deploy",
+      shouldCanonicalize,
+      canonicalQuery: {
+        tab: "deploy",
+        ...(hasCallback ? { gh_app: ghApp } : {}),
+      },
+    };
+  }
+
+  if (tabParam === "community") {
+    return { tab: "community", shouldCanonicalize: false, canonicalQuery: { tab: "community" } };
+  }
+
+  return { tab: "builtin", shouldCanonicalize: false, canonicalQuery: {} };
 }
 
 export function submitManifestForm(actionUrl: string, manifestJson: string): void {

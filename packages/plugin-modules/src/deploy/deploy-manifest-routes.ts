@@ -89,7 +89,7 @@ export function registerManifestRoutes(app: Router<ServerEnv>): void {
     await saveDeployConfig(db, next);
 
     const origin = new URL(c.req.url).origin;
-    return c.redirect(`${origin}/admin/modules/deploy?gh_app=created`, 302);
+    return c.redirect(`${origin}/admin/modules?tab=deploy&gh_app=created`, 302);
   });
 
   app.get("/github-app/install-callback", async (c) => {
@@ -132,7 +132,7 @@ export function registerManifestRoutes(app: Router<ServerEnv>): void {
     });
 
     const origin = new URL(c.req.url).origin;
-    return c.redirect(`${origin}/admin/modules/deploy?gh_app=installed`, 302);
+    return c.redirect(`${origin}/admin/modules?tab=deploy&gh_app=installed`, 302);
   });
 
   app.post("/github-app/sync-installations", async (c) => {

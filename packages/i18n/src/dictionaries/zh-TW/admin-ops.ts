@@ -45,6 +45,7 @@ const _zh_TW_admin_ops = {
     orphanedMeta: "{{tables}} 張表 · {{kv}} 條 KV · {{migrations}} 條遷移",
     tabBuiltin: "內建模組",
     tabCommunity: "社群外掛",
+    tabDeploy: "部署與更新",
     searchPlaceholder: "搜尋已安裝模組或外掛...",
     searchEmptyTitle: "找不到符合的已安裝模組",
     searchEmptyDesc: "目前分類下沒有符合「{{query}}」的模組或外掛。",
@@ -58,10 +59,6 @@ const _zh_TW_admin_ops = {
     appUnconfiguredBadge: "未設定",
   },
   adminPlugins: {
-    manageDialogTitle: "社群外掛與部署管理",
-    manageDialogDesc:
-      "管理發布通道、社群外掛儲存庫（RIN_PLUGINS）並透過 GitHub App 觸發自動建置部署。",
-    backToModules: "返回模組管理",
     versionConfigure: "設定通道",
     collapse: "收合",
     connectionTitle: "GitHub App 與部署連接",
@@ -154,11 +151,20 @@ const _zh_TW_admin_ops = {
     channelRc: "RC（候選版）",
     channelAlpha: "Alpha（內測版）",
     channelNightly: "Nightly（每日建置）",
+    channelDev: "Dev（原始碼主幹 · 不穩定）",
     channelHintRelease: "推薦正式站點使用，經過完整驗證的穩定版本。",
     channelHintRc: "正式版發布前的候選版本，功能已凍結且整體穩定。",
     channelHintAlpha: "早期預覽建置，適合搶先體驗與測試新功能。",
     channelHintNightly: "每日自動建置，包含最新開發分支的程式碼。",
-    channelDevSourceNote: "如需最前沿的 dev（main 分支），請直接從原始碼建置，不透過 npm 發布。",
+    channelHintDev:
+      "直接從 main 分支原始碼建置（不透過 npm 發布），可能存在不穩定與結構變更，升級前請務必備份 D1 資料庫與重要站點資料。",
+    channelDevSourceBadge: "從 main 原始碼建置",
+    devWarningTitle: "切換至 Dev 原始碼通道的風險提示",
+    devWarningBody:
+      "dev 通道直接從 main 分支原始碼建置（非 npm 穩定發行），可能包含未完成的功能、破壞性變更或執行異常，不建議用於正式站點，僅推薦測試或體驗最新程式碼。",
+    devWarningBackupTip:
+      "資料安全提醒：開發分支可能包含資料庫結構變更與不可逆遷移，切換或升級前請務必備份 D1 資料庫與重要站點資料。",
+    devWarningConfirm: "我已知曉風險，切換至 Dev",
     versionPinLabel: "鎖定版本號（Semver）",
     versionPinPlaceholder: "例如 1.0.0",
     versionPinHint: "每次部署都會固定使用此版本，直到你手動變更。",

@@ -33,13 +33,19 @@
 }
 
 .modules-toolbar-right {
-  flex: 1 1 280px;
+  flex: 1 1 240px;
   justify-content: flex-end;
 }
 
-.modules-manage-btn {
-  padding-inline: 0.75rem;
-  font-size: 0.8125rem;
+@media (max-width: 640px) {
+  .modules-tabs {
+    height: auto;
+    flex-wrap: wrap;
+  }
+
+  .modules-tab {
+    min-height: 2rem;
+  }
 }
 
 .modules-search-wrap {

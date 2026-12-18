@@ -29,6 +29,7 @@ export function useReleaseChannel(deps: {
   const mode = ref<"channel" | "pinned">("channel");
   const selectedChannel = ref<ReleaseChannel>("release");
   const pinnedVersion = ref("");
+  const devWarningOpen = ref(false);
   let draftInitialized = false;
 
   const syncDraft = (dto: ReleaseChannelsDTO) => {
@@ -102,7 +103,7 @@ export function useReleaseChannel(deps: {
   ]);
   const channelOptions = computed<RinSelectOption[]>(() =>
     RELEASE_CHANNELS.map((ch) => {
-      const ver = info.value?.channels[ch];
+      const ver = ch === "dev" ? undefined : info.value?.channels[ch];
       const name = t(RELEASE_CHANNEL_KEYS[ch][0]);
       return { value: ch, label: ver ? `${name} · v${ver}` : name };
     }),
@@ -110,6 +111,7 @@ export function useReleaseChannel(deps: {
   const activeChannelHint = computed(() => t(RELEASE_CHANNEL_KEYS[selectedChannel.value][1]));
   const activeChannelBadge = computed(() => {
     if (mode.value === "channel") {
+      if (selectedChannel.value === "dev") return "Dev";
       return t(RELEASE_CHANNEL_KEYS[selectedChannel.value][0]);
     }
     return normalizedPinned.value
@@ -124,7 +126,7 @@ export function useReleaseChannel(deps: {
     Boolean(
       deps.connected.value &&
         draftSpec.value &&
-        (preview.value.updateAvailable || isDirty.value) &&
+        (preview.value.updateAvailable || preview.value.isSourceChannel || isDirty.value) &&
         !busy.value,
     ),
   );
@@ -133,12 +135,18 @@ export function useReleaseChannel(deps: {
     if (!draftSpec.value || !info.value) return;
     const spec = draftSpec.value;
     if (deploy) {
-      const resolved = isReleaseChannelValue(spec) ? info.value.channels[spec] : spec;
+      const resolved =
+        spec === "dev" ? undefined : isReleaseChannelValue(spec) ? info.value.channels[spec] : spec;
+      const targetLabel = resolved
+        ? `v${resolved}`
+        : spec === "dev"
+          ? t("adminPlugins.channelDevSourceBadge")
+          : spec;
       const ok = await confirmDialog({
         title: t("adminPlugins.versionDeployConfirmTitle"),
         description: t("adminPlugins.versionDeployConfirmDesc", {
           current: info.value.currentVersion ? `v${info.value.currentVersion}` : "—",
-          target: resolved ? `v${resolved}` : spec,
+          target: targetLabel,
         }),
         confirmLabel: t("adminPlugins.versionDeploy"),
         cancelLabel: t("common.cancel"),
@@ -181,7 +189,9 @@ export function useReleaseChannel(deps: {
     effectiveTargetVersion: computed(() => preview.value.targetVersion),
     effectiveUpdateAvailable: computed(() => preview.value.updateAvailable),
     effectiveUpToDate: computed(() => preview.value.upToDate),
+    isDevChannel: computed(() => preview.value.isSourceChannel),
     effectiveSpec: computed(() => preview.value.effectiveSpec),
+    devWarningOpen,
     canSave,
     canDeploy,
     load: (refresh = false) => load(refresh, false),
@@ -189,7 +199,16 @@ export function useReleaseChannel(deps: {
       mode.value = v === "pinned" ? "pinned" : "channel";
     },
     setChannel: (v: string) => {
-      if (isReleaseChannelValue(v)) selectedChannel.value = v;
+      if (!isReleaseChannelValue(v)) return;
+      if (v === "dev" && selectedChannel.value !== "dev") {
+        devWarningOpen.value = true;
+        return;
+      }
+      selectedChannel.value = v;
+    },
+    confirmDevChannel: () => {
+      selectedChannel.value = "dev";
+      devWarningOpen.value = false;
     },
     handleSave: () => submit(false),
     handleDeploy: () => submit(true),

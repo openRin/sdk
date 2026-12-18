@@ -3,7 +3,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { BuildInfoDTO, PluginDeployStatusDTO, ReleaseChannelsDTO } from "@openrin/contracts";
+import {
+  type BuildInfoDTO,
+  type PluginDeployStatusDTO,
+  RELEASE_CHANNELS,
+  type ReleaseChannelsDTO,
+} from "@openrin/contracts";
 import { SETTING_KEYS, upsertSiteSetting } from "@openrin/core";
 import { createApiApp, type RinEnv } from "@openrin/server";
 import type { StoredPluginDeployConfig } from "../deploy/deploy-store.ts";
@@ -15,7 +20,7 @@ import {
   fetchNpmDistTags,
   mapNpmDistTags,
 } from "../deploy/npm-dist-tags.ts";
-import { resolveChannelPreview } from "../plugin-deploy/helpers.ts";
+import { resolveChannelPreview, resolveModulesRouteState } from "../plugin-deploy/helpers.ts";
 import { modulesServerPlugin } from "../server.ts";
 
 const originalFetch = globalThis.fetch;
@@ -130,18 +135,19 @@ async function setupRouteHarness(buildInfo?: BuildInfoDTO) {
 }
 
 describe("normalizeRinVersionSpec", () => {
-  test("accepts all 4 npm release channels case-insensitively", () => {
+  test("accepts all 5 release channels (4 npm + source-only dev) case-insensitively", () => {
+    expect(RELEASE_CHANNELS).toEqual(["release", "rc", "alpha", "nightly", "dev"]);
     expect(normalizeRinVersionSpec("release")).toBe("release");
     expect(normalizeRinVersionSpec("RC")).toBe("rc");
     expect(normalizeRinVersionSpec(" Alpha ")).toBe("alpha");
     expect(normalizeRinVersionSpec("Nightly")).toBe("nightly");
+    expect(normalizeRinVersionSpec("dev")).toBe("dev");
+    expect(normalizeRinVersionSpec(" DEV ")).toBe("dev");
   });
 
-  test("rejects deprecated beta and source-only dev channels", () => {
+  test("rejects deprecated beta channel", () => {
     expect(normalizeRinVersionSpec("beta")).toBeNull();
     expect(normalizeRinVersionSpec("BETA")).toBeNull();
-    expect(normalizeRinVersionSpec("dev")).toBeNull();
-    expect(normalizeRinVersionSpec("DEV")).toBeNull();
   });
 
   test("accepts strict semver and strips optional leading v", () => {
@@ -195,22 +201,22 @@ describe("pickDefaultDeployWorkflow", () => {
 
 describe("npm-dist-tags resolution and caching", () => {
   test("maps 4 npm dist-tags with release fallback to latest and ignores beta/dev", () => {
-    expect(
-      mapNpmDistTags({
-        latest: "1.2.0",
-        rc: "1.3.0-rc.1",
-        alpha: "1.3.0-alpha.4",
-        nightly: "1.3.0-nightly.1",
-        beta: "1.3.0-beta.1",
-        dev: "1.3.0-dev.1",
-        ignored: 123,
-      }),
-    ).toEqual({
+    const mapped = mapNpmDistTags({
+      latest: "1.2.0",
+      rc: "1.3.0-rc.1",
+      alpha: "1.3.0-alpha.4",
+      nightly: "1.3.0-nightly.1",
+      beta: "1.3.0-beta.1",
+      dev: "1.3.0-dev.1",
+      ignored: 123,
+    });
+    expect(mapped).toEqual({
       release: "1.2.0",
       rc: "1.3.0-rc.1",
       alpha: "1.3.0-alpha.4",
       nightly: "1.3.0-nightly.1",
     });
+    expect(mapped.dev ?? null).toBeNull();
 
     expect(mapNpmDistTags({ release: "2.0.0", latest: "1.9.0" })).toEqual({ release: "2.0.0" });
   });
@@ -275,6 +281,17 @@ describe("npm-dist-tags resolution and caching", () => {
     expect(pinned.configuredVersion).toBe("1.2.3");
     expect(pinned.targetVersion).toBe("1.2.3");
     expect(pinned.updateAvailable).toBe(true);
+
+    const devSource = buildReleaseChannelsDto({
+      buildInfo,
+      configuredVersion: "dev",
+      channels: { ...channels, dev: "9.9.9-dev.1" },
+      checkedAt: "2026-12-18T00:00:00.000Z",
+    });
+    expect(devSource.mode).toBe("channel");
+    expect(devSource.configuredVersion).toBe("dev");
+    expect(devSource.targetVersion).toBeNull();
+    expect(devSource.updateAvailable).toBe(false);
   });
 
   test("resolveChannelPreview recomputes target version and badges live across channel switches", () => {
@@ -296,6 +313,7 @@ describe("npm-dist-tags resolution and caching", () => {
       targetVersion: "1.0.0",
       updateAvailable: true,
       upToDate: false,
+      isSourceChannel: false,
       effectiveSpec: "release",
     });
 
@@ -311,6 +329,7 @@ describe("npm-dist-tags resolution and caching", () => {
       targetVersion: "1.0.1-alpha27",
       updateAvailable: false,
       upToDate: true,
+      isSourceChannel: false,
       effectiveSpec: "alpha",
     });
 
@@ -326,7 +345,24 @@ describe("npm-dist-tags resolution and caching", () => {
       targetVersion: null,
       updateAvailable: false,
       upToDate: false,
+      isSourceChannel: false,
       effectiveSpec: "rc",
+    });
+
+    expect(
+      resolveChannelPreview({
+        mode: "channel",
+        selectedChannel: "dev",
+        pinnedVersion: "",
+        currentVersion: "1.0.1-alpha27",
+        channels: { ...channels, dev: "1.0.1-dev.ignored" },
+      }),
+    ).toEqual({
+      targetVersion: null,
+      updateAvailable: false,
+      upToDate: false,
+      isSourceChannel: true,
+      effectiveSpec: "dev",
     });
 
     expect(
@@ -341,6 +377,7 @@ describe("npm-dist-tags resolution and caching", () => {
       targetVersion: "1.0.2",
       updateAvailable: true,
       upToDate: false,
+      isSourceChannel: false,
       effectiveSpec: "1.0.2",
     });
   });
@@ -516,9 +553,30 @@ describe("release-channels & version routes", () => {
     expect(deployBody.status.lastDeploy?.id).toBe(99);
     expect(deployBody.releaseChannels.mode).toBe("pinned");
     expect(deployBody.releaseChannels.configuredVersion).toBe("1.1.0-rc.2");
+
+    // 4. Source-only dev channel saves RIN_VERSION=dev cleanly with targetVersion: null
+    const devRes = await app.fetch(
+      new Request("http://localhost/v1/admin/plugins/version", {
+        method: "PUT",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ version: "DEV", deploy: false }),
+      }),
+      env,
+    );
+    expect(devRes.status).toBe(200);
+    const devBody = (await devRes.json()) as {
+      status: PluginDeployStatusDTO;
+      releaseChannels: ReleaseChannelsDTO;
+    };
+    expect(storedRinVersion).toBe("dev");
+    expect(devBody.status.configuredVersion).toBe("dev");
+    expect(devBody.releaseChannels.mode).toBe("channel");
+    expect(devBody.releaseChannels.configuredVersion).toBe("dev");
+    expect(devBody.releaseChannels.targetVersion).toBeNull();
+    expect(devBody.releaseChannels.updateAvailable).toBe(false);
   });
 
-  test("GitHub App manifest and install callbacks redirect to /admin/modules/deploy", async () => {
+  test("GitHub App manifest and install callbacks redirect to /admin/modules?tab=deploy", async () => {
     const pem = await generateTestPrivateKeyPem();
 
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -588,7 +646,7 @@ describe("release-channels & version routes", () => {
     );
     expect(createCb.status).toBe(302);
     expect(createCb.headers.get("Location")).toBe(
-      "https://blog.example/admin/modules/deploy?gh_app=created",
+      "https://blog.example/admin/modules?tab=deploy&gh_app=created",
     );
 
     const installCb = await app.fetch(
@@ -602,7 +660,55 @@ describe("release-channels & version routes", () => {
     );
     expect(installCb.status).toBe(302);
     expect(installCb.headers.get("Location")).toBe(
-      "https://blog.example/admin/modules/deploy?gh_app=installed",
+      "https://blog.example/admin/modules?tab=deploy&gh_app=installed",
     );
+  });
+
+  test("resolveModulesRouteState maps 3 tabs and backward-compatible deploy/callback routes", () => {
+    expect(resolveModulesRouteState("/modules", {})).toEqual({
+      tab: "builtin",
+      shouldCanonicalize: false,
+      canonicalQuery: {},
+    });
+    expect(resolveModulesRouteState("/modules", { tab: "community" })).toEqual({
+      tab: "community",
+      shouldCanonicalize: false,
+      canonicalQuery: { tab: "community" },
+    });
+    expect(resolveModulesRouteState("/modules", { tab: "deploy" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: false,
+      canonicalQuery: { tab: "deploy" },
+    });
+    expect(resolveModulesRouteState("/modules", { tab: "deploy", gh_app: "created" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: false,
+      canonicalQuery: { tab: "deploy", gh_app: "created" },
+    });
+    expect(resolveModulesRouteState("/modules", { gh_app: "installed" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: true,
+      canonicalQuery: { tab: "deploy", gh_app: "installed" },
+    });
+    expect(resolveModulesRouteState("/modules/deploy", { gh_app: "created" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: true,
+      canonicalQuery: { tab: "deploy", gh_app: "created" },
+    });
+    expect(resolveModulesRouteState("/modules/deploy", {})).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: true,
+      canonicalQuery: { tab: "deploy" },
+    });
+    expect(resolveModulesRouteState("/modules", { deploy: "1" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: true,
+      canonicalQuery: { tab: "deploy" },
+    });
+    expect(resolveModulesRouteState("/modules", { manage: "1" })).toEqual({
+      tab: "deploy",
+      shouldCanonicalize: true,
+      canonicalQuery: { tab: "deploy" },
+    });
   });
 });
