@@ -95,6 +95,11 @@ export interface QueueService {
     execCtx: unknown,
     task: { type: string; data: Record<string, unknown> },
   ): Promise<"queue" | "async">;
+  enqueueBatch(
+    env: Record<string, unknown>,
+    execCtx: unknown,
+    tasks: readonly { type: string; data: Record<string, unknown> }[],
+  ): Promise<"queue" | "async">;
 }
 
 export interface McpToolExecutionContext {

@@ -50,6 +50,7 @@ export interface ResourceActionSpec {
   readonly tone?: "default" | "danger";
   readonly confirm?: string;
   readonly confirmI18n?: ResourceLocalizedMap;
+  readonly maxBatchIds?: number;
   readonly handler: (ctx: {
     ids: readonly string[];
     db: EdgeD1Driver;
@@ -204,6 +205,30 @@ export function parseResourceListQuery(
     if (val !== undefined && val !== "") filters[f.key] = val;
   }
   return { page, pageSize, q, sort, dir, filters };
+}
+
+export const DEFAULT_MAX_BATCH_IDS = 200;
+
+export function parseActionIds(
+  rawIds: unknown,
+  maxBatchIds = DEFAULT_MAX_BATCH_IDS,
+): { ok: true; ids: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(rawIds)) return { ok: false, error: "No ids provided" };
+  const limit = Math.max(1, Math.floor(maxBatchIds));
+  if (rawIds.length > Math.max(limit * 4, 1000)) {
+    return { ok: false, error: `Too many ids: maximum ${limit} allowed per request` };
+  }
+  const seen = new Set<string>();
+  for (const raw of rawIds) {
+    const id = String(raw ?? "").trim();
+    if (!id) continue;
+    seen.add(id);
+    if (seen.size > limit) {
+      return { ok: false, error: `Too many ids: maximum ${limit} allowed per request` };
+    }
+  }
+  if (seen.size === 0) return { ok: false, error: "No ids provided" };
+  return { ok: true, ids: [...seen] };
 }
 
 export function filterAllowedBody(

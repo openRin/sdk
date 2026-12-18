@@ -211,7 +211,10 @@ export async function deleteRow<T extends TableName>(
   return await prepDelete(db, table, where, { returning: true }).first<TableRow<T>>();
 }
 
-export function chunkArray<T>(items: readonly T[], size = 80): T[][] {
+export const D1_MAX_BIND_PARAMS = 100;
+export const D1_SAFE_IN_CHUNK_SIZE = 80;
+
+export function chunkArray<T>(items: readonly T[], size = D1_SAFE_IN_CHUNK_SIZE): T[][] {
   const step = Math.max(1, Math.floor(size));
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += step) {
@@ -232,6 +235,32 @@ export async function batchStatements(
     results.push(...res);
   }
   return results;
+}
+
+export async function batchInChunks<T, R = Record<string, unknown>>(
+  db: D1Database,
+  items: readonly T[],
+  buildStmt: (chunk: readonly T[]) => D1PreparedStatement | SqlQuery,
+  opts?: { chunkSize?: number; batchSize?: number },
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const chunkSize = Math.max(
+    1,
+    Math.min(D1_MAX_BIND_PARAMS, Math.floor(opts?.chunkSize ?? D1_SAFE_IN_CHUNK_SIZE)),
+  );
+  const batchSize = Math.max(1, Math.floor(opts?.batchSize ?? 50));
+  const stmts = chunkArray(items, chunkSize).map((chunk) => {
+    const built = buildStmt(chunk);
+    return isSqlQuery(built) ? prepSql(db, built) : built;
+  });
+  const results = await batchStatements(db, stmts, batchSize);
+  const rows: R[] = [];
+  for (const res of results) {
+    if (Array.isArray(res.results)) {
+      rows.push(...(res.results as R[]));
+    }
+  }
+  return rows;
 }
 
 export {

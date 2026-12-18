@@ -95,11 +95,12 @@ export function buildS3Target(
 
 export async function executeSignedS3(
   cfg: StoredStorageConfig,
-  method: "GET" | "HEAD" | "PUT" | "DELETE",
+  method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE",
   objectKey: string,
   body?: Uint8Array,
   contentType?: string,
   queryParams?: Record<string, string>,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ response: Response; publicUrl: string }> {
   const { requestUrl, publicUrl } = buildS3Target(cfg, objectKey, queryParams);
   const url = new URL(requestUrl);
@@ -107,7 +108,12 @@ export async function executeSignedS3(
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
   const region = cfg.s3Region.trim() || "auto";
-  const payloadHash = method === "PUT" ? "UNSIGNED-PAYLOAD" : EMPTY_SHA256;
+  const payloadHash =
+    method === "PUT"
+      ? "UNSIGNED-PAYLOAD"
+      : body && body.byteLength > 0
+        ? await sha256Bytes(body)
+        : EMPTY_SHA256;
 
   const headers: Record<string, string> = {
     host: url.host,
@@ -116,6 +122,11 @@ export async function executeSignedS3(
   };
   if (contentType) {
     headers["content-type"] = contentType;
+  }
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      headers[k.toLowerCase()] = v;
+    }
   }
 
   const sortedKeys = Object.keys(headers).sort();
@@ -156,6 +167,11 @@ export async function executeSignedS3(
   });
   if (contentType) {
     fetchHeaders.set("Content-Type", contentType);
+  }
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      fetchHeaders.set(k, v);
+    }
   }
 
   const response = await fetch(url.toString(), {

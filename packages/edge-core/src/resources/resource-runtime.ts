@@ -12,6 +12,7 @@ import {
   type AdminResourceSpec,
   collectFormKeys,
   filterAllowedBody,
+  parseActionIds,
   parseResourceListQuery,
   type RegisteredResource,
   type ResourceActionSpec,
@@ -20,6 +21,7 @@ import {
 
 export {
   type AdminResourceSpec,
+  DEFAULT_MAX_BATCH_IDS,
   defineAdminResource,
   type ResourceActionSpec,
   type ResourceColumnSpec,
@@ -152,9 +154,7 @@ export class ResourceRuntimeService {
     ) => {
       if (!tagsSpec || !options.onInvalidateTags) return;
       const tags = typeof tagsSpec === "function" ? tagsSpec(arg as never) : tagsSpec;
-      if (tags.length > 0) {
-        await options.onInvalidateTags(tags, c);
-      }
+      if (tags.length > 0) await options.onInvalidateTags(tags, c);
     };
 
     app.get("/manifest", (c) => c.json({ resources: this.getManifest() }));
@@ -164,15 +164,11 @@ export class ResourceRuntimeService {
       if (!entry) return c.json({ error: "Resource not found" }, 404);
       const listQuery = parseResourceListQuery((k) => c.req.query(k), entry.spec.filters);
       const { page, pageSize } = listQuery;
-
       if (entry.spec.source.kind === "adapter") {
-        const data = await entry.spec.source.list(listQuery);
-        return c.json({ ...data, page, pageSize });
+        return c.json({ ...(await entry.spec.source.list(listQuery)), page, pageSize });
       }
-
-      const db = options.getDb(c);
       const data = await queryD1ResourceList(
-        db,
+        options.getDb(c),
         entry.pluginId,
         entry.spec.source,
         entry.allowedSelectCols,
@@ -285,9 +281,10 @@ export class ResourceRuntimeService {
       const actionId = c.req.param("actionId");
       const action = entry.actionsById.get(actionId);
       if (!action) return c.json({ error: `Action "${actionId}" not found` }, 404);
-      const body = (await c.req.json()) as { ids?: unknown[] };
-      const ids = Array.isArray(body.ids) ? body.ids.map(String).filter(Boolean) : [];
-      if (ids.length === 0) return c.json({ error: "No ids provided" }, 400);
+      const body = (await c.req.json()) as { ids?: unknown };
+      const parsed = parseActionIds(body.ids, action.maxBatchIds);
+      if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+      const { ids } = parsed;
 
       const result = await action.handler({ ids, db: options.getDb(c) });
       await emitInvalidate(action.invalidateTags ?? entry.spec.invalidateTags, ids, c);

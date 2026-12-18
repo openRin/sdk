@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
@@ -146,6 +147,32 @@ export async function listStorageObjects(
   return { items: [], backend: "none", prefix, truncated: false };
 }
 
+function escapeXml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function buildS3DeleteObjectsXml(keys: readonly string[]): Uint8Array {
+  const objects = keys.map((k) => `<Object><Key>${escapeXml(k)}</Key></Object>`).join("");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>${objects}</Delete>`;
+  return new TextEncoder().encode(xml);
+}
+
+async function deleteS3ObjectsSingleFallback(
+  s3Cfg: StoredStorageConfig,
+  keys: readonly string[],
+): Promise<void> {
+  for (let i = 0; i < keys.length; i += 8) {
+    await Promise.all(
+      keys.slice(i, i + 8).map((k) => signAndFetchS3(s3Cfg, "DELETE", k).catch(() => {})),
+    );
+  }
+}
+
 export async function deleteStorageObjectsBatch(
   env: RinEnv,
   s3Cfg: StoredStorageConfig | null | undefined,
@@ -169,10 +196,28 @@ export async function deleteStorageObjectsBatch(
     s3Cfg?.s3AccessKeyId &&
     s3Cfg?.s3SecretAccessKey
   ) {
-    for (let i = 0; i < keys.length; i += 8) {
-      await Promise.all(
-        keys.slice(i, i + 8).map((k) => signAndFetchS3(s3Cfg, "DELETE", k).catch(() => {})),
-      );
+    for (let i = 0; i < keys.length; i += 1000) {
+      const chunk = keys.slice(i, i + 1000);
+      const body = buildS3DeleteObjectsXml(chunk);
+      const contentMd5 = createHash("md5").update(body).digest("base64");
+      try {
+        const { response } = await executeSignedS3(
+          s3Cfg,
+          "POST",
+          "",
+          body,
+          "application/xml",
+          { delete: "" },
+          { "Content-MD5": contentMd5 },
+        );
+        if (!response.ok) {
+          if (response.status === 400 || response.status === 405 || response.status === 501) {
+            await deleteS3ObjectsSingleFallback(s3Cfg, chunk);
+          }
+        }
+      } catch {
+        // Ignore transient network errors for best-effort batch cleanup
+      }
     }
   }
 }

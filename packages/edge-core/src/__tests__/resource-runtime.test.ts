@@ -187,4 +187,81 @@ describe("ResourceRuntimeService (admin.registerResource)", () => {
     expect(manifest?.actions[0]?.i18n).toEqual({ "zh-CN": "立即检测" });
     expect(manifest?.actions[0]?.confirmI18n).toEqual({ "zh-CN": "确认立即执行检测？" });
   });
+
+  it("deduplicates batch action ids and enforces default (200) and custom maxBatchIds", async () => {
+    const { db } = createTestEdgeD1();
+    const d1 = new EdgeD1Driver(db);
+    const received: Record<string, readonly string[]> = {};
+    const runtime = new ResourceRuntimeService();
+    runtime.register("demo", {
+      id: "items",
+      label: "Items",
+      permission: "site:manage",
+      source: {
+        kind: "adapter",
+        async list() {
+          return { items: [], total: 0 };
+        },
+      },
+      columns: [{ key: "id", label: "ID" }],
+      actions: [
+        {
+          id: "default-limit",
+          label: "Default Limit",
+          scope: "batch",
+          async handler({ ids }) {
+            received.default = ids;
+            return { updated: ids.length };
+          },
+        },
+        {
+          id: "tight-limit",
+          label: "Tight Limit",
+          scope: "batch",
+          maxBatchIds: 3,
+          async handler({ ids }) {
+            received.tight = ids;
+            return { updated: ids.length };
+          },
+        },
+      ],
+    });
+
+    const app = runtime.createRouter({ getDb: () => d1 });
+
+    // Deduplicates ids before invoking handler
+    const dedupRes = await app.request("/demo/items/actions/tight-limit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: ["1", "2", "1", " 2 ", "", "3"] }),
+    });
+    expect(dedupRes.status).toBe(200);
+    expect(received.tight).toEqual(["1", "2", "3"]);
+
+    // Rejects > custom maxBatchIds
+    const overTightRes = await app.request("/demo/items/actions/tight-limit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: ["1", "2", "3", "4"] }),
+    });
+    expect(overTightRes.status).toBe(400);
+
+    // Accepts exactly 200 unique ids on default action
+    const ids200 = Array.from({ length: 200 }, (_, i) => String(i + 1));
+    const ok200Res = await app.request("/demo/items/actions/default-limit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: ids200 }),
+    });
+    expect(ok200Res.status).toBe(200);
+    expect(received.default).toHaveLength(200);
+
+    // Rejects 201 unique ids on default action
+    const over200Res = await app.request("/demo/items/actions/default-limit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: [...ids200, "201"] }),
+    });
+    expect(over200Res.status).toBe(400);
+  });
 });

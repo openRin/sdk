@@ -29,23 +29,10 @@ import {
   type StoredAiConfig,
   type StoredStorageConfig,
 } from "../infra/settings-store.ts";
-import { enqueueTask } from "../infra/task-queue.ts";
+import { enqueueTask, enqueueTaskBatch } from "../infra/task-queue.ts";
+import { encodeStorageKey } from "../storage/headers.ts";
 import { createHostAuthService } from "./auth-service.ts";
 import type { Router } from "./router.ts";
-
-function buildBlobPath(key: string): string {
-  const encoded = key
-    .split("/")
-    .filter((seg) => seg.length > 0)
-    .map((seg) =>
-      encodeURIComponent(seg).replace(
-        /[!'()*]/g,
-        (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
-      ),
-    )
-    .join("/");
-  return `/blob/${encoded}`;
-}
 
 export interface HostServiceState {
   db: D1Database;
@@ -138,6 +125,11 @@ export function createHostServices(
       await enqueueTask(rinEnv, task);
       return "queue";
     },
+    enqueueBatch: async (env, _execCtx, tasks) => {
+      const rinEnv = (env && Object.keys(env).length > 0 ? env : state.env) as unknown as RinEnv;
+      await enqueueTaskBatch(rinEnv, tasks);
+      return "queue";
+    },
   };
 
   const markdownService: MarkdownService = {
@@ -201,7 +193,7 @@ export function createHostServices(
   };
 
   const storageService: StorageService = {
-    getPublicUrl: (key) => buildBlobPath(key),
+    getPublicUrl: (key) => `/blob/${encodeStorageKey(key)}`,
     async putObject(key, body, contentType) {
       const s3 = await readSetting<StoredStorageConfig>(
         state.db,
