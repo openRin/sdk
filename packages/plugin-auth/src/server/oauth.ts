@@ -1,6 +1,11 @@
 import type { RinD1Database } from "@openrin/contracts";
 import { deleteCookie, getCookie, Router, setCookie } from "@openrin/contracts/router";
-import type { AuthService, OAuthProviderDefinition } from "@openrin/plugin-kernel/server";
+import type {
+  AuthMethodRuntimeContext,
+  AuthService,
+  OAuthPkceChallenge,
+  OAuthProviderDefinition,
+} from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { issueUserSession, resolveOrCreateExternalAccount } from "@openrin/server/auth";
 import { generateOpaqueToken } from "@openrin/server/crypto";
@@ -9,7 +14,18 @@ import { AppError } from "@openrin/server/errors";
 const OAUTH_STATE_COOKIE = "rin_oauth_state";
 const OAUTH_REDIRECT_COOKIE = "rin_oauth_redirect";
 const OAUTH_INTENT_COOKIE = "rin_oauth_intent";
+const OAUTH_PKCE_COOKIE = "rin_oauth_pkce";
 const OAUTH_COOKIE_MAX_AGE_SECONDS = 600;
+
+async function computePkceS256Challenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const bytes = new Uint8Array(digest);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 
 function sanitizeRedirectTarget(raw: string | undefined): string {
   if (!raw?.startsWith("/") || raw.startsWith("//")) {
@@ -32,11 +48,14 @@ function providerNotConfiguredError(providerId: string): AppError {
   return AppError.raw("BAD_REQUEST", 400, `OAuth provider "${providerId}" is not configured`);
 }
 
-function requireRegisteredProvider(
+async function requireRegisteredProvider(
   authService: AuthService | undefined,
   providerId: string,
-): OAuthProviderDefinition {
-  const def = authService?.getOAuthProvider(providerId);
+  runtimeCtx: AuthMethodRuntimeContext,
+): Promise<OAuthProviderDefinition> {
+  const def = authService
+    ? await authService.resolveOAuthProvider(providerId, runtimeCtx)
+    : undefined;
   if (!def) {
     throw AppError.raw("NOT_FOUND", 404, `Unknown OAuth provider "${providerId}"`);
   }
@@ -48,11 +67,11 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
 
   app.get("/providers", async (c) => {
     const authService = resolveAuthService(providedAuthService, c);
-    const registered = authService?.listOAuthProviders() ?? [];
-    const runtimeCtx = {
+    const runtimeCtx: AuthMethodRuntimeContext = {
       db: c.get("db") as unknown as RinD1Database,
       env: c.env as unknown as Record<string, unknown>,
     };
+    const registered = authService ? await authService.resolveOAuthProviders(runtimeCtx) : [];
 
     const evaluated = await Promise.all(
       registered.map(async (def) => ({
@@ -71,11 +90,11 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
   app.get("/:provider", async (c) => {
     const providerId = c.req.param("provider").trim();
     const authService = resolveAuthService(providedAuthService, c);
-    const def = requireRegisteredProvider(authService, providerId);
-    const runtimeCtx = {
+    const runtimeCtx: AuthMethodRuntimeContext = {
       db: c.get("db") as unknown as RinD1Database,
       env: c.env as unknown as Record<string, unknown>,
     };
+    const def = await requireRegisteredProvider(authService, providerId, runtimeCtx);
 
     const provider = await def.createProvider(runtimeCtx);
     if (!provider) {
@@ -108,8 +127,19 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
       deleteCookie(c, OAUTH_INTENT_COOKIE, { path: "/" });
     }
 
+    let pkce: OAuthPkceChallenge | undefined;
+    if (provider.usePkce) {
+      const codeVerifier = generateOpaqueToken(36);
+      const codeChallenge = await computePkceS256Challenge(codeVerifier);
+      setCookie(c, OAUTH_PKCE_COOKIE, codeVerifier, cookieOpts);
+      pkce = { codeChallenge, codeChallengeMethod: "S256" };
+    } else {
+      deleteCookie(c, OAUTH_PKCE_COOKIE, { path: "/" });
+    }
+
     const callbackUrl = `${origin}/api/v1/auth/oauth/${encodeURIComponent(def.id)}/callback`;
-    return c.redirect(provider.getAuthorizationUrl(callbackUrl, state), 302);
+    const authUrl = await provider.getAuthorizationUrl(callbackUrl, state, pkce);
+    return c.redirect(authUrl, 302);
   });
 
   app.get("/:provider/callback", async (c) => {
@@ -119,26 +149,32 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     const expectedState = getCookie(c, OAUTH_STATE_COOKIE);
     const redirectTarget = sanitizeRedirectTarget(getCookie(c, OAUTH_REDIRECT_COOKIE));
     const intent = getCookie(c, OAUTH_INTENT_COOKIE);
+    const codeVerifier = getCookie(c, OAUTH_PKCE_COOKIE);
 
     deleteCookie(c, OAUTH_STATE_COOKIE, { path: "/" });
     deleteCookie(c, OAUTH_REDIRECT_COOKIE, { path: "/" });
     deleteCookie(c, OAUTH_INTENT_COOKIE, { path: "/" });
+    deleteCookie(c, OAUTH_PKCE_COOKIE, { path: "/" });
 
     if (!code || !state || !expectedState || state !== expectedState) {
       throw new AppError("BAD_REQUEST", 400, "oauth.invalidState");
     }
 
     const authService = resolveAuthService(providedAuthService, c);
-    const def = requireRegisteredProvider(authService, providerId);
     const db = c.get("db");
-    const runtimeCtx = {
+    const runtimeCtx: AuthMethodRuntimeContext = {
       db: db as unknown as RinD1Database,
       env: c.env as unknown as Record<string, unknown>,
     };
+    const def = await requireRegisteredProvider(authService, providerId, runtimeCtx);
 
     const provider = await def.createProvider(runtimeCtx);
     if (!provider) {
       throw providerNotConfiguredError(providerId);
+    }
+
+    if (provider.usePkce && !codeVerifier) {
+      throw new AppError("BAD_REQUEST", 400, "oauth.invalidState");
     }
 
     const activeUser = c.get("user");
@@ -149,7 +185,11 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
 
     const origin = new URL(c.req.url).origin;
     const callbackUrl = `${origin}/api/v1/auth/oauth/${encodeURIComponent(def.id)}/callback`;
-    const profile = await provider.exchangeCodeForProfile(code, callbackUrl);
+    const profile = await provider.exchangeCodeForProfile(
+      code,
+      callbackUrl,
+      codeVerifier ? { codeVerifier } : undefined,
+    );
 
     const resolved = await resolveOrCreateExternalAccount(db, {
       provider: def.id,

@@ -9,13 +9,24 @@ import {
 } from "@openrin/core";
 import type {
   AuthMethodDefinition,
+  AuthMethodRuntimeContext,
   AuthService,
   OAuthProviderDefinition,
+  OAuthProviderResolver,
 } from "@openrin/plugin-kernel/server";
+
+function sortOAuthProviders(
+  providers: Iterable<OAuthProviderDefinition>,
+): OAuthProviderDefinition[] {
+  return [...providers].sort(
+    (a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id),
+  );
+}
 
 export function createHostAuthService(): AuthService {
   const methods = new Map<string, AuthMethodDefinition>();
   const oauthProviders = new Map<string, OAuthProviderDefinition>();
+  const oauthResolvers = new Map<string, OAuthProviderResolver>();
 
   const registerMethod = (def: AuthMethodDefinition) => {
     methods.set(def.id, def);
@@ -57,10 +68,45 @@ export function createHostAuthService(): AuthService {
       };
     },
     getOAuthProvider: (id: string) => oauthProviders.get(id),
-    listOAuthProviders: () =>
-      [...oauthProviders.values()].sort(
-        (a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id),
-      ),
+    listOAuthProviders: () => sortOAuthProviders(oauthProviders.values()),
+    registerOAuthProviderResolver(resolver: OAuthProviderResolver) {
+      oauthResolvers.set(resolver.id, resolver);
+      return () => {
+        if (oauthResolvers.get(resolver.id) === resolver) {
+          oauthResolvers.delete(resolver.id);
+        }
+      };
+    },
+    async resolveOAuthProviders(ctx: AuthMethodRuntimeContext) {
+      if (oauthResolvers.size === 0) {
+        return sortOAuthProviders(oauthProviders.values());
+      }
+      const merged = new Map<string, OAuthProviderDefinition>(oauthProviders);
+      const dynamicBatches = await Promise.all(
+        [...oauthResolvers.values()].map((resolver) => resolver.listProviders(ctx)),
+      );
+      for (const batch of dynamicBatches) {
+        for (const def of batch) {
+          if (!merged.has(def.id)) {
+            merged.set(def.id, def);
+          }
+        }
+      }
+      return sortOAuthProviders(merged.values());
+    },
+    async resolveOAuthProvider(id: string, ctx: AuthMethodRuntimeContext) {
+      const staticDef = oauthProviders.get(id);
+      if (staticDef) {
+        return staticDef;
+      }
+      for (const resolver of oauthResolvers.values()) {
+        const dynamicDef = await resolver.getProvider(id, ctx);
+        if (dynamicDef) {
+          return dynamicDef;
+        }
+      }
+      return undefined;
+    },
     registerRole: (def) => registerRole(def),
     registerRolePermissions: (grants) => registerRolePermissions(grants),
     listRoles: () => listRoles(),

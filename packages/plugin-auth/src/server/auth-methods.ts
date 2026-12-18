@@ -7,7 +7,11 @@ import type {
 } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
 import { listRoles } from "@openrin/core";
-import type { AuthService } from "@openrin/plugin-kernel/server";
+import type {
+  AuthMethodDefinition,
+  AuthService,
+  OAuthProviderDefinition,
+} from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { requireAuth, unlinkExternalAccount } from "@openrin/server/auth";
 
@@ -24,17 +28,45 @@ function resolveAuthService(
   return provided ?? c.get("pluginHost")?.kernel.service("auth");
 }
 
+function oauthProviderToAuthMethod(def: OAuthProviderDefinition): AuthMethodDefinition {
+  const encodedId = encodeURIComponent(def.id);
+  return {
+    id: def.id,
+    kind: def.kind ?? "oauth",
+    label: def.name,
+    ...(def.i18n ? { i18n: def.i18n } : {}),
+    ...(def.icon ? { icon: def.icon } : {}),
+    order: def.order ?? 100,
+    startUrl: `/api/v1/auth/oauth/${encodedId}`,
+    linkUrl: `/api/v1/auth/oauth/${encodedId}?intent=link`,
+    supportsLink: true,
+    isEnabled: def.isEnabled,
+  };
+}
+
 export function registerAuthMethodRoutes(
   app: Router<ServerEnv>,
   providedAuthService?: AuthService,
 ): void {
   app.get("/methods", async (c) => {
     const authService = resolveAuthService(providedAuthService, c);
-    const allMethods = authService?.listMethods() ?? [];
+    const staticMethods = authService?.listMethods() ?? [];
     const runtimeCtx = {
       db: c.get("db") as unknown as RinD1Database,
       env: c.env as unknown as Record<string, unknown>,
     };
+
+    const resolvedOAuthProviders = authService
+      ? await authService.resolveOAuthProviders(runtimeCtx)
+      : [];
+    const seenIds = new Set(staticMethods.map((method) => method.id));
+    const allMethods: AuthMethodDefinition[] = [...staticMethods];
+    for (const providerDef of resolvedOAuthProviders) {
+      if (!seenIds.has(providerDef.id)) {
+        seenIds.add(providerDef.id);
+        allMethods.push(oauthProviderToAuthMethod(providerDef));
+      }
+    }
 
     const evaluated = await Promise.all(
       allMethods.map(async (method) => {

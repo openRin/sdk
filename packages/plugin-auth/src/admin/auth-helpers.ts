@@ -8,12 +8,15 @@ import {
 import {
   Fingerprint,
   Github,
+  Gitlab,
   Globe,
   KeyRound,
+  LayoutGrid,
   Link2,
   Lock,
   LogIn,
   Mail,
+  MessageCircle,
   Shield,
 } from "lucide-vue-next";
 import type { Component } from "vue";
@@ -30,6 +33,10 @@ export const FALLBACK_ROLES: readonly RoleDTO[] = ROLES.map((id, index) => ({
 
 const AUTH_ICON_MAP: Record<string, Component> = {
   github: Github,
+  gitlab: Gitlab,
+  google: Globe,
+  microsoft: LayoutGrid,
+  discord: MessageCircle,
   fingerprint: Fingerprint,
   passkey: Fingerprint,
   mail: Mail,

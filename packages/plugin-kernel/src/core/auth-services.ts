@@ -17,10 +17,28 @@ export interface OAuthProfile {
   readonly accessToken: string;
 }
 
+export interface OAuthPkceChallenge {
+  readonly codeChallenge: string;
+  readonly codeChallengeMethod: "S256";
+}
+
+export interface OAuthTokenExchangeOptions {
+  readonly codeVerifier?: string;
+}
+
 export interface OAuthProvider {
   readonly id: string;
-  getAuthorizationUrl(redirectUri: string, state: string): string;
-  exchangeCodeForProfile(code: string, redirectUri: string): Promise<OAuthProfile>;
+  readonly usePkce?: boolean;
+  getAuthorizationUrl(
+    redirectUri: string,
+    state: string,
+    pkce?: OAuthPkceChallenge,
+  ): string | Promise<string>;
+  exchangeCodeForProfile(
+    code: string,
+    redirectUri: string,
+    options?: OAuthTokenExchangeOptions,
+  ): Promise<OAuthProfile>;
 }
 
 export interface AuthMethodRuntimeContext {
@@ -66,6 +84,17 @@ export interface RoleRegistration {
   readonly order?: number;
 }
 
+export interface OAuthProviderResolver {
+  readonly id: string;
+  listProviders(
+    ctx: AuthMethodRuntimeContext,
+  ): Promise<readonly OAuthProviderDefinition[]> | readonly OAuthProviderDefinition[];
+  getProvider(
+    id: string,
+    ctx: AuthMethodRuntimeContext,
+  ): Promise<OAuthProviderDefinition | undefined> | OAuthProviderDefinition | undefined;
+}
+
 export interface AuthService {
   hasPermission(role: Role, permission: Permission, options?: { isOwner?: boolean }): boolean;
   registerMethod(def: AuthMethodDefinition): Disposer;
@@ -73,6 +102,12 @@ export interface AuthService {
   registerOAuthProvider(def: OAuthProviderDefinition): Disposer;
   getOAuthProvider(id: string): OAuthProviderDefinition | undefined;
   listOAuthProviders(): readonly OAuthProviderDefinition[];
+  registerOAuthProviderResolver(resolver: OAuthProviderResolver): Disposer;
+  resolveOAuthProviders(ctx: AuthMethodRuntimeContext): Promise<readonly OAuthProviderDefinition[]>;
+  resolveOAuthProvider(
+    id: string,
+    ctx: AuthMethodRuntimeContext,
+  ): Promise<OAuthProviderDefinition | undefined>;
   registerRole(def: RoleRegistration): Disposer;
   registerRolePermissions(grants: Partial<Record<Role, readonly Permission[]>>): Disposer;
   listRoles(): readonly RoleDTO[];
