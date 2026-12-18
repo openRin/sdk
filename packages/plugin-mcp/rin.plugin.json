@@ -18,7 +18,7 @@
       "description": "Model Context Protocol エンドポイントと拡張可能なツール登録"
     }
   },
-  "version": "1.0.1-alpha30",
+  "version": "1.0.2-dev",
   "author": "Rin",
   "defaultEnabled": true,
   "server": "./src/server.ts",
