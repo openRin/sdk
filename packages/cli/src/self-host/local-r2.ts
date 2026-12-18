@@ -1,16 +1,39 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
 import {
-  buildR2Object,
-  buildR2ObjectBody,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import {
   checkOnlyIf,
+  isExclusiveCreate,
   normalizeHttpMetadata,
   readStoredMeta,
   resolveSafePaths,
   type StoredObjectMeta,
-  toUint8Array,
   walkMetaFiles,
 } from "./local-r2-helpers.ts";
+import {
+  buildR2Object,
+  buildR2ObjectBody,
+  toUint8Array,
+  writeValueToTempFile,
+} from "./local-r2-io.ts";
+
+function atomicWriteJson(targetPath: string, data: unknown): void {
+  const tmpPath = join(dirname(targetPath), `.tmp-${crypto.randomUUID()}`);
+  try {
+    writeFileSync(tmpPath, JSON.stringify(data), "utf8");
+    renameSync(tmpPath, targetPath);
+  } catch (err) {
+    rmSync(tmpPath, { force: true });
+    throw err;
+  }
+}
 
 export function createLocalR2Bucket(rootDir: string): R2Bucket {
   const resolvedRoot = resolve(rootDir);
@@ -18,28 +41,46 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
   const metaRoot = resolve(resolvedRoot, "meta");
   mkdirSync(objectsRoot, { recursive: true });
   mkdirSync(metaRoot, { recursive: true });
+  const realObjectsRoot = realpathSync(objectsRoot);
+  const realMetaRoot = realpathSync(metaRoot);
 
   const multipartStore = new Map<
     string,
     { key: string; options?: R2MultipartOptions; parts: Map<number, Uint8Array> }
   >();
 
+  function safePaths(key: string) {
+    return resolveSafePaths(objectsRoot, metaRoot, realObjectsRoot, realMetaRoot, key);
+  }
+
   async function writeObject(
     key: string,
-    bytes: Uint8Array,
+    value: ReadableStream | ArrayBuffer | ArrayBufferView | string | null | Blob,
     options?: R2PutOptions,
   ): Promise<R2Object | null> {
-    const { objectPath, metaPath } = resolveSafePaths(resolvedRoot, key);
+    const { objectPath, metaPath } = safePaths(key);
     const existing = readStoredMeta(metaPath);
     if (!checkOnlyIf(options?.onlyIf, existing)) {
       return null;
     }
 
-    const md5Hex = new Bun.CryptoHasher("md5").update(bytes).digest("hex");
+    mkdirSync(dirname(objectPath), { recursive: true });
+    mkdirSync(dirname(metaPath), { recursive: true });
+
+    const tmpObjectPath = join(dirname(objectPath), `.tmp-${crypto.randomUUID()}`);
+    let size: number;
+    let md5Hex: string;
+    try {
+      ({ size, md5Hex } = await writeValueToTempFile(tmpObjectPath, value));
+    } catch (err) {
+      rmSync(tmpObjectPath, { force: true });
+      throw err;
+    }
+
     const meta: StoredObjectMeta = {
       key,
       version: crypto.randomUUID(),
-      size: bytes.byteLength,
+      size,
       etag: md5Hex,
       httpEtag: `"${md5Hex}"`,
       uploaded: new Date().toISOString(),
@@ -48,30 +89,35 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
       md5Hex,
     };
 
-    mkdirSync(dirname(objectPath), { recursive: true });
-    mkdirSync(dirname(metaPath), { recursive: true });
-
-    const exclusiveCreate =
-      options?.onlyIf &&
-      !(options.onlyIf instanceof Headers) &&
-      options.onlyIf.etagDoesNotMatch === "*";
-
-    if (exclusiveCreate) {
+    if (isExclusiveCreate(options?.onlyIf)) {
       try {
-        writeFileSync(metaPath, JSON.stringify(meta), { flag: "wx" });
+        linkSync(tmpObjectPath, objectPath);
       } catch (err) {
+        rmSync(tmpObjectPath, { force: true });
         if ((err as NodeJS.ErrnoException).code === "EEXIST") return null;
         throw err;
       }
+      rmSync(tmpObjectPath, { force: true });
       try {
-        writeFileSync(objectPath, bytes);
+        atomicWriteJson(metaPath, meta);
       } catch (err) {
-        rmSync(metaPath, { force: true });
+        rmSync(objectPath, { force: true });
         throw err;
       }
-    } else {
-      writeFileSync(objectPath, bytes);
-      writeFileSync(metaPath, JSON.stringify(meta));
+      return buildR2Object(meta);
+    }
+
+    if (options?.onlyIf && !checkOnlyIf(options.onlyIf, readStoredMeta(metaPath))) {
+      rmSync(tmpObjectPath, { force: true });
+      return null;
+    }
+
+    try {
+      renameSync(tmpObjectPath, objectPath);
+      atomicWriteJson(metaPath, meta);
+    } catch (err) {
+      rmSync(tmpObjectPath, { force: true });
+      throw err;
     }
 
     return buildR2Object(meta);
@@ -79,22 +125,21 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
 
   const bucket = {
     async head(key: string): Promise<R2Object | null> {
-      const { objectPath, metaPath } = resolveSafePaths(resolvedRoot, key);
+      const { objectPath, metaPath } = safePaths(key);
       if (!existsSync(objectPath)) return null;
       const meta = readStoredMeta(metaPath);
       return meta ? buildR2Object(meta) : null;
     },
 
     async get(key: string, options?: R2GetOptions): Promise<R2ObjectBody | R2Object | null> {
-      const { objectPath, metaPath } = resolveSafePaths(resolvedRoot, key);
+      const { objectPath, metaPath } = safePaths(key);
       if (!existsSync(objectPath)) return null;
       const meta = readStoredMeta(metaPath);
       if (!meta) return null;
       if (!checkOnlyIf(options?.onlyIf, meta)) {
         return buildR2Object(meta);
       }
-      const bytes = new Uint8Array(readFileSync(objectPath));
-      return buildR2ObjectBody(meta, bytes);
+      return buildR2ObjectBody(meta, objectPath, options?.range);
     },
 
     async put(
@@ -102,16 +147,15 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
       value: ReadableStream | ArrayBuffer | ArrayBufferView | string | null | Blob,
       options?: R2PutOptions,
     ): Promise<R2Object | null> {
-      const bytes = await toUint8Array(value);
-      return writeObject(key, bytes, options);
+      return writeObject(key, value, options);
     },
 
     async delete(keys: string | string[]): Promise<void> {
       const list = Array.isArray(keys) ? keys : [keys];
       for (const key of list) {
-        const { objectPath, metaPath } = resolveSafePaths(resolvedRoot, key);
-        rmSync(objectPath, { force: true });
+        const { objectPath, metaPath } = safePaths(key);
         rmSync(metaPath, { force: true });
+        rmSync(objectPath, { force: true });
       }
     },
 
@@ -126,40 +170,50 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
       const metaFiles: string[] = [];
       walkMetaFiles(metaRoot, metaFiles);
 
-      const metas: StoredObjectMeta[] = [];
+      const candidates: Array<{ key: string; file: string }> = [];
       for (const file of metaFiles) {
-        const meta = readStoredMeta(file);
-        if (!meta) continue;
-        const derivedKey = relative(metaRoot, file)
+        const key = relative(metaRoot, file)
           .replaceAll("\\", "/")
           .replace(/\.json$/, "");
-        if (meta.key !== derivedKey) meta.key = derivedKey;
-        if (prefix && !meta.key.startsWith(prefix)) continue;
-        if (startAfterKey && meta.key <= startAfterKey) continue;
-        metas.push(meta);
+        if (prefix && !key.startsWith(prefix)) continue;
+        if (startAfterKey && key <= startAfterKey) continue;
+        candidates.push({ key, file });
       }
-      metas.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      candidates.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
       const objects: R2Object[] = [];
       const delimitedSet = new Set<string>();
       let truncated = false;
-      let lastKey = "";
+      let lastReturnedKey = "";
 
-      for (const meta of metas) {
+      for (const { key, file } of candidates) {
         if (delimiter) {
-          const rest = meta.key.slice(prefix.length);
+          const rest = key.slice(prefix.length);
           const idx = rest.indexOf(delimiter);
           if (idx !== -1) {
-            delimitedSet.add(prefix + rest.slice(0, idx + delimiter.length));
+            const commonPrefix = prefix + rest.slice(0, idx + delimiter.length);
+            if (delimitedSet.has(commonPrefix)) {
+              lastReturnedKey = key;
+              continue;
+            }
+            if (objects.length + delimitedSet.size >= limit) {
+              truncated = true;
+              break;
+            }
+            delimitedSet.add(commonPrefix);
+            lastReturnedKey = key;
             continue;
           }
         }
-        if (objects.length >= limit) {
+        if (objects.length + delimitedSet.size >= limit) {
           truncated = true;
           break;
         }
+        const meta = readStoredMeta(file);
+        if (!meta) continue;
+        if (meta.key !== key) meta.key = key;
         objects.push(buildR2Object(meta));
-        lastKey = meta.key;
+        lastReturnedKey = key;
       }
 
       const delimitedPrefixes = [...delimitedSet].sort();
@@ -167,7 +221,7 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
         ? {
             objects,
             truncated: true,
-            cursor: Buffer.from(lastKey, "utf8").toString("base64url"),
+            cursor: Buffer.from(lastReturnedKey, "utf8").toString("base64url"),
             delimitedPrefixes,
           }
         : { objects, truncated: false, delimitedPrefixes };
@@ -177,6 +231,7 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
       key: string,
       options?: R2MultipartOptions,
     ): Promise<R2MultipartUpload> {
+      safePaths(key);
       const uploadId = crypto.randomUUID();
       multipartStore.set(uploadId, { key, options, parts: new Map() });
       return bucket.resumeMultipartUpload(key, uploadId);
@@ -188,7 +243,9 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
         uploadId,
         async uploadPart(partNumber, value) {
           const state = multipartStore.get(uploadId);
-          if (!state) throw new Error(`Unknown multipart upload: ${uploadId}`);
+          if (!state || state.key !== key) {
+            throw new Error(`Unknown multipart upload: ${uploadId}`);
+          }
           const bytes = await toUint8Array(value);
           state.parts.set(partNumber, bytes);
           const etag = new Bun.CryptoHasher("md5").update(bytes).digest("hex");
@@ -199,11 +256,17 @@ export function createLocalR2Bucket(rootDir: string): R2Bucket {
         },
         async complete(uploadedParts) {
           const state = multipartStore.get(uploadId);
-          if (!state) throw new Error(`Unknown multipart upload: ${uploadId}`);
-          const chunks = uploadedParts
-            .slice()
-            .sort((a, b) => a.partNumber - b.partNumber)
-            .map((p) => state.parts.get(p.partNumber) ?? new Uint8Array(0));
+          if (!state || state.key !== key) {
+            throw new Error(`Unknown multipart upload: ${uploadId}`);
+          }
+          const ordered = uploadedParts.slice().sort((a, b) => a.partNumber - b.partNumber);
+          const chunks = ordered.map((p) => {
+            const chunk = state.parts.get(p.partNumber);
+            if (!chunk) {
+              throw new Error(`Missing multipart part ${p.partNumber} for upload ${uploadId}`);
+            }
+            return chunk;
+          });
           const total = chunks.reduce((sum, c) => sum + c.byteLength, 0);
           const merged = new Uint8Array(total);
           let offset = 0;
