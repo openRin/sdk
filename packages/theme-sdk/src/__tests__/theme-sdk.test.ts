@@ -6,6 +6,7 @@ import {
   escapeJsonForHtml,
   InlineScript,
   InlineStyle,
+  PageSlotFrame,
   RawHtml,
   RinEmptyState,
   renderHtmlDocument,
@@ -175,5 +176,41 @@ describe("Hono SSR helpers", () => {
 
     const minimal = renderHtmlDocument(RinEmptyState({ title: "Empty" }));
     expect(minimal).toContain("Empty</h3></div>");
+  });
+
+  test("PageSlotFrame emits zero wrapper DOM when no layout slots exist and renders sidebars when populated", () => {
+    const empty = renderHtmlDocument(
+      PageSlotFrame({
+        render: { origin: "https://example.com", pathname: "/" },
+        children: jsx("p", { children: "Hello" }),
+      }),
+    );
+    expect(empty).toBe("<!doctype html>\n<p>Hello</p>");
+
+    const populated = renderHtmlDocument(
+      PageSlotFrame({
+        render: {
+          origin: "https://example.com",
+          pathname: "/",
+          pageBeforeMain: jsx("div", { children: "Before" }),
+          pageSidebarLeft: jsx("div", { children: "LeftAd" }),
+          pageSidebarRight: jsx("div", { children: "RightAd" }),
+          pageAfterMain: jsx("div", { children: "After" }),
+        },
+        children: jsx("p", { children: "Body" }),
+      }),
+    );
+    expect(populated).toContain(
+      'class="rin-slot-layout" data-has-left="true" data-has-right="true"',
+    );
+    expect(populated).toContain(
+      '<aside class="rin-slot-sidebar rin-slot-sidebar--left"><div>LeftAd</div></aside>',
+    );
+    expect(populated).toContain(
+      '<div class="rin-slot-before-main"><div>Before</div></div><p>Body</p><div class="rin-slot-after-main"><div>After</div></div>',
+    );
+    expect(populated).toContain(
+      '<aside class="rin-slot-sidebar rin-slot-sidebar--right"><div>RightAd</div></aside>',
+    );
   });
 });

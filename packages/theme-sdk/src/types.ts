@@ -53,6 +53,12 @@ export interface ThemeRenderContext {
   headAssets?: SsrNode;
   bodyEndAssets?: SsrNode;
   headExtra?: SsrNode;
+  pageBanner?: SsrNode;
+  pageBeforeMain?: SsrNode;
+  pageSidebarLeft?: SsrNode;
+  pageSidebarRight?: SsrNode;
+  pageAfterMain?: SsrNode;
+  footerExtra?: SsrNode;
   bodyEndExtra?: SsrNode;
 }
 

@@ -3,7 +3,16 @@ import type { LocalizedMetaMap } from "../i18n/localized-meta.ts";
 export type FeatureId = string;
 
 export type FeatureSlot =
-  "header:actions" | "nav:primary" | "admin:sidebar" | "admin:dashboard" | (string & {});
+  | "head:extra"
+  | "header:actions"
+  | "page:banner"
+  | "page:before-main"
+  | "page:sidebar-left"
+  | "page:sidebar-right"
+  | "page:after-main"
+  | "footer:extra"
+  | "body:end"
+  | (string & {});
 
 export interface FeatureManifest {
   id: string;

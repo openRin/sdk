@@ -2,7 +2,16 @@ import type { RinD1Database, RinD1PreparedStatement, RinD1Result } from "@openri
 import type { Disposer, PluginDefinition } from "./types.ts";
 
 export type SsrSlotName =
-  "header:actions" | "nav:primary" | "head:extra" | "body:end" | (string & {});
+  | "head:extra"
+  | "header:actions"
+  | "page:banner"
+  | "page:before-main"
+  | "page:sidebar-left"
+  | "page:sidebar-right"
+  | "page:after-main"
+  | "footer:extra"
+  | "body:end"
+  | (string & {});
 
 export interface SsrIslandCall {
   readonly name: string;

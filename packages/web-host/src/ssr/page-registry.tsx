@@ -82,9 +82,33 @@ function dispatchPage<M extends RouteMode>(
 
   const declaredSlots = pluginDef?.slots ?? [];
   const headerSlot = ssrHost.renderSlot("header:actions", slotCtx);
+  const pageBannerSlot = ssrHost.renderSlot("page:banner", slotCtx);
+  const pageBeforeMainSlot = ssrHost.renderSlot("page:before-main", slotCtx);
+  const pageSidebarLeftSlot = ssrHost.renderSlot("page:sidebar-left", slotCtx);
+  const pageSidebarRightSlot = ssrHost.renderSlot("page:sidebar-right", slotCtx);
+  const pageAfterMainSlot = ssrHost.renderSlot("page:after-main", slotCtx);
+  const footerExtraSlot = ssrHost.renderSlot("footer:extra", slotCtx);
+
   const extraSlots: Record<string, SsrNode> = {};
+  const globalLayoutSlotPairs = [
+    ["page:banner", pageBannerSlot],
+    ["page:before-main", pageBeforeMainSlot],
+    ["page:sidebar-left", pageSidebarLeftSlot],
+    ["page:sidebar-right", pageSidebarRightSlot],
+    ["page:after-main", pageAfterMainSlot],
+    ["footer:extra", footerExtraSlot],
+  ] as const;
+  let globalLayoutNeedsEnhancer = false;
+  for (const [slotName, rendered] of globalLayoutSlotPairs) {
+    if (rendered.needsEnhancer) globalLayoutNeedsEnhancer = true;
+    if (rendered.nodes.length > 0) {
+      extraSlots[slotName] = rendered.nodes;
+    }
+  }
+
   let extraNeedsEnhancer = false;
   for (const slotName of declaredSlots) {
+    if (slotName in extraSlots) continue;
     const rendered = ssrHost.renderSlot(slotName, slotCtx);
     if (rendered.needsEnhancer) extraNeedsEnhancer = true;
     if (rendered.nodes.length > 0) {
@@ -115,6 +139,7 @@ function dispatchPage<M extends RouteMode>(
     baseEnhancer ||
     triggerEnhancer ||
     headerSlot.needsEnhancer ||
+    globalLayoutNeedsEnhancer ||
     extraNeedsEnhancer ||
     headExtraSlot.needsEnhancer ||
     bodyEndSlot.needsEnhancer;
@@ -129,6 +154,13 @@ function dispatchPage<M extends RouteMode>(
     pathname: url.pathname,
     ...buildAssetNodes(manifest, theme.id, used, needsEnhancer, activePluginIds),
     headExtra: headExtraSlot.nodes.length > 0 ? headExtraSlot.nodes : undefined,
+    pageBanner: pageBannerSlot.nodes.length > 0 ? pageBannerSlot.nodes : undefined,
+    pageBeforeMain: pageBeforeMainSlot.nodes.length > 0 ? pageBeforeMainSlot.nodes : undefined,
+    pageSidebarLeft: pageSidebarLeftSlot.nodes.length > 0 ? pageSidebarLeftSlot.nodes : undefined,
+    pageSidebarRight:
+      pageSidebarRightSlot.nodes.length > 0 ? pageSidebarRightSlot.nodes : undefined,
+    pageAfterMain: pageAfterMainSlot.nodes.length > 0 ? pageAfterMainSlot.nodes : undefined,
+    footerExtra: footerExtraSlot.nodes.length > 0 ? footerExtraSlot.nodes : undefined,
     bodyEndExtra: bodyEndNodes.length > 0 ? bodyEndNodes : undefined,
   });
 
