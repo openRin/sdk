@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { WebAssetManifest } from "@openrin/web-host/asset-manifest";
 import { build, type Manifest } from "vite";
 import type { Unstable_RawConfig } from "wrangler";
+import { rinCssImportGuardPlugin } from "../lib/css-guard.ts";
 import { stripLegacyKatexFonts, withProductionNodeEnv } from "../lib/vite-prod.ts";
 
 export function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManifest {
@@ -131,7 +132,7 @@ export async function buildWeb(root: string): Promise<void> {
       resolve: {
         dedupe: ["katex"],
       },
-      plugins: [stripLegacyKatexFonts()],
+      plugins: [rinCssImportGuardPlugin(), stripLegacyKatexFonts()],
       css: {
         preprocessorMaxWorkers: 0,
         preprocessorOptions: {

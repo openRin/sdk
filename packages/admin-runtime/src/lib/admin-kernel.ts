@@ -7,6 +7,7 @@ import {
   type ReconcilePluginEntry,
 } from "@openrin/plugin-kernel";
 import type {
+  AdminLocaleLoader,
   AdminNavItemDefinition,
   AdminPluginDefinition,
   AdminRegistryService,
@@ -16,6 +17,7 @@ import type {
 } from "@openrin/plugin-kernel/admin";
 import { type Component, computed, type Ref, ref } from "vue";
 import type { RouteRecordRaw, Router } from "vue-router";
+import { createAdminLocaleLoaderManager } from "./admin-locale-loaders.ts";
 import { getAdminLocale } from "./i18n.ts";
 
 export interface AdminMediaService {
@@ -40,6 +42,7 @@ export {
   adminNavItems,
   adminRootComponents,
   attachAdminRouter,
+  ensureAdminPluginLocalesLoaded,
   getAdminPluginHost,
   getAdminSlotItems,
   initAdminPluginHost,
@@ -83,6 +86,38 @@ export function createAdminPluginHost(
   const kernel: Kernel = createKernel();
   const reconciler = new PluginReconciler(kernel);
   reconciler.registerAll(entries);
+
+  const addMessages = (locale: string, messages: Record<string, unknown>): Disposer => {
+    const bucketId = `msg_${++msgIdSeq}`;
+    const stringMessages: Record<string, string> = {};
+    const flatten = (obj: Record<string, unknown>, prefix: string) => {
+      for (const [k, v] of Object.entries(obj)) {
+        const fullKey = prefix ? `${prefix}.${k}` : k;
+        if (typeof v === "string") {
+          stringMessages[fullKey] = v;
+        } else if (v && typeof v === "object" && !Array.isArray(v)) {
+          flatten(v as Record<string, unknown>, fullKey);
+        }
+      }
+    };
+    flatten(messages, "");
+    let byLocale = messagesMap.get(locale);
+    if (!byLocale) {
+      byLocale = new Map();
+      messagesMap.set(locale, byLocale);
+    }
+    byLocale.set(bucketId, stringMessages);
+    touch(messagesVersion);
+
+    return () => {
+      const cur = messagesMap.get(locale);
+      if (!cur?.delete(bucketId)) return;
+      if (cur.size === 0) messagesMap.delete(locale);
+      touch(messagesVersion);
+    };
+  };
+
+  const localeLoaderManager = createAdminLocaleLoaderManager(addMessages, getAdminLocale);
 
   const registry: AdminRegistryService = {
     locale: {
@@ -172,34 +207,9 @@ export function createAdminPluginHost(
         }
       };
     },
-    addMessages(locale: string, messages: Record<string, unknown>): Disposer {
-      const bucketId = `msg_${++msgIdSeq}`;
-      const stringMessages: Record<string, string> = {};
-      const flatten = (obj: Record<string, unknown>, prefix: string) => {
-        for (const [k, v] of Object.entries(obj)) {
-          const fullKey = prefix ? `${prefix}.${k}` : k;
-          if (typeof v === "string") {
-            stringMessages[fullKey] = v;
-          } else if (v && typeof v === "object" && !Array.isArray(v)) {
-            flatten(v as Record<string, unknown>, fullKey);
-          }
-        }
-      };
-      flatten(messages, "");
-      let byLocale = messagesMap.get(locale);
-      if (!byLocale) {
-        byLocale = new Map();
-        messagesMap.set(locale, byLocale);
-      }
-      byLocale.set(bucketId, stringMessages);
-      touch(messagesVersion);
-
-      return () => {
-        const cur = messagesMap.get(locale);
-        if (!cur?.delete(bucketId)) return;
-        if (cur.size === 0) messagesMap.delete(locale);
-        touch(messagesVersion);
-      };
+    addMessages,
+    addLocaleLoader(loader: AdminLocaleLoader): Disposer {
+      return localeLoaderManager.addLocaleLoader(loader);
     },
   };
 
@@ -254,6 +264,9 @@ export function createAdminPluginHost(
       void slotsVersion.value;
       const bucket = slotsMap.get(slot);
       return bucket ? [...bucket.values()].sort((a, b) => a.order - b.order) : [];
+    },
+    ensurePluginLocalesLoaded(locale: SupportedLocale): Promise<void> {
+      return localeLoaderManager.ensureLoaded(locale);
     },
     lookupMessage(locale: SupportedLocale, key: string): string | undefined {
       void messagesVersion.value;

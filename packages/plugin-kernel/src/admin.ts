@@ -56,6 +56,10 @@ export interface AdminSlotDefinition {
   readonly order?: number;
 }
 
+export type AdminLocaleLoader = (
+  locale: string,
+) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
+
 export interface AdminRegistryService {
   readonly locale: { readonly value: string };
   addNavItem(item: AdminNavItemDefinition): Disposer;
@@ -63,6 +67,7 @@ export interface AdminRegistryService {
   addRootRoute(route: AdminRouteDefinition): Disposer;
   addSlot(slot: AdminSlotName, def: AdminSlotDefinition): Disposer;
   addMessages(locale: string, messages: Record<string, unknown>): Disposer;
+  addLocaleLoader(loader: AdminLocaleLoader): Disposer;
 }
 
 declare module "./types.ts" {

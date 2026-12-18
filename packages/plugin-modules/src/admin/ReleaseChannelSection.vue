@@ -157,8 +157,6 @@ const {
 </template>
 
 <style scoped lang="less">
-@import (reference) "@openrin/ui/styles/tokens.less";
-
 .release-readonly-pill {
   padding: 0.5rem 0.875rem;
   border-radius: var(--rin-radius-md);

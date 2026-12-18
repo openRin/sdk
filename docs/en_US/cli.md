@@ -82,6 +82,10 @@ export default defineRinAppConfig({
 
 > Islands declared by community plugins are automatically namespaced as `${pluginId}:${islandName}` to prevent collisions with built-in plugins.
 
+### Build-Time CSS Import Guard
+
+During `openrin sync` (on plugin/theme `styles` files) and `openrin build` (across `.less` files and `.vue` `<style>` blocks in both Web and Admin builds), `@openrin/cli` enforces a guard against bare `@import` statements targeting `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less`. Because the host stylesheets (`@openrin/web-host` and `@openrin/admin-app`) already load `@openrin/ui/styles/index.less`, plugins and themes should consume CSS custom properties (`var(--rin-*)`) directly instead of re-importing base stylesheets (or use `@import (reference)` if Less-level references are genuinely needed).
+
 ## AOT Dispatch Codegen (`api-dispatch.ts`)
 
 To avoid loading every plugin on cold start, `generateApiDispatchSource` compiles each plugin's `serverCapabilities` into a zero-regex, segment-switched trie and bitmask router in `.rin/generated/api-dispatch.ts`:

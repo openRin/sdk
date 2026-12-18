@@ -200,3 +200,25 @@ export function buildThemeLocaleLinks(
     active: locale === activeLocale,
   }));
 }
+
+export interface PaginationHrefOptions {
+  basePath?: string;
+  locale: SupportedLocale;
+  defaultLocale: SupportedLocale;
+}
+
+export function buildPaginationHref(page: number, options: PaginationHrefOptions): string {
+  const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+  const strippedBase = (options.basePath ?? "/")
+    .trim()
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\/{2,}/g, "/");
+  const normalizedBase = strippedBase ? `/${strippedBase}` : "/";
+  const targetPath =
+    safePage <= 1
+      ? normalizedBase
+      : normalizedBase === "/"
+        ? `/page/${safePage}`
+        : `${normalizedBase}/page/${safePage}`;
+  return buildLocalizedPath(targetPath, options.locale, options.defaultLocale);
+}

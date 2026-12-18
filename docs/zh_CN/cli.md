@@ -82,6 +82,10 @@ export default defineRinAppConfig({
 
 > 社区插件的客户端岛屿键会自动加命名空间前缀 `${pluginId}:${islandName}`，避免与内置插件冲突。
 
+### 构建期 CSS 导入守卫
+
+在 `openrin sync`（扫描插件/主题声明的 `styles` 文件）与 `openrin build`（覆盖 Web 与 Admin 构建中的所有 `.less` 文件和 `.vue` `<style>` 块）阶段，`@openrin/cli` 会自动拦截针对 `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less` 的裸 `@import`。由于宿主样式（`@openrin/web-host` 与 `@openrin/admin-app`）已经统一加载 `@openrin/ui/styles/index.less`，插件与主题应直接使用 CSS 自定义属性（`var(--rin-*)`）以防样式重复打包与层叠冲突（若确实需要 Less 引用语义，请显式使用 `@import (reference)`）。
+
 ## AOT 分发代码生成（`api-dispatch.ts`）
 
 为了避免每次 API 冷启动都加载全部插件，CLI 的 `generateApiDispatchSource` 会根据所有插件的 `serverCapabilities` 在构建期编译出一份零正则、基于路径分段 `switch` 树和位掩码的 `.rin/generated/api-dispatch.ts`：

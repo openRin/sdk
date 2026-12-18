@@ -1,6 +1,6 @@
 {
   "name": "@openrin/ui",
-  "version": "1.0.1-alpha25",
+  "version": "1.0.1-alpha26",
   "description": "App-agnostic Vue 3 UI primitives, Less design tokens, and browser utilities for Rin.",
   "license": "MIT",
   "repository": {
@@ -33,6 +33,7 @@
     "./canvas-crop": "./src/utils/canvas-crop.ts",
     "./styles/index.less": "./src/styles/index.less",
     "./styles/tokens.less": "./src/styles/tokens.less",
+    "./styles/prose.less": "./src/styles/prose.less",
     "./styles/primitives.less": "./src/styles/primitives.less",
     "./styles/controls.less": "./src/styles/controls.less",
     "./styles/reset.less": "./src/styles/reset.less"

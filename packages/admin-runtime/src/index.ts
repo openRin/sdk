@@ -11,6 +11,7 @@ export {
   adminRootComponents,
   attachAdminRouter,
   createAdminPluginHost,
+  ensureAdminPluginLocalesLoaded,
   getAdminPluginHost,
   getAdminSlotItems,
   initAdminPluginHost,

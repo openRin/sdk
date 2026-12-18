@@ -45,3 +45,7 @@ export const adminRootComponents = computed(() =>
 export function lookupAdminPluginMessage(locale: SupportedLocale, key: string): string | undefined {
   return getAdminPluginHost().lookupMessage(locale, key);
 }
+
+export function ensureAdminPluginLocalesLoaded(locale: SupportedLocale): Promise<void> {
+  return getAdminPluginHost().ensurePluginLocalesLoaded(locale);
+}

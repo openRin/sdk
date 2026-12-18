@@ -2,6 +2,7 @@ import type { Permission, Role, UserDTO } from "@openrin/contracts";
 import { hasPermission } from "@openrin/core";
 import type { RinDatabase } from "@openrin/db";
 import type { McpService, PluginRuntimeContext } from "@openrin/plugin-kernel/server";
+import { getCacheScope } from "../middleware/cache-scope.ts";
 import { attachInternalContext } from "../middleware/internal-context.ts";
 
 export type McpInternalFetch = (request: Request) => Promise<Response>;
@@ -114,7 +115,7 @@ export async function callMcpApi(
     ok: res.ok,
     status: res.status,
     data,
-    cacheScope: res.headers.get("X-Rin-Cache-Scope") ?? undefined,
+    cacheScope: getCacheScope(res.headers) ?? undefined,
   };
 }
 

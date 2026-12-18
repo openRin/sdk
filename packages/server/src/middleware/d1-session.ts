@@ -5,11 +5,12 @@ import {
   type RouterContext,
   setCookie,
 } from "../host/router.ts";
+import { D1_SKIP_BOOKMARK_HEADER, getCacheScope } from "./cache-scope.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
+export { D1_SKIP_BOOKMARK_HEADER };
 export const D1_BOOKMARK_COOKIE = "rin_d1_bm";
 export const D1_BOOKMARK_HEADER = "X-D1-Bookmark";
-export const D1_SKIP_BOOKMARK_HEADER = "X-Rin-Skip-D1-Bookmark";
 
 const BOOKMARK_TTL_SECONDS = 60;
 const BOOKMARK_PATTERN = /^[A-Za-z0-9._:-]{1,256}$/;
@@ -115,7 +116,7 @@ export const d1SessionMiddleware: MiddlewareHandler<ServerEnv> = async (c, next)
 
   c.header(D1_BOOKMARK_HEADER, nextBookmark);
 
-  const cacheScope = c.res.headers.get("X-Rin-Cache-Scope")?.trim().toLowerCase();
+  const cacheScope = getCacheScope(c.res.headers)?.toLowerCase();
   const isUnauthNoCacheWrite = cacheScope === "none" && !c.get("user");
 
   if (isMutating && c.res.status < 500 && !skipBookmarkCookie && !isUnauthNoCacheWrite) {

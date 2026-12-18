@@ -1,4 +1,5 @@
 import { createApiApp, type RinEnv, Router, type ServerEnv } from "@openrin/server";
+import { getCacheScope, MUTATED_HEADER } from "@openrin/server/cache-scope";
 import { invalidateEdgeEpoch } from "../lib/edge-cache.ts";
 import { invalidateIsolateCaches } from "../lib/isolate-cache.ts";
 import { resolveBuiltinNavItems } from "../lib/render-context.ts";
@@ -49,11 +50,11 @@ export async function handleApiRequest(
   }
   const method = request.method;
   const { pathname } = new URL(request.url);
-  const isMcpReadOnly = pathname === "/api/mcp" && res.headers.get("X-Rin-Mutated") !== "1";
+  const isMcpReadOnly = pathname === "/api/mcp" && res.headers.get(MUTATED_HEADER) !== "1";
   const isNonMutatingAuthWrite =
     pathname.startsWith("/api/v1/auth/") && pathname !== "/api/v1/auth/profile";
   const isNonMutatingPublicWrite = isNonMutatingAuthWrite || isMcpReadOnly;
-  const cacheScopeHeader = res.headers.get("X-Rin-Cache-Scope");
+  const cacheScopeHeader = getCacheScope(res.headers);
   if (
     res.ok &&
     method !== "GET" &&

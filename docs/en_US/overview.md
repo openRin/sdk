@@ -35,10 +35,10 @@ flowchart TD
 | **Layer 1** | `@openrin/i18n` | Lightweight locale dictionaries (`zh-CN`/`zh-TW`/`en`/`ja`), locale routing, and dynamic extension registries (`registerTranslations`, `registerServerErrors`) |
 | **Layer 1** | `@openrin/markdown` | Edge-safe Markdown compiler, `HTMLRewriter`-based `sanitizeRenderedHtml`, TOC extractor, and zero-dep syntax highlighter |
 | **Layer 1** | `@openrin/plugin-kernel` | Workers-native Cordis-style plugin micro-kernel (Fibers, sync/async DI, EventBus, `PluginReconciler`) |
-| **Layer 1** | `@openrin/ui` | App-agnostic Vue 3 primitives (`Rin*`), Less design tokens, and `./ssr` + `./dom` vanilla helpers |
+| **Layer 1** | `@openrin/ui` | App-agnostic Vue 3 primitives (`Rin*`), split Less stylesheets (`tokens.less` vars + `prose.less` typography), and `./ssr` + `./dom` vanilla helpers |
 | **Layer 2** | `@openrin/edge-core` | Zero-business-logic Cloudflare Workers micro-kernel (D1/R2 drivers, Static Engine, `<cf-live>`, declarative `resources`) |
 | **Layer 2** | `@openrin/core` | Domain-agnostic core utilities: dynamic RBAC (`registerRolePermissions`), `SETTING_KEYS`, site settings store, and `cacheEpoch` |
-| **Layer 2** | `@openrin/theme-sdk` | Theme contract (`RinTheme`), SSR layout primitives, and theme settings resolver (`resolveThemeSettings`) |
+| **Layer 2** | `@openrin/theme-sdk` | Theme contract (`RinTheme`), SSR layout primitives, pagination href builder (`buildPaginationHref`), and theme settings resolver (`resolveThemeSettings`) |
 | **Layer 2** | `@openrin/admin-runtime` | Admin SPA runtime kernel, HTTP/SWR cache, `coreApi`, plugin host, and Vue composables |
 | **Layer 3** | `@openrin/admin-ui` | Reusable Admin SPA layouts, list/batch toolbars, `PluginSlot`, and schema-driven forms |
 | **Layer 3** | `@openrin/server` | Empty-shell Worker API and background runtime kernel (`createApiApp`, D1 sessions, dynamic CORS, auth middleware, Queue/Cron/Email dispatch) |
@@ -127,7 +127,7 @@ registerTranslations("zh-CN", {
 });
 ```
 
-> Admin plugins can also call `admin.addMessages(locale, messages)` to register scoped messages that automatically clean up on plugin disable.
+> Admin plugins can call `admin.addMessages(locale, messages)` for eager messages or `admin.addLocaleLoader(loader)` to lazy-load dictionaries per active locale (deduplicated, awaited before locale switches, and automatically disposed on plugin disable).
 
 ### 2. `registerServerErrors` — Register Localized Server Error Keys
 
@@ -212,3 +212,31 @@ When Plugin A provides a service (such as `turnstile`) without owning HTTP route
 At runtime, the consumer reads `ctx.service("turnstile")` or uses `ctx.inject(["turnstile"], ...)` knowing the provider has already been reconciled for that request.
 
 Plugins can also declare `serverCapabilities.bindings` (a list of `HealthBindingKey` values such as `"r2"`, `"queue"`, `"ai"`, `"analyticsEngine"`) — and apps can add overrides via `rin.config.ts` `bindings` — so `@openrin/cli` emits `DECLARED_BINDINGS` into `.rin/generated/server-plugins.ts` and `/api/v1/health` reports exactly which Cloudflare bindings the application uses.
+
+### 5. Typed Cache-Scope & D1-Bookmark Helpers (`@openrin/server/cache-scope`)
+
+Server routes and plugins should use the typed helpers from `@openrin/server/cache-scope` instead of hardcoding internal `X-Rin-*` header strings:
+
+```ts
+import {
+  cacheScopeMiddleware,
+  resourceCacheScope,
+  setCacheScope,
+  skipD1Bookmark,
+} from "@openrin/server/cache-scope";
+
+app.use("/telemetry/*", cacheScopeMiddleware("none"));
+
+app.post("/entries/:id/publish", async (c) => {
+  setCacheScope(c, resourceCacheScope("entry", id), { deferStaticSync: true });
+  return c.json({ ok: true });
+});
+
+app.post("/beacon", async (c) => {
+  setCacheScope(c, "none");
+  skipD1Bookmark(c);
+  return c.json({ ok: true });
+});
+```
+
+Consumers (such as `@openrin/web-host` and `worker-hooks.ts`) read these signals via `getCacheScope(headers)` and `isStaticSyncDeferred(headers)`.

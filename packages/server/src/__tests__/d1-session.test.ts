@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { UserDTO } from "@openrin/contracts";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
+import { resourceCacheScope, setCacheScope, skipD1Bookmark } from "../middleware/cache-scope.ts";
 import {
   D1_BOOKMARK_COOKIE,
   D1_BOOKMARK_HEADER,
@@ -63,18 +64,18 @@ function createTestApp(bookmark: string): { app: Router<ServerEnv>; env: RinEnv 
   });
 
   app.post("/telemetry", (c) => {
-    c.header("X-Rin-Cache-Scope", "none");
+    setCacheScope(c, "none");
     return c.json({ ok: true });
   });
 
   app.post("/skip-header", (c) => {
-    c.header("X-Rin-Cache-Scope", "full");
-    c.header(D1_SKIP_BOOKMARK_HEADER, "1");
+    setCacheScope(c, "full");
+    skipD1Bookmark(c);
     return c.json({ ok: true });
   });
 
   app.post("/comment", (c) => {
-    c.header("X-Rin-Cache-Scope", "comment:1");
+    setCacheScope(c, resourceCacheScope("comment", 1));
     return c.json({ ok: true });
   });
 

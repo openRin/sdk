@@ -1,6 +1,7 @@
 import { Router, type RouterContext, type RouterExecutionContext } from "@openrin/contracts/router";
 import type { McpService } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "@openrin/server";
+import { MUTATED_HEADER, setCacheScope } from "@openrin/server/cache-scope";
 import { AppError } from "@openrin/server/errors";
 import { canUseMcpTool, type McpToolContext } from "@openrin/server/mcp-helpers";
 import { CORE_MCP_TOOLS } from "./core-tools.ts";
@@ -233,12 +234,12 @@ export function createMcpRoutes(dispatch: McpAppDispatch, mcpService?: McpServic
         if (res.response) responses.push(res.response);
       }
       if (mutated) {
-        c.header("X-Rin-Mutated", "1");
+        c.header(MUTATED_HEADER, "1");
         const nonNone = [...scopes].filter((s) => s !== "none");
         if (scopes.size > 0 && nonNone.length === 0) {
-          c.header("X-Rin-Cache-Scope", "none");
+          setCacheScope(c, "none");
         } else if (nonNone.length === 1 && nonNone.length === scopes.size) {
-          c.header("X-Rin-Cache-Scope", nonNone[0]!);
+          setCacheScope(c, nonNone[0]!);
         }
       }
       if (responses.length === 0) return c.body(null, 202);
@@ -251,8 +252,8 @@ export function createMcpRoutes(dispatch: McpAppDispatch, mcpService?: McpServic
 
     const res = await handleJsonRpcMessage(payload as JsonRpcRequest, c, toolCtx, mcpService);
     if (res.mutated) {
-      c.header("X-Rin-Mutated", "1");
-      if (res.cacheScope) c.header("X-Rin-Cache-Scope", res.cacheScope);
+      c.header(MUTATED_HEADER, "1");
+      if (res.cacheScope) setCacheScope(c, res.cacheScope);
     }
     if (!res.response) return c.body(null, 202);
     return c.json(res.response);

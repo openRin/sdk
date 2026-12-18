@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { RinPluginManifestSchema, v } from "@openrin/contracts";
 import { loadRinAppConfig, type RinAppConfig } from "../config.ts";
+import { assertNoBareUiStyleImport } from "./css-guard.ts";
 import {
   collectCombinedPluginSpecs,
   resolveOptionalPluginFile,
@@ -105,6 +106,9 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
         "styles",
         manifest.id,
       )!;
+      if (styleFile.endsWith(".less") || styleFile.endsWith(".css")) {
+        assertNoBareUiStyleImport(await Bun.file(styleFile).text(), styleFile);
+      }
       mkdirSync(generatedStylesDir, { recursive: true });
       const ext = styleFile.endsWith(".css") ? ".css" : ".less";
       const prefix = manifest.kind === "theme" ? "theme" : "plugin";

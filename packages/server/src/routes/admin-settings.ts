@@ -20,6 +20,7 @@ import { AppError, validateJson } from "../infra/errors.ts";
 import { DEFAULT_STORAGE_S3, type StoredStorageConfig } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
+import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
 import { normalizeHttpUrl } from "../storage/index.ts";
 import {
@@ -220,7 +221,7 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      c.header("X-Rin-Cache-Scope", resolveSettingsCacheScope(input));
+      setCacheScope(c, resolveSettingsCacheScope(input));
       return c.json({
         ok: true,
         cacheEpoch,

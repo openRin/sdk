@@ -1,6 +1,6 @@
 {
   "name": "@openrin/jsx",
-  "version": "1.0.1-alpha25",
+  "version": "1.0.1-alpha26",
   "description": "Zero-dependency synchronous Micro-JSX runtime and HTML document renderer for Cloudflare Workers.",
   "license": "MIT",
   "repository": {

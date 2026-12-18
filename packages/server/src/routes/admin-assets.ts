@@ -8,6 +8,7 @@ import { DEFAULT_STORAGE_S3, type StoredStorageConfig } from "../infra/settings-
 import { safeJsonParse } from "../infra/utils.ts";
 import { sniffImageMimeFromBytes } from "../media/image-mime.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { setCacheScope } from "../middleware/cache-scope.ts";
 import { putStorageObject, resolveR2Bucket } from "../storage/index.ts";
 
 const MAX_EXTERNAL_ASSET_BYTES = 2 * 1024 * 1024;
@@ -156,7 +157,7 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
       url = `/blob/${key}`;
     }
 
-    c.header("X-Rin-Cache-Scope", "none");
+    setCacheScope(c, "none");
     return c.json({ url });
   });
 

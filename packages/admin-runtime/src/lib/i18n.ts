@@ -10,7 +10,7 @@ import { loadTryTranslator } from "@openrin/i18n/async";
 import { normalizeLocaleTag } from "@openrin/i18n/routing";
 import type { RinLocaleMenuItem, RinSelectOption } from "@openrin/ui";
 import { computed, ref } from "vue";
-import { lookupAdminPluginMessage } from "./admin-kernel.ts";
+import { ensureAdminPluginLocalesLoaded, lookupAdminPluginMessage } from "./admin-kernel.ts";
 import { type AdminExtKey, lookupAdminExtMessage } from "./i18n-ext.ts";
 
 type AdminExtKeyMap = { readonly [K in AdminExtKey]: true };
@@ -66,20 +66,24 @@ if (typeof document !== "undefined") {
 export async function ensureAdminLocaleLoaded(
   locale: SupportedLocale = activeLocale.value,
 ): Promise<void> {
-  if (loadedTranslators.has(locale)) return;
-  let pending = pendingLoads.get(locale);
-  if (!pending) {
-    pending = loadTryTranslator(locale)
-      .then((translator) => {
-        loadedTranslators.set(locale, translator);
-        loadedLocaleRevision.value += 1;
-      })
-      .finally(() => {
-        pendingLoads.delete(locale);
-      });
-    pendingLoads.set(locale, pending);
-  }
-  await pending;
+  const loadBase = async (): Promise<void> => {
+    if (loadedTranslators.has(locale)) return;
+    let pending = pendingLoads.get(locale);
+    if (!pending) {
+      pending = loadTryTranslator(locale)
+        .then((translator) => {
+          loadedTranslators.set(locale, translator);
+          loadedLocaleRevision.value += 1;
+        })
+        .finally(() => {
+          pendingLoads.delete(locale);
+        });
+      pendingLoads.set(locale, pending);
+    }
+    await pending;
+  };
+
+  await Promise.all([loadBase(), ensureAdminPluginLocalesLoaded(locale)]);
 }
 
 export async function setAdminLocale(next: SupportedLocale | string): Promise<void> {

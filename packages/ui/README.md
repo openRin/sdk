@@ -12,4 +12,4 @@ bun add @openrin/ui vue lucide-vue-next
 
 - `@openrin/ui` — Vue 3 components (`RinButton`, `RinCard`, `RinDialog`, `RinSelect`, `RinToaster`, etc.) and `toast` / `confirmDialog`.
 - `@openrin/ui/clipboard` — `copyToClipboard` with HTTP fallback.
-- `@openrin/ui/styles/index.less`, `tokens.less`, `primitives.less`, `controls.less`, `reset.less` — Pure Less design system stylesheets.
+- `@openrin/ui/styles/index.less`, `tokens.less`, `prose.less`, `primitives.less`, `controls.less`, `reset.less` — Pure Less design system stylesheets.

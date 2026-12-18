@@ -2,6 +2,7 @@ import { existsSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { build, type Plugin } from "vite";
+import { rinCssImportGuardPlugin } from "../lib/css-guard.ts";
 import { withProductionNodeEnv } from "../lib/vite-prod.ts";
 
 function cfasyncOptOut(): Plugin {
@@ -32,7 +33,7 @@ export async function buildAdmin(root: string): Promise<void> {
       oxc: {
         jsx: { development: false },
       },
-      plugins: [vue({ isProduction: true }), cfasyncOptOut()],
+      plugins: [rinCssImportGuardPlugin(), vue({ isProduction: true }), cfasyncOptOut()],
       css: {
         preprocessorMaxWorkers: 0,
         preprocessorOptions: {

@@ -35,10 +35,10 @@ flowchart TD
 | **Layer 1** | `@openrin/i18n` | 轻量多语言词典（`zh-CN`/`zh-TW`/`en`/`ja`）、路由本地化以及动态扩展注册表（`registerTranslations`、`registerServerErrors`） |
 | **Layer 1** | `@openrin/markdown` | 边缘安全 Markdown 编译、基于 `HTMLRewriter` 的 `sanitizeRenderedHtml`、TOC 提取与零依赖代码高亮 |
 | **Layer 1** | `@openrin/plugin-kernel` | 面向 Workers 优化的 Cordis 风格插件微内核（Fiber 生命周期、同步/异步 DI、事件总线与 `PluginReconciler`） |
-| **Layer 1** | `@openrin/ui` | 应用无关的 Vue 3 基础组件（`Rin*`）、Less 设计 Token、`./ssr` 与 `./dom` 零框架工具 |
+| **Layer 1** | `@openrin/ui` | 应用无关的 Vue 3 基础组件（`Rin*`）、拆分式 Less 样式（纯变量 `tokens.less` 与正文排版 `prose.less`）、`./ssr` 与 `./dom` 零框架工具 |
 | **Layer 2** | `@openrin/edge-core` | 零业务逻辑的 Cloudflare Workers 空壳微内核（D1/R2 驱动、Static Engine、`<cf-live>` 与声明式 `resources`） |
 | **Layer 2** | `@openrin/core` | 领域无关核心能力：动态 RBAC（`registerRolePermissions`）、`SETTING_KEYS`、站点配置读写与缓存纪元（`cacheEpoch`） |
-| **Layer 2** | `@openrin/theme-sdk` | 主题契约（`RinTheme`）、SSR 布局原语与主题参数解析（`resolveThemeSettings`） |
+| **Layer 2** | `@openrin/theme-sdk` | 主题契约（`RinTheme`）、SSR 布局原语、分页链接辅助（`buildPaginationHref`）与主题参数解析（`resolveThemeSettings`） |
 | **Layer 2** | `@openrin/admin-runtime` | 管理后台 SPA 运行时内核、HTTP/SWR 缓存、`coreApi`、插件宿主与 Vue Composables |
 | **Layer 3** | `@openrin/admin-ui` | 后台通用布局、列表、批量操作、`PluginSlot` 与 Schema 表单组件 |
 | **Layer 3** | `@openrin/server` | 纯空壳 API 与后台任务运行内核（`createApiApp`、D1 Session、动态 CORS、认证中间件、Queue/Cron/Email 调度） |
@@ -127,7 +127,7 @@ registerTranslations("en", {
 });
 ```
 
-> 管理后台插件也可通过 `admin.addMessages(locale, messages)` 注册仅在后台 SPA 内生效、且在插件禁用时自动卸载的文案。
+> 管理后台插件可通过 `admin.addMessages(locale, messages)` 直接注册文案，或通过 `admin.addLocaleLoader(loader)` 按当前语种懒加载词典（内置并发去重、切换语种前自动等待加载完成，并在插件禁用时自动卸载与取消在途写入）。
 
 ### 2. `registerServerErrors` — 注册本地化服务端错误码
 
@@ -212,3 +212,31 @@ registerRolePermissions({
 在服务端代码中，消费方通过 `ctx.service("turnstile")` 或 `ctx.inject(["turnstile"], ...)` 获取服务实例，无需担心服务提供方尚未挂载或无路由而未被加载。
 
 插件还可在 `serverCapabilities.bindings` 中声明依赖的 Cloudflare 绑定键（如 `"r2"`、`"queue"`、`"ai"`、`"analyticsEngine"`），应用也可通过 `rin.config.ts` 的 `bindings` 补充声明；`@openrin/cli` 会自动合并并在 `.rin/generated/server-plugins.ts` 中导出 `DECLARED_BINDINGS`，供 `/api/v1/health` 准确反映应用所需的绑定。
+
+### 5. 类型化缓存范围与 D1 书签辅助（`@openrin/server/cache-scope`）
+
+服务端路由与插件应统一使用 `@openrin/server/cache-scope` 提供的类型化函数，避免手写内部 `X-Rin-*` 响应头字符串：
+
+```ts
+import {
+  cacheScopeMiddleware,
+  resourceCacheScope,
+  setCacheScope,
+  skipD1Bookmark,
+} from "@openrin/server/cache-scope";
+
+app.use("/telemetry/*", cacheScopeMiddleware("none"));
+
+app.post("/entries/:id/publish", async (c) => {
+  setCacheScope(c, resourceCacheScope("entry", id), { deferStaticSync: true });
+  return c.json({ ok: true });
+});
+
+app.post("/beacon", async (c) => {
+  setCacheScope(c, "none");
+  skipD1Bookmark(c);
+  return c.json({ ok: true });
+});
+```
+
+宿主与钩子层（如 `@openrin/web-host` 与 `worker-hooks.ts`）可通过 `getCacheScope(headers)` 与 `isStaticSyncDeferred(headers)` 读取这些信号。
