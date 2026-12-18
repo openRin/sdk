@@ -1,6 +1,7 @@
 import {
   checkPendingMigrations,
   coreApi,
+  getPluginSettingsSlotId,
   setModuleStates,
   toastApiError,
   useAdminI18n,
@@ -21,6 +22,11 @@ import {
   resolveModulesRouteState,
 } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
+import {
+  matchesPluginSearch,
+  resolvePluginDisplayLabel,
+  useModuleHighlight,
+} from "./use-module-highlight.ts";
 
 export function useModulesPage() {
   const { t, tryT, locale } = useAdminI18n();
@@ -46,30 +52,23 @@ export function useModulesPage() {
   const deployStatus = ref<PluginDeployStatusDTO | null>(
     pluginDeployApi.peekPluginDeployStatus() ?? null,
   );
+  const { highlightedPluginId } = useModuleHighlight({
+    route,
+    plugins,
+    activeTab,
+    searchQuery,
+  });
 
-  function getPluginLabel(plugin: PluginRuntimeInfoDTO): string {
-    const resolved = resolveLocalizedMetadata(plugin, locale.value);
-    if (resolved.name !== plugin.name) return resolved.name;
-    if (plugin.community || plugin.kind === "theme") return plugin.name;
-    return tryT(`adminModules.mod_${plugin.id.replaceAll("-", "_")}`) ?? plugin.name;
+  function openPluginSettings(slotId: string) {
+    void router.push({ path: "/settings", query: { section: slotId } });
   }
 
-  function getPluginDescription(plugin: PluginRuntimeInfoDTO): string {
-    return resolveLocalizedMetadata(plugin, locale.value).description;
-  }
-
-  function matchesQuery(plugin: PluginRuntimeInfoDTO, q: string): boolean {
-    if (!q) return true;
-    const needle = q.toLowerCase();
-    return [
-      plugin.id,
-      plugin.name,
-      getPluginLabel(plugin),
-      getPluginDescription(plugin),
-      ...plugin.providedServices,
-      ...plugin.requiredServices,
-    ].some((item) => item.toLowerCase().includes(needle));
-  }
+  const getPluginLabel = (plugin: PluginRuntimeInfoDTO): string =>
+    resolvePluginDisplayLabel(plugin, locale.value, tryT);
+  const getPluginDescription = (plugin: PluginRuntimeInfoDTO): string =>
+    resolveLocalizedMetadata(plugin, locale.value).description;
+  const matchesQuery = (plugin: PluginRuntimeInfoDTO, q: string): boolean =>
+    matchesPluginSearch(plugin, q, locale.value, tryT);
 
   const builtinPlugins = computed(() => plugins.value.filter((p) => !p.community));
   const communityPlugins = computed(() => plugins.value.filter((p) => p.community));
@@ -86,10 +85,11 @@ export function useModulesPage() {
   const filteredPlugins = computed(() =>
     currentTabPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)),
   );
-  const otherTabMatchCount = computed(() => {
-    if (!trimmedSearch.value) return 0;
-    return otherTabPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)).length;
-  });
+  const otherTabMatchCount = computed(() =>
+    trimmedSearch.value
+      ? otherTabPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)).length
+      : 0,
+  );
 
   const manageBadgeMeta = computed(() => {
     if (!deployStatus.value) return null;
@@ -136,6 +136,7 @@ export function useModulesPage() {
         ...route.query,
         manage: undefined,
         deploy: undefined,
+        highlight: undefined,
         tab: next === "builtin" ? undefined : next,
       },
     });
@@ -146,17 +147,8 @@ export function useModulesPage() {
   }
 
   watch(
-    () =>
-      [
-        route.path,
-        route.query.tab,
-        route.query.manage,
-        route.query.deploy,
-        route.query.gh_app,
-      ] as const,
-    () => {
-      applyRouteQuery();
-    },
+    () => [route.path, route.query.tab, route.query.manage, route.query.deploy, route.query.gh_app],
+    applyRouteQuery,
   );
 
   onMounted(async () => {
@@ -202,20 +194,18 @@ export function useModulesPage() {
     if (ok) await toggleModule(plugin.id);
   }
 
-  function openConfig(plugin: PluginRuntimeInfoDTO) {
+  const openConfig = (plugin: PluginRuntimeInfoDTO) => {
     activeConfigPlugin.value = plugin;
     configDialogOpen.value = true;
-  }
-
-  function openPurge(id: string, name: string) {
+  };
+  const openPurge = (id: string, name: string) => {
     activePurgeId.value = id;
     activePurgeName.value = name;
     purgeDialogOpen.value = true;
-  }
-
-  function findFallbackTheme(plugin: PluginRuntimeInfoDTO): PluginRuntimeInfoDTO | null {
-    return installedThemes.value.find((t) => t.id !== plugin.id) ?? null;
-  }
+  };
+  const findFallbackTheme = (plugin: PluginRuntimeInfoDTO): PluginRuntimeInfoDTO | null =>
+    installedThemes.value.find((t) => t.id !== plugin.id) ?? null;
+  const switchToOtherTab = () => setTab(activeTab.value === "builtin" ? "community" : "builtin");
 
   async function activateTheme(plugin: PluginRuntimeInfoDTO) {
     saving.value = true;
@@ -261,10 +251,6 @@ export function useModulesPage() {
     }
   }
 
-  function switchToOtherTab() {
-    setTab(activeTab.value === "builtin" ? "community" : "builtin");
-  }
-
   return {
     t,
     router,
@@ -279,6 +265,7 @@ export function useModulesPage() {
     activePurgeId,
     activePurgeName,
     deployStatus,
+    highlightedPluginId,
     builtinPlugins,
     communityPlugins,
     themesModuleEnabled,
@@ -288,6 +275,8 @@ export function useModulesPage() {
     manageBadgeMeta,
     getPluginLabel,
     getPluginDescription,
+    getPluginSettingsSlotId,
+    openPluginSettings,
     refreshAll,
     toggleModule,
     confirmDisableModule,

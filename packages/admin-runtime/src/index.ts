@@ -6,6 +6,7 @@ export { type UseCachedListOptions, useCachedList } from "./composables/useCache
 export { usePolling } from "./composables/usePolling.ts";
 export {
   type AdminMediaService,
+  type AdminNavItem,
   type AdminPluginDefinition,
   adminNavItems,
   adminRootComponents,
@@ -62,6 +63,16 @@ export {
   moduleStates,
   setModuleStates,
 } from "./lib/modules.ts";
+export {
+  type AdminPluginMetaInfo,
+  ensureAdminPluginMetaLoaded,
+  getPluginSettingsSlotId,
+  hasLoadedPluginMeta,
+  pluginRuntimeRecords,
+  resetAdminPluginMeta,
+  resolveAdminPluginMeta,
+  setAdminPluginRuntimeList,
+} from "./lib/plugin-meta.ts";
 export { adminResourceApi } from "./lib/resource-api.ts";
 export {
   clearSession,

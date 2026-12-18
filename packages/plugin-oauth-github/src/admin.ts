@@ -19,6 +19,9 @@ export const oauthGithubAdminPlugin = defineAdminPlugin({
         id: "oauth-github-settings",
         component: OAuthSettingsSection,
         order: 55,
+        titleKey: "adminSettings.oauthSection",
+        group: "security",
+        keywords: ["oauth", "github", "login", "auth"],
       }),
     );
   },

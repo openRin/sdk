@@ -259,7 +259,7 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
   padding: 0.75rem 0.875rem;
   border-radius: var(--rin-radius-md);
   border: 1px solid var(--rin-border);
-  background: var(--rin-surface-muted);
+  background: var(--rin-surface-subtle);
 }
 
 .schema-group-toggle {

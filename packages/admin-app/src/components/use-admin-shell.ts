@@ -1,6 +1,7 @@
 import {
   adminNavItems,
   coreApi,
+  ensureAdminPluginMetaLoaded,
   hasAdminPermission,
   hasAnyAdminPermission,
   hasLoadedModuleStates,
@@ -134,6 +135,7 @@ export function useAdminShell() {
       .catch(() => {});
     void loadResourceManifests();
     void refreshSystemNotices(isAdminUser.value);
+    if (isAdminUser.value) void ensureAdminPluginMetaLoaded();
     window.addEventListener("keydown", handleEscapeKey);
     desktopMediaQuery = window.matchMedia("(min-width: 768px)");
     desktopMediaQuery.addEventListener("change", handleMediaChange);
@@ -155,7 +157,10 @@ export function useAdminShell() {
   }
 
   watch(isAdminUser, (next, prev) => {
-    if (next && !prev) void refreshSystemNotices(true);
+    if (next && !prev) {
+      void refreshSystemNotices(true);
+      void ensureAdminPluginMetaLoaded();
+    }
   });
   watch(
     () => sessionState.user?.id,
@@ -226,6 +231,7 @@ export function useAdminShell() {
       permission: item.permission,
       anyPermissions: item.anyPermissions,
       order: item.order,
+      pluginId: item.pluginId,
       ...(item.featureId ? { featureId: item.featureId as FeatureId } : {}),
     });
 
@@ -248,6 +254,7 @@ export function useAdminShell() {
         permission: undefined as Permission | undefined,
         anyPermissions: undefined as readonly Permission[] | undefined,
         order: r.navOrder ?? 100,
+        pluginId: r.pluginId,
         featureId: r.pluginId as FeatureId,
         section: "content" as const,
       }));

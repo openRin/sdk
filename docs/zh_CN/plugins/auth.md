@@ -91,7 +91,8 @@
 | 根路由（无外壳） | `setup` | `/setup` | 公开 | 首次启动向导页（支持 ASCII 登录账号与可选中文/Unicode 显示名称） |
 | 后台路由 & 导航 | `users` | `/users` | `adminOnly: true`，`system` / `15` | 用户列表、新建、角色/状态编辑与删除 |
 | 后台路由 & 导航 | `tokens` | `/tokens` | 登录用户，`system` / `20` | PAT 令牌管理与批量吊销 |
-| 插槽 | `auth-user-footer` | `sidebar:footer` | `order: 10` | 侧边栏底部当前用户卡片，内含 `ProfileDialog.vue`（支持 `profile:sections` 插槽）与退出按钮 |
+| 后台路由 | `profile` | `/profile` | 登录用户 | 独立个人资料与安全页（`ProfilePage.vue`，默认只读渐进式披露，支持 `profile:sections` 插槽） |
+| 插槽 | `auth-user-footer` | `sidebar:footer` | `order: 10` | 侧边栏底部当前用户卡片，点击跳转 `/profile` 并提供退出按钮 |
 
 ## 其他插件如何扩展或集成
 
@@ -233,7 +234,9 @@ packages/plugin-auth/
     └── admin/
         ├── api.ts
         ├── LoginPage.vue
-        ├── ProfileDialog.vue
+        ├── ProfileIdentitiesSection.vue
+        ├── ProfilePage.vue
+        ├── ProfilePasswordCard.vue
         ├── SetupPage.vue
         ├── SidebarUserFooter.vue
         ├── TokensPage.vue

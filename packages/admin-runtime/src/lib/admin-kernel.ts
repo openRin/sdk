@@ -18,6 +18,7 @@ import type {
 import { type Component, computed, type Ref, ref } from "vue";
 import type { RouteRecordRaw, Router } from "vue-router";
 import { createAdminLocaleLoaderManager } from "./admin-locale-loaders.ts";
+import { createAdminMessageStore } from "./admin-messages.ts";
 import { getAdminLocale } from "./i18n.ts";
 
 export interface AdminMediaService {
@@ -32,10 +33,14 @@ declare module "@openrin/plugin-kernel/types" {
 
 export interface RegisteredAdminNavItem extends AdminNavItemDefinition {
   readonly order: number;
+  readonly pluginId?: string;
 }
+
+export type AdminNavItem = RegisteredAdminNavItem;
 
 export interface RegisteredAdminSlotItem extends AdminSlotDefinition {
   readonly order: number;
+  readonly pluginId?: string;
 }
 
 export {
@@ -56,7 +61,6 @@ export function createAdminPluginHost(
 ) {
   const navMap = new Map<string, RegisteredAdminNavItem>();
   const slotsMap = new Map<string, Map<string, RegisteredAdminSlotItem>>();
-  const messagesMap = new Map<string, Map<string, Record<string, string>>>();
   const registeredRoutes = new Map<string, RouteRecordRaw>();
   const registeredRootRoutes = new Map<string, RouteRecordRaw>();
 
@@ -65,7 +69,6 @@ export function createAdminPluginHost(
   const messagesVersion = ref(0);
   const pendingFlushes = new Set<Ref<number>>();
   let batchDepth = 0;
-  let msgIdSeq = 0;
   let routerRef: Router | null = initialRouter;
 
   const touch = (version: Ref<number>): void => {
@@ -83,39 +86,80 @@ export function createAdminPluginHost(
     pendingFlushes.clear();
   };
 
-  const kernel: Kernel = createKernel();
+  const scopedRegistries = new Map<string, AdminRegistryService>();
+
+  const registerNavItem = (item: AdminNavItemDefinition, pluginId?: string): Disposer => {
+    const { pluginId: _ignored, ...cleanItem } = item as AdminNavItemDefinition & {
+      pluginId?: unknown;
+    };
+    const record: RegisteredAdminNavItem = {
+      ...cleanItem,
+      order: item.order ?? 100,
+      ...(pluginId !== undefined ? { pluginId } : {}),
+    };
+    navMap.set(record.id, record);
+    touch(navVersion);
+    return () => {
+      if (navMap.get(record.id) === record) {
+        navMap.delete(record.id);
+        touch(navVersion);
+      }
+    };
+  };
+
+  const registerSlot = (
+    slot: AdminSlotName,
+    definition: AdminSlotDefinition,
+    pluginId?: string,
+  ): Disposer => {
+    const { pluginId: _ignored, ...cleanDef } = definition as AdminSlotDefinition & {
+      pluginId?: unknown;
+    };
+    const record: RegisteredAdminSlotItem = {
+      ...cleanDef,
+      order: definition.order ?? 100,
+      ...(pluginId !== undefined ? { pluginId } : {}),
+    };
+    let slotBucket = slotsMap.get(slot);
+    if (!slotBucket) {
+      slotBucket = new Map();
+      slotsMap.set(slot, slotBucket);
+    }
+    slotBucket.set(record.id, record);
+    touch(slotsVersion);
+
+    return () => {
+      const cur = slotsMap.get(slot);
+      if (cur?.get(record.id) === record) {
+        cur.delete(record.id);
+        if (cur.size === 0) slotsMap.delete(slot);
+        touch(slotsVersion);
+      }
+    };
+  };
+
+  const createScopedAdminRegistry = (pluginId: string): AdminRegistryService => {
+    const cached = scopedRegistries.get(pluginId);
+    if (cached) return cached;
+    const scoped: AdminRegistryService = {
+      ...registry,
+      addNavItem: (item) => registerNavItem(item, pluginId),
+      addSlot: (slot, def) => registerSlot(slot, def, pluginId),
+    };
+    scopedRegistries.set(pluginId, scoped);
+    return scoped;
+  };
+
+  const kernel: Kernel = createKernel({
+    scopeService: (pluginId, name, impl) =>
+      name === "admin" ? (createScopedAdminRegistry(pluginId) as typeof impl) : impl,
+  });
   const reconciler = new PluginReconciler(kernel);
   reconciler.registerAll(entries);
 
-  const addMessages = (locale: string, messages: Record<string, unknown>): Disposer => {
-    const bucketId = `msg_${++msgIdSeq}`;
-    const stringMessages: Record<string, string> = {};
-    const flatten = (obj: Record<string, unknown>, prefix: string) => {
-      for (const [k, v] of Object.entries(obj)) {
-        const fullKey = prefix ? `${prefix}.${k}` : k;
-        if (typeof v === "string") {
-          stringMessages[fullKey] = v;
-        } else if (v && typeof v === "object" && !Array.isArray(v)) {
-          flatten(v as Record<string, unknown>, fullKey);
-        }
-      }
-    };
-    flatten(messages, "");
-    let byLocale = messagesMap.get(locale);
-    if (!byLocale) {
-      byLocale = new Map();
-      messagesMap.set(locale, byLocale);
-    }
-    byLocale.set(bucketId, stringMessages);
-    touch(messagesVersion);
-
-    return () => {
-      const cur = messagesMap.get(locale);
-      if (!cur?.delete(bucketId)) return;
-      if (cur.size === 0) messagesMap.delete(locale);
-      touch(messagesVersion);
-    };
-  };
+  const { addMessages, lookupMessage: lookupRawMessage } = createAdminMessageStore(() =>
+    touch(messagesVersion),
+  );
 
   const localeLoaderManager = createAdminLocaleLoaderManager(addMessages, getAdminLocale);
 
@@ -126,18 +170,7 @@ export function createAdminPluginHost(
       },
     },
     addNavItem(item: AdminNavItemDefinition): Disposer {
-      const record: RegisteredAdminNavItem = {
-        ...item,
-        order: item.order ?? 100,
-      };
-      navMap.set(record.id, record);
-      touch(navVersion);
-      return () => {
-        if (navMap.get(record.id) === record) {
-          navMap.delete(record.id);
-          touch(navVersion);
-        }
-      };
+      return registerNavItem(item);
     },
     addRoute(route: AdminRouteDefinition): Disposer {
       const routeName = route.name;
@@ -186,26 +219,7 @@ export function createAdminPluginHost(
       };
     },
     addSlot(slot: AdminSlotName, definition: AdminSlotDefinition): Disposer {
-      const record: RegisteredAdminSlotItem = {
-        ...definition,
-        order: definition.order ?? 100,
-      };
-      let slotBucket = slotsMap.get(slot);
-      if (!slotBucket) {
-        slotBucket = new Map();
-        slotsMap.set(slot, slotBucket);
-      }
-      slotBucket.set(record.id, record);
-      touch(slotsVersion);
-
-      return () => {
-        const cur = slotsMap.get(slot);
-        if (cur?.get(record.id) === record) {
-          cur.delete(record.id);
-          if (cur.size === 0) slotsMap.delete(slot);
-          touch(slotsVersion);
-        }
-      };
+      return registerSlot(slot, definition);
     },
     addMessages,
     addLocaleLoader(loader: AdminLocaleLoader): Disposer {
@@ -270,21 +284,7 @@ export function createAdminPluginHost(
     },
     lookupMessage(locale: SupportedLocale, key: string): string | undefined {
       void messagesVersion.value;
-      const byLocale = messagesMap.get(locale);
-      if (byLocale) {
-        for (const dict of byLocale.values()) {
-          if (key in dict) return dict[key];
-        }
-      }
-      if (locale !== "en") {
-        const enDicts = messagesMap.get("en");
-        if (enDicts) {
-          for (const dict of enDicts.values()) {
-            if (key in dict) return dict[key];
-          }
-        }
-      }
-      return undefined;
+      return lookupRawMessage(locale, key);
     },
   };
 }

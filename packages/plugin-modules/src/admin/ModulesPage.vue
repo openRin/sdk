@@ -29,6 +29,7 @@ const {
   purgeDialogOpen,
   activePurgeId,
   activePurgeName,
+  highlightedPluginId,
   builtinPlugins,
   communityPlugins,
   themesModuleEnabled,
@@ -38,6 +39,8 @@ const {
   manageBadgeMeta,
   getPluginLabel,
   getPluginDescription,
+  getPluginSettingsSlotId,
+  openPluginSettings,
   refreshAll,
   toggleModule,
   confirmDisableModule,
@@ -142,6 +145,8 @@ const {
               :label="getPluginLabel(plugin)"
               :description="getPluginDescription(plugin)"
               :saving="saving"
+              :settings-slot-id="plugin.enabled ? getPluginSettingsSlotId(plugin.id) : undefined"
+              :highlighted="highlightedPluginId === plugin.id"
               :can-disable-theme="
                 plugin.kind === 'theme' && plugin.enabled && Boolean(findFallbackTheme(plugin))
               "
@@ -150,6 +155,7 @@ const {
               @disable="confirmDisableModule"
               @disable-theme="confirmDisableTheme"
               @configure="openConfig"
+              @open-settings="openPluginSettings"
               @purge="openPurge"
               @activate-theme="activateTheme"
               @manage-theme="router.push('/themes')"

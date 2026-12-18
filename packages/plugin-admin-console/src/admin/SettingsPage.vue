@@ -5,30 +5,92 @@ import {
   commitSettingsSecrets,
   coreApi,
   createDefaultSettingsForm,
+  ensureAdminPluginMetaLoaded,
+  getAdminSlotItems,
   snapshotSettingsForm,
   toastApiError,
   useAdminI18n,
 } from "@openrin/admin-runtime";
-import { AdminFloatingBar, AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
+import { AdminFloatingBar, AdminSkeleton, PluginProvenancePopover } from "@openrin/admin-ui";
 import type { AdminSettingsResponse } from "@openrin/contracts";
-import { RinButton, RinColumn, toast } from "@openrin/ui";
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { RinButton, RinCard, RinEmptyState, RinInput, toast } from "@openrin/ui";
+import { Search, X } from "lucide-vue-next";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { groupSettingsSections, resolveSettingsSections } from "./settings-nav.ts";
 
-const { t } = useAdminI18n();
+const route = useRoute();
+const router = useRouter();
+const { t, tryT, tDynamic, locale } = useAdminI18n();
+
 const loading = ref(true);
 const saving = ref(false);
+const searchQuery = ref("");
+const activeSectionId = ref("");
 const form = reactive(createDefaultSettingsForm());
 const lastSavedSettings = ref<AdminSettingsResponse | null>(null);
 const savedSnapshot = ref("");
+
+const rawSlots = computed(() => getAdminSlotItems("settings:sections"));
+const resolvedSections = computed(() =>
+  resolveSettingsSections(rawSlots.value, locale.value, tryT),
+);
+const isSearching = computed(() => searchQuery.value.trim().length > 0);
+const grouped = computed(() => groupSettingsSections(resolvedSections.value, searchQuery.value));
+const matchingIdSet = computed(() => new Set(grouped.value.matched.map((item) => item.id)));
 
 const hasChanges = computed(
   () => Boolean(savedSnapshot.value) && snapshotSettingsForm(form) !== savedSnapshot.value,
 );
 
+function resolveQuerySection(): string {
+  const raw = route.query.section;
+  return typeof raw === "string"
+    ? raw
+    : Array.isArray(raw) && typeof raw[0] === "string"
+      ? raw[0]
+      : "";
+}
+
+function syncActiveSection() {
+  const ids = resolvedSections.value.map((s) => s.id);
+  if (ids.length === 0) return;
+  const querySection = resolveQuerySection();
+  if (querySection && ids.includes(querySection)) {
+    if (activeSectionId.value !== querySection) {
+      activeSectionId.value = querySection;
+      searchQuery.value = "";
+    }
+    return;
+  }
+  if (!activeSectionId.value || !ids.includes(activeSectionId.value)) {
+    activeSectionId.value = ids[0]!;
+  }
+}
+
+watch([resolvedSections, () => route.query.section], syncActiveSection, { immediate: true });
+
+function selectSection(id: string) {
+  activeSectionId.value = id;
+  if (searchQuery.value) {
+    searchQuery.value = "";
+  }
+  if (resolveQuerySection() !== id) {
+    void router.replace({ query: { ...route.query, section: id } });
+  }
+}
+
+function isSectionVisible(id: string): boolean {
+  if (isSearching.value) {
+    return matchingIdSet.value.has(id);
+  }
+  return activeSectionId.value === id;
+}
+
 function applySettings(s: AdminSettingsResponse) {
   lastSavedSettings.value = s;
   applySettingsToForm(form, s);
-  void nextTick(() => {
+  void nextTick().then(() => {
     savedSnapshot.value = snapshotSettingsForm(form);
   });
 }
@@ -40,6 +102,7 @@ if (cachedSettings) {
 }
 
 onMounted(async () => {
+  void ensureAdminPluginMetaLoaded();
   try {
     const s = await coreApi.getAdminSettings();
     if (!hasChanges.value) {
@@ -78,9 +141,87 @@ async function handleSave() {
   <div>
     <AdminSkeleton v-if="loading" variant="form" />
     <form v-else class="admin-settings-form" @submit.prevent="handleSave">
-      <RinColumn :gap="6">
-        <PluginSlot name="settings:sections" :slot-props="{ form }" />
-      </RinColumn>
+      <div class="settings-layout">
+        <aside class="settings-sidebar" :aria-label="t('admin.settings')">
+          <div class="settings-search-wrap">
+            <Search :size="14" class="settings-search-icon" />
+            <RinInput
+              v-model="searchQuery"
+              size="sm"
+              class="settings-search-input"
+              :placeholder="t('adminSettings.searchPlaceholder')"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="settings-search-clear"
+              :aria-label="t('adminModules.clearSearch')"
+              @click="searchQuery = ''"
+            >
+              <X :size="13" />
+            </button>
+          </div>
+
+          <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
+            <div v-for="group in grouped.groups" :key="group.group" class="settings-nav-group">
+              <span class="settings-nav-group-label">{{ tDynamic(group.titleKey) }}</span>
+              <button
+                v-for="item in group.items"
+                :key="item.id"
+                type="button"
+                class="settings-nav-item"
+                :data-active="!isSearching && activeSectionId === item.id ? 'true' : undefined"
+                @click="selectSection(item.id)"
+              >
+                <span class="settings-nav-item-label">{{ item.title }}</span>
+              </button>
+            </div>
+          </nav>
+
+          <nav v-if="grouped.matched.length > 0" class="settings-mobile-pills">
+            <button
+              v-for="item in grouped.matched"
+              :key="item.id"
+              type="button"
+              class="settings-mobile-pill"
+              :data-active="!isSearching && activeSectionId === item.id ? 'true' : undefined"
+              @click="selectSection(item.id)"
+            >
+              {{ item.title }}
+            </button>
+          </nav>
+        </aside>
+
+        <div class="settings-workspace">
+          <div
+            v-for="section in resolvedSections"
+            :key="section.id"
+            v-show="isSectionVisible(section.id)"
+            class="settings-section-host"
+          >
+            <div class="settings-section-content">
+              <component :is="section.slot.component" :form="form" />
+            </div>
+            <div v-if="section.pluginId" class="settings-section-provenance">
+              <PluginProvenancePopover :plugin-id="section.pluginId" :size="14" align="end" />
+            </div>
+          </div>
+
+          <RinCard v-if="isSearching && grouped.matched.length === 0" variant="elevated" padding="md">
+            <RinEmptyState
+              :icon="Search"
+              :title="t('adminSettings.searchEmptyTitle')"
+              :description="t('adminSettings.searchEmptyDesc', { query: searchQuery.trim() })"
+            >
+              <template #action>
+                <RinButton type="button" size="sm" variant="secondary" @click="searchQuery = ''">
+                  {{ t("adminModules.clearSearch") }}
+                </RinButton>
+              </template>
+            </RinEmptyState>
+          </RinCard>
+        </div>
+      </div>
 
       <AdminFloatingBar :open="hasChanges || saving" :label="t('adminSettings.unsavedNotice')">
         <template #actions>
@@ -101,3 +242,5 @@ async function handleSave() {
     </form>
   </div>
 </template>
+
+<style src="./settings-page.less" scoped lang="less" />

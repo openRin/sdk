@@ -104,6 +104,14 @@ export const en_admin_settings = {
     navTooltipPlaceholder: "e.g. Visit GitHub",
     navTooltipHint:
       "Shown on desktop hover. Automatically uses the label when icon-only is enabled.",
+    groupGeneral: "Site Basics",
+    groupContent: "Content & Features",
+    groupSecurity: "Security & Login",
+    groupPerformance: "Performance & Cache",
+    groupExtensions: "Extensions",
+    searchPlaceholder: "Search settings...",
+    searchEmptyTitle: "No matching settings",
+    searchEmptyDesc: 'No settings sections match "{{query}}".',
   },
   adminConfirm: {
     deleteTokenTitle: "Revoke API token",

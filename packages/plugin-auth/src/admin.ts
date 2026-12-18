@@ -38,6 +38,14 @@ export const authAdminPlugin = defineAdminPlugin({
       }),
     );
     ctx.onDispose(
+      admin.addRoute({
+        path: "/profile",
+        name: "profile",
+        component: () => import("./admin/ProfilePage.vue"),
+        meta: { titleKey: "adminProfile.title", skeleton: "form" },
+      }),
+    );
+    ctx.onDispose(
       admin.addNavItem({
         id: "users",
         labelKey: "admin.users",

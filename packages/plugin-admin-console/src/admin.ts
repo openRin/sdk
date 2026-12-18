@@ -59,6 +59,9 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         id: "general-settings",
         component: GeneralSettingsSection,
         order: 1,
+        titleKey: "adminSettings.generalSection",
+        group: "general",
+        keywords: ["site", "name", "avatar", "favicon", "footer", "locale", "language", "timezone"],
       }),
     );
     ctx.onDispose(
@@ -66,6 +69,9 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         id: "navigation-settings",
         component: NavigationSettingsSection,
         order: 2,
+        titleKey: "adminSettings.navSection",
+        group: "general",
+        keywords: ["nav", "menu", "header", "link"],
       }),
     );
     ctx.onDispose(
@@ -73,6 +79,9 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         id: "advanced-settings",
         component: AdvancedSettingsSection,
         order: 90,
+        titleKey: "adminSettings.advancedSection",
+        group: "general",
+        keywords: ["cors", "origin", "advanced"],
       }),
     );
     ctx.onDispose(

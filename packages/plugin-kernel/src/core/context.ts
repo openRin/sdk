@@ -26,6 +26,19 @@ export interface KernelContextBackend {
     config: TConfig,
   ): PluginFiberHandle;
   createLogger(pluginId: string): PluginLogger;
+  scopeService?<K extends ServiceKey>(
+    pluginId: string,
+    name: K,
+    impl: ServiceValue<K>,
+  ): ServiceValue<K>;
+}
+
+function resolveRootPluginId(fiber: Fiber): string {
+  let root: Fiber = fiber;
+  while (root.parent) {
+    root = root.parent;
+  }
+  return root.id;
 }
 
 export function createFiberContext(
@@ -48,7 +61,11 @@ export function createFiberContext(
     emit,
 
     service<K extends ServiceKey>(name: K): ServiceValue<K> | undefined {
-      return backend.services.get(name);
+      const impl = backend.services.get(name);
+      if (impl === undefined) return undefined;
+      return backend.scopeService
+        ? backend.scopeService(resolveRootPluginId(fiber), name, impl)
+        : impl;
     },
 
     require<K extends ServiceKey>(name: K): ServiceValue<K> {
@@ -56,7 +73,9 @@ export function createFiberContext(
       if (impl === undefined) {
         throw new Error(`Plugin "${fiber.id}" requires service "${name}", which is unavailable`);
       }
-      return impl;
+      return backend.scopeService
+        ? backend.scopeService(resolveRootPluginId(fiber), name, impl)
+        : impl;
     },
 
     hasService(name: ServiceKey): boolean {

@@ -21,6 +21,9 @@ export const turnstileAdminPlugin = defineAdminPlugin({
         id: "turnstile-settings",
         component: TurnstileSettingsSection,
         order: 50,
+        titleKey: "adminSettings.moderationSection",
+        group: "security",
+        keywords: ["turnstile", "captcha", "bot", "spam"],
       }),
     );
   },

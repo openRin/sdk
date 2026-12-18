@@ -277,7 +277,7 @@ function handleSubmit() {
   padding: 0.75rem;
   border-radius: var(--rin-radius-md);
   border: 1px solid var(--rin-border);
-  background: color-mix(in srgb, var(--rin-surface-muted) 45%, transparent);
+  background: var(--rin-surface-subtle);
 }
 .nav-icon-preview {
   display: inline-flex;
@@ -288,7 +288,7 @@ function handleSubmit() {
   padding: 0.1875rem;
   border-radius: var(--rin-radius-sm);
   border: 1px solid var(--rin-border);
-  background: #f4f4f5;
+  background: var(--rin-surface-subtle);
   flex-shrink: 0;
 }
 .nav-icon-preview-img { width: 100%; height: 100%; display: block; object-fit: contain; }

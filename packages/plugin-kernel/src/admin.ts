@@ -50,10 +50,15 @@ export interface AdminRouteDefinition {
   };
 }
 
+export type AdminSettingsGroup = "general" | "content" | "security" | "performance" | "extensions";
+
 export interface AdminSlotDefinition {
   readonly id: string;
   readonly component: unknown;
   readonly order?: number;
+  readonly titleKey?: string;
+  readonly group?: AdminSettingsGroup;
+  readonly keywords?: readonly string[];
 }
 
 export type AdminLocaleLoader = (

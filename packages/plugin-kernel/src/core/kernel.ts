@@ -16,6 +16,11 @@ import { ServiceRegistry } from "./service.ts";
 export interface CreateKernelOptions {
   readonly onError?: (pluginId: string, phase: string, err: unknown) => void;
   readonly createLogger?: (pluginId: string) => PluginLogger;
+  readonly scopeService?: <K extends ServiceKey>(
+    pluginId: string,
+    name: K,
+    impl: ServiceValue<K>,
+  ) => ServiceValue<K>;
 }
 
 export class Kernel implements FiberHost, KernelContextBackend {
@@ -25,11 +30,21 @@ export class Kernel implements FiberHost, KernelContextBackend {
   private readonly transitions = new Set<Promise<void>>();
   private readonly onErrorHandler?: (pluginId: string, phase: string, err: unknown) => void;
   private readonly loggerFactory?: (pluginId: string) => PluginLogger;
+  private readonly serviceScoper?: CreateKernelOptions["scopeService"];
   private anonSeq = 1;
 
   constructor(options: CreateKernelOptions = {}) {
     this.onErrorHandler = options.onError;
     this.loggerFactory = options.createLogger;
+    this.serviceScoper = options.scopeService;
+  }
+
+  scopeService<K extends ServiceKey>(
+    pluginId: string,
+    name: K,
+    impl: ServiceValue<K>,
+  ): ServiceValue<K> {
+    return this.serviceScoper ? this.serviceScoper(pluginId, name, impl) : impl;
   }
 
   get emit(): EventEmitter {

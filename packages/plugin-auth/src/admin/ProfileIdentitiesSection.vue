@@ -32,10 +32,11 @@ const { t, locale } = useAdminI18n();
 const allMethods = ref<AuthMethodPublicDTO[]>([]);
 const identities = ref<LinkedIdentityDTO[]>([]);
 const hasPassword = ref(true);
+const loaded = ref(false);
 const unlinkingProvider = ref<string | null>(null);
 let loadSeq = 0;
 
-const currentAdminPath = computed(() => router.resolve(route.fullPath).href || "/admin/");
+const currentAdminPath = computed(() => router.resolve(route.path).href || "/admin/profile");
 const linkedCount = computed(() => identities.value.length);
 const canUnlink = computed(() => hasPassword.value || linkedCount.value > 1);
 
@@ -87,6 +88,7 @@ async function loadAccounts() {
   allMethods.value = methodsRes.methods ?? [];
   identities.value = identitiesRes.items ?? [];
   hasPassword.value = identitiesRes.hasPassword;
+  loaded.value = true;
 }
 
 watch(
@@ -124,13 +126,13 @@ async function handleUnlink(row: AccountRow) {
 </script>
 
 <template>
-  <section v-if="accountRows.length > 0" class="profile-identities">
+  <section class="profile-identities">
     <RinColumn :gap="3">
       <h3 class="rin-text" data-size="sm" data-weight="semibold">
         {{ t("adminProfile.connectedAccounts") }}
       </h3>
 
-      <RinColumn :gap="2">
+      <RinColumn v-if="accountRows.length > 0" :gap="2">
         <RinRow
           v-for="row in accountRows"
           :key="row.provider"
@@ -171,21 +173,24 @@ async function handleUnlink(row: AccountRow) {
           </RinButton>
         </RinRow>
       </RinColumn>
+
+      <p v-else-if="loaded" class="rin-text profile-identities-empty" data-size="sm" data-tone="muted">
+        {{ t("adminProfile.noConnectedAccounts") }}
+      </p>
     </RinColumn>
   </section>
 </template>
 
 <style scoped lang="less">
-.profile-identities {
-  padding-top: 1rem;
-  border-top: 1px solid var(--rin-border);
+.profile-identities-empty {
+  margin: 0;
 }
 
 .profile-identity-row {
-  padding: 0.625rem 0.75rem;
+  padding: 0.75rem 0.875rem;
   border-radius: var(--rin-radius-md);
   border: 1px solid var(--rin-border);
-  background: var(--rin-surface-muted);
+  background: var(--rin-surface);
 }
 
 .profile-identity-meta {

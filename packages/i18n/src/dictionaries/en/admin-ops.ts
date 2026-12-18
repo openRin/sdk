@@ -57,6 +57,12 @@ export const en_admin_ops = {
     appConnectedBadge: "Connected",
     appNeedsInstallBadge: "Install Needed",
     appUnconfiguredBadge: "Not Set Up",
+    goToSettings: "Settings",
+  },
+  adminProvenance: {
+    triggerTitle: "Provided by {{name}}",
+    triggerAria: "Plugin provenance: {{name}}",
+    viewInModules: "View in Modules",
   },
   adminPlugins: {
     versionConfigure: "Configure",

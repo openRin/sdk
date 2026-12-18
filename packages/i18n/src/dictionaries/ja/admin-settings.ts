@@ -109,6 +109,14 @@ const _ja_admin_settings = {
     navTooltipPlaceholder: "例：GitHub を開く",
     navTooltipHint:
       "デスクトップでホバー時に表示されます。アイコンのみ表示が空欄の場合は表示名が使われます。",
+    groupGeneral: "サイト基本",
+    groupContent: "コンテンツと機能",
+    groupSecurity: "セキュリティとログイン",
+    groupPerformance: "パフォーマンスと高速化",
+    groupExtensions: "拡張設定",
+    searchPlaceholder: "設定を検索...",
+    searchEmptyTitle: "一致する設定がありません",
+    searchEmptyDesc: "「{{query}}」に一致する設定項目はありません。",
   },
   adminConfirm: {
     deleteTokenTitle: "API トークンを取り消す",

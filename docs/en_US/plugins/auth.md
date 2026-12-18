@@ -91,7 +91,8 @@ Tables are created by `@openrin/db`'s kernel migration (`0000_kernel.sql`) and d
 | Root route (unwrapped) | `setup` | `/setup` | Public | First-run admin setup wizard (ASCII login username + optional Unicode display name) |
 | Route & Nav | `users` | `/users` | `adminOnly: true`, `system` / `15` | User list, creation, role/status management, and deletion |
 | Route & Nav | `tokens` | `/tokens` | Authenticated, `system` / `20` | PAT creation, listing, and batch revocation |
-| Slot | `auth-user-footer` | `sidebar:footer` | `order: 10` | Sidebar user footer with `ProfileDialog.vue` (supporting `profile:sections`) and logout button |
+| Route | `profile` | `/profile` | Authenticated | Standalone profile & account security page (`ProfilePage.vue`, view-first progressive disclosure, hosting `profile:sections`) |
+| Slot | `auth-user-footer` | `sidebar:footer` | `order: 10` | Sidebar user footer navigating to `/profile` with logout menu |
 
 ## Extending or Integrating
 
@@ -233,7 +234,9 @@ packages/plugin-auth/
     └── admin/
         ├── api.ts
         ├── LoginPage.vue
-        ├── ProfileDialog.vue
+        ├── ProfileIdentitiesSection.vue
+        ├── ProfilePage.vue
+        ├── ProfilePasswordCard.vue
         ├── SetupPage.vue
         ├── SidebarUserFooter.vue
         ├── TokensPage.vue

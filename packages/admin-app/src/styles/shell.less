@@ -42,6 +42,23 @@
   overflow-y: auto;
 }
 
+.admin-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  &[data-has-provenance="true"] .admin-nav-link {
+    padding-right: 2rem;
+  }
+
+  &:hover .admin-nav-provenance,
+  &:focus-within .admin-nav-provenance,
+  .admin-nav-provenance:has([data-open="true"]) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .admin-nav-link {
   width: 100%;
   display: flex;
@@ -61,6 +78,25 @@
     background: var(--rin-surface-muted);
     color: var(--rin-text);
   }
+}
+
+.admin-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-nav-provenance {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--rin-motion-fast);
 }
 
 .admin-sidebar-footer {
@@ -207,8 +243,10 @@
   cursor: pointer;
   transition: background-color var(--rin-motion-fast);
 
-  &:hover {
+  &:hover,
+  &[data-active="true"] {
     background: var(--rin-surface-muted);
+    color: var(--rin-text);
 
     .admin-profile-trigger-icon {
       opacity: 1;

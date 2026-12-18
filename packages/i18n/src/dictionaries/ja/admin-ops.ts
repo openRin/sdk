@@ -60,6 +60,12 @@ const _ja_admin_ops = {
     appConnectedBadge: "接続済み",
     appNeedsInstallBadge: "未インストール",
     appUnconfiguredBadge: "未設定",
+    goToSettings: "設定を開く",
+  },
+  adminProvenance: {
+    triggerTitle: "{{name}} により提供",
+    triggerAria: "プラグイン提供元：{{name}}",
+    viewInModules: "モジュール管理で見る",
   },
   adminPlugins: {
     versionConfigure: "チャネル設定",

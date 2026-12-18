@@ -23,6 +23,7 @@ import { clearCache, invalidateCache, patchCache, peekCache } from "./cache.ts";
 import { syncDocumentFavicon } from "./favicon.ts";
 import { apiRequest, CONFIG_TTL_MS, cachedGet, mutateJson } from "./http.ts";
 import { hasLoadedModuleStates, moduleStates, setModuleStates } from "./modules.ts";
+import { resetAdminPluginMeta, setAdminPluginRuntimeList } from "./plugin-meta.ts";
 import { adminResourceApi } from "./resource-api.ts";
 import { clearSecretsInObject, cloneNavigation, mergeSectionRecords } from "./settings-form.ts";
 
@@ -90,6 +91,7 @@ export const coreApi = {
 
   async logout(): Promise<void> {
     clearCache();
+    resetAdminPluginMeta();
     await apiRequest<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
   },
 
@@ -228,14 +230,18 @@ export const coreApi = {
     return res;
   },
 
-  getPluginRuntime(): Promise<{
+  async getPluginRuntime(): Promise<{
     plugins: PluginRuntimeInfoDTO[];
     orphans: PluginOrphanDataDTO[];
   }> {
-    return apiRequest<{
+    const res = await apiRequest<{
       plugins: PluginRuntimeInfoDTO[];
       orphans: PluginOrphanDataDTO[];
     }>("/api/v1/admin/plugins/runtime");
+    if (Array.isArray(res.plugins)) {
+      setAdminPluginRuntimeList(res.plugins);
+    }
+    return res;
   },
 
   updatePluginConfig(

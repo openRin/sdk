@@ -10,10 +10,9 @@ import {
 } from "@openrin/ui";
 import { LogOut, Pencil } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { fetchAuthRoles, peekAuthRoles } from "./api.ts";
 import { FALLBACK_ROLES, resolveRoleIdLabel } from "./auth-helpers.ts";
-import ProfileDialog from "./ProfileDialog.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -24,11 +23,12 @@ const props = withDefaults(
   },
 );
 
+const route = useRoute();
 const router = useRouter();
 const { t, tryT, locale } = useAdminI18n();
 
-const profileOpen = ref(false);
 const user = computed(() => sessionState.user);
+const isProfileActive = computed(() => route.path === "/profile");
 const roles = ref<RoleDTO[]>(peekAuthRoles()?.items ?? [...FALLBACK_ROLES]);
 const roleLabel = computed(() =>
   user.value ? resolveRoleIdLabel(user.value.role, roles.value, locale.value, tryT) : "",
@@ -53,7 +53,7 @@ watch(
 
 function openProfile() {
   props.closeMobileNav();
-  profileOpen.value = true;
+  void router.push("/profile");
 }
 
 async function handleLogout() {
@@ -95,6 +95,7 @@ const userMenuItems = computed<RinDropdownMenuItem[]>(() => [
       <button
         type="button"
         class="admin-profile-trigger"
+        :data-active="isProfileActive ? 'true' : undefined"
         :title="t('adminProfile.title')"
         @click="openProfile"
       >
@@ -110,6 +111,5 @@ const userMenuItems = computed<RinDropdownMenuItem[]>(() => [
       </button>
       <RinDropdownMenu :items="userMenuItems" align="end" :aria-label="t('common.moreActions')" />
     </div>
-    <ProfileDialog v-model:open="profileOpen" />
   </template>
 </template>

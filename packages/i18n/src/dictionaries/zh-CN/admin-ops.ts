@@ -57,6 +57,12 @@ const _zh_CN_admin_ops = {
     appConnectedBadge: "已连接",
     appNeedsInstallBadge: "待安装",
     appUnconfiguredBadge: "未配置",
+    goToSettings: "前往设置",
+  },
+  adminProvenance: {
+    triggerTitle: "由 {{name}} 提供",
+    triggerAria: "查看插件来源：{{name}}",
+    viewInModules: "在模块管理中查看",
   },
   adminPlugins: {
     versionConfigure: "配置通道",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
+import { AdminSkeleton, PluginProvenancePopover, PluginSlot } from "@openrin/admin-ui";
 import { RinButton, RinLocaleMenu, RinRow } from "@openrin/ui";
 import { Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
 import { RouterLink } from "vue-router";
@@ -14,6 +14,7 @@ const {
   mobileNavOpen,
   siteBrandName,
   user,
+  isAdminUser,
   isWideRoute,
   isFlushRoute,
   pageTitle,
@@ -52,15 +53,28 @@ const {
 
       <nav class="admin-nav">
         <template v-for="item in navSections" :key="item.to">
-          <RouterLink
+          <div
             v-if="canAccessNavItem(item)"
-            :to="item.to"
-            class="admin-nav-link"
-            :data-active="isNavActive(item.to) ? 'true' : undefined"
+            class="admin-nav-row"
+            :data-has-provenance="
+              isAdminUser && item.pluginId && item.pluginId !== 'admin-console' ? 'true' : undefined
+            "
           >
-            <component :is="item.icon" :size="16" />
-            <span>{{ item.label }}</span>
-          </RouterLink>
+            <RouterLink
+              :to="item.to"
+              class="admin-nav-link"
+              :data-active="isNavActive(item.to) ? 'true' : undefined"
+            >
+              <component :is="item.icon" :size="16" />
+              <span class="admin-nav-label">{{ item.label }}</span>
+            </RouterLink>
+            <div
+              v-if="isAdminUser && item.pluginId && item.pluginId !== 'admin-console'"
+              class="admin-nav-provenance"
+            >
+              <PluginProvenancePopover :plugin-id="item.pluginId" :size="13" align="start" />
+            </div>
+          </div>
         </template>
       </nav>
 

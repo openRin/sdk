@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useAdminI18n();
-const advancedExpanded = ref(false);
+const advancedExpanded = ref(true);
 </script>
 
 <template>

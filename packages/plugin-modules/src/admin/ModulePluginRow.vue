@@ -8,7 +8,7 @@ import {
   type RinDropdownMenuItem,
   RinRow,
 } from "@openrin/ui";
-import { Palette, PowerOff, Settings2, Trash2 } from "lucide-vue-next";
+import { Palette, PowerOff, Settings, Settings2, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 
 const props = withDefaults(
@@ -17,10 +17,14 @@ const props = withDefaults(
     label: string;
     description: string;
     saving: boolean;
+    settingsSlotId?: string;
+    highlighted?: boolean;
     canDisableTheme?: boolean;
     showManageTheme?: boolean;
   }>(),
   {
+    settingsSlotId: undefined,
+    highlighted: false,
     canDisableTheme: false,
     showManageTheme: true,
   },
@@ -31,6 +35,7 @@ const emit = defineEmits<{
   disable: [plugin: PluginRuntimeInfoDTO];
   disableTheme: [plugin: PluginRuntimeInfoDTO];
   configure: [plugin: PluginRuntimeInfoDTO];
+  openSettings: [slotId: string];
   purge: [id: string, name: string];
   activateTheme: [plugin: PluginRuntimeInfoDTO];
   manageTheme: [];
@@ -89,7 +94,11 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
 </script>
 
 <template>
-  <div class="plugin-row">
+  <div
+    class="plugin-row"
+    :data-plugin-id="props.plugin.id"
+    :data-highlighted="props.highlighted ? 'true' : undefined"
+  >
     <div class="plugin-main">
       <RinRow :gap="2" align="center" wrap>
         <h3 class="rin-text" data-size="sm" data-weight="semibold">
@@ -163,6 +172,18 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
           <Palette :size="14" />
           <span>{{ t("adminModules.manageTheme") }}</span>
         </RinButton>
+        <RinButton
+          v-if="props.plugin.enabled && props.settingsSlotId"
+          variant="ghost"
+          size="sm"
+          class="plugin-icon-btn"
+          :disabled="props.saving"
+          :title="t('adminModules.goToSettings')"
+          :aria-label="t('adminModules.goToSettings')"
+          @click="emit('openSettings', props.settingsSlotId)"
+        >
+          <Settings :size="15" />
+        </RinButton>
         <RinDropdownMenu
           v-if="props.plugin.enabled && menuItems.length > 0"
           :items="menuItems"
@@ -200,6 +221,18 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
         >
           <Trash2 :size="14" />
         </RinButton>
+        <RinButton
+          v-if="props.plugin.enabled && props.settingsSlotId"
+          variant="ghost"
+          size="sm"
+          class="plugin-icon-btn"
+          :disabled="props.saving"
+          :title="t('adminModules.goToSettings')"
+          :aria-label="t('adminModules.goToSettings')"
+          @click="emit('openSettings', props.settingsSlotId)"
+        >
+          <Settings :size="15" />
+        </RinButton>
         <RinDropdownMenu
           v-if="props.plugin.enabled && !props.plugin.locked"
           :items="menuItems"
@@ -220,60 +253,4 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
   </div>
 </template>
 
-<style scoped lang="less">
-.plugin-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--rin-space-4);
-  padding: var(--rin-space-4) var(--rin-space-5);
-  border-bottom: 1px solid var(--rin-border);
-
-  &:last-child {
-    border-bottom: none;
-  }
-
-  @media (max-width: 640px) {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-.plugin-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--rin-space-1);
-  min-width: 0;
-  flex: 1;
-}
-
-.plugin-version {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
-  color: var(--rin-text-muted);
-}
-
-.plugin-desc {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  color: var(--rin-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.plugin-meta-row {
-  margin-top: var(--rin-space-1);
-}
-
-.plugin-actions {
-  flex-shrink: 0;
-}
-
-.plugin-error-text {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--rin-danger);
-}
-</style>
+<style src="./module-plugin-row.less" scoped lang="less" />
