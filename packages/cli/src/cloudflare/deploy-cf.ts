@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildApp } from "../commands/build.ts";
@@ -148,10 +149,17 @@ export async function deployCloudflareWorker(root = process.cwd()): Promise<void
 
   const appConfig = await loadRinAppConfig(root);
   const postDeployMod = appConfig.postDeployHookModule
-    ? ((await import(pathToFileURL(resolve(root, appConfig.postDeployHookModule)).href)) as {
-        prepareConfig?: (ctx: PostDeployHookContext) => Promise<void>;
-        postDeploy?: (ctx: PostDeployHookContext) => Promise<string | null | undefined>;
-      })
+    ? await (async () => {
+        const spec = appConfig.postDeployHookModule!;
+        const resolved =
+          spec.startsWith(".") || spec.startsWith("/")
+            ? resolve(root, spec)
+            : createRequire(resolve(root, "package.json")).resolve(spec);
+        return (await import(pathToFileURL(resolved).href)) as {
+          prepareConfig?: (ctx: PostDeployHookContext) => Promise<void>;
+          postDeploy?: (ctx: PostDeployHookContext) => Promise<string | null | undefined>;
+        };
+      })()
     : null;
 
   const hookCtx: PostDeployHookContext = {

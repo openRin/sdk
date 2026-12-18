@@ -60,6 +60,7 @@ export const EN_SERVER_ERRORS = {
   "plugins.appNotConfigured": "GitHub App has not been created yet",
   "plugins.installationNotFound": "GitHub App is not installed on any repository",
   "plugins.invalidRepoSpec": "Invalid plugin repository spec: {{spec}}",
+  "plugins.invalidVersionSpec": "Invalid version or release channel: {{version}}",
   "plugins.invalidTargetPayload": "Invalid target repository or workflow parameters",
   "plugins.githubApiError": "GitHub API returned HTTP {{status}}",
   "plugins.deployFailed": "Failed to trigger GitHub Actions deployment",

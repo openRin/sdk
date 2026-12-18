@@ -62,6 +62,7 @@ const _ZH_CN_SERVER_ERRORS = {
   "plugins.appNotConfigured": "尚未创建 GitHub App，请先一键创建",
   "plugins.installationNotFound": "尚未将 GitHub App 安装到任何仓库",
   "plugins.invalidRepoSpec": "无效的插件仓库地址：{{spec}}",
+  "plugins.invalidVersionSpec": "无效的版本号或发布通道：{{version}}",
   "plugins.invalidTargetPayload": "目标仓库或工作流参数无效",
   "plugins.githubApiError": "GitHub API 请求失败（HTTP {{status}}）",
   "plugins.deployFailed": "触发 GitHub Actions 部署失败",

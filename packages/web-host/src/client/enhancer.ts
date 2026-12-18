@@ -1,5 +1,17 @@
 import { copyToClipboard } from "@openrin/ui/clipboard";
 import "./enhancer-core.ts";
+import { observeFirstViewportHit, observeViewportBatch } from "./viewport-lazy.ts";
+
+export interface ProseEnhancerLoaders {
+  loadShiki?: () => Promise<{ enhanceCodeBlocks: (pres: readonly HTMLElement[]) => Promise<void> }>;
+  loadKatex?: () => Promise<{
+    enhanceMathElements: (els: readonly HTMLElement[]) => Promise<void>;
+  }>;
+  loadKatexCss?: () => Promise<unknown>;
+  loadMermaid?: () => Promise<{
+    renderMermaidBlocks: (pres: readonly HTMLElement[]) => Promise<void>;
+  }>;
+}
 
 function addCopyButtons(marker: HTMLElement): void {
   const copyLabel = marker.dataset.copyLabel || "Copy";
@@ -32,9 +44,9 @@ function addCopyButtons(marker: HTMLElement): void {
       wrap = document.createElement("div");
       wrap.className = "rin-code-block";
       pre.parentNode?.insertBefore(wrap, pre);
-      wrap.append(pre);
+      wrap.appendChild(pre);
     }
-    wrap.append(button);
+    wrap.appendChild(button);
   }
 }
 
@@ -68,11 +80,12 @@ function addLightbox(): void {
         dialog.close();
       });
 
-      frame.append(zoom, closeBtn);
-      dialog.append(frame);
+      frame.appendChild(zoom);
+      frame.appendChild(closeBtn);
+      dialog.appendChild(frame);
       dialog.addEventListener("click", () => dialog.close());
       dialog.addEventListener("close", () => dialog.remove());
-      document.body.append(dialog);
+      document.body.appendChild(dialog);
       dialog.showModal();
       requestAnimationFrame(() => {
         frame.dataset.open = "true";
@@ -81,9 +94,14 @@ function addLightbox(): void {
   }
 }
 
-function enhanceProse(): void {
+export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
   const marker = document.querySelector<HTMLElement>("[data-rin-prose-enhance]");
   if (!marker) return;
+
+  const loadShiki = loaders.loadShiki ?? (() => import("./prose-shiki.ts"));
+  const loadKatex = loaders.loadKatex ?? (() => import("./prose-katex.ts"));
+  const loadKatexCss = loaders.loadKatexCss ?? (() => import("./prose-katex-css.ts"));
+  const loadMermaid = loaders.loadMermaid ?? (() => import("./prose-mermaid.ts"));
 
   if ("hasCode" in marker.dataset) {
     addCopyButtons(marker);
@@ -97,27 +115,54 @@ function enhanceProse(): void {
       );
     });
     if (codePres.length > 0) {
-      void import("./prose-shiki.ts").then((m) => m.enhanceCodeBlocks(codePres));
+      observeViewportBatch(codePres, (batch) =>
+        loadShiki().then((m) => m.enhanceCodeBlocks(batch)),
+      );
     }
   }
 
   if ("hasMath" in marker.dataset) {
     const mathEls = Array.from(
-      document.querySelectorAll<HTMLElement>(".rin-prose [data-rin-math]"),
+      document.querySelectorAll<HTMLElement>(
+        ".rin-prose [data-rin-math], .rin-prose .rin-math-inline, .rin-prose .rin-math-block",
+      ),
+    ).filter(
+      (el) =>
+        el.dataset.rinMathRendered !== "1" &&
+        !el.classList.contains("katex") &&
+        !el.querySelector(".katex"),
     );
+
     if (mathEls.length > 0) {
-      void import("./prose-katex.ts").then((m) => m.enhanceMathElements(mathEls));
-    } else if (document.querySelector(".rin-prose .katex")) {
-      void import("./prose-katex-css.ts");
+      let katexCssRequested = false;
+      observeViewportBatch(mathEls, (batch) => {
+        if (!katexCssRequested) {
+          katexCssRequested = true;
+          void loadKatexCss();
+        }
+        return loadKatex().then((m) => m.enhanceMathElements(batch));
+      });
+    }
+
+    const ssrMathEls = Array.from(document.querySelectorAll<HTMLElement>(".rin-prose .katex"));
+    if (ssrMathEls.length > 0) {
+      observeFirstViewportHit(ssrMathEls, () => loadKatexCss().then(() => undefined));
     }
   }
 
   if ("hasMermaid" in marker.dataset) {
     const mermaidPres = Array.from(
       document.querySelectorAll<HTMLElement>('.rin-prose pre[data-language="mermaid"]'),
+    ).filter(
+      (pre) => pre.dataset.rinMermaidRendered !== "1" && pre.dataset.rinMermaidPending !== "1",
     );
     if (mermaidPres.length > 0) {
-      void import("./prose-mermaid.ts").then((m) => m.enhanceMermaidBlocks(mermaidPres));
+      for (const pre of mermaidPres) {
+        pre.dataset.rinMermaidPending = "1";
+      }
+      observeViewportBatch(mermaidPres, (batch) =>
+        loadMermaid().then((m) => m.renderMermaidBlocks(batch)),
+      );
     }
   }
 
@@ -128,7 +173,7 @@ function enhanceProse(): void {
 
 if (typeof document !== "undefined") {
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", enhanceProse);
+    document.addEventListener("DOMContentLoaded", () => enhanceProse());
   } else {
     enhanceProse();
   }

@@ -1,3 +1,26 @@
+import { RELEASE_CHANNELS, type ReleaseChannel } from "@openrin/contracts";
+
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+export const RELEASE_CHANNEL_KEYS = {
+  release: ["adminPlugins.channelRelease", "adminPlugins.channelHintRelease"],
+  beta: ["adminPlugins.channelBeta", "adminPlugins.channelHintBeta"],
+  alpha: ["adminPlugins.channelAlpha", "adminPlugins.channelHintAlpha"],
+  nightly: ["adminPlugins.channelNightly", "adminPlugins.channelHintNightly"],
+  dev: ["adminPlugins.channelDev", "adminPlugins.channelHintDev"],
+} as const satisfies Record<ReleaseChannel, readonly [string, string]>;
+
+export function isReleaseChannelValue(value: string): value is ReleaseChannel {
+  return (RELEASE_CHANNELS as readonly string[]).includes(value);
+}
+
+export function normalizePinnedSemver(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const cleaned = trimmed.replace(/^v/i, "");
+  return SEMVER_RE.test(cleaned) ? cleaned : null;
+}
+
 export function isBuiltinPluginSpec(spec: string): boolean {
   return spec.trim().toLowerCase().startsWith("builtin:");
 }

@@ -7,6 +7,7 @@ export type * from "./schemas/document.ts";
 export type * from "./schemas/errors.ts";
 export * from "./schemas/features.ts";
 export type * from "./schemas/plugins.ts";
+export * from "./schemas/release-channels.ts";
 export * from "./schemas/roles.ts";
 export * from "./schemas/settings.ts";
 export * from "./schemas/site.ts";

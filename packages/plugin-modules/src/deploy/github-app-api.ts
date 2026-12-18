@@ -1,8 +1,14 @@
-import type { PluginDeployRepoOptionDTO } from "@openrin/contracts";
+import {
+  type PluginDeployRepoOptionDTO,
+  RELEASE_CHANNELS,
+  type ReleaseChannel,
+} from "@openrin/contracts";
 import { AppError } from "@openrin/server/errors";
 import { normalizePluginRepoSpec, signGitHubAppJwt } from "./github-app-auth.ts";
 
 const GITHUB_API_BASE = "https://api.github.com";
+const RELEASE_CHANNEL_SET = new Set<string>(RELEASE_CHANNELS);
+const STRICT_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 export async function ghRequest<T>(
   path: string,
@@ -145,17 +151,79 @@ export function parseRinPluginsVariableValue(raw: string): string[] {
   return out;
 }
 
+export function isReleaseChannel(value: string): value is ReleaseChannel {
+  return RELEASE_CHANNEL_SET.has(value);
+}
+
+export function normalizeRinVersionSpec(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 80 || /\s/.test(trimmed)) return null;
+  const lower = trimmed.toLowerCase();
+  if (RELEASE_CHANNEL_SET.has(lower)) return lower;
+  const withoutV = trimmed.startsWith("v") || trimmed.startsWith("V") ? trimmed.slice(1) : trimmed;
+  if (STRICT_SEMVER_RE.test(withoutV)) return withoutV;
+  return null;
+}
+
+export async function getRepoVariable(
+  token: string,
+  repoFullName: string,
+  name: string,
+  fetchImpl?: typeof fetch,
+): Promise<string | null> {
+  const res = await ghRequest<{ value?: string }>(
+    `/repos/${repoFullName}/actions/variables/${encodeURIComponent(name)}`,
+    { token, fetchImpl, allowStatuses: [404] },
+  );
+  if (res.status === 404 || typeof res.data?.value !== "string") return null;
+  return res.data.value;
+}
+
+export async function upsertRepoVariable(
+  token: string,
+  repoFullName: string,
+  name: string,
+  value: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const varPath = `/repos/${repoFullName}/actions/variables/${encodeURIComponent(name)}`;
+  const patched = await ghRequest(varPath, {
+    method: "PATCH",
+    token,
+    body: { name, value },
+    fetchImpl,
+  });
+  if (patched.status === 404) {
+    await ghRequest(`/repos/${repoFullName}/actions/variables`, {
+      method: "POST",
+      token,
+      body: { name, value },
+      fetchImpl,
+    });
+  }
+}
+
+export async function deleteRepoVariable(
+  token: string,
+  repoFullName: string,
+  name: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  await ghRequest(`/repos/${repoFullName}/actions/variables/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    token,
+    fetchImpl,
+  });
+}
+
 export async function getRinPluginsVariable(
   token: string,
   repoFullName: string,
   fetchImpl?: typeof fetch,
 ): Promise<string[]> {
-  const res = await ghRequest<{ value?: string }>(
-    `/repos/${repoFullName}/actions/variables/RIN_PLUGINS`,
-    { token, fetchImpl, allowStatuses: [404] },
-  );
-  if (res.status === 404 || !res.data?.value) return [];
-  return parseRinPluginsVariableValue(res.data.value);
+  const raw = await getRepoVariable(token, repoFullName, "RIN_PLUGINS", fetchImpl);
+  if (!raw) return [];
+  return parseRinPluginsVariableValue(raw);
 }
 
 export async function syncRinPluginsVariable(
@@ -164,25 +232,33 @@ export async function syncRinPluginsVariable(
   plugins: readonly string[],
   fetchImpl?: typeof fetch,
 ): Promise<void> {
-  const varPath = `/repos/${repoFullName}/actions/variables/RIN_PLUGINS`;
   if (plugins.length === 0) {
-    await ghRequest(varPath, { method: "DELETE", token, fetchImpl });
+    await deleteRepoVariable(token, repoFullName, "RIN_PLUGINS", fetchImpl);
     return;
   }
+  await upsertRepoVariable(token, repoFullName, "RIN_PLUGINS", plugins.join("\n"), fetchImpl);
+}
 
-  const value = plugins.join("\n");
-  const patched = await ghRequest(varPath, {
-    method: "PATCH",
-    token,
-    body: { name: "RIN_PLUGINS", value },
-    fetchImpl,
-  });
-  if (patched.status === 404) {
-    await ghRequest(`/repos/${repoFullName}/actions/variables`, {
-      method: "POST",
-      token,
-      body: { name: "RIN_PLUGINS", value },
-      fetchImpl,
-    });
+export async function getRinVersionVariable(
+  token: string,
+  repoFullName: string,
+  fetchImpl?: typeof fetch,
+): Promise<string | null> {
+  const raw = await getRepoVariable(token, repoFullName, "RIN_VERSION", fetchImpl);
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+export async function syncRinVersionVariable(
+  token: string,
+  repoFullName: string,
+  version: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const trimmed = version?.trim();
+  if (!trimmed) {
+    await deleteRepoVariable(token, repoFullName, "RIN_VERSION", fetchImpl);
+    return;
   }
+  await upsertRepoVariable(token, repoFullName, "RIN_VERSION", trimmed, fetchImpl);
 }

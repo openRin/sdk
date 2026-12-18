@@ -1,7 +1,8 @@
-import { cpSync, existsSync, statSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
-import { PLUGIN_ID_REGEX } from "@openrin/contracts";
+import { fileURLToPath } from "node:url";
+import { type BuildInfoDTO, PLUGIN_ID_REGEX } from "@openrin/contracts";
 import type { RinAppConfig } from "../config.ts";
 import { downloadGitHubArchive } from "./plugin-archive.ts";
 import { type PluginSpec, parsePluginSpec, parsePluginsEnv } from "./plugin-spec.ts";
@@ -45,17 +46,106 @@ export function tokenizePluginInput(rawEnv: string): string[] {
     .filter(Boolean);
 }
 
-function resolveNpmPluginRoot(workspaceRoot: string, packageName: string): string {
-  const req = createRequire(resolve(workspaceRoot, "package.json"));
+function tryResolvePluginManifestFrom(anchorPkgJson: string, packageName: string): string | null {
   try {
+    const req = createRequire(anchorPkgJson);
     return dirname(req.resolve(`${packageName}/rin.plugin.json`));
   } catch {
-    const fallback = resolve(workspaceRoot, "node_modules", packageName);
+    const fallback = resolve(dirname(anchorPkgJson), "node_modules", packageName);
     if (existsSync(resolve(fallback, "rin.plugin.json"))) {
       return fallback;
     }
-    throw new Error(`NPM plugin "${packageName}" not found or missing rin.plugin.json`);
+    return null;
   }
+}
+
+function resolveAnchorPackageJson(workspaceRoot: string, anchor: string): string | null {
+  if (anchor.startsWith(".") || anchor.startsWith("/")) {
+    const full = resolve(workspaceRoot, anchor);
+    return full.endsWith(".json") ? full : resolve(full, "package.json");
+  }
+  try {
+    const rootReq = createRequire(resolve(workspaceRoot, "package.json"));
+    return rootReq.resolve(`${anchor}/package.json`);
+  } catch {
+    const fallback = resolve(workspaceRoot, "node_modules", anchor, "package.json");
+    return existsSync(fallback) ? fallback : null;
+  }
+}
+
+export function resolveNpmPluginRoot(
+  workspaceRoot: string,
+  packageName: string,
+  pluginResolveFrom?: string,
+): string {
+  const rootAnchor = resolve(workspaceRoot, "package.json");
+  const fromRoot = tryResolvePluginManifestFrom(rootAnchor, packageName);
+  if (fromRoot) return fromRoot;
+
+  const secondaryAnchors = [pluginResolveFrom, "@openrin/preset-blog"].filter(
+    (item, idx, list): item is string => Boolean(item) && list.indexOf(item) === idx,
+  );
+  for (const anchor of secondaryAnchors) {
+    const anchorPkgJson = resolveAnchorPackageJson(workspaceRoot, anchor);
+    if (!anchorPkgJson) continue;
+    const resolved = tryResolvePluginManifestFrom(anchorPkgJson, packageName);
+    if (resolved) return resolved;
+  }
+
+  throw new Error(`NPM plugin "${packageName}" not found or missing rin.plugin.json`);
+}
+
+function readPackageVersion(pkgJsonPath: string): string | null {
+  try {
+    if (!existsSync(pkgJsonPath)) return null;
+    const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { version?: unknown };
+    return typeof parsed.version === "string" && parsed.version.trim()
+      ? parsed.version.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCliPackageVersion(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const rel of ["../package.json", "../../package.json"]) {
+    const candidate = resolve(here, rel);
+    try {
+      if (!existsSync(candidate)) continue;
+      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as {
+        name?: unknown;
+        version?: unknown;
+      };
+      if (
+        parsed.name === "@openrin/cli" &&
+        typeof parsed.version === "string" &&
+        parsed.version.trim()
+      ) {
+        return parsed.version.trim();
+      }
+    } catch {
+      // ignore invalid package.json
+    }
+  }
+  return "0.0.0";
+}
+
+export function resolveBuildInfo(workspaceRoot: string): BuildInfoDTO {
+  const sdkVersion = readCliPackageVersion();
+  const presetPkgJson = resolveAnchorPackageJson(workspaceRoot, "@openrin/preset-blog");
+  const presetVersion = presetPkgJson ? readPackageVersion(presetPkgJson) : null;
+  const rootVersion = readPackageVersion(resolve(workspaceRoot, "package.json"));
+  const appVersion = presetVersion ?? rootVersion ?? sdkVersion;
+  const releasePackage = presetVersion ? "@openrin/preset-blog" : "@openrin/cli";
+  const releaseChannel = process.env.RIN_VERSION?.trim() || null;
+  return {
+    sdkVersion,
+    appVersion,
+    releasePackage,
+    releaseChannel,
+    builtAt: new Date().toISOString(),
+  };
 }
 
 export function collectCombinedPluginSpecs(options: {
@@ -119,12 +209,13 @@ export async function resolvePluginRoot(options: {
   index: number;
   workspaceRoot: string;
   pluginsWorkDir: string;
+  pluginResolveFrom?: string;
   githubToken?: string;
   fetchFn?: typeof fetch;
 }): Promise<string> {
   const { spec, index, workspaceRoot, pluginsWorkDir } = options;
   if (spec.kind === "npm") {
-    return resolveNpmPluginRoot(workspaceRoot, spec.packageName);
+    return resolveNpmPluginRoot(workspaceRoot, spec.packageName, options.pluginResolveFrom);
   }
   if (spec.kind === "workspace") {
     const srcDir = resolve(workspaceRoot, spec.path);

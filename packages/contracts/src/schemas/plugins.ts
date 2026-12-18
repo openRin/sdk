@@ -2,6 +2,8 @@ import type { LocalizedMetaMap } from "../i18n/localized-meta.ts";
 import * as v from "../validate.ts";
 import { HEALTH_BINDING_KEYS } from "./site.ts";
 
+export * from "./release-channels.ts";
+
 export const PLUGIN_ID_REGEX = /^[a-z0-9][a-z0-9-]{1,48}$/;
 
 function isSafeRelativePluginPath(value: string): boolean {
@@ -184,6 +186,7 @@ export interface PluginDeployStatusDTO {
   installation: PluginDeployInstallationDTO | null;
   plugins: string[];
   pluginsSyncError?: string | null;
+  configuredVersion?: string | null;
   hasPendingChanges: boolean;
   lastDeploy: PluginDeployRunDTO | null;
   availableRepos?: PluginDeployRepoOptionDTO[];
@@ -209,6 +212,12 @@ export const SelectPluginTargetSchema = v.object({
   workflowFile: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))),
 });
 
+export const UpdateDeployVersionSchema = v.object({
+  version: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  deploy: v.optional(v.boolean()),
+});
+
 export type CreateGitHubAppManifestInput = v.InferInput<typeof CreateGitHubAppManifestSchema>;
 export type SavePluginReposInput = v.InferInput<typeof SavePluginReposSchema>;
 export type SelectPluginTargetInput = v.InferInput<typeof SelectPluginTargetSchema>;
+export type UpdateDeployVersionInput = v.InferInput<typeof UpdateDeployVersionSchema>;

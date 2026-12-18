@@ -9,6 +9,7 @@ import { peekInternalContext } from "./internal-context.ts";
 
 export const D1_BOOKMARK_COOKIE = "rin_d1_bm";
 export const D1_BOOKMARK_HEADER = "X-D1-Bookmark";
+export const D1_SKIP_BOOKMARK_HEADER = "X-Rin-Skip-D1-Bookmark";
 
 const BOOKMARK_TTL_SECONDS = 60;
 const BOOKMARK_PATTERN = /^[A-Za-z0-9._:-]{1,256}$/;
@@ -18,6 +19,23 @@ function normalizeBookmark(raw: string | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   return BOOKMARK_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function consumeSkipD1BookmarkHeader(c: RouterContext<ServerEnv>): boolean {
+  const raw = c.res.headers.get(D1_SKIP_BOOKMARK_HEADER);
+  if (raw === null) return false;
+  try {
+    c.res.headers.delete(D1_SKIP_BOOKMARK_HEADER);
+  } catch {
+    const headers = new Headers(c.res.headers);
+    headers.delete(D1_SKIP_BOOKMARK_HEADER);
+    c.res = new Response(c.res.body, {
+      status: c.res.status,
+      statusText: c.res.statusText,
+      headers,
+    });
+  }
+  return raw.trim() === "1";
 }
 
 export function readD1BookmarkCookie(c: RouterContext<ServerEnv>): string | null {
@@ -83,6 +101,8 @@ export const d1SessionMiddleware: MiddlewareHandler<ServerEnv> = async (c, next)
 
   await next();
 
+  const skipBookmarkCookie = consumeSkipD1BookmarkHeader(c);
+
   if (!session) return;
 
   let nextBookmark: string | null = null;
@@ -95,7 +115,10 @@ export const d1SessionMiddleware: MiddlewareHandler<ServerEnv> = async (c, next)
 
   c.header(D1_BOOKMARK_HEADER, nextBookmark);
 
-  if (isMutating && c.res.status < 500) {
+  const cacheScope = c.res.headers.get("X-Rin-Cache-Scope")?.trim().toLowerCase();
+  const isUnauthNoCacheWrite = cacheScope === "none" && !c.get("user");
+
+  if (isMutating && c.res.status < 500 && !skipBookmarkCookie && !isUnauthNoCacheWrite) {
     const isHttps = new URL(c.req.url).protocol === "https:";
     setCookie(c, D1_BOOKMARK_COOKIE, nextBookmark, {
       path: "/",

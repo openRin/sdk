@@ -10,6 +10,7 @@ import type {
   CreateGitHubAppManifestInput,
   PluginDeployRunDTO,
   PluginDeployStatusDTO,
+  ReleaseChannelsDTO,
   SelectPluginTargetInput,
 } from "@openrin/contracts";
 
@@ -95,6 +96,34 @@ export const pluginDeployApi = {
       "/api/v1/admin/plugins/github-app",
     );
     setCache("/api/v1/admin/plugins/status", res);
+    return res;
+  },
+
+  peekReleaseChannels(): ReleaseChannelsDTO | undefined {
+    return peekCache<ReleaseChannelsDTO>("/api/v1/admin/plugins/release-channels");
+  },
+
+  async getReleaseChannels(refresh = false): Promise<ReleaseChannelsDTO> {
+    if (!refresh) {
+      return cachedGet<ReleaseChannelsDTO>("/api/v1/admin/plugins/release-channels", false);
+    }
+    const res = await apiRequest<ReleaseChannelsDTO>(
+      "/api/v1/admin/plugins/release-channels?refresh=1",
+    );
+    setCache("/api/v1/admin/plugins/release-channels", res);
+    return res;
+  },
+
+  async updateDeployVersion(
+    version: string,
+    deploy = false,
+  ): Promise<{ status: PluginDeployStatusDTO; releaseChannels: ReleaseChannelsDTO }> {
+    const res = await mutateJson<{
+      status: PluginDeployStatusDTO;
+      releaseChannels: ReleaseChannelsDTO;
+    }>("PUT", "/api/v1/admin/plugins/version", { version, deploy });
+    setCache("/api/v1/admin/plugins/status", res.status);
+    setCache("/api/v1/admin/plugins/release-channels", res.releaseChannels);
     return res;
   },
 };

@@ -1,4 +1,5 @@
 import type {
+  BuildInfoDTO,
   FeatureManifest,
   HealthBindingKey,
   PublicSiteConfig,
@@ -53,6 +54,7 @@ export interface WorkerAppConfig {
   featureManifests: readonly FeatureManifest[];
   forcedModuleIds: readonly string[];
   declaredBindings?: readonly HealthBindingKey[];
+  buildInfo?: BuildInfoDTO;
   aotDispatch: ApiAotDispatch;
   siteContextFetcher?: (db: D1Database) => Promise<PublicSiteConfig>;
   queryParamCacheRoutes?: Readonly<Record<string, readonly string[]>>;

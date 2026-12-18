@@ -30,10 +30,12 @@ export const BASE_ROUTES: readonly WorkerRoute[] = [
       pathname === "/api/v1/health" && isSameOriginRead(request, url),
     handle: async ({ env, request }) => {
       const { handleHealthRequest } = await import("@openrin/server/health");
+      const config = getWorkerAppConfig();
       return handleHealthRequest(
         env,
         request.method === "HEAD",
-        getWorkerAppConfig().declaredBindings,
+        config.declaredBindings,
+        config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion,
       );
     },
   },

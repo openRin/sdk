@@ -262,5 +262,6 @@ export function usePluginDeploy(onEmit: {
     handleDeployNow,
     refreshRunStatus,
     runStatusMeta,
+    startPollingIfActive,
   };
 }

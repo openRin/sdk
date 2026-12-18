@@ -1,0 +1,289 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { LanguageRegistration } from "shiki/core";
+import { enhanceProse } from "../../client/enhancer.ts";
+import {
+  createMermaidConfig,
+  enhanceMermaidBlocks,
+  type MermaidInitConfig,
+  type MermaidLike,
+  resetMermaidStateForTests,
+} from "../../client/prose-mermaid.ts";
+import { enhanceCodeBlocks, type ShikiHighlighterLike } from "../../client/prose-shiki.ts";
+import {
+  createCodePre,
+  flushMicrotasks,
+  installMockDom,
+  MockIntersectionObserver,
+  MockMutationObserver,
+} from "./prose-dom-fixture.ts";
+
+let restoreDom: (() => void) | null = null;
+
+afterEach(() => {
+  resetMermaidStateForTests();
+  restoreDom?.();
+  restoreDom = null;
+});
+
+describe("Mermaid dagre layout & viewport-lazy rendering", () => {
+  test('createMermaidConfig enforces layout: "dagre" and strict security', () => {
+    const light = createMermaidConfig(false);
+    const dark = createMermaidConfig(true);
+    expect(light.layout).toBe("dagre");
+    expect(light.startOnLoad).toBe(false);
+    expect(light.securityLevel).toBe("strict");
+    expect(dark.layout).toBe("dagre");
+    expect(dark.theme).toBe("redux-dark-color");
+  });
+
+  test("defers mermaid load until first intersection, unobserves triggered targets, and theme-rerenders only already-rendered diagrams", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const prose = env.createElement("div");
+    prose.className = "rin-prose";
+    const m1 = createCodePre("mermaid", "graph TD; A-->B;");
+    const m2 = createCodePre("mermaid", "graph LR; C-->D;");
+    prose.append(m1, m2);
+    env.body.append(prose);
+
+    let loadCount = 0;
+    const initConfigs: MermaidInitConfig[] = [];
+    const renderedSources: string[] = [];
+    const mockMermaid: MermaidLike = {
+      initialize(cfg) {
+        initConfigs.push(cfg);
+      },
+      async render(_id, src) {
+        renderedSources.push(src);
+        return { svg: `<svg data-src="${src}"></svg>` };
+      },
+    };
+
+    await enhanceMermaidBlocks([m1 as unknown as HTMLElement, m2 as unknown as HTMLElement], {
+      loadMermaid: async () => {
+        loadCount += 1;
+        return mockMermaid;
+      },
+    });
+
+    expect(MockIntersectionObserver.instances).toHaveLength(1);
+    const io = MockIntersectionObserver.instances[0]!;
+    expect(io.options?.rootMargin).toBe("300px 0px");
+    expect(loadCount).toBe(0);
+    expect(m1.dataset.rinMermaidPending).toBe("1");
+    expect(m2.dataset.rinMermaidPending).toBe("1");
+
+    // First diagram enters viewport -> loads mermaid once & renders only m1
+    io.trigger([m1]);
+    await flushMicrotasks(8);
+
+    expect(loadCount).toBe(1);
+    expect(io.unobserved).toContain(m1 as unknown as Element);
+    expect(initConfigs[0]?.layout).toBe("dagre");
+    expect(renderedSources).toEqual(["graph TD; A-->B;"]);
+    expect(m1.dataset.rinMermaidRendered).toBe("1");
+    expect(m2.dataset.rinMermaidPending).toBe("1");
+    expect(m2.dataset.rinMermaidRendered).toBeUndefined();
+
+    // Toggle dark mode: ONLY already-rendered m1 re-renders; pending m2 stays untouched
+    env.root.classList.add("dark");
+    MockMutationObserver.instances[0]?.notify();
+    await flushMicrotasks(8);
+
+    expect(initConfigs).toHaveLength(2);
+    expect(initConfigs[1]?.theme).toBe("redux-dark-color");
+    expect(initConfigs[1]?.layout).toBe("dagre");
+    expect(renderedSources).toEqual(["graph TD; A-->B;", "graph TD; A-->B;"]);
+    expect(m2.dataset.rinMermaidPending).toBe("1");
+
+    // Second diagram later enters viewport -> renders in already-configured dark mode
+    io.trigger([m2]);
+    await flushMicrotasks(8);
+
+    expect(io.disconnected).toBe(true);
+    expect(renderedSources).toEqual(["graph TD; A-->B;", "graph TD; A-->B;", "graph LR; C-->D;"]);
+    expect(m2.dataset.rinMermaidRendered).toBe("1");
+  });
+
+  test("falls back to immediate render when IntersectionObserver is unavailable", async () => {
+    const env = installMockDom(false);
+    restoreDom = env.restore;
+
+    const prose = env.createElement("div");
+    const m1 = createCodePre("mermaid", "graph TD; X-->Y;");
+    prose.append(m1);
+    env.body.append(prose);
+
+    const rendered: string[] = [];
+    await enhanceMermaidBlocks([m1 as unknown as HTMLElement], {
+      loadMermaid: async () => ({
+        initialize() {},
+        async render(_id, src) {
+          rendered.push(src);
+          return { svg: "<svg></svg>" };
+        },
+      }),
+    });
+
+    expect(rendered).toEqual(["graph TD; X-->Y;"]);
+    expect(m1.dataset.rinMermaidRendered).toBe("1");
+  });
+});
+
+describe("Shiki parallel Promise.all loading", () => {
+  test("kicks off loadShiki() and all distinct language loaders concurrently in the same tick", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const prose = env.createElement("div");
+    const tsPre = createCodePre("ts", "const x: number = 1;");
+    const bashPre = createCodePre("bash", "echo hi");
+    const brokenPre = createCodePre("broken", "???");
+    prose.append(tsPre, bashPre, brokenPre);
+    env.body.append(prose);
+
+    const events: string[] = [];
+    let resolveShiki!: (h: ShikiHighlighterLike) => void;
+    const shikiDeferred = new Promise<ShikiHighlighterLike>((res) => {
+      resolveShiki = res;
+    });
+
+    const loadedGrammars: string[] = [];
+    const mockHighlighter: ShikiHighlighterLike = {
+      async loadLanguage(reg) {
+        loadedGrammars.push(reg[0]?.name ?? "unknown");
+      },
+      codeToHtml(code, opts) {
+        return `<pre class="shiki" data-lang="${opts.lang}"><code>${code}</code></pre>`;
+      },
+    };
+
+    const runPromise = enhanceCodeBlocks(
+      [
+        tsPre as unknown as HTMLElement,
+        bashPre as unknown as HTMLElement,
+        brokenPre as unknown as HTMLElement,
+      ],
+      {
+        loadShiki: () => {
+          events.push("start:shiki");
+          return shikiDeferred;
+        },
+        langLoaders: {
+          ts: async () => {
+            events.push("start:ts");
+            return { default: [{ name: "ts" } as LanguageRegistration] };
+          },
+          bash: async () => {
+            events.push("start:bash");
+            return { default: [{ name: "bash" } as LanguageRegistration] };
+          },
+          broken: async () => {
+            events.push("start:broken");
+            throw new Error("network error");
+          },
+        },
+      },
+    );
+
+    // Before loadShiki() even resolves, all language imports MUST have already started!
+    expect(events).toEqual(["start:shiki", "start:ts", "start:bash", "start:broken"]);
+
+    resolveShiki(mockHighlighter);
+    await runPromise;
+
+    expect(loadedGrammars.sort()).toEqual(["bash", "ts"]);
+    expect(prose.children[0]?.classList.contains("shiki")).toBe(true);
+    expect(prose.children[1]?.classList.contains("shiki")).toBe(true);
+    // Failed language leaves original <pre> intact without crashing the batch
+    expect(prose.children[2]).toBe(brokenPre);
+  });
+});
+
+describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
+  test("gates Shiki, client KaTeX, SSR KaTeX CSS, and Mermaid behind 300px IntersectionObserver", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const marker = env.createElement("div");
+    marker.dataset.rinProseEnhance = "1";
+    marker.dataset.hasCode = "1";
+    marker.dataset.hasMath = "1";
+    marker.dataset.hasMermaid = "1";
+
+    const prose = env.createElement("div");
+    prose.className = "rin-prose";
+
+    const code1 = createCodePre("ts", "export const a = 1;");
+    const code2 = createCodePre("go", "package main");
+    const mathPlaceholder = env.createElement("span");
+    mathPlaceholder.className = "rin-math-inline";
+    mathPlaceholder.dataset.rinMath = "inline";
+    mathPlaceholder.textContent = "E = mc^2";
+    const ssrKatex = env.createElement("span");
+    ssrKatex.className = "katex";
+    const mmd = createCodePre("mermaid", "graph TD; A-->B;");
+
+    prose.append(code1, code2, mathPlaceholder, ssrKatex, mmd);
+    env.body.append(marker, prose);
+
+    const shikiBatches: number[] = [];
+    let katexLoads = 0;
+    let katexCssLoads = 0;
+    let mermaidLoads = 0;
+
+    enhanceProse({
+      loadShiki: async () => ({
+        enhanceCodeBlocks: async (batch) => {
+          shikiBatches.push(batch.length);
+        },
+      }),
+      loadKatex: async () => {
+        katexLoads += 1;
+        return { enhanceMathElements: async () => {} };
+      },
+      loadKatexCss: async () => {
+        katexCssLoads += 1;
+      },
+      loadMermaid: async () => {
+        mermaidLoads += 1;
+        return { renderMermaidBlocks: async () => {} };
+      },
+    });
+
+    // Zero heavy imports triggered eagerly before viewport intersection
+    expect(shikiBatches).toEqual([]);
+    expect(katexLoads).toBe(0);
+    expect(katexCssLoads).toBe(0);
+    expect(mermaidLoads).toBe(0);
+    expect(MockIntersectionObserver.instances).toHaveLength(4);
+    for (const io of MockIntersectionObserver.instances) {
+      expect(io.options?.rootMargin).toBe("300px 0px");
+    }
+
+    const [shikiIo, clientMathIo, ssrMathIo, mermaidIo] = MockIntersectionObserver.instances;
+
+    // Both code blocks intersect in same callback -> batched into one call
+    shikiIo!.trigger([code1, code2]);
+    await flushMicrotasks();
+    expect(shikiBatches).toEqual([2]);
+
+    // Client math placeholder intersects -> imports both prose-katex & prose-katex-css
+    clientMathIo!.trigger([mathPlaceholder]);
+    await flushMicrotasks();
+    expect(katexLoads).toBe(1);
+    expect(katexCssLoads).toBe(1);
+
+    // SSR .katex element intersects -> triggers CSS observer and disconnects
+    ssrMathIo!.trigger([ssrKatex]);
+    await flushMicrotasks();
+    expect(katexCssLoads).toBe(2);
+    expect(ssrMathIo!.disconnected).toBe(true);
+
+    // Mermaid target intersects -> imports prose-mermaid
+    mermaidIo!.trigger([mmd]);
+    await flushMicrotasks();
+    expect(mermaidLoads).toBe(1);
+  });
+});

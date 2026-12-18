@@ -12,10 +12,12 @@ import {
   saveDeployConfig,
   toPublicStatus,
 } from "./deploy-store.ts";
+import { registerVersionRoutes } from "./deploy-version-routes.ts";
 import {
   createInstallationAccessToken,
   getLatestWorkflowRun,
   getRinPluginsVariable,
+  getRinVersionVariable,
   listInstallationRepositories,
   listRepositoryBranches,
   listRepositoryWorkflows,
@@ -43,12 +45,22 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
         );
         const targetRepo = cfg.installation.repoFullName;
         if (!refresh) {
-          const plugins = targetRepo ? await getRinPluginsVariable(token, targetRepo) : [];
-          return c.json(toPublicStatus(cfg, plugins, { pluginsSyncError: null }));
+          const [plugins, configuredVersion] = targetRepo
+            ? await Promise.all([
+                getRinPluginsVariable(token, targetRepo),
+                getRinVersionVariable(token, targetRepo).catch(() => null),
+              ])
+            : [[], null];
+          return c.json(
+            toPublicStatus(cfg, plugins, { pluginsSyncError: null, configuredVersion }),
+          );
         }
-        const [repos, plugins] = await Promise.all([
+        const [repos, plugins, configuredVersion] = await Promise.all([
           listInstallationRepositories(token),
           targetRepo ? getRinPluginsVariable(token, targetRepo) : Promise.resolve([]),
+          targetRepo
+            ? getRinVersionVariable(token, targetRepo).catch(() => null)
+            : Promise.resolve(null),
         ]);
         const inspectRepo =
           queryRepo && repos.some((r) => r.fullName === queryRepo) ? queryRepo : targetRepo;
@@ -73,6 +85,7 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
         return c.json(
           toPublicStatus(cfg, plugins, {
             pluginsSyncError: null,
+            configuredVersion,
             availableRepos: repos,
             availableBranches: branches,
             availableWorkflows: workflows,
@@ -87,7 +100,7 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
       }
     }
 
-    return c.json(toPublicStatus(cfg, []));
+    return c.json(toPublicStatus(cfg, [], { configuredVersion: null }));
   });
 
   app.patch(
@@ -246,4 +259,6 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
     }
     return c.json({ lastDeploy: latestRun ?? cfg.lastDeploy });
   });
+
+  registerVersionRoutes(app);
 }

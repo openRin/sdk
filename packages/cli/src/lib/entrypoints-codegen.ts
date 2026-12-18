@@ -47,10 +47,13 @@ import { BUNDLED_ISLANDS } from "./islands.ts";
 bootIslands(BUNDLED_ISLANDS${extraSel});
 `;
 
-  const hooksImport = appConfig.workerHooksModule
-    ? `import * as workerHooks from ${JSON.stringify(
-        toImportPath(generatedDir, resolve(workspaceRoot, appConfig.workerHooksModule)),
-      )};\n`
+  const hooksSpecifier = appConfig.workerHooksModule
+    ? !appConfig.workerHooksModule.startsWith(".") && !appConfig.workerHooksModule.startsWith("/")
+      ? appConfig.workerHooksModule
+      : toImportPath(generatedDir, resolve(workspaceRoot, appConfig.workerHooksModule))
+    : null;
+  const hooksImport = hooksSpecifier
+    ? `import * as workerHooks from ${JSON.stringify(hooksSpecifier)};\n`
     : "";
   const hooksSpread = appConfig.workerHooksModule
     ? `  hooks: (workerHooks as { hooks?: unknown }).hooks as never,
@@ -62,6 +65,7 @@ bootIslands(BUNDLED_ISLANDS${extraSel});
 import { createWorkerHandler } from "@openrin/web-host";
 import { API_AOT_DISPATCH } from "./api-dispatch.ts";
 import {
+  BUNDLED_BUILD_INFO,
   BUNDLED_FEATURE_MANIFESTS,
   BUNDLED_SERVER_PLUGINS,
   DECLARED_BINDINGS,
@@ -81,6 +85,7 @@ export default createWorkerHandler({
   featureManifests: BUNDLED_FEATURE_MANIFESTS,
   forcedModuleIds: FORCED_MODULE_IDS,
   declaredBindings: DECLARED_BINDINGS,
+  buildInfo: BUNDLED_BUILD_INFO,
   aotDispatch: API_AOT_DISPATCH,
 ${hooksSpread}});
 `;

@@ -26,6 +26,7 @@ import DeployTargetDialog from "../plugin-deploy/DeployTargetDialog.vue";
 import GitHubAppCreateDialog from "../plugin-deploy/GitHubAppCreateDialog.vue";
 import { isBuiltinPluginSpec, splitRepoSpec } from "../plugin-deploy/helpers.ts";
 import PluginSetupStepper from "../plugin-deploy/PluginSetupStepper.vue";
+import ReleaseChannelSection from "./ReleaseChannelSection.vue";
 import { usePluginDeploy } from "./use-plugin-deploy.ts";
 
 const emit = defineEmits<{
@@ -56,27 +57,44 @@ const {
   handleDeployNow,
   refreshRunStatus,
   runStatusMeta,
+  startPollingIfActive,
 } = usePluginDeploy({
   deployed: () => emit("deployed"),
   statusChange: (next) => emit("status-change", next),
 });
+
+function handleVersionSaved(next: PluginDeployStatusDTO) {
+  status.value = next;
+}
+
+function handleVersionDeployed(next: PluginDeployStatusDTO) {
+  status.value = next;
+  startPollingIfActive();
+  emit("deployed");
+}
 </script>
 
 <template>
   <RinColumn :gap="4">
     <AdminSkeleton v-if="!hasLoaded" variant="inline" :label="t('common.loading')" />
 
-    <PluginSetupStepper
-      v-else-if="!status.app || !status.installation"
-      :status="status"
-      :creating-app="creatingApp"
-      :syncing-install="syncingInstall"
-      @create-one-click="handleCreateApp()"
-      @open-custom-create="customDialogOpen = true"
-      @install="openInstallUrl"
-      @sync-install="handleSyncInstallation"
-      @disconnect="confirmDisconnect"
-    />
+    <RinColumn v-else-if="!status.app || !status.installation" :gap="4">
+      <ReleaseChannelSection
+        :connected="false"
+        @saved="handleVersionSaved"
+        @deployed="handleVersionDeployed"
+      />
+      <PluginSetupStepper
+        :status="status"
+        :creating-app="creatingApp"
+        :syncing-install="syncingInstall"
+        @create-one-click="handleCreateApp()"
+        @open-custom-create="customDialogOpen = true"
+        @install="openInstallUrl"
+        @sync-install="handleSyncInstallation"
+        @disconnect="confirmDisconnect"
+      />
+    </RinColumn>
 
     <RinColumn v-else :gap="5">
       <div class="deploy-target-strip">
@@ -108,6 +126,12 @@ const {
           </RinRow>
         </RinRow>
       </div>
+
+      <ReleaseChannelSection
+        :connected="true"
+        @saved="handleVersionSaved"
+        @deployed="handleVersionDeployed"
+      />
 
       <RinColumn :gap="3" class="deploy-section">
         <RinRow :gap="3" align="center" justify="between" wrap>

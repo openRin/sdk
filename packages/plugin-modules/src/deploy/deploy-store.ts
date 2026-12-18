@@ -39,6 +39,7 @@ export function toPublicStatus(
   plugins: string[],
   extras?: {
     pluginsSyncError?: string | null;
+    configuredVersion?: string | null;
     availableRepos?: PluginDeployRepoOptionDTO[];
     availableBranches?: string[];
     availableWorkflows?: PluginDeployWorkflowOptionDTO[];

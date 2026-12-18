@@ -69,6 +69,7 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
         index,
         workspaceRoot: options.workspaceRoot,
         pluginsWorkDir,
+        pluginResolveFrom: appConfig.pluginResolveFrom,
         githubToken: options.githubToken,
         fetchFn: options.fetchFn,
       }),
@@ -122,12 +123,22 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
       if (!entryFile) {
         throw new Error(`Theme "${manifest.id}" must declare "entry" in rin.plugin.json`);
       }
-      const metaFile =
-        resolveOptionalPluginFile(pluginRoot, manifest.meta, "meta", manifest.id) ?? entryFile;
+      const explicitMetaFile = resolveOptionalPluginFile(
+        pluginRoot,
+        manifest.meta,
+        "meta",
+        manifest.id,
+      );
+      const metaFile = explicitMetaFile ?? entryFile;
+      const pkgBase = spec.kind === "npm" ? spec.packageName : undefined;
       themeEntries.push({
         manifest,
-        entryImport: toImportSpecifier(generatedDir, entryFile),
-        metaImport: toImportSpecifier(generatedDir, metaFile),
+        entryImport: pkgBase ?? toImportSpecifier(generatedDir, entryFile),
+        metaImport: pkgBase
+          ? explicitMetaFile
+            ? `${pkgBase}/meta`
+            : pkgBase
+          : toImportSpecifier(generatedDir, metaFile),
         styleRel,
       });
     } else {

@@ -63,6 +63,7 @@ const _JA_SERVER_ERRORS = {
   "plugins.appNotConfigured": "GitHub App がまだ作成されていません",
   "plugins.installationNotFound": "GitHub App がリポジトリにインストールされていません",
   "plugins.invalidRepoSpec": "無効なプラグインリポジトリ指定です: {{spec}}",
+  "plugins.invalidVersionSpec": "無効なバージョンまたはリリースチャネルです: {{version}}",
   "plugins.invalidTargetPayload": "対象リポジトリまたはワークフローのパラメータが無効です",
   "plugins.githubApiError": "GitHub API が HTTP {{status}} を返しました",
   "plugins.deployFailed": "GitHub Actions デプロイの起動に失敗しました",

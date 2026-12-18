@@ -1,4 +1,5 @@
 import type {
+  BuildInfoDTO,
   BuiltinNavItemDTO,
   FeatureManifest,
   HealthBindingKey,
@@ -31,6 +32,7 @@ export interface CreateApiAppOptions {
   featureManifests?: readonly FeatureManifest[];
   lockedModuleIds?: readonly string[];
   declaredBindings?: readonly HealthBindingKey[];
+  buildInfo?: BuildInfoDTO;
   aotDispatch?: AotPluginDispatch;
   onKernelInit?: (kernel: Kernel) => void;
   getBuiltinNavItems?: (
@@ -56,6 +58,9 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
     app.fetch(req, env as RinEnv, execCtx as ExecutionContext),
   );
   host.kernel.provide("themes" as never, themes as never);
+  if (options.buildInfo) {
+    host.kernel.provide("buildInfo" as never, options.buildInfo as never);
+  }
   options.onKernelInit?.(host.kernel);
   attachHostToApp(app, host);
   const serverManifests = host.getAllManifests();
@@ -92,7 +97,12 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   });
 
   app.lazy("/v1/health", () =>
-    import("./routes/health.ts").then((m) => m.createHealthRoutes(options.declaredBindings)),
+    import("./routes/health.ts").then((m) =>
+      m.createHealthRoutes(
+        options.declaredBindings,
+        options.buildInfo?.appVersion ?? options.buildInfo?.sdkVersion,
+      ),
+    ),
   );
 
   app.lazy("/v1/admin/assets", () =>

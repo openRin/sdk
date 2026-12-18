@@ -5,14 +5,13 @@ import { build, type Manifest } from "vite";
 import type { Unstable_RawConfig } from "wrangler";
 import { stripLegacyKatexFonts, withProductionNodeEnv } from "../lib/vite-prod.ts";
 
-function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManifest {
+export function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManifest {
   function entry(key: string) {
     const chunk = manifest[key];
     if (!chunk) throw new Error(`Missing Vite manifest entry: ${key}`);
     return chunk;
   }
 
-  const islandEntries: Record<string, string> = {};
   const themeCss: Record<string, string> = {};
   const pluginCss: Record<string, string> = {};
   try {
@@ -21,7 +20,6 @@ function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManife
     ) as {
       themes?: Record<string, string>;
       modules?: Record<string, string>;
-      islands?: Record<string, string>;
     };
     for (const [id, relPath] of Object.entries(pluginAssets.themes ?? {})) {
       themeCss[id] = `/${entry(relPath).file}`;
@@ -29,15 +27,11 @@ function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManife
     for (const [id, relPath] of Object.entries(pluginAssets.modules ?? {})) {
       pluginCss[id] = `/${entry(relPath).file}`;
     }
-    for (const [name, relPath] of Object.entries(pluginAssets.islands ?? {})) {
-      islandEntries[name] = relPath;
-    }
   } catch {
     // No plugin assets configured.
   }
 
-  const boot = entry("generated/islands-boot.ts");
-  function preloads(name: string) {
+  function collectStaticPreloads(entryKey: string): string[] {
     const files = new Set<string>();
     function visit(key: string) {
       const chunk = entry(key);
@@ -46,16 +40,12 @@ function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManife
       files.add(url);
       chunk.imports?.forEach(visit);
     }
-    const islandKey = islandEntries[name];
-    if (islandKey) visit(islandKey);
-    boot.imports?.forEach(visit);
+    visit(entryKey);
     return [...files];
   }
 
-  const islandPreloads: Record<string, string[]> = {};
-  for (const name of Object.keys(islandEntries)) {
-    islandPreloads[name] = preloads(name);
-  }
+  const boot = entry("generated/islands-boot.ts");
+  const enhancer = entry("generated/enhancer.ts");
 
   return {
     mode: "prod",
@@ -63,8 +53,10 @@ function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManife
     themeCss,
     pluginCss,
     islandsEntry: `/${boot.file}`,
-    enhancerEntry: `/${entry("generated/enhancer.ts").file}`,
-    islandPreloads,
+    enhancerEntry: `/${enhancer.file}`,
+    islandsPreloads: collectStaticPreloads("generated/islands-boot.ts"),
+    enhancerPreloads: collectStaticPreloads("generated/enhancer.ts"),
+    islandPreloads: {},
   };
 }
 

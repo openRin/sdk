@@ -62,6 +62,7 @@ const _ZH_TW_SERVER_ERRORS = {
   "plugins.appNotConfigured": "尚未建立 GitHub App，請先一鍵建立",
   "plugins.installationNotFound": "尚未將 GitHub App 安裝至任何儲存庫",
   "plugins.invalidRepoSpec": "無效的外掛儲存庫位址：{{spec}}",
+  "plugins.invalidVersionSpec": "無效的版本號或發布通道：{{version}}",
   "plugins.invalidTargetPayload": "目標儲存庫或工作流程參數無效",
   "plugins.githubApiError": "GitHub API 請求失敗（HTTP {{status}}）",
   "plugins.deployFailed": "觸發 GitHub Actions 部署失敗",

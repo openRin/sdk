@@ -23,7 +23,7 @@ export async function listRepositoryWorkflows(
 export function pickDefaultDeployWorkflow(
   workflows: readonly PluginDeployWorkflowOptionDTO[],
 ): string {
-  const preferred = ["deploy-next.yml", "deploy.yml", "deploy-prod.yml"];
+  const preferred = ["deploy.yml", "deploy-next.yml", "deploy-prod.yml"];
   for (const name of preferred) {
     const hit = workflows.find((w) => w.fileName === name);
     if (hit) return hit.fileName;
@@ -31,7 +31,7 @@ export function pickDefaultDeployWorkflow(
   const byName = workflows.find(
     (w) => w.fileName.toLowerCase().includes("deploy") || w.name.toLowerCase().includes("deploy"),
   );
-  return byName?.fileName ?? workflows[0]?.fileName ?? "deploy-next.yml";
+  return byName?.fileName ?? workflows[0]?.fileName ?? "deploy.yml";
 }
 
 export async function listRepositoryBranches(

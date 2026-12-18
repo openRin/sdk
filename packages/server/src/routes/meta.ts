@@ -1,7 +1,7 @@
 import { buildVariantStorageKey, getFallbackPresetsForWidth } from "@openrin/contracts";
 import { resolveImagesBinding } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
-import { Router } from "../host/router.ts";
+import { Router, type RouterContext } from "../host/router.ts";
 import { serverTimingMiddleware } from "../infra/timing.ts";
 import { maybeTransformImageResponse } from "../media/image-transform.ts";
 import { DEFAULT_MEDIA_CACHE_CONTROL, resolveR2Bucket } from "../storage/index.ts";
@@ -19,6 +19,49 @@ export { invalidateMetaSettingCaches, readCachedSiteFavicon };
 
 export interface PublicMetaAppOptions {
   extraRoutes?: ReadonlyArray<(app: Router<ServerEnv>) => void>;
+}
+
+function getDefaultEdgeCache(): Cache | null {
+  if (typeof caches !== "undefined" && "default" in caches) {
+    const cache = (caches as unknown as { default?: Cache }).default;
+    if (cache && typeof cache.match === "function" && typeof cache.put === "function") {
+      return cache;
+    }
+  }
+  return null;
+}
+
+function matchesIfNoneMatch(headerVal: string | null | undefined, etag: string): boolean {
+  if (!headerVal) return false;
+  if (headerVal.trim() === "*") return true;
+  const bare = etag.replace(/^W\//, "");
+  return headerVal.split(",").some((part) => {
+    const token = part.trim();
+    return token === etag || token.replace(/^W\//, "") === bare;
+  });
+}
+
+function isCacheablePublicBlobResponse(res: Response): boolean {
+  if (res.status !== 200) return false;
+  const cacheControl = (res.headers.get("cache-control") ?? "").toLowerCase();
+  if (
+    !cacheControl.includes("public") ||
+    cacheControl.includes("no-store") ||
+    cacheControl.includes("private")
+  ) {
+    return false;
+  }
+  const vary = res.headers.get("vary") ?? "";
+  if (/\baccept\b(?!-encoding)/i.test(vary)) {
+    return false;
+  }
+  return true;
+}
+
+function buildBlobCacheKey(rawUrl: string): Request {
+  const url = new URL(rawUrl);
+  url.hash = "";
+  return new Request(url.toString(), { method: "GET" });
 }
 
 export function createPublicMetaApp(options?: PublicMetaAppOptions) {
@@ -84,17 +127,12 @@ export function createPublicMetaApp(options?: PublicMetaAppOptions) {
     });
   });
 
-  async function serveBlob(c: {
-    req: { raw: Request; path: string; method: string };
-    env: ServerEnv["Bindings"];
-    text: (t: string, s: 400 | 404 | 500) => Response;
-  }) {
-    const key = decodeBlobKey(c.req.path);
-    if (!key) {
-      return c.text("Bad Request", 400);
-    }
-    const method = c.req.method === "HEAD" ? "HEAD" : "GET";
-
+  async function resolveBlobFromOrigin(
+    c: RouterContext<ServerEnv>,
+    key: string,
+    method: "GET" | "HEAD",
+    ifNoneMatch: string | null,
+  ): Promise<Response> {
     const mediaCacheControl = await readCachedMediaCacheControl(c.env.DB);
     const cacheOverride =
       mediaCacheControl !== DEFAULT_MEDIA_CACHE_CONTROL ? mediaCacheControl : undefined;
@@ -127,20 +165,66 @@ export function createPublicMetaApp(options?: PublicMetaAppOptions) {
       }
     }
 
-    const res = await serveBlobKey(
-      key,
-      method,
-      c.env,
-      cacheOverride,
-      undefined,
-      c.req.raw.headers.get("If-None-Match"),
-    );
+    const res = await serveBlobKey(key, method, c.env, cacheOverride, undefined, ifNoneMatch);
     if (!res) {
       return c.text("Not Found", 404);
     }
     if (method === "GET" && res.status === 200) {
       return maybeTransformImageResponse(c.env, c.req.raw, res);
     }
+    return res;
+  }
+
+  async function serveBlob(c: RouterContext<ServerEnv>): Promise<Response> {
+    const key = decodeBlobKey(c.req.path);
+    if (!key) {
+      return c.text("Bad Request", 400);
+    }
+    const method = c.req.method === "HEAD" ? "HEAD" : "GET";
+    const ifNoneMatch = c.req.raw.headers.get("If-None-Match");
+
+    const canUseEdgeCache = !c.req.header("range") && !c.req.header("authorization");
+    const edgeCache = canUseEdgeCache ? getDefaultEdgeCache() : null;
+    const cacheKey = edgeCache ? buildBlobCacheKey(c.req.raw.url) : null;
+
+    if (edgeCache && cacheKey) {
+      try {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) {
+          const etag = cached.headers.get("etag");
+          if (etag && matchesIfNoneMatch(ifNoneMatch, etag)) {
+            void cached.body?.cancel().catch(() => {});
+            return new Response(null, { status: 304, headers: cached.headers });
+          }
+          if (method === "HEAD") {
+            void cached.body?.cancel().catch(() => {});
+            return new Response(null, { status: cached.status, headers: cached.headers });
+          }
+          return cached;
+        }
+      } catch {
+        // Cache API lookup is best-effort
+      }
+    }
+
+    const res = await resolveBlobFromOrigin(c, key, method, ifNoneMatch);
+
+    if (edgeCache && cacheKey && method === "GET" && isCacheablePublicBlobResponse(res)) {
+      try {
+        await edgeCache.put(cacheKey, res.clone());
+      } catch {
+        // Cache API persistence is best-effort
+      }
+    }
+
+    if (res.status === 200 && ifNoneMatch) {
+      const etag = res.headers.get("etag");
+      if (etag && matchesIfNoneMatch(ifNoneMatch, etag)) {
+        void res.body?.cancel().catch(() => {});
+        return new Response(null, { status: 304, headers: res.headers });
+      }
+    }
+
     return res;
   }
 

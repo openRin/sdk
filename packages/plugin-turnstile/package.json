@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-turnstile",
-  "version": "1.0.1-alpha23",
+  "version": "1.0.1-alpha24",
   "description": "Cloudflare Turnstile human verification service for public forms and login",
   "license": "MIT",
   "repository": {

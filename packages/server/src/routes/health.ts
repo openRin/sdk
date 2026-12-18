@@ -12,6 +12,7 @@ async function buildHealthPayload(
   db: D1Database | null | undefined,
   env: RinEnv,
   declaredBindings?: readonly HealthBindingKey[],
+  appVersion?: string,
 ): Promise<{ payload: HealthResponse; ok: boolean }> {
   let dbOk = false;
   let initialized = false;
@@ -35,7 +36,7 @@ async function buildHealthPayload(
   const payload: HealthResponse = {
     ok: dbOk,
     initialized,
-    version: "1.0.0",
+    version: appVersion || "1.0.0",
     embeddedAdminEnabled: env.RIN_DISABLE_EMBEDDED_ADMIN !== "true",
     bindings: {
       db: dbOk,
@@ -66,9 +67,15 @@ export async function handleHealthRequest(
   env: RinEnv,
   isHead = false,
   declaredBindings?: readonly HealthBindingKey[],
+  appVersion?: string,
 ): Promise<Response> {
   const resolvedEnv = normalizePrimaryD1Env(env);
-  const { payload, ok } = await buildHealthPayload(resolvedEnv.DB, resolvedEnv, declaredBindings);
+  const { payload, ok } = await buildHealthPayload(
+    resolvedEnv.DB,
+    resolvedEnv,
+    declaredBindings,
+    appVersion,
+  );
   const status = ok ? 200 : 503;
   if (isHead) {
     return new Response(null, {
@@ -79,11 +86,19 @@ export async function handleHealthRequest(
   return Response.json(payload, { status });
 }
 
-export function createHealthRoutes(declaredBindings?: readonly HealthBindingKey[]) {
+export function createHealthRoutes(
+  declaredBindings?: readonly HealthBindingKey[],
+  appVersion?: string,
+) {
   const app = new Router<ServerEnv>();
 
   app.get("/", async (c) => {
-    const { payload, ok } = await buildHealthPayload(c.get("db"), c.env, declaredBindings);
+    const { payload, ok } = await buildHealthPayload(
+      c.get("db"),
+      c.env,
+      declaredBindings,
+      appVersion,
+    );
     return c.json(payload, ok ? 200 : 503);
   });
 

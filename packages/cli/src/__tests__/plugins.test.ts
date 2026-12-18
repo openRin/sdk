@@ -697,4 +697,129 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  test("syncPlugins supports bare-specifier workerHooksModule, npm theme imports, pluginResolveFrom, and BUNDLED_BUILD_INFO", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-preset-codegen-test-"));
+    const prevRinVersion = process.env.RIN_VERSION;
+    const cliPkg = JSON.parse(
+      readFileSync(resolve(import.meta.dir, "../../package.json"), "utf8"),
+    ) as { version: string };
+    try {
+      await Bun.write(
+        resolve(ws, "package.json"),
+        JSON.stringify({ name: "my-blog", version: "2.3.4" }),
+      );
+      process.env.RIN_VERSION = "beta";
+
+      // 1) Without @openrin/preset-blog: falls back to root package.json + @openrin/cli
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: {
+          workerHooksModule: "./worker-hooks.ts",
+        },
+      });
+      const workerRel = readFileSync(resolve(ws, ".rin/generated/worker-entry.ts"), "utf8");
+      expect(workerRel).toContain('import * as workerHooks from "../../worker-hooks.ts";');
+      expect(workerRel).toContain("BUNDLED_BUILD_INFO");
+      expect(workerRel).toContain("buildInfo: BUNDLED_BUILD_INFO,");
+
+      const serverFallback = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
+      const fallbackMatch = serverFallback.match(
+        /export const BUNDLED_BUILD_INFO = (\{.*\}) as const;/,
+      );
+      expect(fallbackMatch).not.toBeNull();
+      const fallbackInfo = JSON.parse(fallbackMatch![1]!) as {
+        sdkVersion: string;
+        appVersion: string;
+        releasePackage: string;
+        releaseChannel: string | null;
+        builtAt: string;
+      };
+      expect(fallbackInfo.sdkVersion).toBe(cliPkg.version);
+      expect(fallbackInfo.appVersion).toBe("2.3.4");
+      expect(fallbackInfo.releasePackage).toBe("@openrin/cli");
+      expect(fallbackInfo.releaseChannel).toBe("beta");
+      expect(Number.isNaN(Date.parse(fallbackInfo.builtAt))).toBe(false);
+
+      // 2) With @openrin/preset-blog + transitive npm theme & bare-specifier workerHooksModule
+      const presetDir = resolve(ws, "node_modules/@openrin/preset-blog");
+      const themeDir = resolve(presetDir, "node_modules/@openrin/theme-classic");
+      mkdirSync(resolve(themeDir, "dist"), { recursive: true });
+      await Bun.write(
+        resolve(presetDir, "package.json"),
+        JSON.stringify({ name: "@openrin/preset-blog", version: "3.1.0-alpha.2" }),
+      );
+      await Bun.write(
+        resolve(themeDir, "package.json"),
+        JSON.stringify({
+          name: "@openrin/theme-classic",
+          version: "3.1.0-alpha.2",
+          exports: {
+            ".": "./dist/index.js",
+            "./meta": "./dist/meta.js",
+            "./rin.plugin.json": "./rin.plugin.json",
+          },
+        }),
+      );
+      await Bun.write(
+        resolve(themeDir, "rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "classic",
+          kind: "theme",
+          name: "Classic",
+          entry: "./dist/index.js",
+          meta: "./dist/meta.js",
+        }),
+      );
+      await Bun.write(resolve(themeDir, "dist/index.js"), "export default {};\n");
+      await Bun.write(resolve(themeDir, "dist/meta.js"), "export default { id: 'classic' };\n");
+
+      delete process.env.RIN_VERSION;
+      const presetRes = await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: {
+          pluginResolveFrom: "@openrin/preset-blog",
+          plugins: ["@openrin/theme-classic"],
+          workerHooksModule: "@openrin/preset-blog/worker-hooks",
+        },
+      });
+      expect(presetRes.themes).toEqual(["classic"]);
+
+      const workerBare = readFileSync(resolve(ws, ".rin/generated/worker-entry.ts"), "utf8");
+      expect(workerBare).toContain(
+        'import * as workerHooks from "@openrin/preset-blog/worker-hooks";',
+      );
+      expect(workerBare).toContain("buildInfo: BUNDLED_BUILD_INFO,");
+
+      const ssrBare = readFileSync(resolve(ws, ".rin/generated/ssr-plugins.ts"), "utf8");
+      expect(ssrBare).toContain('import * as themeEntry0 from "@openrin/theme-classic";');
+      expect(ssrBare).toContain('import * as themeMeta0 from "@openrin/theme-classic/meta";');
+
+      const serverPreset = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
+      const presetMatch = serverPreset.match(
+        /export const BUNDLED_BUILD_INFO = (\{.*\}) as const;/,
+      );
+      expect(presetMatch).not.toBeNull();
+      const presetInfo = JSON.parse(presetMatch![1]!) as {
+        sdkVersion: string;
+        appVersion: string;
+        releasePackage: string;
+        releaseChannel: string | null;
+      };
+      expect(presetInfo.sdkVersion).toBe(cliPkg.version);
+      expect(presetInfo.appVersion).toBe("3.1.0-alpha.2");
+      expect(presetInfo.releasePackage).toBe("@openrin/preset-blog");
+      expect(presetInfo.releaseChannel).toBeNull();
+    } finally {
+      if (prevRinVersion === undefined) {
+        delete process.env.RIN_VERSION;
+      } else {
+        process.env.RIN_VERSION = prevRinVersion;
+      }
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

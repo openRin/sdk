@@ -221,7 +221,16 @@ function copyPluginManifest(pkgDir: string, distDir: string) {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
   const rewriteRel = (v: unknown) =>
     typeof v === "string" ? v.replace(/^\.\/src\//, "./").replace(/\.(ts|tsx)$/, ".js") : v;
-  for (const key of ["server", "admin", "ssr", "entry", "meta", "configSchema", "migrations"]) {
+  for (const key of [
+    "server",
+    "admin",
+    "ssr",
+    "entry",
+    "meta",
+    "configSchema",
+    "migrations",
+    "styles",
+  ]) {
     if (key in manifest) manifest[key] = rewriteRel(manifest[key]);
   }
   if (manifest.islands && typeof manifest.islands === "object") {
@@ -730,6 +739,18 @@ async function publishAllSdks(args: string[]) {
   const provenance = args.includes("--provenance");
   const tagIdx = args.indexOf("--tag");
   const distTag = tagIdx !== -1 && args[tagIdx + 1] ? args[tagIdx + 1]! : "latest";
+  const extraTagsIdx = args.indexOf("--extra-tags");
+  const rawExtraTags = extraTagsIdx !== -1 && args[extraTagsIdx + 1] ? args[extraTagsIdx + 1]! : "";
+  const extraTags = new Set(
+    rawExtraTags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean),
+  );
+  if (distTag === "latest") {
+    extraTags.add("release");
+  }
+  extraTags.delete(distTag);
 
   if (!skipBuild) {
     await verifyAllSdks();
@@ -741,29 +762,46 @@ async function publishAllSdks(args: string[]) {
       readFileSync(resolve(distDir, "package.json"), "utf8"),
     ) as PublishPackageJson;
 
+    let publishedOrExists = false;
     if (skipExisting && isAlreadyPublished(pkg.name, pkg.version)) {
       console.log(`Skipping ${pkg.name}@${pkg.version} (already published)`);
-      continue;
+      publishedOrExists = true;
+    } else {
+      const cmd = ["npm", "publish", "--access", "public", "--tag", distTag];
+      if (dryRun) cmd.push("--dry-run");
+      if (provenance) cmd.push("--provenance");
+
+      console.log(`Publishing ${pkg.name}@${pkg.version} (${cmd.join(" ")})...`);
+      try {
+        const out = runOrThrow(cmd, distDir);
+        if (out.trim()) console.log(out.trim());
+        publishedOrExists = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          skipExisting &&
+          (msg.includes("previously published versions") ||
+            msg.includes("previously staged version"))
+        ) {
+          console.log(`Skipping ${pkg.name}@${pkg.version} (already published on registry)`);
+          publishedOrExists = true;
+        } else {
+          throw err;
+        }
+      }
     }
 
-    const cmd = ["npm", "publish", "--access", "public", "--tag", distTag];
-    if (dryRun) cmd.push("--dry-run");
-    if (provenance) cmd.push("--provenance");
-
-    console.log(`Publishing ${pkg.name}@${pkg.version} (${cmd.join(" ")})...`);
-    try {
-      const out = runOrThrow(cmd, distDir);
-      if (out.trim()) console.log(out.trim());
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        skipExisting &&
-        (msg.includes("previously published versions") || msg.includes("previously staged version"))
-      ) {
-        console.log(`Skipping ${pkg.name}@${pkg.version} (already published on registry)`);
-        continue;
+    if (publishedOrExists && extraTags.size > 0) {
+      for (const extraTag of extraTags) {
+        const tagCmd = ["npm", "dist-tag", "add", `${pkg.name}@${pkg.version}`, extraTag];
+        if (dryRun) {
+          console.log(`[dry-run] ${tagCmd.join(" ")}`);
+        } else {
+          console.log(`Tagging ${pkg.name}@${pkg.version} as "${extraTag}"...`);
+          const out = runOrThrow(tagCmd, distDir);
+          if (out.trim()) console.log(out.trim());
+        }
       }
-      throw err;
     }
   }
 }

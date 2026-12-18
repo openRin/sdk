@@ -11,6 +11,8 @@ export interface WebAssetManifest {
   pluginCss?: Record<string, string>;
   islandsEntry: string;
   enhancerEntry: string;
+  islandsPreloads?: string[];
+  enhancerPreloads?: string[];
   islandPreloads: Record<string, string[]>;
 }
 
@@ -53,20 +55,33 @@ export function buildAssetNodes(
     if (modCss) headAssets.push(jsx("link", { rel: "stylesheet", href: modCss }));
   }
 
+  const preloads = new Set<string>();
   if (needsEnhancer) {
+    if (manifest.mode === "prod") {
+      const enhancerUrls =
+        manifest.enhancerPreloads && manifest.enhancerPreloads.length > 0
+          ? manifest.enhancerPreloads
+          : [manifest.enhancerEntry];
+      for (const url of enhancerUrls) preloads.add(url);
+    }
     scripts.push(
       jsx("script", { type: "module", "data-cfasync": "false", src: manifest.enhancerEntry }),
     );
   }
   if (usedIslands.size > 0) {
-    const preloads = new Set<string>();
-    for (const name of usedIslands) {
-      for (const url of manifest.islandPreloads[name] ?? []) preloads.add(url);
+    if (manifest.mode === "prod") {
+      const islandBootUrls =
+        manifest.islandsPreloads && manifest.islandsPreloads.length > 0
+          ? manifest.islandsPreloads
+          : [manifest.islandsEntry];
+      for (const url of islandBootUrls) preloads.add(url);
     }
-    for (const href of preloads) headAssets.push(jsx("link", { rel: "modulepreload", href }));
     scripts.push(
       jsx("script", { type: "module", "data-cfasync": "false", src: manifest.islandsEntry }),
     );
+  }
+  for (const href of preloads) {
+    headAssets.push(jsx("link", { rel: "modulepreload", href }));
   }
   return { headAssets, bodyEndAssets: scripts.length ? scripts : null };
 }

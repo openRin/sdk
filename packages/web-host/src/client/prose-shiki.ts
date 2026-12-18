@@ -1,10 +1,26 @@
 /// <reference types="vite/client" />
 import type { HighlighterCore, LanguageRegistration } from "shiki/core";
 
-export const COMMON_LANG_LOADERS: Record<
-  string,
-  () => Promise<{ default: LanguageRegistration[] }>
-> = {
+export type LangLoader = () => Promise<{ default: LanguageRegistration[] }>;
+
+export interface ShikiHighlighterLike {
+  loadLanguage: (lang: LanguageRegistration[]) => Promise<void>;
+  codeToHtml: (
+    code: string,
+    options: {
+      lang: string;
+      themes: { light: string; dark: string };
+      defaultColor: false;
+    },
+  ) => string;
+}
+
+export interface ShikiEnhanceOptions {
+  loadShiki?: () => Promise<ShikiHighlighterLike>;
+  langLoaders?: Record<string, LangLoader>;
+}
+
+export const COMMON_LANG_LOADERS: Record<string, LangLoader> = {
   javascript: () => import("@shikijs/langs/javascript"),
   js: () => import("@shikijs/langs/javascript"),
   typescript: () => import("@shikijs/langs/typescript"),
@@ -100,31 +116,55 @@ function loadShiki(): Promise<HighlighterCore> {
   return shikiPromise;
 }
 
-export async function enhanceCodeBlocks(pres: readonly HTMLElement[]): Promise<void> {
+export async function enhanceCodeBlocks(
+  pres: readonly HTMLElement[],
+  options?: ShikiEnhanceOptions,
+): Promise<void> {
+  const langLoaders = options?.langLoaders ?? COMMON_LANG_LOADERS;
   const targets: Array<{ pre: HTMLElement; lang: string }> = [];
   for (const pre of pres) {
     if (pre.classList.contains("shiki")) continue;
     const lang = (pre.dataset.language || "").trim().toLowerCase();
-    if (!lang || lang === "mermaid" || !COMMON_LANG_LOADERS[lang]) continue;
+    if (!lang || lang === "mermaid" || !langLoaders[lang]) continue;
     targets.push({ pre, lang });
   }
   if (targets.length === 0) return;
 
-  const highlighter = await loadShiki();
+  const useCustomRuntime = Boolean(options?.loadShiki || options?.langLoaders);
+  const readyLangs = useCustomRuntime ? new Set<string>() : loadedLangs;
   const distinctLangs = [...new Set(targets.map((t) => t.lang))];
-  await Promise.allSettled(
-    distinctLangs.map(async (lang) => {
-      if (loadedLangs.has(lang)) return;
-      const loader = COMMON_LANG_LOADERS[lang];
-      if (!loader) return;
-      const mod = await loader();
-      await highlighter.loadLanguage(mod.default);
-      loadedLangs.add(lang);
+  const missingLangs = distinctLangs.filter((lang) => !readyLangs.has(lang));
+
+  // Start Shiki core + themes and all needed language imports concurrently in one Promise.all
+  const [highlighter, ...fetchedLangs] = await Promise.all([
+    options?.loadShiki ? options.loadShiki() : loadShiki(),
+    ...missingLangs.map(async (lang) => {
+      const loader = langLoaders[lang];
+      if (!loader) return null;
+      try {
+        const mod = await loader();
+        return { lang, registration: mod.default };
+      } catch {
+        return null;
+      }
     }),
+  ]);
+
+  const toRegister = fetchedLangs.filter(
+    (item): item is { lang: string; registration: LanguageRegistration[] } =>
+      item !== null && !readyLangs.has(item.lang),
   );
+  if (toRegister.length > 0) {
+    await Promise.allSettled(
+      toRegister.map(async ({ lang, registration }) => {
+        await highlighter.loadLanguage(registration);
+        readyLangs.add(lang);
+      }),
+    );
+  }
 
   for (const { pre, lang } of targets) {
-    if (!loadedLangs.has(lang)) continue;
+    if (!readyLangs.has(lang) || pre.classList.contains("shiki")) continue;
     const code = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";
     const html = highlighter.codeToHtml(code, {
       lang,

@@ -19,6 +19,7 @@ function getApiRouter(): { router: Router<ServerEnv>; bootMs: number } {
         featureManifests: config.featureManifests,
         lockedModuleIds: config.forcedModuleIds,
         declaredBindings: config.declaredBindings,
+        buildInfo: config.buildInfo,
         aotDispatch: config.aotDispatch,
         onKernelInit: config.hooks?.onApiKernelInit,
         getBuiltinNavItems: (site, env) => resolveBuiltinNavItems(site, env),
