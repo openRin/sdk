@@ -25,8 +25,8 @@
 | Provider ID | Category | Config Schema Fields | Behavior |
 | :--- | :--- | :--- | :--- |
 | `webhook` | `webhook` | `url` (required), `secret` (secret), `headersJson` | HTTP POST JSON (8s timeout) with `X-Rin-Event`; adds `X-Rin-Signature: sha256=<hmac>` when `secret` is set |
-| `email-resend` | `email` | `apiKey` (secret, required), `from` (required), `to` (`stringArray`), `replyTo` | Sends HTML + plaintext email via the Resend HTTP API |
-| `email-cloudflare` | `email` | `from` (required), `fromName`, `to` (`stringArray`), `replyTo`, `accountId`, `apiToken` (secret) | Uses native Cloudflare Worker `send_email` binding (`resolveEmailBinding`, auto-detecting `EMAIL`, `SEND_EMAIL`, `CF_EMAIL`, `RIN_EMAIL`) when bound; automatically falls back to Cloudflare Email Sending REST API |
+| `email-resend` | `email` | `apiKey` (secret, required), `from` (required), `to` (`stringArray`), `replyTo` | Sends HTML + plaintext email via the Resend HTTP API; supports single-recipient `recipientOverride` and `Idempotency-Key` request header deduplication |
+| `email-cloudflare` | `email` | `from` (required), `fromName`, `to` (`stringArray`), `replyTo`, `accountId`, `apiToken` (secret) | Uses native Cloudflare Worker `send_email` binding (`resolveEmailBinding`, auto-detecting `EMAIL`, `SEND_EMAIL`, `CF_EMAIL`, `RIN_EMAIL`) when bound; automatically falls back to Cloudflare Email Sending REST API; both modes support `recipientOverride` |
 
 #### Cloudflare Native `send_email` Binding (`wrangler.jsonc`)
 
@@ -47,6 +47,9 @@ To send via a native Cloudflare Workers binding (no `accountId` or `apiToken` re
 
 - **Built-in event**: `test.ping` (manual test event with localized `zh-CN` / `zh-TW` / `ja` / `en` default templates and variables `siteName`, `title`, `content`, `url`, `timestamp`, `timestampIso`).
 - **Timezone, origin & template rendering**: Delivery reads the site's `i18n.config` (`defaultLocale` and optional `timezone`) in a single query and formats `{{timestamp}}` as `YYYY-MM-DD HH:mm:ss (UTC±H)` using the configured timezone (or locale fallback such as `zh-CN → Asia/Shanghai`, `ja → Asia/Tokyo`, `en → UTC`), while preserving `{{timestampIso}}` and the default webhook JSON payload `timestamp` as ISO-8601. Callers (and `/channels/:id/test`) may pass an optional `siteOrigin` fallback when `env.SITE_ORIGIN` is unset; HTML email bodies safely HTML-escape text and automatically linkify `http(s)://` URLs into clickable `<a>` links while keeping plaintext bodies unmodified. Templates resolve in order: per-event channel override > channel default override > `eventDef.defaultTemplates[locale]` > `eventDef.defaultTemplate` > localized generic fallback.
+- **Subscription rules & direct recipient email delivery**:
+  - Events with `optInOnly: true` (such as `entry.published`) never match `"*"` wildcard channels and require explicit subscription on each channel.
+  - Events with `audience: "recipient"` (or payloads containing `recipientEmail`, such as comment reply/approval notices) automatically reuse an enabled email channel with `recipientOverride` so only that visitor receives the email (never broadcast to admin recipient lists, webhook channels, or legacy webhooks). The dispatcher prefers an enabled email channel with a custom template or explicit event entry for that event, forwards `idempotencyKey` (as Resend `Idempotency-Key`), and supports `dedupeAgainstAdminChannel: true` to skip addresses already covered by an enabled admin email channel. Failures for a single visitor email never throw and never overwrite the channel's `last_status`.
 - **Queue tasks**:
   - `notifications:dispatch` (plus legacy alias `webhook`): queries enabled matching channels; when more than `5` channels match and `TASK_QUEUE` is bound, fans out via `sendBatch` to `notifications:send-channel`; otherwise dispatches in parallel and batch-updates `last_status`, `last_error`, `last_sent_at`.
   - `notifications:send-channel`: delivers to a single `channelId`.
@@ -58,7 +61,7 @@ All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware(
 
 | Method & Path | Description |
 | :--- | :--- |
-| `GET /api/v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` (including locale-resolved `defaultTemplate` and `defaultTemplates`) |
+| `GET /api/v1/admin/notifications/meta` | Lists registered `providers` (including `configSchema` and live `runtimeStatus`) and `events` (including `optInOnly`, `audience`, locale-resolved `defaultTemplate`, and `defaultTemplates`) |
 | `GET /api/v1/admin/notifications/channels` | Lists channels with `secret` fields masked and indicated via `setSecrets` |
 | `POST /api/v1/admin/notifications/channels` | Creates a notification channel |
 | `PUT /api/v1/admin/notifications/channels/:id` | Updates a channel (blank `secret` fields preserve previously saved secrets) |
@@ -74,7 +77,7 @@ All routes enforce `requirePermission("site:manage")` and `cacheScopeMiddleware(
 
 ## Admin UI, Routes & Navigation
 
-- **Route & Nav**: Registers `/admin/notifications` (`https://blog.example.com/admin/notifications`, `name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event filters, per-event built-in template placeholders with one-click load, and one-click test sends.
+- **Route & Nav**: Registers `/admin/notifications` (`https://blog.example.com/admin/notifications`, `name: "notifications"`, nav section `system`, `order: 25`), rendering the channel management UI with schema-driven provider config dialogs (`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`), event subscription checklists (excluding `audience: "recipient"` events and badging `optInOnly` events as Opt-in), per-event built-in template customization (including recipient email events on email channels), and one-click test sends.
 
 ## Extending or Integrating
 
@@ -169,9 +172,11 @@ packages/plugin-notifications/
     │   ├── resend.ts                   # Resend email provider
     │   └── cloudflare-email.ts         # Cloudflare send_email binding / REST fallback provider
     ├── server/
-    │   ├── dispatcher.ts               # Matching, >5 channel queue fan-out, batch status updates
+    │   ├── dispatcher.ts               # Matching (incl. optInOnly), >5 channel queue fan-out, batch status updates
     │   ├── events.ts                   # Built-in test.ping event definition
+    │   ├── recipient-dispatch.ts       # Direct audience="recipient" email delivery & admin deduplication
     │   ├── routes.ts                   # /v1/admin/notifications REST API
+    │   ├── site-meta.ts                # Site name, locale, timezone, and origin resolution
     │   ├── templates.ts                # Template variable interpolation & HTML/text/JSON rendering
     │   └── webhook.ts                  # Legacy webhook.config dispatcher
     └── admin/

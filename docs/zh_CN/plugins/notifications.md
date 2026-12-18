@@ -25,8 +25,8 @@
 | Provider ID | 类别 | 配置字段（Schema） | 说明 |
 | :--- | :--- | :--- | :--- |
 | `webhook` | `webhook` | `url`（必填）、`secret`（secret）、`headersJson` | 发送 HTTP POST JSON（超时 8 秒），附带 `X-Rin-Event`；配置 `secret` 时附加 `X-Rin-Signature: sha256=<hmac>` |
-| `email-resend` | `email` | `apiKey`（secret，必填）、`from`（必填）、`to`（多邮箱）、`replyTo` | 调用 Resend HTTP API 发送 HTML + 纯文本邮件 |
-| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`，自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）；未绑定时自动回退至 Cloudflare Email Sending REST API |
+| `email-resend` | `email` | `apiKey`（secret，必填）、`from`（必填）、`to`（多邮箱）、`replyTo` | 调用 Resend HTTP API 发送 HTML + 纯文本邮件；支持 `recipientOverride` 单收件人直发与 `Idempotency-Key` 幂等去重请求头 |
+| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`，自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）；未绑定时自动回退至 Cloudflare Email Sending REST API；两种模式均支持 `recipientOverride` 单收件人直发 |
 
 #### Cloudflare 原生 `send_email` 绑定配置示例
 
@@ -47,6 +47,9 @@
 
 - **内置事件**：`test.ping`（测试通知，内置 `zh-CN` / `zh-TW` / `ja` / `en` 多语言默认模板，变量 `siteName`、`title`、`content`、`url`、`timestamp`、`timestampIso`）。
 - **时区、站点源地址与模板渲染**：投递时会自动读取站点的 `i18n.config`（默认语言与可选 `timezone`），按站点时区（未指定时自动按默认语言回退，如 `zh-CN → Asia/Shanghai`、`ja → Asia/Tokyo`、`en → UTC`）将 `{{timestamp}}` 格式化为 `YYYY-MM-DD HH:mm:ss (UTC±H)`；同时保留 `{{timestampIso}}`（及 Webhook 默认 JSON 载荷中的 `timestamp`）为标准 ISO-8601。调用方及 `/channels/:id/test` 可在未配置 `env.SITE_ORIGIN` 时传入 `siteOrigin` 兜底；HTML 邮件正文会在安全转义后自动将 `http(s)://` 链接转换为可点击的 `<a>` 标签，同时保持纯文本正文原样。模板按「渠道单事件自定义 > 渠道全局默认模板 > 事件 `defaultTemplates[locale]` > 事件 `defaultTemplate` > 多语言通用模板」顺序解析。
+- **事件订阅规则与直发收件人邮件**：
+  - `optInOnly: true` 的事件（例如文章发布 `entry.published`）不会被 `"*"` 通配符渠道匹配，必须由渠道显式勾选订阅。
+  - `audience: "recipient"` 的事件（或载荷包含 `recipientEmail` 的事件，例如评论回复/过审读者邮件）自动复用已启用的邮件渠道，通过 `recipientOverride` 仅发送给该单个读者邮箱（不广播给管理员邮箱、Webhook 渠道或旧版 Webhook）；优先选用为该事件配置了自定义模板或显式关联的邮件渠道，支持 `idempotencyKey`（透传至 Resend `Idempotency-Key`）与 `dedupeAgainstAdminChannel: true`（自动跳过与管理员邮件渠道 `to` 重复的邮箱，避免重复提醒）。单个读者邮箱投递失败不会抛出异常，也不会覆盖渠道的 `last_status`。
 - **队列任务**：
   - `notifications:dispatch`（以及兼容旧任务名 `webhook`）：加载所有启用的匹配渠道；当匹配渠道数超过 `5` 且存在 `TASK_QUEUE` 绑定时，自动通过 `sendBatch` 扇出为逐条 `notifications:send-channel` 任务，否则并发投递并批量回写每个渠道的 `last_status`、`last_error`、`last_sent_at`。
   - `notifications:send-channel`：按 `channelId` 执行单渠道投递。
@@ -58,7 +61,7 @@
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /api/v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events`（含按站点语言解析的 `defaultTemplate` 与各语言 `defaultTemplates`） |
+| `GET /api/v1/admin/notifications/meta` | 返回所有已注册的 `providers`（含 `configSchema` 与实时 `runtimeStatus`）及已注册 `events`（含 `optInOnly`、`audience`、按站点语言解析的 `defaultTemplate` 与各语言 `defaultTemplates`） |
 | `GET /api/v1/admin/notifications/channels` | 列出所有通知渠道（`secret` 类型字段自动脱敏，以 `setSecrets` 标记已配置的密钥键名） |
 | `POST /api/v1/admin/notifications/channels` | 新建通知渠道 |
 | `PUT /api/v1/admin/notifications/channels/:id` | 更新渠道配置（留空的 `secret` 字段自动保留原值） |
@@ -74,7 +77,7 @@
 
 ## 后台界面、路由与导航贡献
 
-- **路由 & 导航**：注册 `/admin/notifications`（完整地址 `https://blog.example.com/admin/notifications`，路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选、按事件预览与一键填入内置默认模板，以及一键测试发送。
+- **路由 & 导航**：注册 `/admin/notifications`（完整地址 `https://blog.example.com/admin/notifications`，路由名 `notifications`，导航分组 `system`，`order: 25`），提供渠道卡片列表、基于 Provider `configSchema` 动态生成的配置表单对话框（`ChannelEditorDialog.vue` / `ChannelDriverFields.vue`）、事件订阅多选（自动排除 `audience: "recipient"` 事件并标注 `optInOnly`「需手动勾选」徽章）、邮件渠道按事件预览与自定义模板（同时包含管理员事件与读者邮件事件），以及一键测试发送。
 
 ## 其他插件如何扩展或集成
 
@@ -169,9 +172,11 @@ packages/plugin-notifications/
     │   ├── resend.ts                   # Resend 邮件渠道
     │   └── cloudflare-email.ts         # Cloudflare send_email 绑定 / REST 回退渠道
     ├── server/
-    │   ├── dispatcher.ts               # 渠道匹配、扇出（>5 渠道）与投递状态批写
+    │   ├── dispatcher.ts               # 渠道匹配（含 optInOnly）、扇出（>5 渠道）与投递状态批写
     │   ├── events.ts                   # 内置 test.ping 事件定义
+    │   ├── recipient-dispatch.ts       # audience="recipient" 单收件人邮件直发与管理员去重
     │   ├── routes.ts                   # /v1/admin/notifications REST API
+    │   ├── site-meta.ts                # 站点名称、语言、时区与源地址读取
     │   ├── templates.ts                # 模板变量替换与 HTML/纯文本/JSON 渲染
     │   └── webhook.ts                  # 旧版 webhook.config 兼容派发器
     └── admin/

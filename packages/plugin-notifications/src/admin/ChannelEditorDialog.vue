@@ -43,6 +43,8 @@ const {
   localizeField,
   currentProvider,
   providerOptions,
+  subscribableEvents,
+  optInEvents,
   templateScopeOptions,
   canLoadDefaultTemplate,
   activeSubjectPlaceholder,
@@ -121,15 +123,40 @@ const {
             v-model="form.allEvents"
             :label="t('adminNotifications.allEvents')"
           />
-          <RinGrid v-if="!form.allEvents" :cols="2" :gap="2">
+          <template v-if="form.allEvents && optInEvents.length > 0">
+            <span class="rin-text" data-size="xs" data-tone="muted">
+              {{ t("adminNotifications.allEventsOptInHint") }}
+            </span>
+            <RinGrid :cols="2" :gap="2">
+              <RinCheckbox
+                v-for="ev in optInEvents"
+                :key="ev.id"
+                :id="`notif-ev-${ev.id}`"
+                :model-value="form.selectedEvents.includes(ev.id)"
+                @update:model-value="toggleEvent(ev.id, $event)"
+              >
+                <span class="notifications-event-option">
+                  <span>{{ localizeMeta(ev, ev.i18n).name }}</span>
+                  <RinBadge tone="muted">{{ t("adminNotifications.optInBadge") }}</RinBadge>
+                </span>
+              </RinCheckbox>
+            </RinGrid>
+          </template>
+          <RinGrid v-else-if="!form.allEvents" :cols="2" :gap="2">
             <RinCheckbox
-              v-for="ev in props.events"
+              v-for="ev in subscribableEvents"
               :key="ev.id"
               :id="`notif-ev-${ev.id}`"
               :model-value="form.selectedEvents.includes(ev.id)"
-              :label="localizeMeta(ev, ev.i18n).name"
               @update:model-value="toggleEvent(ev.id, $event)"
-            />
+            >
+              <span class="notifications-event-option">
+                <span>{{ localizeMeta(ev, ev.i18n).name }}</span>
+                <RinBadge v-if="ev.optInOnly" tone="muted">
+                  {{ t("adminNotifications.optInBadge") }}
+                </RinBadge>
+              </span>
+            </RinCheckbox>
           </RinGrid>
         </RinColumn>
 

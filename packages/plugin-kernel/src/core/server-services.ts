@@ -192,6 +192,8 @@ export interface NotificationEventDefinition {
   readonly name: string;
   readonly description?: string;
   readonly i18n?: LocalizedMetaMap;
+  readonly optInOnly?: boolean;
+  readonly audience?: "admin" | "recipient";
   readonly variables?: readonly string[];
   readonly samplePayload?: Record<string, unknown>;
   readonly defaultTemplate?: NotificationEventTemplate;
@@ -221,6 +223,8 @@ export interface NotificationSendContext {
   readonly db: RinD1Database;
   readonly siteName: string;
   readonly siteOrigin: string;
+  readonly recipientOverride?: string;
+  readonly idempotencyKey?: string;
 }
 
 export interface NotificationSendResult {

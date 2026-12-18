@@ -56,6 +56,8 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         description: e.description ?? "",
         i18n: e.i18n,
         variables: e.variables ?? [],
+        optInOnly: Boolean(e.optInOnly),
+        audience: e.audience ?? "admin",
         defaultTemplate: resolveBuiltinEventTemplate(e.id, e, siteMeta.locale),
         defaultTemplates,
       };

@@ -85,6 +85,10 @@ const _ja_admin_access = {
     secretKeepPlaceholder: "設定済み（変更しない場合は空欄）",
     eventsLabel: "通知イベント",
     allEvents: "すべてのイベント",
+    optInBadge: "手動選択",
+    allEventsOptInHint:
+      "「手動選択」イベントは「すべてのイベント」に含まれません。必要な場合は下で個別に選択してください。",
+    recipientBadge: "読者メール",
     templatesToggle: "カスタムテンプレート（任意）",
     templateScope: "テンプレート対象",
     templateDefaultScope: "デフォルト（個別設定のないイベント共通）",

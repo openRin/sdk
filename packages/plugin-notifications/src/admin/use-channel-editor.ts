@@ -10,8 +10,15 @@ import {
 } from "./api.ts";
 import {
   buildChannelTemplatesPayload,
+  buildInitialTemplateState,
+  buildSubmittedChannelEvents,
+  filterOptInEvents,
+  filterSubscribableEvents,
+  filterTemplateEvents,
+  hasCustomTemplates,
   localizeNotificationField,
   localizeNotificationMeta,
+  resolveAvailableTemplateVariables,
   resolveEventDefaultTemplate,
 } from "./channel-editor-helpers.ts";
 
@@ -69,13 +76,34 @@ export function useChannelEditor(
     })),
   );
 
+  const subscribableEvents = computed(() => filterSubscribableEvents(props.events));
+  const optInEvents = computed(() => filterOptInEvents(props.events));
+  const templateEvents = computed(() =>
+    filterTemplateEvents(props.events, currentProvider.value?.category),
+  );
+
   const templateScopeOptions = computed(() => [
     { value: "default", label: t("adminNotifications.templateDefaultScope") },
-    ...props.events.map((e) => ({
+    ...templateEvents.value.map((e) => ({
       value: e.id,
-      label: `${localizeMeta(e, e.i18n).name} (${e.id})`,
+      label:
+        e.audience === "recipient"
+          ? `${localizeMeta(e, e.i18n).name} · ${t("adminNotifications.recipientBadge")} (${e.id})`
+          : `${localizeMeta(e, e.i18n).name} (${e.id})`,
     })),
   ]);
+
+  watch(
+    () => currentProvider.value?.category,
+    () => {
+      if (
+        selectedTemplateScope.value !== "default" &&
+        !templateEvents.value.some((e) => e.id === selectedTemplateScope.value)
+      ) {
+        selectedTemplateScope.value = "default";
+      }
+    },
+  );
 
   const selectedEventDefaultTemplate = computed(() => {
     if (selectedTemplateScope.value === "default") return null;
@@ -119,25 +147,9 @@ export function useChannelEditor(
     },
   });
 
-  const availableVariables = computed(() => {
-    const base = [
-      "siteName",
-      "siteOrigin",
-      "event",
-      "timestamp",
-      "timestampIso",
-      "title",
-      "author",
-      "content",
-      "url",
-      "status",
-    ];
-    if (selectedTemplateScope.value !== "default") {
-      const ev = props.events.find((e) => e.id === selectedTemplateScope.value);
-      if (ev?.variables.length) return [...new Set([...base, ...ev.variables])];
-    }
-    return base;
-  });
+  const availableVariables = computed(() =>
+    resolveAvailableTemplateVariables(selectedTemplateScope.value, props.events),
+  );
 
   function initFromProps() {
     const ch = props.channel;
@@ -147,24 +159,14 @@ export function useChannelEditor(
     form.enabled = ch ? ch.enabled : true;
     const events = ch?.events ?? ["*"];
     form.allEvents = events.includes("*");
-    form.selectedEvents = form.allEvents ? [] : [...events];
+    form.selectedEvents = events.filter((id) => id !== "*");
     form.config = ch ? { ...ch.config } : {};
 
-    const tpl = ch?.templates ?? {};
-    form.templates.default = {
-      subject: tpl.default?.subject ?? "",
-      body: tpl.default?.body ?? "",
-    };
-    form.templates.byEvent = {};
-    for (const [k, v] of Object.entries(tpl.byEvent ?? {})) {
-      form.templates.byEvent[k] = { subject: v.subject ?? "", body: v.body ?? "" };
-    }
+    const initialTemplates = buildInitialTemplateState(ch?.templates);
+    form.templates.default = initialTemplates.default;
+    form.templates.byEvent = initialTemplates.byEvent;
     selectedTemplateScope.value = "default";
-    showTemplates.value = Boolean(
-      form.templates.default.subject ||
-        form.templates.default.body ||
-        Object.values(form.templates.byEvent).some((v) => v.subject || v.body),
-    );
+    showTemplates.value = hasCustomTemplates(form.templates);
     for (const key of Object.keys(newRecipientDraft)) delete newRecipientDraft[key];
   }
 
@@ -228,7 +230,7 @@ export function useChannelEditor(
       toast.error(t("adminNotifications.nameRequired"));
       return;
     }
-    const events = form.allEvents ? ["*"] : form.selectedEvents;
+    const events = buildSubmittedChannelEvents(form.allEvents, form.selectedEvents, props.events);
     if (events.length === 0) {
       toast.error(t("adminNotifications.eventsRequired"));
       return;
@@ -274,6 +276,8 @@ export function useChannelEditor(
     localizeField,
     currentProvider,
     providerOptions,
+    subscribableEvents,
+    optInEvents,
     templateScopeOptions,
     canLoadDefaultTemplate,
     activeSubjectPlaceholder,

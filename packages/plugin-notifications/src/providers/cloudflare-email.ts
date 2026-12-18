@@ -132,7 +132,10 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
   async send(ctx) {
     const fromEmail = String(ctx.channelConfig.from ?? "").trim();
     const fromName = String(ctx.channelConfig.fromName ?? "").trim();
-    const to = normalizeRecipientList(ctx.channelConfig.to);
+    const recipientOverride = ctx.recipientOverride?.trim();
+    const to = recipientOverride
+      ? [recipientOverride]
+      : normalizeRecipientList(ctx.channelConfig.to);
     const replyTo = String(ctx.channelConfig.replyTo ?? "").trim();
 
     if (!fromEmail) return { ok: false, error: "Sender email (from) is required" };

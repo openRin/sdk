@@ -87,8 +87,12 @@ export const resendEmailProvider: NotificationProviderDefinition = {
   async send(ctx) {
     const apiKey = String(ctx.channelConfig.apiKey ?? "").trim();
     const from = String(ctx.channelConfig.from ?? "").trim();
-    const to = normalizeRecipientList(ctx.channelConfig.to);
+    const recipientOverride = ctx.recipientOverride?.trim();
+    const to = recipientOverride
+      ? [recipientOverride]
+      : normalizeRecipientList(ctx.channelConfig.to);
     const replyTo = String(ctx.channelConfig.replyTo ?? "").trim();
+    const idempotencyKey = ctx.idempotencyKey?.trim();
 
     if (!apiKey) return { ok: false, error: "Resend API Key is required" };
     if (!from) return { ok: false, error: "Sender (from) address is required" };
@@ -111,6 +115,7 @@ export const resendEmailProvider: NotificationProviderDefinition = {
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(8000),

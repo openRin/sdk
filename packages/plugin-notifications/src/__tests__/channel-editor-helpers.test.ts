@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { PluginConfigField } from "@openrin/plugin-kernel/server";
+import type { NotificationEventDTO } from "../admin/api.ts";
 import {
+  buildSubmittedChannelEvents,
+  filterOptInEvents,
+  filterSubscribableEvents,
+  filterTemplateEvents,
   localizeNotificationField,
   localizeNotificationOptionLabel,
 } from "../admin/channel-editor-helpers.ts";
@@ -64,5 +69,64 @@ describe("channel-editor-helpers localization", () => {
     expect(localizeNotificationOptionLabel("zh-TW", option)).toBe("緊湊");
     expect(localizeNotificationOptionLabel("ja", option)).toBe("コンパクト");
     expect(localizeNotificationOptionLabel("en", option)).toBe("Compact");
+  });
+});
+
+describe("channel-editor-helpers event filtering", () => {
+  const sampleEvents: NotificationEventDTO[] = [
+    {
+      id: "comment.created",
+      name: "New Comment",
+      description: "",
+      variables: [],
+      optInOnly: false,
+      audience: "admin",
+    },
+    {
+      id: "entry.published",
+      name: "Entry Published",
+      description: "",
+      variables: [],
+      optInOnly: true,
+      audience: "admin",
+    },
+    {
+      id: "comment.replyNotice",
+      name: "Comment Reply Notice",
+      description: "",
+      variables: [],
+      optInOnly: false,
+      audience: "recipient",
+    },
+  ];
+
+  test("excludes recipient events from subscription checklist and isolates optInOnly events", () => {
+    expect(filterSubscribableEvents(sampleEvents).map((e) => e.id)).toEqual([
+      "comment.created",
+      "entry.published",
+    ]);
+    expect(filterOptInEvents(sampleEvents).map((e) => e.id)).toEqual(["entry.published"]);
+  });
+
+  test("allows recipient events in template selector only for email providers", () => {
+    expect(filterTemplateEvents(sampleEvents, "email").map((e) => e.id)).toEqual([
+      "comment.created",
+      "entry.published",
+      "comment.replyNotice",
+    ]);
+    expect(filterTemplateEvents(sampleEvents, "webhook").map((e) => e.id)).toEqual([
+      "comment.created",
+      "entry.published",
+    ]);
+  });
+
+  test("builds submitted events preserving explicit opt-in selections alongside wildcard *", () => {
+    expect(buildSubmittedChannelEvents(true, [], sampleEvents)).toEqual(["*"]);
+    expect(
+      buildSubmittedChannelEvents(true, ["entry.published", "comment.created"], sampleEvents),
+    ).toEqual(["*", "entry.published"]);
+    expect(
+      buildSubmittedChannelEvents(false, ["comment.created", "comment.replyNotice"], sampleEvents),
+    ).toEqual(["comment.created"]);
   });
 });

@@ -82,6 +82,10 @@ const _zh_CN_admin_access = {
     secretKeepPlaceholder: "已配置密钥（留空保持不变）",
     eventsLabel: "触发事件",
     allEvents: "全部事件",
+    optInBadge: "需手动勾选",
+    allEventsOptInHint:
+      "标记为「需手动勾选」的事件默认不包含在「全部事件」中，如需接收请在下方单独勾选。",
+    recipientBadge: "读者邮件",
     templatesToggle: "自定义消息模板（可选）",
     templateScope: "模板作用范围",
     templateDefaultScope: "默认模板（未单独配置的事件共用）",

@@ -106,6 +106,84 @@ export function resolveEventDefaultTemplate(
   return event.defaultTemplate ?? event.defaultTemplates?.[locale] ?? null;
 }
 
+export function filterSubscribableEvents(
+  events: readonly NotificationEventDTO[],
+): NotificationEventDTO[] {
+  return events.filter((e) => e.audience !== "recipient");
+}
+
+export function filterOptInEvents(events: readonly NotificationEventDTO[]): NotificationEventDTO[] {
+  return events.filter((e) => e.audience !== "recipient" && Boolean(e.optInOnly));
+}
+
+export function filterTemplateEvents(
+  events: readonly NotificationEventDTO[],
+  providerCategory?: "email" | "webhook" | "chat" | "custom",
+): NotificationEventDTO[] {
+  if (providerCategory === "email") return [...events];
+  return events.filter((e) => e.audience !== "recipient");
+}
+
+export function buildSubmittedChannelEvents(
+  allEvents: boolean,
+  selectedEvents: readonly string[],
+  events: readonly NotificationEventDTO[],
+): string[] {
+  const recipientIds = new Set(events.filter((e) => e.audience === "recipient").map((e) => e.id));
+  if (allEvents) {
+    const optInIds = new Set(filterOptInEvents(events).map((e) => e.id));
+    const extras = selectedEvents.filter((id) => optInIds.has(id));
+    return [...new Set(["*", ...extras])];
+  }
+  return [...new Set(selectedEvents.filter((id) => id !== "*" && !recipientIds.has(id)))];
+}
+
+export const BASE_TEMPLATE_VARIABLES: readonly string[] = [
+  "siteName",
+  "siteOrigin",
+  "event",
+  "timestamp",
+  "timestampIso",
+  "title",
+  "author",
+  "content",
+  "url",
+  "status",
+];
+
+export function resolveAvailableTemplateVariables(
+  scope: string,
+  events: readonly NotificationEventDTO[],
+): string[] {
+  if (scope !== "default") {
+    const ev = events.find((e) => e.id === scope);
+    if (ev?.variables.length) return [...new Set([...BASE_TEMPLATE_VARIABLES, ...ev.variables])];
+  }
+  return [...BASE_TEMPLATE_VARIABLES];
+}
+
+export function buildInitialTemplateState(tpl?: ChannelTemplatesDTO): ChannelEditorTemplateState {
+  const byEvent: Record<string, { subject: string; body: string }> = {};
+  for (const [k, v] of Object.entries(tpl?.byEvent ?? {})) {
+    byEvent[k] = { subject: v.subject ?? "", body: v.body ?? "" };
+  }
+  return {
+    default: {
+      subject: tpl?.default?.subject ?? "",
+      body: tpl?.default?.body ?? "",
+    },
+    byEvent,
+  };
+}
+
+export function hasCustomTemplates(templates: ChannelEditorTemplateState): boolean {
+  return Boolean(
+    templates.default.subject ||
+      templates.default.body ||
+      Object.values(templates.byEvent).some((v) => v.subject || v.body),
+  );
+}
+
 export function buildChannelTemplatesPayload(
   templates: ChannelEditorTemplateState,
 ): ChannelTemplatesDTO {

@@ -81,6 +81,10 @@ export const en_admin_access = {
     secretKeepPlaceholder: "Secret configured (leave blank to keep)",
     eventsLabel: "Subscribed Events",
     allEvents: "All Events",
+    optInBadge: "Opt-in",
+    allEventsOptInHint:
+      "Opt-in events are excluded from All Events; check them individually below if needed.",
+    recipientBadge: "Recipient email",
     templatesToggle: "Custom Templates (Optional)",
     templateScope: "Template Scope",
     templateDefaultScope: "Default template (fallback for all events)",

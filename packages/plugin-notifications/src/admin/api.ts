@@ -25,6 +25,8 @@ export interface NotificationEventDTO {
   description: string;
   i18n?: LocalizedMetaMap;
   variables: readonly string[];
+  optInOnly?: boolean;
+  audience?: "admin" | "recipient";
   defaultTemplate?: NotificationEventTemplateDTO;
   defaultTemplates?: Partial<Record<SupportedLocale, NotificationEventTemplateDTO>>;
 }

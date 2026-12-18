@@ -82,6 +82,10 @@ const _zh_TW_admin_access = {
     secretKeepPlaceholder: "已設定金鑰（留空保持不變）",
     eventsLabel: "觸發事件",
     allEvents: "全部事件",
+    optInBadge: "需手動勾選",
+    allEventsOptInHint:
+      "標記為「需手動勾選」的事件預設不包含在「全部事件」中，如需接收請在下方單獨勾選。",
+    recipientBadge: "讀者郵件",
     templatesToggle: "自訂訊息範本（選填）",
     templateScope: "範本套用範圍",
     templateDefaultScope: "預設範本（未單獨設定的事件共用）",
