@@ -2,13 +2,7 @@ import type { RinD1Database, RinD1PreparedStatement, RinD1Result } from "@openri
 import type { Disposer, PluginDefinition } from "./types.ts";
 
 export type SsrSlotName =
-  | "header:actions"
-  | "nav:primary"
-  | "entry:meta"
-  | "entry:after-content"
-  | "head:extra"
-  | "body:end"
-  | (string & {});
+  "header:actions" | "nav:primary" | "head:extra" | "body:end" | (string & {});
 
 export interface SsrIslandCall {
   readonly name: string;
@@ -42,6 +36,7 @@ export interface SsrNavItemInput {
   readonly path: string;
   readonly labelKey?: string;
   readonly order?: number;
+  readonly activePatterns?: readonly RegExp[];
 }
 
 export type SsrNavItemProvider = (

@@ -1,6 +1,6 @@
 {
   "name": "@openrin/contracts",
-  "version": "1.0.1-alpha16",
+  "version": "1.0.1-alpha17",
   "description": "Typed API contracts, micro-validator, and zero-dependency edge router for Rin plugins and themes.",
   "license": "MIT",
   "repository": {
@@ -27,7 +27,6 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./ai-constants": "./src/ai-constants.ts",
     "./lite": "./src/lite.ts",
     "./router": "./src/router.ts",
     "./validate": "./src/validate.ts"

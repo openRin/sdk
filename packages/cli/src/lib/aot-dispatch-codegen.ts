@@ -1,3 +1,4 @@
+import { buildServiceDependencyGraph } from "./aot-dispatch-deps.ts";
 import {
   type BoolTrieNode,
   createBoolNode,
@@ -156,17 +157,22 @@ export function generateApiDispatchSource(pluginEntries: readonly PluginCodegenE
   const emailPluginIds: string[] = [];
   const alwaysActivePluginIds: string[] = [];
 
+  const serviceDeps = buildServiceDependencyGraph(pluginEntries, bitById);
+
   for (const entry of pluginEntries) {
     if (!entry.serverImport) continue;
     const id = entry.manifest.id;
-    const bit = bitById.get(id)!;
+    const bit = serviceDeps.getClosureMask(id);
+    const closureIds = serviceDeps.getClosureIds(id);
     const caps = entry.manifest.serverCapabilities;
     if (!caps) {
       root.mask |= bit;
-      pushUnique(alwaysActivePluginIds, id);
-      pushUnique(cronPluginIds, id);
-      pushUnique(queuePluginIds, id);
-      pushUnique(emailPluginIds, id);
+      for (const cid of closureIds) {
+        pushUnique(alwaysActivePluginIds, cid);
+        pushUnique(cronPluginIds, cid);
+        pushUnique(queuePluginIds, cid);
+        pushUnique(emailPluginIds, cid);
+      }
       continue;
     }
 
@@ -178,11 +184,11 @@ export function generateApiDispatchSource(pluginEntries: readonly PluginCodegenE
     }
     for (const ev of caps.events ?? []) {
       if (ev === "*") {
-        pushUnique(alwaysActivePluginIds, id);
+        for (const cid of closureIds) pushUnique(alwaysActivePluginIds, cid);
         continue;
       }
       const subs = eventSubscribers[ev] ?? [];
-      subs.push(id);
+      for (const cid of closureIds) pushUnique(subs, cid);
       eventSubscribers[ev] = subs;
     }
     for (const svc of caps.services ?? []) {
@@ -193,11 +199,11 @@ export function generateApiDispatchSource(pluginEntries: readonly PluginCodegenE
       } else if (svc === "notifier") {
         insertRoute(root, "/v1/admin/notifications", bit);
       } else if (svc === "cron") {
-        pushUnique(cronPluginIds, id);
+        for (const cid of closureIds) pushUnique(cronPluginIds, cid);
       } else if (svc === "email") {
-        pushUnique(emailPluginIds, id);
+        for (const cid of closureIds) pushUnique(emailPluginIds, cid);
       } else if (svc === "queue") {
-        pushUnique(queuePluginIds, id);
+        for (const cid of closureIds) pushUnique(queuePluginIds, cid);
       } else if (svc === "middleware" || svc === "markdown") {
         root.mask |= bit;
       }

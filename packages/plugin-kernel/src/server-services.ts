@@ -187,6 +187,11 @@ export interface NotificationEventDefinition {
   readonly i18n?: LocalizedMetaMap;
   readonly variables?: readonly string[];
   readonly samplePayload?: Record<string, unknown>;
+  readonly defaultTemplate?: { readonly subject: string; readonly body: string };
+  readonly extractVars?: (
+    payload: Record<string, unknown>,
+    ctx: { readonly siteName: string; readonly siteOrigin: string },
+  ) => Record<string, string>;
 }
 
 export interface NotificationSendContext {

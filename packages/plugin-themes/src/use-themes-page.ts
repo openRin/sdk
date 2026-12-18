@@ -32,8 +32,8 @@ export function useThemesPage() {
   const router = useRouter();
 
   const themes = ref<ThemeMetadata[]>([]);
-  const appliedThemeId = ref("classic");
-  const selectedThemeId = ref("classic");
+  const appliedThemeId = ref("");
+  const selectedThemeId = ref("");
   const draftSettingsByTheme = ref<Record<string, ThemeSettingValues>>({});
   const searchQuery = ref("");
   const saving = ref(false);

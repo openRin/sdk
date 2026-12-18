@@ -51,9 +51,11 @@ async function deliverToChannel(
   event: string,
   payload: Record<string, unknown>,
   siteMeta: { siteName: string; siteOrigin: string },
+  notifier: NotifierService,
 ): Promise<NotificationSendResult> {
   const channelConfig = safeJsonParse<Record<string, unknown>>(row.config_json, {});
   const templates = safeJsonParse<ChannelTemplatesConfig>(row.templates_json, {});
+  const eventDef = notifier.listEvents?.().find((e) => e.id === event);
   const rendered = renderNotificationTemplate({
     event,
     payload,
@@ -61,6 +63,7 @@ async function deliverToChannel(
     siteName: siteMeta.siteName,
     siteOrigin: siteMeta.siteOrigin,
     category: provider.category,
+    eventDef,
   });
 
   try {
@@ -162,7 +165,16 @@ export async function dispatchNotificationEvent(
   const outcomes = await Promise.all(
     matching.map(async (row) => {
       const provider = providers.get(row.provider_id)!;
-      const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta);
+      const result = await deliverToChannel(
+        db,
+        env,
+        provider,
+        row,
+        event,
+        payload,
+        siteMeta,
+        notifier,
+      );
       return { id: row.id, result };
     }),
   );
@@ -195,7 +207,7 @@ export async function dispatchSingleChannelNotification(
     return { ok: false, error: `Unknown provider: ${row.provider_id}` };
   }
   const siteMeta = await readSiteMeta(db, env);
-  const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta);
+  const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta, notifier);
   await recordChannelStatusBatch(db, [{ id: row.id, result }]);
   return result;
 }

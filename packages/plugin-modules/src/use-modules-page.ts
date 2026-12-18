@@ -172,11 +172,7 @@ export function useModulesPage() {
   }
 
   function findFallbackTheme(plugin: PluginRuntimeInfoDTO): PluginRuntimeInfoDTO | null {
-    return (
-      installedThemes.value.find((t) => t.id === "classic" && t.id !== plugin.id) ??
-      installedThemes.value.find((t) => t.id !== plugin.id) ??
-      null
-    );
+    return installedThemes.value.find((t) => t.id !== plugin.id) ?? null;
   }
 
   async function activateTheme(plugin: PluginRuntimeInfoDTO) {

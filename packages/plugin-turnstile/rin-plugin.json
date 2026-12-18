@@ -5,19 +5,19 @@
   "name": "Turnstile Verification",
   "version": "1.0.0",
   "author": "Rin",
-  "description": "Cloudflare Turnstile human verification for comments, friend links, and login",
+  "description": "Cloudflare Turnstile human verification service for public forms and login",
   "i18n": {
     "zh-CN": {
       "name": "Turnstile 人机验证",
-      "description": "为评论、友链申请与登录提供 Cloudflare Turnstile 人机验证"
+      "description": "为公开表单与登录提供 Cloudflare Turnstile 人机验证服务"
     },
     "zh-TW": {
       "name": "Turnstile 人機驗證",
-      "description": "為留言、友鏈申請與登入提供 Cloudflare Turnstile 人機驗證"
+      "description": "為公開表單與登入提供 Cloudflare Turnstile 人機驗證服務"
     },
     "ja": {
       "name": "Turnstile 人間認証",
-      "description": "コメント・相互リンク申請・ログイン向けの Cloudflare Turnstile 認証"
+      "description": "公開フォームやログイン向けの Cloudflare Turnstile 認証サービス"
     }
   },
   "defaultEnabled": true,
@@ -25,8 +25,9 @@
   "server": "./src/server.ts",
   "admin": "./src/admin.ts",
   "serverCapabilities": {
-    "routes": ["/v1/comments", "/v1/friends"],
+    "routes": [],
     "events": ["admin:settings-sections"],
-    "services": []
+    "services": [],
+    "providesServices": ["turnstile"]
   }
 }

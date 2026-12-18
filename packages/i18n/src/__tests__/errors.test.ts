@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { SUPPORTED_LOCALES } from "@openrin/contracts/lite";
 import {
+  type CoreServerErrorKey,
+  isServerErrorKey,
+  registerServerErrors,
   resolveRequestLocale,
   SERVER_ERROR_MESSAGES,
-  type ServerErrorKey,
   translateServerError,
 } from "../errors.ts";
 
@@ -14,7 +16,7 @@ describe("server error i18n", () => {
       const dict = SERVER_ERROR_MESSAGES[locale];
       const keys = Object.keys(dict).sort();
       expect(keys).toEqual(baseKeys);
-      for (const key of baseKeys as ServerErrorKey[]) {
+      for (const key of baseKeys as CoreServerErrorKey[]) {
         expect(dict[key].trim().length).toBeGreaterThan(0);
       }
     }
@@ -38,5 +40,13 @@ describe("server error i18n", () => {
     expect(translateServerError("en", "common.requestFailed", { status: 503 })).toBe(
       "Request failed (503)",
     );
+  });
+
+  test("registerServerErrors extends lookup and isServerErrorKey dynamically", () => {
+    registerServerErrors("en", { "custom.notReady": "Not ready: {{name}}" });
+    registerServerErrors("zh-CN", { "custom.notReady": "尚未就绪：{{name}}" });
+    expect(isServerErrorKey("custom.notReady")).toBe(true);
+    expect(translateServerError("zh-CN", "custom.notReady", { name: "job" })).toBe("尚未就绪：job");
+    expect(translateServerError("ja", "custom.notReady", { name: "job" })).toBe("Not ready: job");
   });
 });

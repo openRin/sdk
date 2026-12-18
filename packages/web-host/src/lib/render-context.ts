@@ -103,7 +103,6 @@ export async function buildRenderContextFromSite(
       resolvedLocale.strippedPath,
       t,
       pluginNavItems,
-      { includeDefaultBlogNav: false },
     ),
   };
 

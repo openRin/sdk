@@ -1,108 +1,9 @@
-import {
-  type EntryFeatures,
-  EntryFeaturesSchema,
-  type EntryStatus,
-  type EntryType,
-  RENDER_MODES,
-  type RenderMode,
-  type TocItem,
-  TocItemSchema,
-} from "./entries.ts";
-import type { SupportedLocale } from "./locales.ts";
 import type { MediaVariantDTO, MediaVariantPreset } from "./media-variants.ts";
 import * as v from "./validate.ts";
 
-export interface AdminEntryTranslationSummary {
-  locale: SupportedLocale;
-  title: string;
-  renderVersion: number;
-  renderMode: RenderMode;
-}
+export type MediaCategory = string;
 
-export interface AdminEntryListItemDTO {
-  id: number;
-  slug: string;
-  type: EntryType;
-  status: EntryStatus;
-  pinned: boolean;
-  listed: boolean;
-  coverImage: string | null;
-  publishedAt: string | null;
-  updatedAt: string;
-  authorId: number;
-  authorName: string;
-  translations: AdminEntryTranslationSummary[];
-  tagSlugs: string[];
-}
-
-export interface AdminEntryTranslationDetailDTO {
-  id: number;
-  locale: SupportedLocale;
-  title: string;
-  summary: string;
-  aiSummary: string | null;
-  contentMd: string;
-  renderedHtml: string;
-  toc: TocItem[];
-  features: EntryFeatures;
-  renderVersion: number;
-  renderMode: RenderMode;
-}
-
-export interface AdminEntryDetailDTO {
-  id: number;
-  slug: string;
-  type: EntryType;
-  status: EntryStatus;
-  pinned: boolean;
-  listed: boolean;
-  coverImage: string | null;
-  publishedAt: string | null;
-  updatedAt: string;
-  authorId: number;
-  tagSlugs: string[];
-  translations: AdminEntryTranslationDetailDTO[];
-}
-
-export interface StaleRenderItemDTO {
-  entryId: number;
-  slug: string;
-  locale: SupportedLocale;
-  title: string;
-  contentMd: string;
-  renderVersion: number;
-  renderMode: RenderMode;
-}
-
-export interface StaleRendersResponse {
-  items: StaleRenderItemDTO[];
-  currentRenderVersion: number;
-  outdatedCount: number;
-  fallbackCount: number;
-  minCachedVersion: number | null;
-}
-
-export const PatchTranslationRenderSchema = v.object({
-  renderedHtml: v.string(),
-  toc: v.optional(v.array(TocItemSchema)),
-  features: v.optional(EntryFeaturesSchema),
-  renderVersion: v.pipe(v.number(), v.integer(), v.minValue(1)),
-  renderMode: v.optional(v.picklist(RENDER_MODES), "browser-full"),
-});
-
-export type MediaCategory = "entry" | "branding";
-
-export type MediaReferenceKind =
-  | "entry"
-  | "moment"
-  | "comment"
-  | "friend"
-  | "user_avatar"
-  | "site_avatar"
-  | "site_favicon"
-  | "site_footer"
-  | "friends_notice"
-  | "setting";
+export type MediaReferenceKind = string;
 
 export interface MediaReferenceDTO {
   kind: MediaReferenceKind;
@@ -265,5 +166,3 @@ export interface DeleteUnexpectedMediaResponse {
   skippedIndexedKeys: string[];
   freedBytes: number;
 }
-
-export type PatchTranslationRenderInput = v.InferInput<typeof PatchTranslationRenderSchema>;

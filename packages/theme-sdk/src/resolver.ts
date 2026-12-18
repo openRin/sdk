@@ -72,6 +72,7 @@ export function toThemeMetadata(theme: RinTheme): ThemeMetadata {
     version: theme.version,
     description: theme.description,
     author: theme.author,
+    ...(theme.builtInThemeToggle ? { builtInThemeToggle: true } : {}),
     settingsSchema: theme.settingsSchema,
   };
 }
@@ -80,35 +81,28 @@ export function buildThemeNavItems(
   site: PublicSiteConfig,
   locale: SupportedLocale,
   strippedPath: string,
-  t: TranslateFn,
-  pluginNavItems: readonly { label: string; path: string }[] = [],
-  options?: { includeDefaultBlogNav?: boolean },
+  _t: TranslateFn,
+  pluginNavItems: readonly {
+    label: string;
+    path: string;
+    activePatterns?: readonly RegExp[];
+  }[] = [],
 ): ThemeNavItem[] {
   const defaultLocale = site.i18n.defaultLocale;
-  const includeDefaultBlogNav = options?.includeDefaultBlogNav ?? true;
-  const items: ThemeNavItem[] = includeDefaultBlogNav
-    ? [
-        {
-          label: t("nav.home"),
-          href: buildLocalizedPath("/", locale, defaultLocale),
-          active: strippedPath === "/" || strippedPath.startsWith("/page/"),
-        },
-        {
-          label: t("nav.archive"),
-          href: buildLocalizedPath("/archive", locale, defaultLocale),
-          active: strippedPath.startsWith("/archive"),
-        },
-      ]
-    : [];
+  const items: ThemeNavItem[] = [];
 
   for (const extra of pluginNavItems) {
     const cleanPath = extra.path.startsWith("/") ? extra.path : `/${extra.path}`;
     const href = buildLocalizedPath(cleanPath, locale, defaultLocale);
     if (items.some((item) => item.href === href)) continue;
+    const matchesPattern = extra.activePatterns?.some((re) => re.test(strippedPath)) ?? false;
     items.push({
       label: extra.label,
       href,
-      active: strippedPath === cleanPath || strippedPath.startsWith(`${cleanPath}/`),
+      active:
+        strippedPath === cleanPath ||
+        (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`)) ||
+        matchesPattern,
     });
   }
 

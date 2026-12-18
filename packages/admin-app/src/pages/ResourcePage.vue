@@ -62,7 +62,7 @@ const {
             <RinBadge tone="muted">{{ total }}</RinBadge>
           </RinRow>
           <RinRow :gap="2" align="center" wrap>
-            <RinInput v-model="search" type="search" :placeholder="t('nav.search')" @keyup.enter="resetPageAndLoad()" />
+            <RinInput v-model="search" type="search" :placeholder="t('adminResource.searchPlaceholder')" @keyup.enter="resetPageAndLoad()" />
             <RinSelect
               v-for="f in extendedFilters"
               :key="f.key"

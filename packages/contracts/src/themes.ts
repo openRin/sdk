@@ -29,5 +29,6 @@ export interface ThemeMetadata {
   description: string;
   i18n?: LocalizedMetaMap;
   author?: string;
+  builtInThemeToggle?: boolean;
   settingsSchema: ThemeSettingsSchema;
 }

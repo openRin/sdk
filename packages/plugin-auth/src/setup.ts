@@ -89,7 +89,7 @@ export function createSetupRoutes() {
       [SETTING_KEYS.SITE_INITIALIZED, "true", 1],
       [SETTING_KEYS.SITE_NAME, JSON.stringify(input.siteName), 1],
       [SETTING_KEYS.SITE_DESCRIPTION, JSON.stringify(input.siteDescription), 1],
-      [SETTING_KEYS.THEME_ACTIVE, JSON.stringify("classic"), 1],
+      [SETTING_KEYS.THEME_ACTIVE, JSON.stringify(""), 1],
       [
         SETTING_KEYS.I18N_CONFIG,
         JSON.stringify({

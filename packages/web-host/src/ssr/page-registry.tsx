@@ -1,6 +1,6 @@
 /** @jsxImportSource @openrin/jsx */
 import type { SsrNode } from "@openrin/jsx";
-import type { EntryPageSlots, ThemeRenderContext } from "@openrin/theme-sdk";
+import type { ThemeBaseSlots, ThemeRenderContext } from "@openrin/theme-sdk";
 import { buildAssetNodes, getAssetManifest } from "../lib/asset-manifest.ts";
 import type { LoadedRoute } from "../lib/route-loader.ts";
 import { HeaderActions } from "./components/HeaderActions.tsx";
@@ -10,10 +10,10 @@ type RouteMode = LoadedRoute["mode"];
 type RouteOf<M extends RouteMode> = Extract<LoadedRoute, { mode: M }>;
 
 interface PageRenderer<M extends RouteMode> {
-  prepare?: (route: RouteOf<M>, slots: EntryPageSlots, bodyEndNodes: SsrNode[]) => boolean;
+  prepare?: (route: RouteOf<M>, slots: ThemeBaseSlots, bodyEndNodes: SsrNode[]) => boolean;
   render: (
     route: RouteOf<M>,
-    slots: EntryPageSlots,
+    slots: ThemeBaseSlots,
     render: ThemeRenderContext,
     url: URL,
     renderIsland: ReturnType<typeof createIslandTracker>["renderIsland"],
@@ -80,26 +80,28 @@ function dispatchPage<M extends RouteMode>(
     config: {},
   };
 
-  const declaredSlots = new Set(pluginDef?.slots ?? []);
+  const declaredSlots = pluginDef?.slots ?? [];
   const headerSlot = ssrHost.renderSlot("header:actions", slotCtx);
-  const entryMetaSlot = declaredSlots.has("entry:meta")
-    ? ssrHost.renderSlot("entry:meta", slotCtx)
-    : { nodes: [], needsEnhancer: false };
-  const afterContentSlot = declaredSlots.has("entry:after-content")
-    ? ssrHost.renderSlot("entry:after-content", slotCtx)
-    : { nodes: [], needsEnhancer: false };
+  const extraSlots: Record<string, SsrNode> = {};
+  let extraNeedsEnhancer = false;
+  for (const slotName of declaredSlots) {
+    const rendered = ssrHost.renderSlot(slotName, slotCtx);
+    if (rendered.needsEnhancer) extraNeedsEnhancer = true;
+    if (rendered.nodes.length > 0) {
+      extraSlots[slotName] = rendered.nodes;
+    }
+  }
   const headExtraSlot = ssrHost.renderSlot("head:extra", slotCtx);
   const bodyEndSlot = ssrHost.renderSlot("body:end", slotCtx);
 
-  const slots: EntryPageSlots = {
+  const slots: ThemeBaseSlots = {
     headerActions: (
       <>
-        <HeaderActions site={site} showThemeToggle={theme.id !== "classic"} />
+        <HeaderActions site={site} showThemeToggle={!theme.builtInThemeToggle} />
         {headerSlot.nodes}
       </>
     ),
-    entryMeta: entryMetaSlot.nodes.length > 0 ? entryMetaSlot.nodes : undefined,
-    afterContent: afterContentSlot.nodes.length > 0 ? afterContentSlot.nodes : undefined,
+    extra: Object.keys(extraSlots).length > 0 ? extraSlots : undefined,
   };
 
   const bodyEndNodes: SsrNode[] = [...bodyEndSlot.nodes];
@@ -113,8 +115,7 @@ function dispatchPage<M extends RouteMode>(
     baseEnhancer ||
     triggerEnhancer ||
     headerSlot.needsEnhancer ||
-    entryMetaSlot.needsEnhancer ||
-    afterContentSlot.needsEnhancer ||
+    extraNeedsEnhancer ||
     headExtraSlot.needsEnhancer ||
     bodyEndSlot.needsEnhancer;
 

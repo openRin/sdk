@@ -440,6 +440,58 @@ describe("RIN_PLUGINS parser and sync", () => {
         "comments",
         "entries",
       ]);
+
+      const serviceDepCode = generateApiDispatchSource([
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "turnstile",
+            kind: "plugin",
+            name: "Turnstile",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: [],
+              providesServices: ["turnstile"],
+            },
+          },
+          serverImport: "./turnstile.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "forms",
+            kind: "plugin",
+            name: "Forms",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: ["/v1/forms/submit"],
+              requiresServices: ["turnstile"],
+            },
+          },
+          serverImport: "./forms.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+      ]);
+      const svcPath = resolve(dir, "svc-dispatch.ts");
+      await Bun.write(svcPath, serviceDepCode);
+      const svcMod = (await import(svcPath)) as {
+        resolveRoutePluginIds: (path: string) => readonly string[];
+      };
+      expect(svcMod.resolveRoutePluginIds("/api/v1/forms/submit")).toEqual(["forms", "turnstile"]);
+      expect(svcMod.resolveRoutePluginIds("/api/v1/other")).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

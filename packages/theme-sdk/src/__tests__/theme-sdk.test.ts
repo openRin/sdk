@@ -26,6 +26,7 @@ describe("@openrin/theme-sdk", () => {
       version: "1.0.0",
       description: "Sample theme",
       settingsSchema: [],
+      builtInThemeToggle: true,
     };
 
     const theme = defineTheme({
@@ -133,7 +134,10 @@ describe("@openrin/theme-sdk", () => {
       ],
     };
 
-    const pluginNav = [{ label: "Friends", path: "/friends" }];
+    const pluginNav = [
+      { label: "Home", path: "/", activePatterns: [/^\/page\/\d+$/] },
+      { label: "Friends", path: "/friends" },
+    ];
     const nav = buildThemeNavItems(site, "en", "/friends", createTranslator("en"), pluginNav);
     expect(nav.some((n) => n.href.includes("/moments"))).toBe(false);
     expect(nav.find((n) => n.href === "/en/friends")?.active).toBe(true);

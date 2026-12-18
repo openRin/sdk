@@ -26,6 +26,8 @@ export const PluginServerCapabilitiesSchema = v.object({
   publicReadRoutes: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   events: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   services: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
+  providesServices: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
+  requiresServices: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
 });
 
 export type PluginServerCapabilities = v.InferOutput<typeof PluginServerCapabilitiesSchema>;

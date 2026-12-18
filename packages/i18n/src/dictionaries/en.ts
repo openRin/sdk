@@ -1,5 +1,4 @@
 import { en_admin_access } from "./en/admin-access.ts";
-import { en_admin_content } from "./en/admin-content.ts";
 import { en_admin_core } from "./en/admin-core.ts";
 import { en_admin_ops } from "./en/admin-ops.ts";
 import { en_admin_settings } from "./en/admin-settings.ts";
@@ -9,7 +8,6 @@ import type { TranslationDictionary } from "./zh-CN.ts";
 export const en: TranslationDictionary = {
   ...en_public,
   ...en_admin_core,
-  ...en_admin_content,
   ...en_admin_ops,
   ...en_admin_access,
   ...en_admin_settings,

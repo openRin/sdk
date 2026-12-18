@@ -17,6 +17,8 @@ export interface AdminStorageConfig {
   r2BindingName: string | null;
 }
 
+export const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+
 export interface AdminAiConfig {
   apiUrl: string;
   model: string;
@@ -93,43 +95,4 @@ export interface ApplyMigrationsResponseDTO {
   applied: string[];
   alreadyApplied: string[];
   pending: string[];
-}
-
-export interface MirrorSyncJobDTO {
-  status: "running" | "completed" | "failed";
-  total: number;
-  completed: number;
-  written: number;
-  deleted: number;
-  purged: number;
-  startedAt: string;
-  updatedAt: string;
-  finishedAt: string | null;
-  durationMs: number | null;
-  error?: string;
-}
-
-export interface MirrorStatusDTO {
-  bound: boolean;
-  bindingName: string | null;
-  initialized: boolean;
-  pageCount: number;
-  epoch: number | null;
-  siteOrigin: string | null;
-  job?: MirrorSyncJobDTO | null;
-  needsRebuild?: boolean;
-  dirtyUpdatedAt?: string | null;
-}
-
-export interface MirrorSyncResponseDTO {
-  ok: boolean;
-  scope: string;
-  written: number;
-  deleted: number;
-  purged: number;
-  durationMs: number;
-  skipped?: boolean;
-  accepted?: boolean;
-  background?: boolean;
-  job?: MirrorSyncJobDTO | null;
 }

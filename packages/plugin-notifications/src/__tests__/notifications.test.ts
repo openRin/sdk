@@ -30,32 +30,62 @@ function setupNotificationsDb() {
 }
 
 describe("notifications template engine", () => {
-  test("escapes HTML values, pairs html + text, and applies per-event overrides", () => {
+  test("escapes HTML values, pairs html + text, uses eventDef hooks, and applies per-event overrides", () => {
+    const eventDef = {
+      id: "alert.created",
+      name: "Alert Created",
+      defaultTemplate: {
+        subject: "[{{siteName}}] Default Alert: {{title}}",
+        body: "{{author}}: {{content}}",
+      },
+      extractVars: (payload: Record<string, unknown>) => {
+        const item = (payload.item as Record<string, unknown> | undefined) ?? {};
+        return {
+          title: String(item.title ?? ""),
+          author: String(item.author ?? ""),
+          content: String(item.body ?? ""),
+        };
+      },
+    };
     const rendered = renderNotificationTemplate({
-      event: "comment.created",
+      event: "alert.created",
       payload: {
-        entrySlug: "hello",
-        comment: { authorName: "Alice <script>", content: "Hi & welcome!", status: "approved" },
+        item: { title: "Disk Full", author: "Alice <script>", body: "Hi & welcome!" },
       },
       templates: {
         default: { subject: "[{{siteName}}] Default", body: "Default: {{content}}" },
         byEvent: {
-          "comment.created": {
-            subject: "[{{siteName}}] Comment by {{author}}",
+          "alert.created": {
+            subject: "[{{siteName}}] Alert by {{author}}",
             body: "Author={{author}}\nBody={{content}}",
           },
         },
       },
-      siteName: "Rin <Blog>",
-      siteOrigin: "https://blog.example",
+      siteName: "Rin <Site>",
+      siteOrigin: "https://site.example",
       category: "email",
+      eventDef,
     });
 
-    expect(rendered.subject).toBe("[Rin <Blog>] Comment by Alice <script>");
+    expect(rendered.subject).toBe("[Rin <Site>] Alert by Alice <script>");
     expect(rendered.text).toBe("Author=Alice <script>\nBody=Hi & welcome!");
     expect(rendered.html).toContain("Alice &lt;script&gt;");
     expect(rendered.html).toContain("Hi &amp; welcome!");
     expect(rendered.html).not.toContain("<script>");
+
+    const defaultRendered = renderNotificationTemplate({
+      event: "alert.created",
+      payload: {
+        item: { title: "Disk Full", author: "Bob", body: "Check disk" },
+      },
+      templates: {},
+      siteName: "Rin",
+      siteOrigin: "https://site.example",
+      category: "email",
+      eventDef,
+    });
+    expect(defaultRendered.subject).toBe("[Rin] Default Alert: Disk Full");
+    expect(defaultRendered.text).toBe("Bob: Check disk");
 
     const webhookRendered = renderNotificationTemplate({
       event: "test.ping",
@@ -64,7 +94,7 @@ describe("notifications template engine", () => {
         default: { body: '{"msg":"{{content}}"}' },
       },
       siteName: "Rin",
-      siteOrigin: "https://blog.example",
+      siteOrigin: "https://site.example",
       category: "webhook",
     });
     expect(JSON.parse(webhookRendered.jsonBody!)).toEqual({ msg: 'hello "world"' });

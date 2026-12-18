@@ -1,45 +1,85 @@
-import type { EntryStatsDTO } from "@openrin/contracts/lite";
 import { copyToClipboard } from "@openrin/ui/clipboard";
 import { runWhenVisible } from "../lib/visit-beacon.ts";
 
-function formatViewsText(el: HTMLElement, template: string, pv: number, uv: number): void {
-  el.textContent = template.replaceAll("__PV__", String(pv)).replaceAll("__UV__", String(uv));
-}
-
-async function recordVisit(el: HTMLElement) {
-  const entryId = Number(el.dataset.rinVisitEntry);
-  const template = el.dataset.viewsTemplate;
-  if (!Number.isSafeInteger(entryId) || entryId <= 0 || !template) return;
-  try {
-    const res = await fetch("/api/v1/analytics/visit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entryId, path: window.location.pathname }),
-      keepalive: true,
-    });
-    if (!res.ok) return;
-    const { pv, uv } = (await res.json()) as EntryStatsDTO;
-    if (Number.isFinite(pv) && Number.isFinite(uv)) {
-      formatViewsText(el, template, pv, uv);
+function applyBeaconTemplate(
+  el: HTMLElement,
+  template: string,
+  data: Record<string, unknown>,
+): void {
+  let out = template;
+  let replaced = false;
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === "number" || typeof value === "string") {
+      const token = `__${key.toUpperCase()}__`;
+      if (out.includes(token)) {
+        out = out.replaceAll(token, String(value));
+        replaced = true;
+      }
     }
-  } catch {
-    // Keep the server-rendered counts if analytics is unavailable.
+  }
+  if (replaced) {
+    el.textContent = out;
   }
 }
 
-async function recordPageVisit() {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="rin-visit-path"]');
-  const path = meta?.content?.trim();
-  if (!path) return;
+async function sendElementBeacon(el: HTMLElement) {
+  const url = el.dataset.rinBeaconUrl?.trim();
+  if (!url) return;
+  const rawPayload = el.dataset.rinBeaconPayload;
+  const template = el.dataset.rinBeaconTemplate;
+  let body: Record<string, unknown> = { path: window.location.pathname };
+  if (rawPayload) {
+    try {
+      const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object") {
+        body = { path: window.location.pathname, ...parsed };
+      }
+    } catch {
+      return;
+    }
+  }
   try {
-    await fetch("/api/v1/analytics/visit", {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify(body),
+      keepalive: true,
+    });
+    if (!res.ok || !template) return;
+    const data = (await res.json()) as Record<string, unknown>;
+    if (data && typeof data === "object") {
+      applyBeaconTemplate(el, template, data);
+    }
+  } catch {
+    // Keep server-rendered content if beacon endpoint is unavailable.
+  }
+}
+
+async function sendMetaBeacon() {
+  const urlMeta = document.querySelector<HTMLMetaElement>('meta[name="rin-beacon-url"]');
+  const url = urlMeta?.content?.trim();
+  if (!url) return;
+  const payloadMeta = document.querySelector<HTMLMetaElement>('meta[name="rin-beacon-payload"]');
+  let body: Record<string, unknown> = { path: window.location.pathname };
+  if (payloadMeta?.content) {
+    try {
+      const parsed = JSON.parse(payloadMeta.content) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object") {
+        body = { path: window.location.pathname, ...parsed };
+      }
+    } catch {
+      return;
+    }
+  }
+  try {
+    await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
       keepalive: true,
     });
   } catch {
-    // Ignore beacon errors when offline or analytics-insights is disabled.
+    // Ignore beacon errors when offline or endpoint is unavailable.
   }
 }
 
@@ -145,12 +185,12 @@ function installImageFallbacks() {
 function enhance() {
   installImageFallbacks();
   runWhenVisible(document, () => {
-    const entryVisitEls = document.querySelectorAll<HTMLElement>("[data-rin-visit-entry]");
-    for (const el of entryVisitEls) {
-      void recordVisit(el);
+    const beaconEls = document.querySelectorAll<HTMLElement>("[data-rin-beacon-url]");
+    for (const el of beaconEls) {
+      void sendElementBeacon(el);
     }
-    if (entryVisitEls.length === 0) {
-      void recordPageVisit();
+    if (beaconEls.length === 0) {
+      void sendMetaBeacon();
     }
   });
   const marker = document.querySelector<HTMLElement>("[data-rin-prose-enhance]");
