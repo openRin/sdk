@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": false,
-    "types": ["node", "bun"]
+    "types": ["node", "bun", "@cloudflare/workers-types"]
   },
   "include": ["src/**/*.ts"]
 }

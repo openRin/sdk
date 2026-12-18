@@ -3,6 +3,7 @@ import { buildApp, syncAppPlugins } from "./commands/build.ts";
 import { checkI18nCommand } from "./commands/check-i18n.ts";
 import { checkStylesCommand } from "./commands/check-styles.ts";
 import { devApp } from "./commands/dev.ts";
+import { startApp } from "./commands/start.ts";
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
@@ -17,6 +18,9 @@ async function main() {
       break;
     case "dev":
       await devApp(root, { admin: rest.includes("--admin") });
+      break;
+    case "start":
+      await startApp(root, rest);
       break;
     case "deploy":
       await deployCloudflareWorker(root);
@@ -33,7 +37,7 @@ async function main() {
     }
     default:
       console.error(
-        "Usage: openrin <sync|build|dev [--admin]|deploy|check-i18n [--sdk] [--cwd <dir>]|check-styles [--cwd <dir>] [--json]>",
+        "Usage: openrin <sync|build|dev [--admin]|start [--port 3000] [--host 0.0.0.0] [--data-dir ./data] [--build]|deploy|check-i18n [--sdk] [--cwd <dir>]|check-styles [--cwd <dir>] [--json]>",
       );
       process.exit(1);
   }
