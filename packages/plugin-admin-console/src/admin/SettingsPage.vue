@@ -13,11 +13,31 @@ import {
 } from "@openrin/admin-runtime";
 import { AdminFloatingBar, AdminSkeleton, PluginProvenancePopover } from "@openrin/admin-ui";
 import type { AdminSettingsResponse } from "@openrin/contracts";
-import { RinButton, RinCard, RinEmptyState, RinInput, toast } from "@openrin/ui";
+import { RinButton, RinEmptyState, RinInput, toast } from "@openrin/ui";
 import { Search, X } from "lucide-vue-next";
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { groupSettingsSections, resolveSettingsSections } from "./settings-nav.ts";
+import {
+  groupSettingsSections,
+  resolveLastVisibleSectionId,
+  resolveQuerySection,
+  resolveSettingsSections,
+} from "./settings-nav.ts";
+import {
+  clearSearchHighlights,
+  indexSectionElements,
+  type SectionDomSearchEntry,
+  syncSectionHighlights,
+} from "./settings-search.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -31,31 +51,52 @@ const form = reactive(createDefaultSettingsForm());
 const lastSavedSettings = ref<AdminSettingsResponse | null>(null);
 const savedSnapshot = ref("");
 
+const sectionContentRefs = new Map<string, HTMLElement>();
+const domSearchMap = ref<Record<string, SectionDomSearchEntry>>({});
+
 const rawSlots = computed(() => getAdminSlotItems("settings:sections"));
 const resolvedSections = computed(() =>
   resolveSettingsSections(rawSlots.value, locale.value, tryT),
 );
 const isSearching = computed(() => searchQuery.value.trim().length > 0);
-const grouped = computed(() => groupSettingsSections(resolvedSections.value, searchQuery.value));
+const grouped = computed(() =>
+  groupSettingsSections(resolvedSections.value, searchQuery.value, domSearchMap.value),
+);
 const matchingIdSet = computed(() => new Set(grouped.value.matched.map((item) => item.id)));
-
+const lastVisibleSectionId = computed(() =>
+  resolveLastVisibleSectionId(
+    resolvedSections.value,
+    isSearching.value,
+    activeSectionId.value,
+    matchingIdSet.value,
+  ),
+);
 const hasChanges = computed(
   () => Boolean(savedSnapshot.value) && snapshotSettingsForm(form) !== savedSnapshot.value,
 );
 
-function resolveQuerySection(): string {
-  const raw = route.query.section;
-  return typeof raw === "string"
-    ? raw
-    : Array.isArray(raw) && typeof raw[0] === "string"
-      ? raw[0]
-      : "";
+function setSectionContentRef(id: string, el: Element | ComponentPublicInstance | null) {
+  if (el instanceof HTMLElement) sectionContentRefs.set(id, el);
+  else sectionContentRefs.delete(id);
+}
+
+function refreshDomSearchIndex() {
+  const { map, changed } = indexSectionElements(sectionContentRefs, domSearchMap.value);
+  if (changed) domSearchMap.value = map;
+}
+
+function scheduleDomIndexRefresh() {
+  if (loading.value) return;
+  void nextTick().then(() => {
+    refreshDomSearchIndex();
+    syncSectionHighlights(sectionContentRefs, searchQuery.value, matchingIdSet.value);
+  });
 }
 
 function syncActiveSection() {
   const ids = resolvedSections.value.map((s) => s.id);
   if (ids.length === 0) return;
-  const querySection = resolveQuerySection();
+  const querySection = resolveQuerySection(route.query.section);
   if (querySection && ids.includes(querySection)) {
     if (activeSectionId.value !== querySection) {
       activeSectionId.value = querySection;
@@ -69,22 +110,29 @@ function syncActiveSection() {
 }
 
 watch([resolvedSections, () => route.query.section], syncActiveSection, { immediate: true });
+watch(loading, (isLoading) => {
+  if (!isLoading) scheduleDomIndexRefresh();
+});
+watch([locale, resolvedSections], scheduleDomIndexRefresh);
+watch(searchQuery, (next) => {
+  if (!loading.value && next.trim().length > 0) refreshDomSearchIndex();
+});
+watch([searchQuery, grouped], () => {
+  void nextTick().then(() =>
+    syncSectionHighlights(sectionContentRefs, searchQuery.value, matchingIdSet.value),
+  );
+});
 
 function selectSection(id: string) {
   activeSectionId.value = id;
-  if (searchQuery.value) {
-    searchQuery.value = "";
-  }
-  if (resolveQuerySection() !== id) {
+  if (searchQuery.value) searchQuery.value = "";
+  if (resolveQuerySection(route.query.section) !== id) {
     void router.replace({ query: { ...route.query, section: id } });
   }
 }
 
 function isSectionVisible(id: string): boolean {
-  if (isSearching.value) {
-    return matchingIdSet.value.has(id);
-  }
-  return activeSectionId.value === id;
+  return isSearching.value ? matchingIdSet.value.has(id) : activeSectionId.value === id;
 }
 
 function applySettings(s: AdminSettingsResponse) {
@@ -92,6 +140,10 @@ function applySettings(s: AdminSettingsResponse) {
   applySettingsToForm(form, s);
   void nextTick().then(() => {
     savedSnapshot.value = snapshotSettingsForm(form);
+    if (!loading.value) {
+      refreshDomSearchIndex();
+      syncSectionHighlights(sectionContentRefs, searchQuery.value, matchingIdSet.value);
+    }
   });
 }
 
@@ -103,20 +155,23 @@ if (cachedSettings) {
 
 onMounted(async () => {
   void ensureAdminPluginMetaLoaded();
+  scheduleDomIndexRefresh();
   try {
     const s = await coreApi.getAdminSettings();
-    if (!hasChanges.value) {
-      applySettings(s);
-    }
+    if (!hasChanges.value) applySettings(s);
   } finally {
     loading.value = false;
+    scheduleDomIndexRefresh();
   }
 });
 
+onBeforeUnmount(() => {
+  for (const el of sectionContentRefs.values()) clearSearchHighlights(el);
+  sectionContentRefs.clear();
+});
+
 function handleReset() {
-  if (lastSavedSettings.value) {
-    applySettings(lastSavedSettings.value);
-  }
+  if (lastSavedSettings.value) applySettings(lastSavedSettings.value);
 }
 
 async function handleSave() {
@@ -143,53 +198,55 @@ async function handleSave() {
     <form v-else class="admin-settings-form" @submit.prevent="handleSave">
       <div class="settings-layout">
         <aside class="settings-sidebar" :aria-label="t('admin.settings')">
-          <div class="settings-search-wrap">
-            <Search :size="14" class="settings-search-icon" />
-            <RinInput
-              v-model="searchQuery"
-              size="sm"
-              class="settings-search-input"
-              :placeholder="t('adminSettings.searchPlaceholder')"
-            />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="settings-search-clear"
-              :aria-label="t('adminModules.clearSearch')"
-              @click="searchQuery = ''"
-            >
-              <X :size="13" />
-            </button>
-          </div>
-
-          <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
-            <div v-for="group in grouped.groups" :key="group.group" class="settings-nav-group">
-              <span class="settings-nav-group-label">{{ tDynamic(group.titleKey) }}</span>
+          <div class="settings-sidebar-inner">
+            <div class="settings-search-wrap">
+              <Search :size="14" class="settings-search-icon" />
+              <RinInput
+                v-model="searchQuery"
+                size="sm"
+                class="settings-search-input"
+                :placeholder="t('adminSettings.searchPlaceholder')"
+              />
               <button
-                v-for="item in group.items"
+                v-if="searchQuery"
+                type="button"
+                class="settings-search-clear"
+                :aria-label="t('adminModules.clearSearch')"
+                @click="searchQuery = ''"
+              >
+                <X :size="13" />
+              </button>
+            </div>
+
+            <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
+              <div v-for="group in grouped.groups" :key="group.group" class="settings-nav-group">
+                <span class="settings-nav-group-label">{{ tDynamic(group.titleKey) }}</span>
+                <button
+                  v-for="item in group.items"
+                  :key="item.id"
+                  type="button"
+                  class="settings-nav-item"
+                  :data-active="!isSearching && activeSectionId === item.id ? 'true' : undefined"
+                  @click="selectSection(item.id)"
+                >
+                  <span class="settings-nav-item-label">{{ item.title }}</span>
+                </button>
+              </div>
+            </nav>
+
+            <nav v-if="grouped.matched.length > 0" class="settings-mobile-pills">
+              <button
+                v-for="item in grouped.matched"
                 :key="item.id"
                 type="button"
-                class="settings-nav-item"
+                class="settings-mobile-pill"
                 :data-active="!isSearching && activeSectionId === item.id ? 'true' : undefined"
                 @click="selectSection(item.id)"
               >
-                <span class="settings-nav-item-label">{{ item.title }}</span>
+                {{ item.title }}
               </button>
-            </div>
-          </nav>
-
-          <nav v-if="grouped.matched.length > 0" class="settings-mobile-pills">
-            <button
-              v-for="item in grouped.matched"
-              :key="item.id"
-              type="button"
-              class="settings-mobile-pill"
-              :data-active="!isSearching && activeSectionId === item.id ? 'true' : undefined"
-              @click="selectSection(item.id)"
-            >
-              {{ item.title }}
-            </button>
-          </nav>
+            </nav>
+          </div>
         </aside>
 
         <div class="settings-workspace">
@@ -198,21 +255,17 @@ async function handleSave() {
             :key="section.id"
             v-show="isSectionVisible(section.id)"
             class="settings-section-host"
+            :data-has-divider="isSearching && section.id !== lastVisibleSectionId ? 'true' : undefined"
           >
-            <div class="settings-section-content">
+            <div :ref="(el) => setSectionContentRef(section.id, el)" class="settings-section-content">
               <component :is="section.slot.component" :form="form" />
             </div>
             <footer v-if="section.pluginId" class="settings-section-footer">
-              <PluginProvenancePopover
-                :plugin-id="section.pluginId"
-                variant="inline"
-                :size="12"
-                align="end"
-              />
+              <PluginProvenancePopover :plugin-id="section.pluginId" variant="inline" :size="12" align="end" />
             </footer>
           </div>
 
-          <RinCard v-if="isSearching && grouped.matched.length === 0" variant="elevated" padding="md">
+          <div v-if="isSearching && grouped.matched.length === 0" class="settings-search-empty">
             <RinEmptyState
               :icon="Search"
               :title="t('adminSettings.searchEmptyTitle')"
@@ -224,19 +277,13 @@ async function handleSave() {
                 </RinButton>
               </template>
             </RinEmptyState>
-          </RinCard>
+          </div>
         </div>
       </div>
 
       <AdminFloatingBar :open="hasChanges || saving" :label="t('adminSettings.unsavedNotice')">
         <template #actions>
-          <RinButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            :disabled="saving"
-            @click="handleReset"
-          >
+          <RinButton type="button" variant="secondary" size="sm" :disabled="saving" @click="handleReset">
             {{ t("adminSettings.resetChanges") }}
           </RinButton>
           <RinButton type="submit" size="sm" :disabled="saving">

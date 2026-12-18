@@ -1,5 +1,10 @@
 import { type RegisteredAdminSlotItem, resolveAdminPluginMeta } from "@openrin/admin-runtime";
 import type { AdminSettingsGroup } from "@openrin/plugin-kernel/admin";
+import {
+  matchesSearchTerms,
+  parseSearchTerms,
+  type SectionDomSearchMap,
+} from "./settings-search.ts";
 
 export const SETTINGS_GROUP_ORDER: readonly AdminSettingsGroup[] = [
   "general",
@@ -133,12 +138,25 @@ export function resolveSettingsSections(
 export function groupSettingsSections(
   sections: readonly ResolvedSettingsSection[],
   rawQuery: string,
+  domTextMap?: SectionDomSearchMap,
 ): {
   matched: ResolvedSettingsSection[];
   groups: SettingsNavGroup[];
 } {
-  const q = rawQuery.trim().toLowerCase();
-  const matched = q ? sections.filter((s) => s.searchText.includes(q)) : [...sections];
+  const terms = parseSearchTerms(rawQuery);
+  const matched =
+    terms.length > 0
+      ? sections.filter((section) => {
+          const domEntry = domTextMap?.[section.id];
+          if (domEntry && !domEntry.hasContent) {
+            return false;
+          }
+          const haystack = domEntry?.text
+            ? `${section.searchText} ${domEntry.text}`
+            : section.searchText;
+          return matchesSearchTerms(haystack, terms);
+        })
+      : [...sections];
   const groups: SettingsNavGroup[] = [];
   for (const group of SETTINGS_GROUP_ORDER) {
     const items = matched.filter((item) => item.group === group);
@@ -151,4 +169,23 @@ export function groupSettingsSections(
     }
   }
   return { matched, groups };
+}
+
+export function resolveQuerySection(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  return Array.isArray(raw) && typeof raw[0] === "string" ? raw[0] : "";
+}
+
+export function resolveLastVisibleSectionId(
+  sections: readonly ResolvedSettingsSection[],
+  isSearching: boolean,
+  activeSectionId: string,
+  matchedIds: ReadonlySet<string>,
+): string {
+  if (!isSearching) return activeSectionId;
+  for (let i = sections.length - 1; i >= 0; i -= 1) {
+    const candidate = sections[i];
+    if (candidate && matchedIds.has(candidate.id)) return candidate.id;
+  }
+  return "";
 }
