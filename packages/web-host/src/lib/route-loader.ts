@@ -37,21 +37,27 @@ async function fetchRawRouteData(
 
 export type LoadedRoute = Awaited<ReturnType<typeof loadRoute>>;
 
+export interface LoadRouteOptions {
+  preloadedSite?: PublicSiteConfig;
+}
+
 export async function loadRoute(
   url: URL,
   workerEnv: WorkerRenderEnv,
   d1Bookmark?: string,
   ssrHost: SsrPluginHost = getSsrPluginHost(),
+  options?: LoadRouteOptions,
 ) {
   const cacheVer = captureCacheVersion();
-  const warmSite = d1Bookmark ? undefined : (getFreshWarmSite() ?? undefined);
+  const preloadedSite = options?.preloadedSite;
+  const warmSite = preloadedSite || d1Bookmark ? undefined : (getFreshWarmSite() ?? undefined);
   const db =
     d1Bookmark && typeof workerEnv.DB.withSession === "function"
       ? (workerEnv.DB.withSession(d1Bookmark) as unknown as D1Database)
       : workerEnv.DB;
 
-  const baseSite = warmSite ?? (await fetchSiteContextWithConfig(db));
-  if (!warmSite) setWarmSite(baseSite, cacheVer);
+  const baseSite = preloadedSite ?? warmSite ?? (await fetchSiteContextWithConfig(db));
+  if (!preloadedSite && !warmSite) setWarmSite(baseSite, cacheVer);
   const effectiveSite = await resolveEffectiveSite(baseSite, workerEnv, ssrHost);
 
   const ctx = await buildRenderContextFromSite(

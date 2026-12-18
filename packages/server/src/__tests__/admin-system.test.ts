@@ -1,0 +1,123 @@
+import { Database, type SQLQueryBindings } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { FeatureManifest } from "@openrin/contracts";
+import type { RinEnv } from "../env.ts";
+import { createApiApp } from "../index.ts";
+import { sha256Hex } from "../infra/crypto.ts";
+
+function createTestD1(sqlite: Database): D1Database {
+  const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
+    ({
+      bind: (...values: unknown[]) => wrapStmt(query, values),
+      first: async <T = unknown>() =>
+        (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null,
+      run: async () => {
+        sqlite.prepare(query).run(...(bound as SQLQueryBindings[]));
+        return { success: true, results: [], meta: {} };
+      },
+      all: async <T = unknown>() => ({
+        success: true,
+        results: sqlite.prepare(query).all(...(bound as SQLQueryBindings[])) as T[],
+        meta: {},
+      }),
+      raw: async () => [],
+    }) as unknown as D1PreparedStatement;
+
+  return {
+    prepare: (query: string) => wrapStmt(query),
+    dump: async () => new ArrayBuffer(0),
+    batch: async <T = unknown>(stmts: D1PreparedStatement[]) =>
+      Promise.all(stmts.map((s) => s.all<T>())),
+    exec: async (query: string) => {
+      sqlite.exec(query);
+      return { count: 0, duration: 0 };
+    },
+    withSession: () => createTestD1(sqlite),
+  } as unknown as D1Database;
+}
+
+const TEST_MANIFESTS: FeatureManifest[] = [
+  {
+    id: "admin-console",
+    name: "Admin",
+    description: "Admin console",
+    defaultEnabled: true,
+    slots: [],
+    locked: true,
+  },
+  { id: "mcp", name: "MCP", description: "MCP", defaultEnabled: false, slots: [] },
+  { id: "mailbox", name: "Mailbox", description: "Mailbox", defaultEnabled: false, slots: [] },
+  { id: "moments", name: "Moments", description: "Moments", defaultEnabled: false, slots: [] },
+  { id: "comments", name: "Comments", description: "Comments", defaultEnabled: true, slots: [] },
+];
+
+async function setupEnv(): Promise<{ env: RinEnv; authHeader: string }> {
+  const sqlite = new Database(":memory:");
+  const kernelSql = readFileSync(
+    resolve(import.meta.dir, "../../../db/migrations/0000_kernel.sql"),
+    "utf8",
+  );
+  sqlite.exec(kernelSql);
+
+  const pat = "rin_pat_test_admin_modules_token";
+  const patHash = await sha256Hex(pat);
+  sqlite
+    .prepare(
+      "INSERT INTO users (username, display_name, role, status) VALUES ('admin', 'Admin', 'admin', 'active')",
+    )
+    .run();
+  sqlite
+    .prepare(
+      "INSERT INTO api_tokens (user_id, name, token_hash, prefix) VALUES (1, 'test', ?, 'rin_pat_')",
+    )
+    .run(patHash);
+
+  return {
+    env: { DB: createTestD1(sqlite) } as unknown as RinEnv,
+    authHeader: `Bearer ${pat}`,
+  };
+}
+
+describe("PATCH /v1/admin/modules smart cache scope", () => {
+  test("sets X-Rin-Cache-Scope to none for admin-only or no-op toggles and full for public toggles", async () => {
+    const { env, authHeader } = await setupEnv();
+    const api = createApiApp({ featureManifests: TEST_MANIFESTS });
+
+    const patchModules = (modules: Record<string, boolean>) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/modules", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ modules }),
+        }),
+        env,
+      );
+
+    // Admin-only module toggle -> none
+    const enableMcp = await patchModules({ mcp: true });
+    expect(enableMcp.status).toBe(200);
+    expect(enableMcp.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    // Another admin-only module toggle -> none
+    const enableMailbox = await patchModules({ mailbox: true });
+    expect(enableMailbox.status).toBe(200);
+    expect(enableMailbox.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    // No-op toggle on public module already at default state -> none
+    const noopComments = await patchModules({ comments: true });
+    expect(noopComments.status).toBe(200);
+    expect(noopComments.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    // Public-affecting module toggle -> full
+    const enableMoments = await patchModules({ moments: true });
+    expect(enableMoments.status).toBe(200);
+    expect(enableMoments.headers.get("X-Rin-Cache-Scope")).toBe("full");
+
+    // Disabling public-affecting module alongside admin-only toggle -> full
+    const mixedToggle = await patchModules({ mcp: false, comments: false });
+    expect(mixedToggle.status).toBe(200);
+    expect(mixedToggle.headers.get("X-Rin-Cache-Scope")).toBe("full");
+  });
+});

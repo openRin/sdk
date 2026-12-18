@@ -130,6 +130,7 @@ export async function collectSiteSettingsPatch(params: {
   updates: SiteSettingBatchEntry[];
   preserveSecrets: PreserveSecretEntry[];
   touchedSections: AdminSettingsSection[];
+  sectionKeys: Map<string, string[]>;
 }> {
   const { input, env, reqUrl, host } = params;
   const updates: SiteSettingBatchEntry[] = [];
@@ -193,6 +194,7 @@ export async function collectSiteSettingsPatch(params: {
 
   const envRecord = env as unknown as Record<string, unknown>;
   const touchedSections: AdminSettingsSection[] = [];
+  const sectionKeys = new Map<string, string[]>();
   const sectionEntries = Object.entries(input.sections ?? {});
   if (sectionEntries.length > 0) {
     const sectionsList = await collectSettingsSections(host);
@@ -207,16 +209,22 @@ export async function collectSiteSettingsPatch(params: {
       if (!matching || !secInput || typeof secInput !== "object" || Array.isArray(secInput)) {
         throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
       }
+      const keysForSection: string[] = [];
       for (const sec of matching) {
         const prevUpdates = updates.length;
         const prevSecrets = preserveSecrets.length;
         await sec.write({ input: secInput, env: envRecord, reqUrl, updates, preserveSecrets });
+        for (let i = prevUpdates; i < updates.length; i++) keysForSection.push(updates[i]!.key);
+        for (let i = prevSecrets; i < preserveSecrets.length; i++) {
+          keysForSection.push(preserveSecrets[i]!.key);
+        }
         if (updates.length > prevUpdates || preserveSecrets.length > prevSecrets) {
           touchedSections.push(sec);
         }
       }
+      sectionKeys.set(secId, keysForSection);
     }
   }
 
-  return { updates, preserveSecrets, touchedSections };
+  return { updates, preserveSecrets, touchedSections, sectionKeys };
 }

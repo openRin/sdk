@@ -206,6 +206,7 @@
 
   video {
     display: block;
+    width: 100%;
     max-width: 100%;
     height: auto;
     border-radius: var(--rin-radius-md);
@@ -232,4 +233,39 @@
     border-radius: 0.25rem;
     padding: 0.0625rem 0.25rem;
   }
+}
+
+/* Baseline styling for unstyled <button> elements inside Markdown prose.
+   Specificity (0,0,1) overrides reset.less `button` by source order while
+   allowing any class selector or inline style to override effortlessly. */
+:where(.rin-prose) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375em;
+  padding: 0.35em 0.8em;
+  border: 1px solid var(--rin-border);
+  border-radius: var(--rin-radius-sm);
+  background: var(--rin-surface-subtle);
+  color: var(--rin-text);
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background-color var(--rin-motion-fast),
+    border-color var(--rin-motion-fast);
+}
+
+:where(.rin-prose) button:where(:hover) {
+  background: var(--rin-surface-muted);
+  border-color: color-mix(in srgb, var(--rin-text) 20%, var(--rin-border));
+}
+
+:where(.rin-prose) button:where(:focus-visible) {
+  outline: 2px solid var(--rin-accent);
+  outline-offset: 2px;
+}
+
+:where(.rin-prose) button:where(:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

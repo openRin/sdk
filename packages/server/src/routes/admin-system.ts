@@ -18,7 +18,25 @@ import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
+import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
+
+export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
+  "admin-console",
+  "auth",
+  "modules",
+  "media",
+  "r2-mirror",
+  "ai-summary",
+  "importer",
+  "analytics-insights",
+  "notifications",
+  "oauth-github",
+  "mcp",
+  "mailbox",
+  "db-migrator",
+  "demo-mode",
+]);
 
 export function createAdminSystemRoutes(
   _themes: readonly ThemeMetadata[] = [],
@@ -56,6 +74,16 @@ export function createAdminSystemRoutes(
         }
       }
 
+      const prevRow = await rawDb
+        .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+        .bind(SETTING_KEYS.MODULES_STATES)
+        .first<{ value_json?: string }>();
+      const prevResolved = resolveBundledModuleStates(
+        safeJsonParse<Record<string, boolean>>(prevRow?.value_json, {}),
+        moduleManifests,
+        lockedIds,
+      );
+
       const nowIso = new Date().toISOString();
       const forcedPatch: Record<string, boolean> = { ...input.modules };
       for (const id of lockedIds) {
@@ -91,6 +119,12 @@ export function createAdminSystemRoutes(
         }
         await host.reconcile(c.env, c.get("db"));
       }
+      const changedIds = Object.keys(merged).filter((id) => merged[id] !== prevResolved[id]);
+      const cacheScope =
+        changedIds.length === 0 || changedIds.every((id) => ADMIN_ONLY_MODULE_IDS.has(id))
+          ? "none"
+          : "full";
+      setCacheScope(c, cacheScope);
       return c.json({ ok: true, modules: merged, cacheEpoch });
     },
   );

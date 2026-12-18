@@ -276,23 +276,25 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
 };
 
 export const requireAuth: MiddlewareHandler<ServerEnv> = async (c, next) => {
-  if (!c.get("user")) {
-    throw new AppError("UNAUTHORIZED", 401, "auth.required");
-  }
+  if (!c.get("user")) throw new AppError("UNAUTHORIZED", 401, "auth.required");
   return next();
 };
 
-export function requirePermission(permission: Permission): MiddlewareHandler<ServerEnv> {
+export function requireAnyPermission(
+  permissions: readonly Permission[],
+): MiddlewareHandler<ServerEnv> {
   return async (c, next) => {
     const user = c.get("user");
-    if (!user) {
-      throw new AppError("UNAUTHORIZED", 401, "auth.required");
-    }
-    if (!hasPermission(user.role, permission)) {
+    if (!user) throw new AppError("UNAUTHORIZED", 401, "auth.required");
+    if (!permissions.some((permission) => hasPermission(user.role, permission))) {
       throw new AppError("FORBIDDEN", 403, "auth.missingPermission", {
-        params: { permission },
+        params: { permission: permissions.join(" | ") },
       });
     }
     return next();
   };
+}
+
+export function requirePermission(permission: Permission): MiddlewareHandler<ServerEnv> {
+  return requireAnyPermission([permission]);
 }

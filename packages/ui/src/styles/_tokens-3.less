@@ -13,16 +13,29 @@
         position: relative;
         display: inline-block;
         min-width: 100%;
+
+        > .katex-tag,
+        > .tag {
+          position: static;
+          display: inline-block;
+          margin-left: 0.75em;
+          padding-left: 0.25em;
+          vertical-align: baseline;
+        }
       }
     }
-  }
 
-  @media (max-width: 640px) {
-    .katex-display .tag,
-    .katex-display .eqn-num {
+    .tag {
       position: static;
       display: inline-block;
-      margin-left: 0.75rem;
+      margin-left: 0.75em;
+      padding-left: 0.25em;
+      vertical-align: baseline;
+    }
+
+    .eqn-num {
+      position: static;
+      display: inline-block;
     }
   }
 

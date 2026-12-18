@@ -42,6 +42,8 @@ function createTestD1(sqlite: Database): D1Database {
 async function setupD1OnlyEnv(): Promise<{
   env: RinEnv;
   authHeader: string;
+  authorAuthHeader: string;
+  memberAuthHeader: string;
 }> {
   const sqlite = new Database(":memory:");
   const kernelSql = readFileSync(
@@ -50,21 +52,33 @@ async function setupD1OnlyEnv(): Promise<{
   );
   sqlite.exec(kernelSql);
 
-  const pat = "rin_pat_test_asset_upload_token";
-  const patHash = await sha256Hex(pat);
+  const adminPat = "rin_pat_test_asset_upload_token";
+  const authorPat = "rin_pat_test_asset_upload_author";
+  const memberPat = "rin_pat_test_asset_upload_member";
+  const [adminHash, authorHash, memberHash] = await Promise.all([
+    sha256Hex(adminPat),
+    sha256Hex(authorPat),
+    sha256Hex(memberPat),
+  ]);
   sqlite
     .prepare(
-      "INSERT INTO users (username, display_name, role, status) VALUES ('admin', 'Admin', 'admin', 'active')",
+      "INSERT INTO users (username, display_name, role, status) VALUES ('admin', 'Admin', 'admin', 'active'), ('author', 'Author', 'author', 'active'), ('member', 'Member', 'member', 'active')",
     )
     .run();
-  sqlite
-    .prepare(
-      "INSERT INTO api_tokens (user_id, name, token_hash, prefix) VALUES (1, 'test', ?, 'rin_pat_')",
-    )
-    .run(patHash);
+  const insertToken = sqlite.prepare(
+    "INSERT INTO api_tokens (user_id, name, token_hash, prefix) VALUES (?, 'test', ?, 'rin_pat_')",
+  );
+  insertToken.run(1, adminHash);
+  insertToken.run(2, authorHash);
+  insertToken.run(3, memberHash);
 
   const env = { DB: createTestD1(sqlite) } as unknown as RinEnv;
-  return { env, authHeader: `Bearer ${pat}` };
+  return {
+    env,
+    authHeader: `Bearer ${adminPat}`,
+    authorAuthHeader: `Bearer ${authorPat}`,
+    memberAuthHeader: `Bearer ${memberPat}`,
+  };
 }
 
 // Valid 1x1 transparent PNG
@@ -201,5 +215,68 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     expect(resolveSettingsCacheScope({ sections: { ai: { model: "x" }, storage: {} } })).toBe(
       "none",
     );
+  });
+
+  test("rejects member role with 403 and allows author/admin roles on POST /v1/admin/assets/upload", async () => {
+    const { env, authHeader, authorAuthHeader, memberAuthHeader } = await setupD1OnlyEnv();
+    const api = createApiApp({ declaredBindings: ["db", "queue"] });
+
+    const uploadWith = (header: string) => {
+      const form = new FormData();
+      form.append("file", new File([TINY_PNG], "avatar.png", { type: "image/png" }));
+      return api.fetch(
+        new Request("https://example.test/v1/admin/assets/upload", {
+          method: "POST",
+          headers: { Authorization: header },
+          body: form,
+        }),
+        env,
+      );
+    };
+
+    const memberRes = await uploadWith(memberAuthHeader);
+    expect(memberRes.status).toBe(403);
+
+    const authorRes = await uploadWith(authorAuthHeader);
+    expect(authorRes.status).toBe(200);
+
+    const adminRes = await uploadWith(authHeader);
+    expect(adminRes.status).toBe(200);
+  });
+
+  test("PATCH /v1/admin/settings diffs stored values so unchanged site-wide fields yield cache scope none", async () => {
+    const { env, authHeader } = await setupD1OnlyEnv();
+    const api = createApiApp();
+
+    const patchSettings = (payload: Record<string, unknown>) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/settings", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        env,
+      );
+
+    // Initial write for brand-new siteName key triggers full scope
+    const first = await patchSettings({ siteName: "My Blog" });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("X-Rin-Cache-Scope")).toBe("full");
+
+    // Re-submitting unchanged siteName while updating corsOrigins triggers none
+    const unchangedWithCors = await patchSettings({
+      siteName: "My Blog",
+      corsOrigins: ["https://admin.example.test"],
+    });
+    expect(unchangedWithCors.status).toBe(200);
+    expect(unchangedWithCors.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    // Changing siteName triggers full
+    const renamed = await patchSettings({
+      siteName: "Renamed Blog",
+      corsOrigins: ["https://admin.example.test"],
+    });
+    expect(renamed.status).toBe(200);
+    expect(renamed.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
 });

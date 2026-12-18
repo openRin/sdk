@@ -23,6 +23,7 @@ import { requirePermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
 import { normalizeHttpUrl } from "../storage/headers.ts";
+import { buildChangedSettingsInput } from "./admin-settings-diff.ts";
 import {
   buildAdminSettingsResponse,
   collectSettingsSections,
@@ -131,20 +132,40 @@ export function createAdminSettingsRoutes(
       const input = c.req.valid<InferOutput<typeof UpdateSiteSettingsSchema>>("json");
       const envRecord = c.env as unknown as Record<string, unknown>;
 
-      const { updates, preserveSecrets, touchedSections } = await collectSiteSettingsPatch({
-        input,
-        env: c.env,
-        reqUrl: c.req.url,
-        host,
-      });
+      const { updates, preserveSecrets, touchedSections, sectionKeys } =
+        await collectSiteSettingsPatch({
+          input,
+          env: c.env,
+          reqUrl: c.req.url,
+          host,
+        });
+
+      const keysToRead = new Set<string>();
+      for (const entry of updates) keysToRead.add(entry.key);
+      for (const entry of preserveSecrets) keysToRead.add(entry.key);
+      if (input.sections?.storage !== undefined) {
+        keysToRead.add(SETTING_KEYS.STORAGE_S3);
+      }
+
+      const prevByKey = new Map<string, string>();
+      if (keysToRead.size > 0) {
+        const keyList = [...keysToRead];
+        const placeholders = keyList.map(() => "?").join(", ");
+        const res = await rawDb
+          .prepare(`SELECT key, value_json FROM site_settings WHERE key IN (${placeholders})`)
+          .bind(...keyList)
+          .all<{ key: string; value_json: string }>();
+        for (const row of res.results ?? []) {
+          prevByKey.set(row.key, row.value_json);
+        }
+      }
 
       let prevAccessHost: string | undefined;
       if (input.sections?.storage !== undefined) {
-        const prevRow = await rawDb
-          .prepare("SELECT value_json FROM site_settings WHERE key = ?")
-          .bind(SETTING_KEYS.STORAGE_S3)
-          .first<{ value_json: string }>();
-        const prevCfg = safeJsonParse<StoredStorageConfig>(prevRow?.value_json, DEFAULT_STORAGE_S3);
+        const prevCfg = safeJsonParse<StoredStorageConfig>(
+          prevByKey.get(SETTING_KEYS.STORAGE_S3),
+          DEFAULT_STORAGE_S3,
+        );
         prevAccessHost = normalizeHttpUrl(prevCfg.s3AccessHost ?? "");
       }
 
@@ -221,7 +242,14 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      setCacheScope(c, resolveSettingsCacheScope(input));
+      const changedInput = buildChangedSettingsInput({
+        input,
+        updates,
+        preserveSecrets,
+        sectionKeys,
+        prevByKey,
+      });
+      setCacheScope(c, resolveSettingsCacheScope(changedInput));
       return c.json({
         ok: true,
         cacheEpoch,

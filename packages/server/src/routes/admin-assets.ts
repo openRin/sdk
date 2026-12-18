@@ -8,7 +8,7 @@ import { AppError } from "../infra/errors.ts";
 import { DEFAULT_STORAGE_S3, type StoredStorageConfig } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { sniffImageMimeFromBytes } from "../media/image-mime.ts";
-import { requireAuth } from "../middleware/auth.ts";
+import { requireAnyPermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
 import { putStorageObject } from "../storage/operations.ts";
 
@@ -98,7 +98,7 @@ async function validateAndNormalizeAsset(
 export function createAdminAssetsRoutes(): Router<ServerEnv> {
   const app = new Router<ServerEnv>();
 
-  app.post("/upload", requireAuth, async (c) => {
+  app.post("/upload", requireAnyPermission(["site:manage", "media:upload"]), async (c) => {
     let formData: FormData;
     try {
       formData = await c.req.raw.formData();

@@ -1,3 +1,4 @@
+import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import { renderHtmlDocument } from "@openrin/jsx";
 import type { RinEnv } from "@openrin/server";
 import { applyPublicPageHeaders } from "../lib/render-context.ts";
@@ -24,10 +25,15 @@ function readD1BookmarkCookie(request: Request): string | undefined {
   return undefined;
 }
 
+export interface SsrRequestOptions {
+  preloadedSite?: PublicSiteConfig;
+}
+
 export async function handleSsrRequest(
   request: Request,
   env: RinEnv,
   _ctx?: ExecutionContext,
+  options?: SsrRequestOptions,
 ): Promise<Response> {
   if (!env?.DB) {
     return new Response("Service Unavailable: No D1 database binding configured.", {
@@ -42,7 +48,7 @@ export async function handleSsrRequest(
   const bookmark = readD1BookmarkCookie(request);
   let route: Awaited<ReturnType<typeof loadRoute>>;
   try {
-    route = await loadRoute(url, env, bookmark);
+    route = await loadRoute(url, env, bookmark, undefined, options);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/no such table/i.test(msg) && env.RIN_DISABLE_EMBEDDED_ADMIN !== "true") {
