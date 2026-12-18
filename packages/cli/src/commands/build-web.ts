@@ -103,7 +103,10 @@ const ADMIN_ASSET_HEADERS = [
   "/admin/assets/*",
   "  Cache-Control: public, max-age=31536000, immutable",
   "",
-  "/admin/*",
+  "/admin/",
+  "  Cache-Control: no-cache, must-revalidate",
+  "",
+  "/admin/index.html",
   "  Cache-Control: no-cache, must-revalidate",
   "",
 ].join("\n");

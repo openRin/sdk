@@ -185,7 +185,11 @@ export default {
       expect(clientHeaders).toContain(
         "/admin/assets/*\n  Cache-Control: public, max-age=31536000, immutable",
       );
-      expect(clientHeaders).toContain("/admin/*\n  Cache-Control: no-cache, must-revalidate");
+      expect(clientHeaders).toContain("/admin/\n  Cache-Control: no-cache, must-revalidate");
+      expect(clientHeaders).toContain(
+        "/admin/index.html\n  Cache-Control: no-cache, must-revalidate",
+      );
+      expect(clientHeaders).not.toContain("/admin/*");
 
       const serverFiles = collectFiles(resolve(ws, ".rin/dist/web/server")).filter((f) =>
         f.endsWith(".js"),
@@ -243,6 +247,7 @@ export default {
       expect(clientHeaders).toContain(
         "/fonts/*\n  Cache-Control: public, max-age=31536000, immutable",
       );
+      expect(clientHeaders).not.toContain("/admin/");
       expect(clientHeaders).not.toContain("/admin/*");
     } finally {
       rmSync(ws, { recursive: true, force: true });
