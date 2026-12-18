@@ -153,6 +153,25 @@ export interface MarkdownPluginHooks {
   afterRender?: ReadonlyArray<(html: string, markdown: string) => string>;
 }
 
+let rawMarkedInstance: Marked | null = null;
+function getRawMarked(): Marked {
+  if (!rawMarkedInstance) {
+    rawMarkedInstance = new Marked({
+      gfm: true,
+      breaks: true,
+    });
+  }
+  return rawMarkedInstance;
+}
+
+export function renderMarkdownRaw(markdown: string): string {
+  const source = markdown || "";
+  if (!source.trim()) {
+    return "";
+  }
+  return getRawMarked().parse(source, { async: false }) as string;
+}
+
 export async function renderMarkdownEdgeFallback(
   markdown: string,
   hooks?: MarkdownPluginHooks,

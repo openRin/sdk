@@ -14,7 +14,7 @@ import {
   SETTING_KEYS,
   type SiteSettingBatchEntry,
 } from "@openrin/core";
-import { renderMarkdownEdgeFallback } from "@openrin/markdown/edge";
+import { renderMarkdownRaw } from "@openrin/markdown/edge";
 import type { AdminSettingsSection, PreserveSecretEntry } from "@openrin/plugin-kernel/server";
 import { resolveThemeSettings } from "@openrin/theme-sdk";
 import { resolveR2Bucket, resolveWorkersAi } from "../bindings/cf-bindings.ts";
@@ -29,6 +29,19 @@ import {
 } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { hashBuiltinNavSignature, normalizeNavigationConfig } from "./admin-settings-nav.ts";
+
+const RAW_HTML_TAG_RE =
+  /<\s*(?:!doctype|html|div|section|footer|nav|header|main|article|aside|p|span|a|img|svg|style|script|link|iframe|ul|ol|li|table|br|hr)\b/i;
+
+export function renderSiteFooterHtml(footerMd: string): string {
+  if (!footerMd.trim()) {
+    return "";
+  }
+  if (RAW_HTML_TAG_RE.test(footerMd)) {
+    return footerMd;
+  }
+  return renderMarkdownRaw(footerMd);
+}
 
 export interface RawSettingRow {
   key: string;
@@ -151,9 +164,7 @@ export async function collectSiteSettingsPatch(params: {
   }
   if (input.siteFooter !== undefined) {
     const footerMd = input.siteFooter;
-    const footerHtml = footerMd.trim()
-      ? (await renderMarkdownEdgeFallback(footerMd)).renderedHtml
-      : "";
+    const footerHtml = renderSiteFooterHtml(footerMd);
     updates.push({
       key: SETTING_KEYS.SITE_FOOTER,
       value: { footerMd, footerHtml },

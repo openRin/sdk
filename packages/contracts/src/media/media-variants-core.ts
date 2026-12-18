@@ -155,7 +155,12 @@ export function isTransformableBlobUrl(url: string): boolean {
   const [pathPart, queryPart = ""] = trimmed.split("?");
   if (!pathPart) return false;
   const lowerPath = pathPart.toLowerCase();
-  if (lowerPath.endsWith(".svg") || lowerPath.includes("/_variants/")) {
+  if (
+    lowerPath.endsWith(".svg") ||
+    lowerPath.endsWith(".ico") ||
+    lowerPath.includes("/_variants/") ||
+    lowerPath.includes("/_site/")
+  ) {
     return false;
   }
   if (queryPart) {

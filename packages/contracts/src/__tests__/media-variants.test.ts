@@ -44,7 +44,10 @@ describe("media-variants helpers", () => {
     expect(isTransformableBlobUrl("https://cdn.example.com/blob/uploads/test.webp")).toBe(true);
     expect(isTransformableBlobUrl("/blob/uploads/anim.gif")).toBe(true);
     expect(isTransformableBlobUrl("/blob/uploads/icon.svg")).toBe(false);
+    expect(isTransformableBlobUrl("/blob/uploads/favicon.ico")).toBe(false);
     expect(isTransformableBlobUrl("/blob/_variants/uploads/test.png/sm.webp")).toBe(false);
+    expect(isTransformableBlobUrl("/blob/_site/avatar.webp")).toBe(false);
+    expect(isTransformableBlobUrl("https://cdn.example.com/blob/_site/favicon.png")).toBe(false);
     expect(isTransformableBlobUrl("/blob/uploads/test.png?w=320")).toBe(false);
     expect(isTransformableBlobUrl("https://external.example.com/img.png")).toBe(false);
   });
