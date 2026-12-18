@@ -1,6 +1,6 @@
 import { resolveImagesBinding } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
-import { buildSafeBlobHeaders } from "../storage/index.ts";
+import { buildSafeBlobHeaders } from "../storage/headers.ts";
 
 export type ImageFitMode = "scale-down" | "contain" | "cover" | "crop" | "pad";
 export type ImageOutputMime =

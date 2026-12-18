@@ -28,7 +28,7 @@
     ".": "./src/index.ts",
     "./ai-provider": "./src/infra/ai-provider.ts",
     "./auth": "./src/auth/index.ts",
-    "./bindings": "./src/bindings/cf-bindings.ts",
+    "./bindings": "./src/bindings/index.ts",
     "./cache-scope": "./src/middleware/cache-scope.ts",
     "./crypto": "./src/infra/crypto.ts",
     "./errors": "./src/infra/errors.ts",

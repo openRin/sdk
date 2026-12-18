@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { SETTING_KEYS } from "@openrin/core";
 import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
+import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
 import { AppError } from "../infra/errors.ts";
@@ -9,7 +10,7 @@ import { safeJsonParse } from "../infra/utils.ts";
 import { sniffImageMimeFromBytes } from "../media/image-mime.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
-import { putStorageObject, resolveR2Bucket } from "../storage/index.ts";
+import { putStorageObject } from "../storage/operations.ts";
 
 const MAX_EXTERNAL_ASSET_BYTES = 2 * 1024 * 1024;
 const MAX_D1_ASSET_BYTES = 512 * 1024;

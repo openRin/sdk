@@ -158,16 +158,29 @@ export async function writeGeneratedPluginFiles(
     }
   });
   ssrLines.push("");
+  if (themeEntries.length > 0) {
+    ssrLines.push("function resolveThemeEntry(mod: object): RinTheme {");
+    ssrLines.push('  return (Reflect.get(mod, "default") ?? mod) as RinTheme;');
+    ssrLines.push("}");
+    ssrLines.push("");
+    ssrLines.push(
+      "function resolveThemeMeta(mod: object, preferMetaExport = false): ThemeMetadata {",
+    );
+    ssrLines.push('  const candidate = preferMetaExport ? Reflect.get(mod, "meta") : undefined;');
+    ssrLines.push('  const source = candidate && typeof candidate === "object" ? candidate : mod;');
+    ssrLines.push(
+      '  return (Reflect.get(source, "themeMeta") ?? Reflect.get(source, "default") ?? source) as ThemeMetadata;',
+    );
+    ssrLines.push("}");
+    ssrLines.push("");
+  }
   ssrLines.push("export interface BundledSsrPluginEntry extends ReconcilePluginEntry {");
   ssrLines.push("  readonly load: () => Promise<SsrPluginDefinition>;");
   ssrLines.push("}");
   ssrLines.push("");
   ssrLines.push(
     `export const BUNDLED_THEMES: readonly RinTheme[] = [${themeEntries
-      .map(
-        (_, idx) =>
-          `(((themeEntry${idx} as { default?: RinTheme }).default ?? (themeEntry${idx} as unknown as RinTheme)))`,
-      )
+      .map((_, idx) => `resolveThemeEntry(themeEntry${idx})`)
       .join(", ")}];`,
   );
   ssrLines.push(
@@ -175,14 +188,14 @@ export async function writeGeneratedPluginFiles(
       ? "export const BUNDLED_THEME_METADATA_LIST: readonly ThemeMetadata[] = [];"
       : `export const BUNDLED_THEME_METADATA_LIST: readonly ThemeMetadata[] = [${themeEntries
           .map((item, idx) => {
-            const metaVar =
+            const resolvedMetaExpr =
               item.metaImport !== item.entryImport
-                ? `themeMeta${idx}`
-                : `(themeEntry${idx} as { meta?: ThemeMetadata }).meta ?? themeEntry${idx}`;
+                ? `resolveThemeMeta(themeMeta${idx})`
+                : `resolveThemeMeta(themeEntry${idx}, true)`;
             const versionOverride = item.manifest.version
               ? ` version: ${JSON.stringify(item.manifest.version)},`
               : "";
-            return `((meta) => ({ ...meta, id: ${JSON.stringify(item.manifest.id)},${versionOverride} ...(meta.i18n || ${JSON.stringify(item.manifest.i18n ?? null)} ? { i18n: { ...(${JSON.stringify(item.manifest.i18n ?? {})}), ...(meta.i18n ?? {}) } } : {}) }))(((${metaVar}) as { themeMeta?: ThemeMetadata; default?: ThemeMetadata }).themeMeta ?? ((${metaVar}) as { default?: ThemeMetadata }).default ?? (${metaVar} as ThemeMetadata))`;
+            return `((meta) => ({ ...meta, id: ${JSON.stringify(item.manifest.id)},${versionOverride} ...(meta.i18n || ${JSON.stringify(item.manifest.i18n ?? null)} ? { i18n: { ...(${JSON.stringify(item.manifest.i18n ?? {})}), ...(meta.i18n ?? {}) } } : {}) }))(${resolvedMetaExpr})`;
           })
           .join(", ")}];`,
   );

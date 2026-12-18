@@ -22,7 +22,7 @@ import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
-import { normalizeHttpUrl } from "../storage/index.ts";
+import { normalizeHttpUrl } from "../storage/headers.ts";
 import {
   buildAdminSettingsResponse,
   collectSettingsSections,

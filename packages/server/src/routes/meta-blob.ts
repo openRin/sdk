@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { buildR2CacheControl, normalizeR2CacheConfig } from "@openrin/contracts";
 import { getReadSession, SETTING_KEYS } from "@openrin/core";
+import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { getIsolateCache, invalidateIsolateCache } from "../infra/isolate-cache.ts";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
@@ -10,12 +11,8 @@ import {
   sniffBlobBodyMime,
   sniffImageMimeFromBytes,
 } from "../media/image-mime.ts";
-import {
-  buildSafeBlobHeaders,
-  DEFAULT_MEDIA_CACHE_CONTROL,
-  fetchS3Object,
-  resolveR2Bucket,
-} from "../storage/index.ts";
+import { buildSafeBlobHeaders, DEFAULT_MEDIA_CACHE_CONTROL } from "../storage/headers.ts";
+import { fetchS3Object } from "../storage/s3-signing.ts";
 
 const META_SETTING_TTL_MS = 30_000;
 export const FAVICON_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=86400";

@@ -1,10 +1,10 @@
 import { buildVariantStorageKey, getFallbackPresetsForWidth } from "@openrin/contracts";
-import { resolveImagesBinding } from "../bindings/cf-bindings.ts";
+import { resolveImagesBinding, resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { Router, type RouterContext } from "../host/router.ts";
 import { serverTimingMiddleware } from "../infra/timing.ts";
 import { maybeTransformImageResponse } from "../media/image-transform.ts";
-import { DEFAULT_MEDIA_CACHE_CONTROL, resolveR2Bucket } from "../storage/index.ts";
+import { DEFAULT_MEDIA_CACHE_CONTROL } from "../storage/headers.ts";
 import {
   decodeBlobKey,
   FAVICON_CACHE_CONTROL,

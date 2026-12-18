@@ -215,7 +215,7 @@ export function createHostServices(
           : body instanceof Uint8Array
             ? body
             : new Uint8Array(body);
-      const { putStorageObject } = await import("../storage/index.ts");
+      const { putStorageObject } = await import("../storage/operations.ts");
       await putStorageObject(state.env, s3, key, bytes, contentType);
     },
     async deleteObject(key) {
@@ -225,7 +225,7 @@ export function createHostServices(
         DEFAULT_STORAGE_S3,
       );
       if (!state.env) throw new Error("ServerEnv unavailable for storage delete");
-      const { deleteStorageObject } = await import("../storage/index.ts");
+      const { deleteStorageObject } = await import("../storage/operations.ts");
       await deleteStorageObject(state.env, s3, key);
     },
   };
