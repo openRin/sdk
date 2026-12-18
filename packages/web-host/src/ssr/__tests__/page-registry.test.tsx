@@ -1,7 +1,7 @@
 /** @jsxImportSource @openrin/jsx */
 import { describe, expect, test } from "bun:test";
 import { renderHtmlDocument } from "@openrin/jsx";
-import { defineSsrPlugin } from "@openrin/plugin-kernel/ssr";
+import { defineSsrPlugin, type SsrPageRenderContext } from "@openrin/plugin-kernel/ssr";
 import { defineTheme, PageSlotFrame } from "@openrin/theme-sdk";
 import type { LoadedRoute } from "../../lib/route-loader.ts";
 import { SsrPluginHost } from "../../lib/ssr-kernel.ts";
@@ -80,7 +80,7 @@ describe("Universal SSR slots in page-registry", () => {
           mode: "home",
           match: () => ({}),
           load: async () => ({ data: {} }),
-          render: ({ theme: t, site, render, slots }) => {
+          render: ({ theme: t, site, render, slots }: SsrPageRenderContext) => {
             const Layout = (t as unknown as typeof theme).Layout;
             return (
               <Layout site={site as never} render={render as never}>
