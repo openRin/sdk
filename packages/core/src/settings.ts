@@ -2,6 +2,7 @@ import {
   type FeatureId,
   type I18nSettings,
   type PublicSiteConfig,
+  type SiteNavItemConfig,
   SUPPORTED_LOCALES,
   type SupportedLocale,
   type ThemeSettingValues,
@@ -16,6 +17,7 @@ export const SETTING_KEYS = {
   SITE_FAVICON: "site.favicon",
   SITE_FOOTER: "site.footer",
   SITE_PAGE_SIZE: "site.page_size",
+  SITE_NAVIGATION: "site.navigation",
   THEME_ACTIVE: "theme.active",
   THEME_SETTINGS_PREFIX: "theme.settings.",
   I18N_CONFIG: "i18n.config",
@@ -54,7 +56,6 @@ export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   cacheEpoch: 1,
   pageSize: 10,
   turnstileSiteKey: "",
-  navPages: [],
 };
 
 function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
@@ -136,6 +137,11 @@ export function parseSiteSettingsRows(
     {},
   );
   const footerHtml = typeof siteFooterRaw.footerHtml === "string" ? siteFooterRaw.footerHtml : "";
+  const navigationRaw = safeJsonParse<SiteNavItemConfig[] | null | undefined>(
+    map.get(SETTING_KEYS.SITE_NAVIGATION),
+    undefined,
+  );
+  const navigation = Array.isArray(navigationRaw) ? navigationRaw : undefined;
 
   return {
     initialized: Boolean(initialized),
@@ -158,5 +164,6 @@ export function parseSiteSettingsRows(
     cacheEpoch: Number.isFinite(cacheEpochRaw) && cacheEpochRaw > 0 ? cacheEpochRaw : 1,
     pageSize: Number.isFinite(pageSizeRaw) && pageSizeRaw > 0 ? pageSizeRaw : 10,
     turnstileSiteKey,
+    ...(navigation !== undefined ? { navigation } : {}),
   };
 }

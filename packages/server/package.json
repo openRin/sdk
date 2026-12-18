@@ -1,6 +1,6 @@
 {
   "name": "@openrin/server",
-  "version": "1.0.1-alpha20",
+  "version": "1.0.1-alpha21",
   "description": "Empty-shell Cloudflare Workers API/runtime kernel for Rin apps and plugins.",
   "license": "MIT",
   "repository": {
@@ -27,7 +27,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-provider": "./src/infra/ai-provider.ts",
-    "./auth": "./src/middleware/auth.ts",
+    "./auth": "./src/auth/index.ts",
     "./bindings": "./src/bindings/cf-bindings.ts",
     "./cache-scope": "./src/middleware/cache-scope.ts",
     "./crypto": "./src/infra/crypto.ts",

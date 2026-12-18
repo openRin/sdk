@@ -1,10 +1,10 @@
 # GitHub OAuth
 
-`@openrin/plugin-oauth-github`（插件 ID：`oauth-github`）为 OpenRin 应用提供 GitHub OAuth 第三方登录、自动创建或关联 `member` 账号以及管理后台 OAuth 配置区块。
+`@openrin/plugin-oauth-github`（插件 ID：`oauth-github`）是一个轻量级的 OAuth 提供商插件，通过 `auth.registerOAuthProvider(...)` 向 `@openrin/plugin-auth` 的通用 OAuth2 引擎注册 GitHub 登录，并在管理后台设置页提供 GitHub OAuth 配置卡片。
 
 ## 用途与启用时机
 
-- **何时启用**：需要让访客或协作者通过 GitHub 账号一键登录评论、互动或访问后台时启用。
+- **何时启用**：需要让访客或协作者通过 GitHub 账号一键登录、绑定账号或访问后台时启用。
 - **锁定状态**：可选插件（`"locked": false`，`"defaultEnabled": true`），可在后台模块页随时开关，也可在 `rin.config.ts` 中移除。
 
 ## 清单与能力
@@ -14,21 +14,24 @@
 | **Plugin ID** | `oauth-github` |
 | **Package** | `@openrin/plugin-oauth-github` |
 | **目标入口** | `server`: `./src/server.ts`，`admin`: `./src/admin.ts` |
-| **声明路由（`serverCapabilities.routes`）** | `/v1/auth/oauth` |
+| **声明服务（`serverCapabilities.services`）** | `auth`（由 AOT 分发器在 `/v1/auth/*` 路由下自动激活） |
 | **订阅事件（`serverCapabilities.events`）** | `admin:settings-sections` |
-| **注入依赖（`inject`）** | `router` |
+| **注入依赖（`inject`）** | `auth` |
 
-### 服务端 API 路由（`/v1/auth/oauth`）
+### 服务端 API 路由（由 `@openrin/plugin-auth` 统一提供）
+
+`oauth-github` 通过 `auth.registerOAuthProvider({ id: "github", ... })` 注册后，所有 HTTP 路由均由 `@openrin/plugin-auth` 的通用 OAuth2 引擎接管：
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
-| `GET /v1/auth/oauth/providers` | 读取缓存（30 秒 TTL）的 GitHub OAuth 配置；当 `enabled && clientId && clientSecret` 时返回 `{ providers: [{ id: "github", name: "GitHub" }] }` |
-| `GET /v1/auth/oauth/github?redirect=/path` | 生成防 CSRF `state` 并写入 10 分钟 HttpOnly Cookie（`rin_oauth_state`、`rin_oauth_redirect`，拒绝非站内相对路径跳转），重定向到 GitHub 授权页，回调地址为 `${origin}/api/v1/auth/oauth/github/callback` |
-| `GET /v1/auth/oauth/github/callback` | 校验 `state`、换取 GitHub 用户资料：若 `oauth_accounts` 已存在则校验用户状态并签发 14 天 `rin_session` Cookie；否则在单次 `db.batch` 中自动创建 `role: "member"` 用户（用户名冲突自动附加随机后缀）、绑定 `oauth_accounts` 并登录，最后 302 回到原跳转路径 |
+| `GET /v1/auth/methods` | 启用并配置完成后自动包含 `{ id: "github", kind: "oauth", label: "GitHub", startUrl: "/api/v1/auth/oauth/github", linkUrl: "/api/v1/auth/oauth/github?intent=link", supportsLink: true }` |
+| `GET /v1/auth/oauth/providers` | 返回所有已启用的 OAuth 提供商列表 `{ providers: [{ id: "github", name: "GitHub" }, ...] }` |
+| `GET /v1/auth/oauth/github?redirect=/path` | 生成防 CSRF `state` Cookie 并重定向到 GitHub 授权页（支持 `?intent=link` 绑定当前已登录账号） |
+| `GET /v1/auth/oauth/github/callback` | 校验 `state`、调用 `GitHubOAuthProvider` 换取用户信息、执行登录/自动创建 `member` 账号或绑定流程、签发 `rin_session` Cookie、触发 `auth:after-login` 并安全重定向 |
 
 ### 站点设置段（`admin:settings-sections`）
 
-- **Section ID**：`oauth`
+- **Section ID**：`oauth`（与其它同属 `oauth` 分段的提供商插件浅合并，互不覆盖）
 - **存储键**：`SETTING_KEYS.OAUTH_GITHUB`（`oauth.github`，非公开）
 - **配置结构**：`{ enabled: boolean, clientId: string, clientSecret: string }`
 - **安全特性**：前端读取时仅返回 `hasClientSecret: boolean`；保存时留空 `clientSecret` 自动保留原密钥，并通过 `afterWrite` 回调立即调用 `invalidateOAuthConfigCache(db)` 刷新缓存。
@@ -44,42 +47,29 @@
 
 ## 其他插件如何扩展或集成
 
-### 1. 在前端或自定义登录岛屿中动态检测 OAuth 提供商
+### 1. 在前端或自定义登录岛屿中动态发现登录方式
 
 ```ts
-const res = await fetch("/api/v1/auth/oauth/providers");
-const { providers } = (await res.json()) as {
-  providers: Array<{ id: string; name: string }>;
+const res = await fetch("/api/v1/auth/methods");
+const { methods } = (await res.json()) as {
+  methods: Array<{ id: string; kind: string; label: string; startUrl?: string }>;
 };
 
-const hasGitHub = providers.some((p) => p.id === "github");
-if (hasGitHub) {
+const github = methods.find((m) => m.id === "github");
+if (github?.startUrl) {
   const redirect = encodeURIComponent(window.location.pathname + window.location.search);
-  const loginHref = `/api/v1/auth/oauth/github?redirect=${redirect}`;
+  const loginHref = `${github.startUrl}?redirect=${redirect}`;
   // 渲染指向 loginHref 的登录按钮
 }
 ```
 
-### 2. 参考 `OAuthProvider` 接口实现更多第三方登录插件
+### 2. 按相同模式编写其他 OAuth2/OIDC 提供商插件
 
-`plugin-oauth-github` 在 `src/provider/provider.ts` 定义了标准的 `OAuthProvider` 契约，社区插件可以照此模式实现 Google、OIDC 或 Discord 登录并挂载到 `/v1/auth/oauth/<provider>`：
+直接从 `@openrin/plugin-kernel/server` 导入 `OAuthProvider` 与 `OAuthProfile`：
 
-```ts
-export interface OAuthProfile {
-  providerUserId: string;
-  username: string;
-  displayName: string;
-  email: string | null;
-  avatarUrl: string | null;
-  accessToken: string;
-}
-
-export interface OAuthProvider {
-  readonly id: string;
-  getAuthorizationUrl(redirectUri: string, state: string): string;
-  exchangeCodeForProfile(code: string, redirectUri: string): Promise<OAuthProfile>;
-}
-```
+1. 实现 `OAuthProvider` 接口（`id`、`getAuthorizationUrl`、`exchangeCodeForProfile`）。
+2. 在 `defineServerPlugin` 中注入 `["auth"]` 并调用 `ctx.onDispose(auth.registerOAuthProvider({ ... }))`。
+3. 在 `rin.plugin.json` 的 `serverCapabilities` 中声明 `"services": ["auth"]`，并可按需在 `id: "oauth"` 设置段下追加独立配置卡片。
 
 ## 源码目录结构
 
@@ -88,13 +78,11 @@ packages/plugin-oauth-github/
 ├── package.json
 ├── rin.plugin.json
 └── src/
-    ├── server.ts                       # Server 入口：注册 /v1/auth/oauth 与设置段
+    ├── server.ts                       # 轻量 Server 入口：注册 GitHub OAuth 提供商与设置段
     ├── admin.ts                        # Admin 入口：注册 settings:sections 插槽与文案
     ├── provider/
-    │   ├── provider.ts                 # OAuthProvider / OAuthProfile 接口
-    │   └── github.ts                   # GitHub OAuth API 换取 Token 与用户信息
+    │   └── github.ts                   # GitHub OAuthProvider 实现
     ├── server/
-    │   ├── oauth.ts                    # /providers, /github, /github/callback 路由
     │   ├── oauth-cache.ts              # Isolate 级 30 秒配置缓存与失效辅助
     │   └── settings.ts                 # createJsonSettingsSection("oauth") 配置段
     └── admin/

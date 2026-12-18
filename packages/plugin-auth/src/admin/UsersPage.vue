@@ -30,6 +30,7 @@ const {
   editEmail,
   editAvatarUrl,
   editPassword,
+  editRole,
   savingEdit,
   newUsername,
   newDisplayName,
@@ -37,6 +38,7 @@ const {
   newRole,
   creating,
   roleOptions,
+  getRoleOptionsFor,
   openEditUser,
   handleSaveEdit,
   handleCreateUser,
@@ -98,7 +100,18 @@ const {
             :labels="avatarLabels"
             shape="circle"
           />
-          <RinInput id="edit-pass" v-model="editPassword" type="password" :label="t('adminProfile.newPassword')" />
+          <RinGrid :cols="2" :gap="3">
+            <RinInput id="edit-pass" v-model="editPassword" type="password" :label="t('adminProfile.newPassword')" />
+            <div class="rin-field">
+              <label for="edit-role" class="rin-field-label">{{ t("adminUsers.role") }}</label>
+              <RinSelect
+                id="edit-role"
+                :model-value="editRole"
+                :options="getRoleOptionsFor(editRole)"
+                @update:model-value="editRole = $event as Role"
+              />
+            </div>
+          </RinGrid>
           <RinRow :gap="2" justify="end">
             <RinButton type="button" variant="secondary" size="sm" @click="editDialogOpen = false">
               {{ t("common.cancel") }}
@@ -148,7 +161,7 @@ const {
           <div class="admin-select-inline">
             <RinSelect
               :model-value="u.role"
-              :options="roleOptions"
+              :options="getRoleOptionsFor(u.role)"
               size="sm"
               @update:model-value="handleRoleChange(u, $event as Role)"
             />

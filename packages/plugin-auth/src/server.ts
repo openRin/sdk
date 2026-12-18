@@ -6,11 +6,19 @@ export const authServerPlugin = defineServerPlugin({
   description: "Session authentication, API tokens, users, and initial setup",
   defaultEnabled: true,
   ownedTables: ["users", "oauth_accounts", "sessions", "api_tokens"],
-  inject: { required: ["router"], optional: ["cron"] },
+  inject: { required: ["router", "auth"], optional: ["cron"] },
   apply(ctx) {
     const router = ctx.require("router");
+    const auth = ctx.require("auth");
     ctx.onDispose(
-      router.lazy("/v1/auth", () => import("./server/auth.ts").then((m) => m.createAuthRoutes())),
+      router.lazy("/v1/auth/oauth", () =>
+        import("./server/oauth.ts").then((m) => m.createOAuthRoutes(auth)),
+      ),
+    );
+    ctx.onDispose(
+      router.lazy("/v1/auth", () =>
+        import("./server/auth.ts").then((m) => m.createAuthRoutes(auth)),
+      ),
     );
     ctx.onDispose(
       router.lazy("/v1/tokens", () =>
@@ -18,7 +26,9 @@ export const authServerPlugin = defineServerPlugin({
       ),
     );
     ctx.onDispose(
-      router.lazy("/v1/users", () => import("./server/users.ts").then((m) => m.createUserRoutes())),
+      router.lazy("/v1/users", () =>
+        import("./server/users.ts").then((m) => m.createUserRoutes(auth)),
+      ),
     );
     ctx.onDispose(
       router.lazy("/v1/setup", () =>

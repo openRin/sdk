@@ -24,7 +24,7 @@ import { syncDocumentFavicon } from "./favicon.ts";
 import { apiRequest, CONFIG_TTL_MS, cachedGet, mutateJson } from "./http.ts";
 import { hasLoadedModuleStates, moduleStates, setModuleStates } from "./modules.ts";
 import { adminResourceApi } from "./resource-api.ts";
-import { clearSecretsInObject, mergeSectionRecords } from "./settings-form.ts";
+import { clearSecretsInObject, cloneNavigation, mergeSectionRecords } from "./settings-form.ts";
 
 function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
   patchCache<AdminSettingsResponse>("/api/v1/admin/settings", (prev) => {
@@ -45,6 +45,7 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
       ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
       ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
       ...(input.corsOrigins !== undefined ? { corsOrigins: input.corsOrigins } : {}),
+      ...(input.navigation !== undefined ? { navigation: cloneNavigation(input.navigation) } : {}),
       sections: nextSections,
     };
   });
@@ -59,6 +60,9 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
       ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
       ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
       ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
+      ...(input.navigation !== undefined
+        ? { navigation: cloneNavigation(input.navigation) ?? undefined }
+        : {}),
     },
   }));
 }

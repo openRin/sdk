@@ -198,6 +198,11 @@ export function generateApiDispatchSource(pluginEntries: readonly PluginCodegenE
         insertRoute(root, "/v1/admin/resources", bit);
       } else if (svc === "notifier") {
         insertRoute(root, "/v1/admin/notifications", bit);
+      } else if (svc === "auth") {
+        insertRoute(root, "/v1/auth", bit);
+      } else if (svc === "roles") {
+        root.mask |= bit;
+        for (const cid of closureIds) pushUnique(alwaysActivePluginIds, cid);
       } else if (svc === "cron") {
         for (const cid of closureIds) pushUnique(cronPluginIds, cid);
       } else if (svc === "email") {

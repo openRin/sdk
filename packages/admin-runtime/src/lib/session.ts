@@ -1,10 +1,11 @@
-import type { UserDTO } from "@openrin/contracts";
+import type { Permission, UserDTO } from "@openrin/contracts";
 import { reactive } from "vue";
 import { coreApi } from "./core-api.ts";
 
 export const sessionState = reactive({
   initialized: null as boolean | null,
   user: null as UserDTO | null,
+  permissions: [] as readonly Permission[],
   userChecked: false,
 });
 
@@ -41,11 +42,13 @@ export async function ensureCurrentUser(force = false): Promise<UserDTO | null> 
     .getMe()
     .then((res) => {
       sessionState.user = res.user;
+      sessionState.permissions = res.permissions ?? [];
       sessionState.userChecked = true;
       return res.user;
     })
     .catch(() => {
       sessionState.user = null;
+      sessionState.permissions = [];
       sessionState.userChecked = false;
       return null;
     })
@@ -55,9 +58,32 @@ export async function ensureCurrentUser(force = false): Promise<UserDTO | null> 
   return userInFlight;
 }
 
-export function setSessionUser(user: UserDTO | null): void {
+export function setSessionUser(user: UserDTO | null, permissions?: readonly Permission[]): void {
+  const previousUserId = sessionState.user?.id;
   sessionState.user = user;
-  sessionState.userChecked = user !== null;
+  if (user === null) {
+    sessionState.permissions = [];
+    sessionState.userChecked = false;
+    return;
+  }
+  if (permissions !== undefined) {
+    sessionState.permissions = permissions;
+  } else if (previousUserId !== user.id) {
+    sessionState.permissions = [];
+  }
+  sessionState.userChecked = true;
+}
+
+export function hasAdminPermission(permission: Permission): boolean {
+  if (!sessionState.user) return false;
+  if (sessionState.user.role === "admin") return true;
+  return sessionState.permissions.includes(permission);
+}
+
+export function hasAnyAdminPermission(permissions: readonly Permission[]): boolean {
+  if (!sessionState.user) return false;
+  if (sessionState.user.role === "admin") return true;
+  return permissions.some((permission) => sessionState.permissions.includes(permission));
 }
 
 export function markInitialized(): void {
@@ -66,6 +92,7 @@ export function markInitialized(): void {
 
 export function clearSession(): void {
   sessionState.user = null;
+  sessionState.permissions = [];
   sessionState.userChecked = false;
   setupInFlight = null;
   userInFlight = null;

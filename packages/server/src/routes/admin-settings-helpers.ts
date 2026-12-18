@@ -1,7 +1,9 @@
 import type {
   AdminSettingsResponse,
+  BuiltinNavItemDTO,
   FeatureManifest,
   InferOutput,
+  PublicSiteConfig,
   ThemeMetadata,
   UpdateSiteSettingsSchema,
 } from "@openrin/contracts";
@@ -26,6 +28,7 @@ import {
   validateOriginUrl,
 } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
+import { hashBuiltinNavSignature, normalizeNavigationConfig } from "./admin-settings-nav.ts";
 
 export interface RawSettingRow {
   key: string;
@@ -45,7 +48,9 @@ export function buildAdminSettingsResponse(params: {
   env: RinEnv;
   byKey: ReadonlyMap<string, string>;
   publicRows: ReadonlyArray<{ key: string; valueJson: string }>;
+  site?: PublicSiteConfig;
   sectionsList: readonly AdminSettingsSection[];
+  builtinNavItems?: readonly BuiltinNavItemDTO[];
   themes: readonly ThemeMetadata[];
   moduleManifests: readonly FeatureManifest[];
   staticLockedIds: readonly string[];
@@ -56,18 +61,20 @@ export function buildAdminSettingsResponse(params: {
     byKey,
     publicRows,
     sectionsList,
+    builtinNavItems = [],
     themes,
     moduleManifests,
     staticLockedIds,
     bundleSig,
   } = params;
-  const site = parseSiteSettingsRows(publicRows);
+  const site = params.site ?? parseSiteSettingsRows(publicRows);
   const r2 = resolveR2Bucket(env);
   const workersAi = resolveWorkersAi(env);
   const lockedIds = parseLockedModuleIds(env.RIN_FORCE_PLUGINS, moduleManifests, staticLockedIds);
   const lockSig = [...lockedIds].sort().join(",");
   const secSig = sectionsList.map((s) => s.id).join(",");
-  const etag = `W/"admin-settings-e${site.cacheEpoch}-${r2?.bindingName ?? "none"}-${workersAi?.bindingName ?? "none"}-${bundleSig}-${lockSig}-${secSig}"`;
+  const navSig = hashBuiltinNavSignature(builtinNavItems);
+  const etag = `W/"admin-settings-e${site.cacheEpoch}-${r2?.bindingName ?? "none"}-${workersAi?.bindingName ?? "none"}-${bundleSig}-${lockSig}-${secSig}-${navSig}"`;
 
   const corsOrigins = safeJsonParse<string[]>(byKey.get(SETTING_KEYS.ADMIN_CORS_ORIGINS), []);
   const siteFooter = safeJsonParse<StoredSiteFooter>(
@@ -85,7 +92,8 @@ export function buildAdminSettingsResponse(params: {
   const envRecord = env as unknown as Record<string, unknown>;
   const sections: Record<string, Record<string, unknown>> = {};
   for (const sec of sectionsList) {
-    sections[sec.id] = sec.read({ byKey, env: envRecord });
+    const val = sec.read({ byKey, env: envRecord });
+    sections[sec.id] = { ...(sections[sec.id] ?? {}), ...val };
   }
 
   return {
@@ -104,6 +112,8 @@ export function buildAdminSettingsResponse(params: {
       modules: resolveBundledModuleStates(site.modules, moduleManifests, lockedIds),
       moduleManifests: effectiveManifests,
       corsOrigins,
+      navigation: site.navigation ?? null,
+      builtinNavItems: [...builtinNavItems],
       sections,
     },
   };
@@ -167,20 +177,38 @@ export async function collectSiteSettingsPatch(params: {
     const normalized = [...new Set(input.corsOrigins.map(validateOriginUrl))];
     updates.push({ key: SETTING_KEYS.ADMIN_CORS_ORIGINS, value: normalized, isPublic: false });
   }
+  if (input.navigation !== undefined) {
+    updates.push({
+      key: SETTING_KEYS.SITE_NAVIGATION,
+      value: input.navigation === null ? null : normalizeNavigationConfig(input.navigation),
+      isPublic: true,
+    });
+  }
 
   const envRecord = env as unknown as Record<string, unknown>;
   const touchedSections: AdminSettingsSection[] = [];
   const sectionEntries = Object.entries(input.sections ?? {});
   if (sectionEntries.length > 0) {
     const sectionsList = await collectSettingsSections(host);
-    const byId = new Map(sectionsList.map((s) => [s.id, s]));
+    const byId = new Map<string, AdminSettingsSection[]>();
+    for (const sec of sectionsList) {
+      const list = byId.get(sec.id);
+      if (list) list.push(sec);
+      else byId.set(sec.id, [sec]);
+    }
     for (const [secId, secInput] of sectionEntries) {
-      const sec = byId.get(secId);
-      if (!sec || !secInput || typeof secInput !== "object" || Array.isArray(secInput)) {
+      const matching = byId.get(secId);
+      if (!matching || !secInput || typeof secInput !== "object" || Array.isArray(secInput)) {
         throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
       }
-      await sec.write({ input: secInput, env: envRecord, reqUrl, updates, preserveSecrets });
-      touchedSections.push(sec);
+      for (const sec of matching) {
+        const prevUpdates = updates.length;
+        const prevSecrets = preserveSecrets.length;
+        await sec.write({ input: secInput, env: envRecord, reqUrl, updates, preserveSecrets });
+        if (updates.length > prevUpdates || preserveSecrets.length > prevSecrets) {
+          touchedSections.push(sec);
+        }
+      }
     }
   }
 

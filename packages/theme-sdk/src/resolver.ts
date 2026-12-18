@@ -1,6 +1,9 @@
 import {
+  isSafeNavHref,
   LOCALE_LABELS,
+  normalizeNavPath,
   type PublicSiteConfig,
+  type SiteNavItemConfig,
   type SupportedLocale,
   type ThemeMetadata,
   type ThemeSettingsSchema,
@@ -77,46 +80,109 @@ export function toThemeMetadata(theme: RinTheme): ThemeMetadata {
   };
 }
 
+export interface ThemePluginNavItem {
+  id?: string;
+  label: string;
+  path: string;
+  activePatterns?: readonly RegExp[];
+  external?: boolean;
+}
+
 export function buildThemeNavItems(
   site: PublicSiteConfig,
   locale: SupportedLocale,
   strippedPath: string,
   _t: TranslateFn,
-  pluginNavItems: readonly {
-    label: string;
-    path: string;
-    activePatterns?: readonly RegExp[];
-  }[] = [],
+  pluginNavItems: readonly ThemePluginNavItem[] = [],
 ): ThemeNavItem[] {
   const defaultLocale = site.i18n.defaultLocale;
-  const items: ThemeNavItem[] = [];
 
-  for (const extra of pluginNavItems) {
-    const cleanPath = extra.path.startsWith("/") ? extra.path : `/${extra.path}`;
-    const href = buildLocalizedPath(cleanPath, locale, defaultLocale);
-    if (items.some((item) => item.href === href)) continue;
-    const matchesPattern = extra.activePatterns?.some((re) => re.test(strippedPath)) ?? false;
-    items.push({
-      label: extra.label,
-      href,
-      active:
-        strippedPath === cleanPath ||
-        (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`)) ||
-        matchesPattern,
-    });
+  const pluginByKey = new Map<string, ThemePluginNavItem>();
+  const pluginOrdered: Array<{ key: string; item: ThemePluginNavItem }> = [];
+  for (const item of pluginNavItems) {
+    const key = item.id ?? normalizeNavPath(item.path);
+    if (!pluginByKey.has(key)) {
+      pluginByKey.set(key, item);
+      pluginOrdered.push({ key, item });
+    }
   }
 
-  for (const page of site.navPages ?? []) {
-    const cleanPath = `/${page.slug.replace(/^\/+/, "")}`;
+  const toBuiltinNavItem = (
+    pluginItem: ThemePluginNavItem,
+    entry?: SiteNavItemConfig,
+  ): ThemeNavItem => {
+    const cleanPath = normalizeNavPath(pluginItem.path);
     const href = buildLocalizedPath(cleanPath, locale, defaultLocale);
-    if (items.some((item) => item.href === href)) continue;
+    const matchesPattern = pluginItem.activePatterns?.some((re) => re.test(strippedPath)) ?? false;
+    const active =
+      strippedPath === cleanPath ||
+      (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`)) ||
+      matchesPattern;
     const label =
-      page.titles[locale] || page.titles[defaultLocale] || page.defaultTitle || page.slug;
-    items.push({
+      entry?.labels?.[locale] || entry?.labels?.[defaultLocale] || entry?.label || pluginItem.label;
+    const external = entry?.external ?? pluginItem.external;
+    return {
       label,
       href,
-      active: strippedPath === cleanPath || strippedPath.startsWith(`${cleanPath}/`),
-    });
+      active,
+      ...(external !== undefined ? { external } : {}),
+    };
+  };
+
+  if (!Array.isArray(site.navigation)) {
+    const items: ThemeNavItem[] = [];
+    for (const { item } of pluginOrdered) {
+      const navItem = toBuiltinNavItem(item);
+      if (items.some((existing) => existing.href === navItem.href)) continue;
+      items.push(navItem);
+    }
+    return items;
+  }
+
+  const items: ThemeNavItem[] = [];
+  const seenBuiltinKeys = new Set<string>();
+
+  for (const entry of site.navigation) {
+    if (entry.kind === "builtin") {
+      const rawKey = entry.target ?? entry.id;
+      const key = rawKey.startsWith("/") ? normalizeNavPath(rawKey) : rawKey;
+      if (seenBuiltinKeys.has(key)) continue;
+      seenBuiltinKeys.add(key);
+      if (!entry.visible) continue;
+      const pluginItem = pluginByKey.get(key);
+      if (!pluginItem) continue;
+      items.push(toBuiltinNavItem(pluginItem, entry));
+      continue;
+    }
+
+    if (entry.kind === "custom") {
+      if (!entry.visible || !entry.href || !isSafeNavHref(entry.href)) continue;
+      const rawHref = entry.href.trim();
+      const label =
+        entry.labels?.[locale] || entry.labels?.[defaultLocale] || entry.label || rawHref;
+      const external = Boolean(entry.external);
+
+      if (rawHref.startsWith("/")) {
+        const suffixIdx = rawHref.search(/[?#]/);
+        const rawPathPart = suffixIdx === -1 ? rawHref : rawHref.slice(0, suffixIdx);
+        const suffix = suffixIdx === -1 ? "" : rawHref.slice(suffixIdx);
+        const cleanPath = normalizeNavPath(rawPathPart);
+        const href = `${buildLocalizedPath(cleanPath, locale, defaultLocale)}${suffix}`;
+        const active =
+          strippedPath === cleanPath ||
+          (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`));
+        items.push({ label, href, active, external });
+      } else {
+        items.push({ label, href: rawHref, active: false, external });
+      }
+    }
+  }
+
+  for (const { key, item } of pluginOrdered) {
+    if (seenBuiltinKeys.has(key)) continue;
+    const navItem = toBuiltinNavItem(item);
+    if (items.some((existing) => existing.href === navItem.href)) continue;
+    items.push(navItem);
   }
 
   return items;

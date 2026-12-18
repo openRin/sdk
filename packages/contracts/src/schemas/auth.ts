@@ -1,6 +1,7 @@
 import { SupportedLocaleSchema } from "../i18n/locales.ts";
+import type { LocalizedMetaMap } from "../i18n/localized-meta.ts";
 import * as v from "../validate.ts";
-import type { Role } from "./roles.ts";
+import type { Permission, Role } from "./roles.ts";
 
 export interface UserDTO {
   id: number;
@@ -16,6 +17,37 @@ export interface UserDTO {
 export interface AuthMeResponse {
   user: UserDTO;
   authMode: "cookie" | "bearer" | "pat";
+  permissions?: readonly Permission[];
+}
+
+export type AuthMethodKind = "oauth" | "oidc" | "passkey" | "magic-link" | "custom";
+
+export interface AuthMethodPublicDTO {
+  id: string;
+  kind: AuthMethodKind;
+  label: string;
+  i18n?: LocalizedMetaMap;
+  icon?: string;
+  order: number;
+  startUrl?: string;
+  linkUrl?: string;
+  supportsLink?: boolean;
+}
+
+export interface AuthMethodsResponse {
+  passwordEnabled: boolean;
+  methods: AuthMethodPublicDTO[];
+}
+
+export interface LinkedIdentityDTO {
+  provider: string;
+  providerUserId: string;
+  linkedAt: string;
+}
+
+export interface LinkedIdentitiesResponse {
+  hasPassword: boolean;
+  items: LinkedIdentityDTO[];
 }
 
 export interface AuthTokenResponse {

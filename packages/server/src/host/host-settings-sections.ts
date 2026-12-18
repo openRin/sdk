@@ -9,7 +9,7 @@ export interface JsonSectionSpec<T extends object> {
   isPublic?: boolean;
   secretField?: keyof T & string;
   toAdmin?: (stored: T, env: RinEnv) => Record<string, unknown>;
-  fromInput?: (input: Record<string, unknown>, env: RinEnv, reqUrl: string) => T;
+  fromInput?: (input: Record<string, unknown>, env: RinEnv, reqUrl: string) => T | null | undefined;
   afterWrite?: (ctx: { env: Record<string, unknown>; db: unknown }) => void;
 }
 
@@ -27,6 +27,9 @@ export function createJsonSettingsSection<T extends object>(
       const next = spec.fromInput
         ? spec.fromInput(input, env as unknown as RinEnv, reqUrl)
         : ({ ...spec.defaults, ...input } as T);
+      if (next == null) {
+        return;
+      }
       const secretField = spec.secretField;
       if (secretField) {
         const trimmed = String((next as Record<string, unknown>)[secretField] ?? "").trim();

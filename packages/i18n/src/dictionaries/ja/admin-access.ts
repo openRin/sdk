@@ -115,6 +115,14 @@ export const ja_admin_access = {
     newPassword: "新しいパスワード（変更しない場合は空欄）",
     saved: "プロフィールを更新しました",
     saveFailed: "プロフィールの更新に失敗しました",
+    connectedAccounts: "連携アカウント",
+    linked: "連携済み",
+    notLinked: "未連携",
+    linkAccount: "連携する",
+    unlinkAccount: "連携解除",
+    unlinkedToast: "{{provider}} の連携を解除しました",
+    unlinkConfirm:
+      "{{provider}} の連携を解除しますか？解除後はこの方法でサインインできなくなります。",
   },
   adminAvatar: {
     chooseFile: "画像を選択",

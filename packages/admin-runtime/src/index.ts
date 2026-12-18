@@ -65,6 +65,8 @@ export {
   clearSession,
   ensureCurrentUser,
   ensureSetupStatus,
+  hasAdminPermission,
+  hasAnyAdminPermission,
   markInitialized,
   sessionState,
   setSessionUser,

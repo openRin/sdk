@@ -112,6 +112,13 @@ export const zh_TW_admin_access = {
     newPassword: "新密碼（留空則不修改）",
     saved: "個人資料已更新",
     saveFailed: "更新個人資料失敗",
+    connectedAccounts: "已連結帳號",
+    linked: "已連結",
+    notLinked: "未連結",
+    linkAccount: "連結",
+    unlinkAccount: "解除連結",
+    unlinkedToast: "已解除 {{provider}} 連結",
+    unlinkConfirm: "確定解除與 {{provider}} 的連結嗎？解除後將無法繼續使用該方式登入。",
   },
   adminAvatar: {
     chooseFile: "選擇圖片",

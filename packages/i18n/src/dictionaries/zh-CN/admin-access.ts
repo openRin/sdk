@@ -112,6 +112,13 @@ export const zh_CN_admin_access = {
     newPassword: "新密码（留空则不修改）",
     saved: "个人资料已更新",
     saveFailed: "更新个人资料失败",
+    connectedAccounts: "已关联账号",
+    linked: "已关联",
+    notLinked: "未关联",
+    linkAccount: "关联",
+    unlinkAccount: "解除关联",
+    unlinkedToast: "已解除 {{provider}} 关联",
+    unlinkConfirm: "确定解除与 {{provider}} 的关联吗？解除后将无法继续使用该方式登录。",
   },
   adminAvatar: {
     chooseFile: "选择图片",

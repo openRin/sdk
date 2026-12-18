@@ -1,7 +1,9 @@
 import type {
+  BuiltinNavItemDTO,
   FeatureManifest,
   HealthBindingKey,
   Permission,
+  PublicSiteConfig,
   ThemeMetadata,
 } from "@openrin/contracts";
 import { hasPermission } from "@openrin/core";
@@ -31,6 +33,10 @@ export interface CreateApiAppOptions {
   declaredBindings?: readonly HealthBindingKey[];
   aotDispatch?: AotPluginDispatch;
   onKernelInit?: (kernel: Kernel) => void;
+  getBuiltinNavItems?: (
+    site: PublicSiteConfig,
+    env: RinEnv,
+  ) => Promise<readonly BuiltinNavItemDTO[]> | readonly BuiltinNavItemDTO[];
 }
 
 export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEnv> {
@@ -115,7 +121,13 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   );
   app.lazy("/v1/admin/settings", () =>
     import("./routes/admin-settings.ts").then((m) =>
-      m.createAdminSettingsRoutes(themes, moduleManifests, staticLockedIds, host),
+      m.createAdminSettingsRoutes(
+        themes,
+        moduleManifests,
+        staticLockedIds,
+        host,
+        options.getBuiltinNavItems,
+      ),
     ),
   );
   app.lazy("/v1/admin", () =>

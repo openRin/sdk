@@ -1,5 +1,7 @@
 import type {
   AdminSettingsResponse,
+  BuiltinNavItemDTO,
+  SiteNavItemConfig,
   SupportedLocale,
   UpdateSiteSettingsInput,
 } from "@openrin/contracts";
@@ -15,7 +17,29 @@ export interface SettingsFormState {
   enabledLocales: SupportedLocale[];
   showUntranslatedInList: boolean;
   corsOriginsText: string;
+  navigation: SiteNavItemConfig[] | null;
+  builtinNavItems: BuiltinNavItemDTO[];
   sections: Record<string, Record<string, unknown>>;
+}
+
+export function cloneNavigation(
+  items: readonly SiteNavItemConfig[] | null | undefined,
+): SiteNavItemConfig[] | null {
+  if (!items) return null;
+  return items.map((item) => ({
+    ...item,
+    ...(item.labels ? { labels: { ...item.labels } } : {}),
+  }));
+}
+
+function cloneBuiltinNavItems(
+  items: readonly BuiltinNavItemDTO[] | undefined,
+): BuiltinNavItemDTO[] {
+  if (!items) return [];
+  return items.map((item) => ({
+    ...item,
+    labels: { ...item.labels },
+  }));
 }
 
 function cloneRecord(obj: Record<string, unknown>): Record<string, unknown> {
@@ -78,6 +102,8 @@ export function createDefaultSettingsForm(): SettingsFormState {
     enabledLocales: ["zh-CN", "en"],
     showUntranslatedInList: true,
     corsOriginsText: "",
+    navigation: null,
+    builtinNavItems: [],
     sections: {},
   };
 }
@@ -94,6 +120,7 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     enabledLocales: form.enabledLocales,
     showUntranslatedInList: form.showUntranslatedInList,
     corsOriginsText: form.corsOriginsText,
+    navigation: form.navigation,
     sections: form.sections,
   });
 }
@@ -109,6 +136,8 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.enabledLocales = [...s.i18n.enabledLocales];
   form.showUntranslatedInList = s.i18n.showUntranslatedInList;
   form.corsOriginsText = s.corsOrigins.join("\n");
+  form.navigation = cloneNavigation(s.navigation ?? null);
+  form.builtinNavItems = cloneBuiltinNavItems(s.builtinNavItems);
   form.sections = cloneRecord(s.sections ?? {}) as Record<string, Record<string, unknown>>;
 }
 
@@ -131,6 +160,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
       showUntranslatedInList: form.showUntranslatedInList,
     },
     corsOrigins,
+    navigation: cloneNavigation(form.navigation),
     sections: cloneRecord(form.sections) as Record<string, Record<string, unknown>>,
   };
 }

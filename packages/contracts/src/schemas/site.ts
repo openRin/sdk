@@ -1,12 +1,7 @@
 import type { I18nSettings } from "../i18n/locales.ts";
 import type { ModuleStateMap } from "./features.ts";
+import type { SiteNavItemConfig } from "./site-nav.ts";
 import type { ThemeMetadata, ThemeSettingValues } from "./themes.ts";
-
-export interface NavPageItem {
-  slug: string;
-  titles: Record<string, string>;
-  defaultTitle: string;
-}
 
 export interface PublicSiteConfig {
   initialized: boolean;
@@ -22,7 +17,7 @@ export interface PublicSiteConfig {
   cacheEpoch: number;
   pageSize: number;
   turnstileSiteKey?: string;
-  navPages?: NavPageItem[];
+  navigation?: SiteNavItemConfig[];
 }
 
 export interface SiteBootstrapResponse {

@@ -1,5 +1,5 @@
-import type { Permission, RinD1Database, Role } from "@openrin/contracts";
-import { hasPermission, readSetting, SETTING_KEYS } from "@openrin/core";
+import type { RinD1Database } from "@openrin/contracts";
+import { readSetting, SETTING_KEYS } from "@openrin/core";
 import { createPluginKvStore, validatePluginTableName } from "@openrin/db";
 import type {
   AiService,
@@ -30,6 +30,7 @@ import {
   type StoredStorageConfig,
 } from "../infra/settings-store.ts";
 import { enqueueTask } from "../infra/task-queue.ts";
+import { createHostAuthService } from "./auth-service.ts";
 import type { Router } from "./router.ts";
 
 function buildBlobPath(key: string): string {
@@ -166,9 +167,7 @@ export function createHostServices(
     },
   };
 
-  const authService: AuthService = {
-    hasPermission: (role: Role, permission: Permission) => hasPermission(role, permission),
-  };
+  const authService: AuthService = createHostAuthService();
 
   const aiService: AiService = {
     async isConfigured() {

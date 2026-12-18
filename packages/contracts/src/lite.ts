@@ -10,5 +10,6 @@ export type * from "./schemas/plugins.ts";
 export * from "./schemas/roles.ts";
 export * from "./schemas/settings.ts";
 export * from "./schemas/site.ts";
+export * from "./schemas/site-nav.ts";
 export * from "./schemas/themes.ts";
 export * from "./schemas/users.ts";

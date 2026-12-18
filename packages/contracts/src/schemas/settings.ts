@@ -1,7 +1,13 @@
-import { type I18nSettings, I18nSettingsSchema } from "../i18n/locales.ts";
+import {
+  type I18nSettings,
+  I18nSettingsSchema,
+  type SupportedLocale,
+  SupportedLocaleSchema,
+} from "../i18n/locales.ts";
 import * as v from "../validate.ts";
 import type { FeatureManifest, ModuleStateMap } from "./features.ts";
 import { PLUGIN_ID_REGEX } from "./plugins.ts";
+import type { BuiltinNavItemDTO, SiteNavItemConfig } from "./site-nav.ts";
 import type { ThemeMetadata, ThemeSettingValues } from "./themes.ts";
 
 export interface AdminStorageConfig {
@@ -54,8 +60,26 @@ export interface AdminSettingsResponse {
   modules: ModuleStateMap;
   moduleManifests?: FeatureManifest[];
   corsOrigins: string[];
+  navigation: SiteNavItemConfig[] | null;
+  builtinNavItems: BuiltinNavItemDTO[];
   sections: Record<string, Record<string, unknown>>;
 }
+
+const SiteNavLabelsSchema: v.Schema<Partial<Record<SupportedLocale, string>>> = v.record(
+  SupportedLocaleSchema,
+  v.pipe(v.string(), v.trim(), v.maxLength(80)),
+) as v.Schema<Partial<Record<SupportedLocale, string>>>;
+
+export const SiteNavItemConfigSchema = v.object({
+  id: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  kind: v.picklist(["builtin", "custom"] as const),
+  target: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(120))),
+  href: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(512))),
+  label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+  labels: v.optional(SiteNavLabelsSchema),
+  visible: v.boolean(),
+  external: v.optional(v.boolean()),
+});
 
 export const UpdateSiteSettingsSchema = v.object({
   siteName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
@@ -66,6 +90,7 @@ export const UpdateSiteSettingsSchema = v.object({
   pageSize: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50))),
   i18n: v.optional(I18nSettingsSchema),
   corsOrigins: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
+  navigation: v.optional(v.nullable(v.pipe(v.array(SiteNavItemConfigSchema), v.maxLength(50)))),
   sections: v.optional(v.record(v.string(), v.record(v.string(), v.unknown()))),
 });
 

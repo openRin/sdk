@@ -22,6 +22,8 @@ export const zh_CN_public = {
     signIn: "登录",
     signOut: "退出登录",
     signingIn: "登录中...",
+    orContinueWith: "或使用其他方式登录",
+    continueWithProvider: "使用 {{provider}} 登录",
     setupTitle: "初始化站点",
     siteName: "站点名称",
     siteDescription: "站点简介",

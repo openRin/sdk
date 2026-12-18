@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {
   coreApi,
+  getAdminSlotItems,
   sessionState,
   setSessionUser,
   toastApiError,
   useAdminI18n,
   useAvatarUpload,
 } from "@openrin/admin-runtime";
+import { PluginSlot } from "@openrin/admin-ui";
 import {
   RinButton,
   RinColumn,
@@ -17,7 +19,8 @@ import {
   RinRow,
   toast,
 } from "@openrin/ui";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import ProfileIdentitiesSection from "./ProfileIdentitiesSection.vue";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -30,6 +33,7 @@ const avatarUrl = ref("");
 const currentPassword = ref("");
 const newPassword = ref("");
 const saving = ref(false);
+const hasProfileSlotSections = computed(() => getAdminSlotItems("profile:sections").length > 0);
 
 watch(open, (isOpen) => {
   if (isOpen && sessionState.user) {
@@ -64,59 +68,74 @@ async function handleSave() {
 
 <template>
   <RinDialog v-model:open="open" :title="t('adminProfile.title')" size="md">
-    <form @submit.prevent="handleSave">
-      <RinColumn :gap="4">
-        <RinImageUpload
-          v-model="avatarUrl"
-          :upload-fn="uploadAvatar"
-          :label="t('adminProfile.avatarUrl')"
-          :labels="avatarLabels"
-          placeholder="https://... or /blob/..."
-          shape="circle"
-        />
+    <RinColumn :gap="5">
+      <form @submit.prevent="handleSave">
+        <RinColumn :gap="4">
+          <RinImageUpload
+            v-model="avatarUrl"
+            :upload-fn="uploadAvatar"
+            :label="t('adminProfile.avatarUrl')"
+            :labels="avatarLabels"
+            placeholder="https://... or /blob/..."
+            shape="circle"
+          />
 
-        <RinGrid :cols="2" :gap="3">
-          <RinInput
-            id="profile-display-name"
-            v-model="displayName"
-            :label="t('adminUsers.displayName')"
-            required
-          />
-          <RinInput
-            id="profile-email"
-            v-model="email"
-            type="email"
-            :label="t('adminProfile.email')"
-            placeholder="name@example.com"
-          />
-        </RinGrid>
+          <RinGrid :cols="2" :gap="3">
+            <RinInput
+              id="profile-display-name"
+              v-model="displayName"
+              :label="t('adminUsers.displayName')"
+              required
+            />
+            <RinInput
+              id="profile-email"
+              v-model="email"
+              type="email"
+              :label="t('adminProfile.email')"
+              placeholder="name@example.com"
+            />
+          </RinGrid>
 
-        <RinGrid :cols="2" :gap="3">
-          <RinInput
-            id="profile-curr-pass"
-            v-model="currentPassword"
-            type="password"
-            :label="t('adminProfile.currentPassword')"
-            autocomplete="current-password"
-          />
-          <RinInput
-            id="profile-new-pass"
-            v-model="newPassword"
-            type="password"
-            :label="t('adminProfile.newPassword')"
-            autocomplete="new-password"
-          />
-        </RinGrid>
+          <RinGrid :cols="2" :gap="3">
+            <RinInput
+              id="profile-curr-pass"
+              v-model="currentPassword"
+              type="password"
+              :label="t('adminProfile.currentPassword')"
+              autocomplete="current-password"
+            />
+            <RinInput
+              id="profile-new-pass"
+              v-model="newPassword"
+              type="password"
+              :label="t('adminProfile.newPassword')"
+              autocomplete="new-password"
+            />
+          </RinGrid>
 
-        <RinRow :gap="2" justify="end">
-          <RinButton type="button" variant="secondary" size="sm" @click="open = false">
-            {{ t("common.cancel") }}
-          </RinButton>
-          <RinButton type="submit" size="sm" :disabled="saving">
-            {{ saving ? t("common.saving") : t("common.save") }}
-          </RinButton>
-        </RinRow>
+          <RinRow :gap="2" justify="end">
+            <RinButton type="button" variant="secondary" size="sm" @click="open = false">
+              {{ t("common.cancel") }}
+            </RinButton>
+            <RinButton type="submit" size="sm" :disabled="saving">
+              {{ saving ? t("common.saving") : t("common.save") }}
+            </RinButton>
+          </RinRow>
+        </RinColumn>
+      </form>
+
+      <ProfileIdentitiesSection :open="open" />
+
+      <RinColumn v-if="hasProfileSlotSections" :gap="4" class="profile-slot-sections">
+        <PluginSlot name="profile:sections" :slot-props="{ user: sessionState.user, open }" />
       </RinColumn>
-    </form>
+    </RinColumn>
   </RinDialog>
 </template>
+
+<style scoped lang="less">
+.profile-slot-sections {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rin-border);
+}
+</style>

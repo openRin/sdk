@@ -1,6 +1,8 @@
 import {
   adminNavItems,
   coreApi,
+  hasAdminPermission,
+  hasAnyAdminPermission,
   hasLoadedModuleStates,
   isModuleEnabled,
   moduleStates,
@@ -8,7 +10,7 @@ import {
   sessionState,
   useAdminI18n,
 } from "@openrin/admin-runtime";
-import type { FeatureId } from "@openrin/contracts";
+import type { FeatureId, Permission } from "@openrin/contracts";
 import type { ResourceUiManifest } from "@openrin/edge-core/resources";
 import {
   Activity,
@@ -202,12 +204,27 @@ export function useAdminShell() {
     return currentPath === to || (to !== "/" && currentPath.startsWith(`${to}/`));
   }
 
+  function canAccessNavItem(item: {
+    adminOnly?: boolean;
+    permission?: Permission;
+    anyPermissions?: readonly Permission[];
+    featureId?: FeatureId;
+  }): boolean {
+    if (item.adminOnly && !isAdminUser.value) return false;
+    if (item.permission && !hasAdminPermission(item.permission)) return false;
+    if (item.anyPermissions?.length && !hasAnyAdminPermission(item.anyPermissions)) return false;
+    if (item.featureId && !isModuleEnabled(item.featureId)) return false;
+    return true;
+  }
+
   const navSections = computed(() => {
     const toEntry = (item: (typeof adminNavItems.value)[number]) => ({
       to: item.to,
       label: item.labelKey ? tDynamic(item.labelKey) : (item.label ?? item.id),
       icon: resolveNavIcon(item.icon),
       adminOnly: Boolean(item.adminOnly),
+      permission: item.permission,
+      anyPermissions: item.anyPermissions,
       order: item.order,
       ...(item.featureId ? { featureId: item.featureId as FeatureId } : {}),
     });
@@ -228,6 +245,8 @@ export function useAdminShell() {
         label: resolveResourceLabel(r),
         icon: resolveNavIcon(r.icon),
         adminOnly: false,
+        permission: undefined as Permission | undefined,
+        anyPermissions: undefined as readonly Permission[] | undefined,
         order: r.navOrder ?? 100,
         featureId: r.pluginId as FeatureId,
         section: "content" as const,
@@ -256,6 +275,7 @@ export function useAdminShell() {
     isFlushRoute,
     pageTitle,
     navSections,
+    canAccessNavItem,
     isNavActive,
     toggleDark,
   };

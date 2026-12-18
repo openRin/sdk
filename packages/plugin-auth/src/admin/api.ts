@@ -1,17 +1,49 @@
-import { cachedGet, mutateJson, patchCache, peekCache } from "@openrin/admin-runtime";
+import { apiRequest, cachedGet, mutateJson, patchCache, peekCache } from "@openrin/admin-runtime";
 import type {
+  AuthMethodsResponse,
   BatchTokensInput,
   BatchTokensResponse,
   CreatePatInput,
   CreatePatResponse,
   CreateUserInput,
+  LinkedIdentitiesResponse,
   PatDTO,
+  RolesListResponse,
   UpdateUserInput,
   UserDTO,
   UsersListResponse,
 } from "@openrin/contracts";
 
+export function fetchAuthMethods(): Promise<AuthMethodsResponse> {
+  return apiRequest<AuthMethodsResponse>("/api/v1/auth/methods");
+}
+
+export function peekAuthRoles(): RolesListResponse | undefined {
+  return peekCache<RolesListResponse>("/api/v1/auth/roles");
+}
+
+export function fetchAuthRoles(force = false): Promise<RolesListResponse> {
+  return cachedGet<RolesListResponse>("/api/v1/auth/roles", force);
+}
+
+export function fetchAuthIdentities(): Promise<LinkedIdentitiesResponse> {
+  return apiRequest<LinkedIdentitiesResponse>("/api/v1/auth/identities");
+}
+
+export function unlinkAuthIdentity(provider: string): Promise<{ ok: boolean }> {
+  return mutateJson<{ ok: boolean }>(
+    "DELETE",
+    `/api/v1/auth/identities/${encodeURIComponent(provider)}`,
+  );
+}
+
 export const authPluginApi = {
+  fetchAuthMethods,
+  peekAuthRoles,
+  fetchAuthRoles,
+  fetchAuthIdentities,
+  unlinkAuthIdentity,
+
   peekUsers(): UsersListResponse | undefined {
     return peekCache<UsersListResponse>("/api/v1/users");
   },

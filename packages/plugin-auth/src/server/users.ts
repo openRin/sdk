@@ -5,8 +5,13 @@ import {
   type UsersListResponse,
 } from "@openrin/contracts";
 import { Router } from "@openrin/contracts/router";
-import { parseCacheEpochFromBatchResult, prepareCacheEpochBumpStatement } from "@openrin/core";
+import {
+  isRegisteredRole,
+  parseCacheEpochFromBatchResult,
+  prepareCacheEpochBumpStatement,
+} from "@openrin/core";
 import { findMany, prepUpdate, type TableRow } from "@openrin/db";
+import type { AuthService } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { invalidateAuthCache, requirePermission } from "@openrin/server/auth";
 import { cacheScopeMiddleware } from "@openrin/server/cache-scope";
@@ -24,10 +29,21 @@ interface DeleteUserDiagnosticRow {
   active_admins: number;
 }
 
-export function createUserRoutes() {
+export function createUserRoutes(providedAuthService?: AuthService) {
   const app = new Router<ServerEnv>();
   app.use("*", requirePermission("users:manage"));
   app.use("*", cacheScopeMiddleware("none"));
+
+  const checkRoleRegistered = (
+    role: string,
+    c: { get: (key: "pluginHost") => ServerEnv["Variables"]["pluginHost"] },
+  ): void => {
+    const authService = providedAuthService ?? c.get("pluginHost")?.kernel.service("auth");
+    const valid = authService ? authService.isRegisteredRole(role) : isRegisteredRole(role);
+    if (!valid) {
+      throw AppError.raw("VALIDATION_ERROR", 400, `Role "${role}" is not registered`);
+    }
+  };
 
   app.get("/", async (c) => {
     const rows = await findMany(c.get("db"), "users", { orderBy: "id ASC" });
@@ -38,6 +54,7 @@ export function createUserRoutes() {
   app.post("/", validateJson(CreateUserSchema, "users.invalidCreatePayload"), async (c) => {
     const db = c.get("db");
     const input = c.req.valid<InferOutput<typeof CreateUserSchema>>("json");
+    checkRoleRegistered(input.role, c);
 
     const nowIso = new Date().toISOString();
     const passwordHash = await hashPassword(input.password);
@@ -65,6 +82,14 @@ export function createUserRoutes() {
       });
     }
 
+    const host = c.get("pluginHost");
+    if (host) {
+      await host.kernel.events.parallel("user:after-create", {
+        userId: created.id,
+        role: created.role,
+      });
+    }
+
     return c.json({ user: toUserDto(created) }, 201);
   });
 
@@ -72,6 +97,9 @@ export function createUserRoutes() {
     const id = parseIdParam(c, "id", "users.invalidId");
     const db = c.get("db");
     const input = c.req.valid<InferOutput<typeof UpdateUserSchema>>("json");
+    if (input.role !== undefined) {
+      checkRoleRegistered(input.role, c);
+    }
 
     let nextAvatarUrl: string | null | undefined;
     if (input.avatarUrl !== undefined) {
@@ -149,6 +177,15 @@ export function createUserRoutes() {
       throw new AppError("NOT_FOUND", 404, "users.notFound");
     }
     invalidateAuthCache(c.env.DB);
+    if (target && input.role !== undefined && input.role !== target.role) {
+      const host = c.get("pluginHost");
+      if (host) {
+        await host.kernel.events.parallel("user:after-role-change", {
+          userId: updated.id,
+          role: updated.role,
+        });
+      }
+    }
 
     const cacheEpoch = shouldBumpEpoch
       ? parseCacheEpochFromBatchResult(batchResults[1])

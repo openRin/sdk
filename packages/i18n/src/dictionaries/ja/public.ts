@@ -22,6 +22,8 @@ export const ja_public = {
     signIn: "サインイン",
     signOut: "サインアウト",
     signingIn: "サインイン中...",
+    orContinueWith: "または別の方法でサインイン",
+    continueWithProvider: "{{provider}} で続行",
     setupTitle: "初期セットアップ",
     siteName: "サイト名",
     siteDescription: "サイトの説明",

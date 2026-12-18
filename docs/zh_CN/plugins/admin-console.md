@@ -35,12 +35,19 @@
 | 目标插槽 | 注册 ID | 排序 | 组件 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | 站点名称、简介、图标（存在 `media` 模块时支持裁剪上传与复用管理员头像）、默认/启用语言及可折叠高级 CORS 源配置 |
+| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | 显式站点导航配置（持久化至 `site.navigation`）：基于后端 `builtinNavItems` 对插件注册的内置导航项排序、显隐与多语言改名，添加自定义站内/外链导航项，并支持重置为默认顺序 |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | 当管理员登录且检测到未执行的 D1 迁移（`migrationState.pending.length > 0`）时，在顶部展示警告条与一键执行按钮 |
 
 ### 向外开放的插槽
 
 - **`dashboard:widgets`**：仅对 `sessionState.user?.role === "admin"` 渲染。
 - **`settings:sections`**：传入 `:slot-props="{ form }"`（`SettingsFormState`），供插件在统一保存流程中读写自己的设置字段。
+
+### 站点导航数据模型（`site.navigation` 与 `builtinNavItems`）
+
+- **`GET /v1/admin/settings`** 返回当前持久化的 `navigation: SiteNavItemConfig[] | null`（`null` 表示沿用 SSR 插件默认注册顺序）以及由宿主动态解析的 `builtinNavItems: BuiltinNavItemDTO[]`（包含所有已启用 SSR 插件注册的内置导航项及其全语言标签）。
+- **`PATCH /v1/admin/settings`** 接受 `navigation: SiteNavItemConfig[] | null`（最多 50 项；传 `null` 恢复默认）：写入公开配置键 `site.navigation` 并返回 `X-Rin-Cache-Scope: full` 以触发全站缓存失效。服务端会校验自定义链接必须为站内路径（`/`，拒绝 `//`）或 `https://` / `http://` / `mailto:`，且具备非空显示名称。
+- **渲染解析**：`@openrin/theme-sdk` 的 `buildThemeNavItems` 在 `site.navigation` 为数组时按配置顺序渲染，自动跳过未启用插件对应的内置项，并将后续新安装或新启用的插件导航项自动追加到末尾。
 
 ## 其他插件如何扩展或集成
 
@@ -130,5 +137,6 @@ packages/plugin-admin-console/
         ├── AdminSystemNotices.vue        # shell:notices 待执行迁移提示条
         ├── DashboardPage.vue             # 仪表盘与 dashboard:widgets 宿主
         ├── GeneralSettingsSection.vue    # 常规/多语言/CORS 设置区
+        ├── NavigationSettingsSection.vue # 站点导航配置区（site.navigation）
         └── SettingsPage.vue              # 聚合设置页与 settings:sections 宿主
 ```

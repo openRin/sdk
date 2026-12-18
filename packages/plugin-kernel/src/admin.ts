@@ -1,3 +1,4 @@
+import type { Permission } from "@openrin/contracts";
 import type { Disposer, PluginDefinition } from "./types.ts";
 
 export type AdminSlotName =
@@ -12,6 +13,8 @@ export type AdminSlotName =
   | "sidebar:footer"
   | "shell:notices"
   | "root:overlay"
+  | "login:methods"
+  | "profile:sections"
   | (string & {});
 
 // biome-ignore lint/suspicious/noEmptyInterface: augmented by admin-runtime and downstream apps
@@ -30,6 +33,8 @@ export interface AdminNavItemDefinition {
   readonly section?: "overview" | "content" | "appearance" | "system" | (string & {});
   readonly order?: number;
   readonly adminOnly?: boolean;
+  readonly permission?: Permission;
+  readonly anyPermissions?: readonly Permission[];
   readonly featureId?: string;
 }
 
@@ -39,6 +44,8 @@ export interface AdminRouteDefinition {
   readonly component: unknown;
   readonly meta?: {
     readonly titleKey?: AdminNavLabelKey;
+    readonly permission?: Permission;
+    readonly anyPermissions?: readonly Permission[];
     readonly [key: string]: unknown;
   };
 }

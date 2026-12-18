@@ -22,6 +22,8 @@ export const en_public = {
     signIn: "Sign in",
     signOut: "Sign out",
     signingIn: "Signing in...",
+    orContinueWith: "Or continue with",
+    continueWithProvider: "Continue with {{provider}}",
     setupTitle: "Initialize Site",
     siteName: "Site name",
     siteDescription: "Site description",

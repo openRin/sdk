@@ -34,7 +34,7 @@ export async function fetchSiteContextFast(d1: D1Database): Promise<PublicSiteCo
   const session = getReadSession(d1);
   try {
     const siteOnly = await session.prepare(SITE_SQL).all<{ key: string; value_json: string }>();
-    return { ...parseSiteResult(siteOnly.results ?? []), navPages: [] };
+    return parseSiteResult(siteOnly.results ?? []);
   } catch (err) {
     if (!isMissingTableError(err)) throw err;
     return DEFAULT_PUBLIC_SITE_CONFIG;

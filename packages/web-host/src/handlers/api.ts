@@ -1,6 +1,7 @@
 import { createApiApp, type RinEnv, Router, type ServerEnv } from "@openrin/server";
 import { invalidateEdgeEpoch } from "../lib/edge-cache.ts";
 import { invalidateIsolateCaches } from "../lib/isolate-cache.ts";
+import { resolveBuiltinNavItems } from "../lib/render-context.ts";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 
 let apiRouter: Router<ServerEnv> | null = null;
@@ -20,6 +21,7 @@ function getApiRouter(): { router: Router<ServerEnv>; bootMs: number } {
         declaredBindings: config.declaredBindings,
         aotDispatch: config.aotDispatch,
         onKernelInit: config.hooks?.onApiKernelInit,
+        getBuiltinNavItems: (site, env) => resolveBuiltinNavItems(site, env),
       }),
     );
     apiRouter = root;

@@ -1,4 +1,9 @@
-import type { PublicSiteConfig } from "@openrin/contracts/lite";
+import {
+  type BuiltinNavItemDTO,
+  normalizeNavPath,
+  type PublicSiteConfig,
+  SUPPORTED_LOCALES,
+} from "@openrin/contracts/lite";
 import { parseLockedModuleIds } from "@openrin/core";
 import { loadTranslator } from "@openrin/i18n/async";
 import { normalizeLocaleTag, resolveLocaleFromPath } from "@openrin/i18n/routing";
@@ -49,6 +54,64 @@ export async function resolveEffectiveSite(
   }
   await ssrHost.reconcile(resolvedModules, site.cacheEpoch);
   return { ...site, modules: resolvedModules };
+}
+
+export async function resolveBuiltinNavItems(
+  site: PublicSiteConfig,
+  workerEnv: Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS" | "RIN_DISABLE_EMBEDDED_ADMIN">,
+  ssrHost: SsrPluginHost = getSsrPluginHost(),
+): Promise<BuiltinNavItemDTO[]> {
+  const effectiveSite = await resolveEffectiveSite(site, workerEnv, ssrHost);
+  const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
+  const translators = await Promise.all(
+    SUPPORTED_LOCALES.map(async (locale) => [locale, await loadTranslator(locale)] as const),
+  );
+
+  const orderedTargets: string[] = [];
+  const byTarget = new Map<string, BuiltinNavItemDTO>();
+
+  for (const [locale, t] of translators) {
+    const minimalViewModel: ThemeSiteViewModel = {
+      siteName: effectiveSite.siteName,
+      siteDescription: effectiveSite.siteDescription,
+      siteAvatar: effectiveSite.siteAvatar,
+      siteFavicon: effectiveSite.siteFavicon ?? "",
+      footerHtml: effectiveSite.footerHtml ?? "",
+      turnstileSiteKey: effectiveSite.turnstileSiteKey ?? "",
+      initialized: effectiveSite.initialized,
+      embeddedAdminEnabled,
+      locale,
+      defaultLocale: effectiveSite.i18n.defaultLocale,
+      enabledLocales: effectiveSite.i18n.enabledLocales,
+      localeLinks: [],
+      navItems: [],
+      modules: effectiveSite.modules,
+      themeSettings: effectiveSite.themeSettings,
+      t,
+    };
+
+    for (const item of ssrHost.getNavItems(minimalViewModel)) {
+      const cleanPath = normalizeNavPath(item.path);
+      const target = item.id ?? cleanPath;
+      let dto = byTarget.get(target);
+      if (!dto) {
+        dto = {
+          target,
+          path: cleanPath,
+          labels: {},
+          defaultLabel: item.label,
+        };
+        byTarget.set(target, dto);
+        orderedTargets.push(target);
+      }
+      dto.labels[locale] = item.label;
+      if (locale === effectiveSite.i18n.defaultLocale) {
+        dto.defaultLabel = item.label;
+      }
+    }
+  }
+
+  return orderedTargets.map((target) => byTarget.get(target)!);
 }
 
 export async function buildRenderContextFromSite(

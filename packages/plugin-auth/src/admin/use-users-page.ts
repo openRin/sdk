@@ -6,16 +6,18 @@ import {
   useAvatarUpload,
   useCachedList,
 } from "@openrin/admin-runtime";
-import { ROLES, type Role, type UserDTO } from "@openrin/contracts";
+import type { Role, RoleDTO, UserDTO } from "@openrin/contracts";
 import { confirmDialog, type RinDropdownMenuItem, type RinSelectOption, toast } from "@openrin/ui";
 import { Ban, Pencil, Trash2 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
 import { authPluginApi } from "./api.ts";
+import { FALLBACK_ROLES, resolveRoleDtoLabel, resolveRoleIdLabel } from "./auth-helpers.ts";
 
 export function useUsersPage() {
-  const { t } = useAdminI18n();
+  const { t, tryT, locale } = useAdminI18n();
   const { uploadAvatar, avatarLabels } = useAvatarUpload();
   const currentUser = computed(() => sessionState.user);
+  const roles = ref<RoleDTO[]>(authPluginApi.peekAuthRoles()?.items ?? [...FALLBACK_ROLES]);
   const {
     items: users,
     loading,
@@ -28,7 +30,19 @@ export function useUsersPage() {
     errorMessage: () => t("adminUsers.loadFailed"),
   });
 
-  onMounted(loadData);
+  onMounted(() => {
+    void loadData();
+    void authPluginApi
+      .fetchAuthRoles()
+      .then((res) => {
+        if (res.items.length > 0) {
+          roles.value = [...res.items].sort((a, b) => a.order - b.order);
+        }
+      })
+      .catch(() => {
+        // Keep builtin fallback roles
+      });
+  });
 
   const dialogOpen = ref(false);
   const editDialogOpen = ref(false);
@@ -37,6 +51,7 @@ export function useUsersPage() {
   const editEmail = ref("");
   const editAvatarUrl = ref("");
   const editPassword = ref("");
+  const editRole = ref<Role>("author");
   const savingEdit = ref(false);
 
   const newUsername = ref("");
@@ -46,8 +61,24 @@ export function useUsersPage() {
   const creating = ref(false);
 
   const roleOptions = computed<RinSelectOption[]>(() =>
-    ROLES.map((r) => ({ value: r, label: t(`adminUsers.role_${r}`) })),
+    roles.value.map((role) => ({
+      value: role.id,
+      label: resolveRoleDtoLabel(role, locale.value, tryT),
+    })),
   );
+
+  function getRoleOptionsFor(roleId: string): RinSelectOption[] {
+    if (roleOptions.value.some((option) => option.value === roleId)) {
+      return roleOptions.value;
+    }
+    return [
+      ...roleOptions.value,
+      {
+        value: roleId,
+        label: resolveRoleIdLabel(roleId, roles.value, locale.value, tryT),
+      },
+    ];
+  }
 
   function openEditUser(user: UserDTO) {
     editingUser.value = user;
@@ -55,6 +86,7 @@ export function useUsersPage() {
     editEmail.value = user.email ?? "";
     editAvatarUrl.value = user.avatarUrl ?? "";
     editPassword.value = "";
+    editRole.value = user.role;
     editDialogOpen.value = true;
   }
 
@@ -67,6 +99,7 @@ export function useUsersPage() {
         email: editEmail.value.trim() || null,
         avatarUrl: editAvatarUrl.value.trim() || null,
         password: editPassword.value || undefined,
+        role: editRole.value !== editingUser.value.role ? editRole.value : undefined,
       });
       if (currentUser.value?.id === res.user.id) setSessionUser(res.user);
       const idx = users.value.findIndex((item) => item.id === res.user.id);
@@ -198,6 +231,7 @@ export function useUsersPage() {
     editEmail,
     editAvatarUrl,
     editPassword,
+    editRole,
     savingEdit,
     newUsername,
     newDisplayName,
@@ -205,6 +239,7 @@ export function useUsersPage() {
     newRole,
     creating,
     roleOptions,
+    getRoleOptionsFor,
     openEditUser,
     handleSaveEdit,
     handleCreateUser,

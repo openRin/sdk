@@ -8,11 +8,13 @@ import {
 } from "@openrin/contracts";
 import { deleteCookie, Router } from "@openrin/contracts/router";
 import {
+  getRolePermissions,
   parseCacheEpochFromBatchResult,
   prepareCacheEpochBumpStatement,
   SETTING_KEYS,
 } from "@openrin/core";
 import { findOne, prepUpdate, type TableRow, updateRow } from "@openrin/db";
+import type { AuthService } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { invalidateAuthCache, requireAuth, SESSION_COOKIE_NAME } from "@openrin/server/auth";
 import {
@@ -26,6 +28,7 @@ import {
 import { AppError, validateJson } from "@openrin/server/errors";
 import { rateLimit } from "@openrin/server/rate-limit";
 import { toUserDto } from "@openrin/server/utils";
+import { registerAuthMethodRoutes } from "./auth-methods.ts";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   issueLoginSession,
@@ -38,8 +41,9 @@ interface SessionIdRow {
   id: string;
 }
 
-export function createAuthRoutes() {
+export function createAuthRoutes(providedAuthService?: AuthService) {
   const app = new Router<ServerEnv>();
+  registerAuthMethodRoutes(app, providedAuthService);
 
   app.post(
     "/login",
@@ -174,7 +178,11 @@ export function createAuthRoutes() {
   app.get("/me", requireAuth, (c) => {
     const user = c.get("user")!;
     const authMode = c.get("authMode") ?? "cookie";
-    const body: AuthMeResponse = { user, authMode };
+    const authService = providedAuthService ?? c.get("pluginHost")?.kernel.service("auth");
+    const permissions = authService
+      ? authService.getRolePermissions(user.role)
+      : getRolePermissions(user.role);
+    const body: AuthMeResponse = { user, authMode, permissions };
     return c.json(body);
   });
 

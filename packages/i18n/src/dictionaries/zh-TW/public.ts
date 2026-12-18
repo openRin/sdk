@@ -22,6 +22,8 @@ export const zh_TW_public = {
     signIn: "登入",
     signOut: "登出",
     signingIn: "登入中...",
+    orContinueWith: "或使用其他方式登入",
+    continueWithProvider: "使用 {{provider}} 登入",
     setupTitle: "初始化站點",
     siteName: "站點名稱",
     siteDescription: "站點簡介",

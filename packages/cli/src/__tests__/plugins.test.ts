@@ -501,6 +501,67 @@ describe("RIN_PLUGINS parser and sync", () => {
       };
       expect(svcMod.resolveRoutePluginIds("/api/v1/forms/submit")).toEqual(["forms", "turnstile"]);
       expect(svcMod.resolveRoutePluginIds("/api/v1/other")).toEqual([]);
+
+      const authRolesCode = generateApiDispatchSource([
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "oauth-google",
+            kind: "plugin",
+            name: "Google OAuth",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: [],
+              services: ["auth"],
+            },
+          },
+          serverImport: "./oauth-google.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+        {
+          manifest: {
+            manifestVersion: 2,
+            id: "custom-roles",
+            kind: "plugin",
+            name: "Custom Roles",
+            description: "",
+            version: "1.0.0",
+            author: "openRin",
+            defaultEnabled: true,
+            locked: false,
+            serverCapabilities: {
+              routes: [],
+              services: ["roles"],
+            },
+          },
+          serverImport: "./custom-roles.ts",
+          islandImports: [],
+          forced: false,
+          community: false,
+        },
+      ]);
+      const authRolesPath = resolve(dir, "auth-roles-dispatch.ts");
+      await Bun.write(authRolesPath, authRolesCode);
+      const authRolesMod = (await import(authRolesPath)) as {
+        resolveRoutePluginIds: (path: string) => readonly string[];
+        API_ALWAYS_ACTIVE_PLUGIN_IDS: readonly string[];
+      };
+      expect(authRolesMod.resolveRoutePluginIds("/api/v1/auth/methods")).toEqual([
+        "custom-roles",
+        "oauth-google",
+      ]);
+      expect(authRolesMod.resolveRoutePluginIds("/api/v1/auth/oauth/google")).toEqual([
+        "custom-roles",
+        "oauth-google",
+      ]);
+      expect(authRolesMod.resolveRoutePluginIds("/api/v1/site")).toEqual(["custom-roles"]);
+      expect(authRolesMod.API_ALWAYS_ACTIVE_PLUGIN_IDS).toEqual(["custom-roles"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

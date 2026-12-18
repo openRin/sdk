@@ -13,6 +13,7 @@ export interface ThemeNavItem {
   label: string;
   href: string;
   active?: boolean;
+  external?: boolean;
 }
 
 export interface ThemeLocaleLink {

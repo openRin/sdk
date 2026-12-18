@@ -9,17 +9,14 @@ import { AdminSectionCard } from "@openrin/admin-ui";
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type SupportedLocale } from "@openrin/contracts";
 import {
   RinButton,
-  RinCard,
   RinColumn,
   RinImageUpload,
   RinInput,
   RinRow,
   RinSelect,
-  RinTextarea,
   toast,
 } from "@openrin/ui";
-import { ChevronDown, User } from "lucide-vue-next";
-import { ref } from "vue";
+import { User } from "lucide-vue-next";
 
 const props = defineProps<{
   form: SettingsFormState;
@@ -27,8 +24,6 @@ const props = defineProps<{
 
 const { localeSelectOptions, t } = useAdminI18n();
 const { uploadAvatar, avatarLabels } = useAvatarUpload();
-
-const advancedExpanded = ref(false);
 
 function applyAdminAvatar(openUrl?: (url?: string) => Promise<void>) {
   const url = sessionState.user?.avatarUrl?.trim();
@@ -116,40 +111,6 @@ function toggleLocale(loc: SupportedLocale) {
       </RinRow>
     </RinColumn>
   </AdminSectionCard>
-
-  <RinCard variant="elevated" padding="md">
-    <button
-      type="button"
-      class="admin-advanced-toggle"
-      :aria-expanded="advancedExpanded"
-      @click="advancedExpanded = !advancedExpanded"
-    >
-      <RinColumn :gap="0" style="text-align: left;">
-        <span class="rin-text" data-size="sm" data-weight="semibold">
-          {{ t("adminSettings.advancedSection") }}
-        </span>
-        <span class="rin-text" data-size="xs" data-tone="muted">
-          {{ t("adminSettings.advancedToggleHint") }}
-        </span>
-      </RinColumn>
-      <ChevronDown
-        :size="16"
-        class="admin-advanced-chevron"
-        :data-expanded="advancedExpanded ? 'true' : undefined"
-      />
-    </button>
-
-    <div v-show="advancedExpanded" class="admin-advanced-body">
-      <RinTextarea
-        id="s-cors"
-        v-model="props.form.corsOriginsText"
-        :label="t('adminSettings.corsOrigins')"
-        :rows="2"
-        :placeholder="t('adminSettings.corsPlaceholder')"
-        class="admin-mono-textarea"
-      />
-    </div>
-  </RinCard>
 </template>
 
 <style scoped lang="less">
@@ -171,32 +132,5 @@ function toggleLocale(loc: SupportedLocale) {
     background: var(--rin-surface);
     color: var(--rin-text);
   }
-}
-
-.admin-advanced-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--rin-text);
-  cursor: pointer;
-}
-
-.admin-advanced-chevron {
-  color: var(--rin-text-muted);
-  transition: transform 0.16s ease;
-  flex-shrink: 0;
-
-  &[data-expanded="true"] {
-    transform: rotate(180deg);
-  }
-}
-
-.admin-advanced-body {
-  padding-top: 0.5rem;
 }
 </style>

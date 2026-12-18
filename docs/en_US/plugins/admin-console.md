@@ -35,12 +35,19 @@ None. General site settings are persisted in the kernel `site_settings` table ma
 | Target Slot | Slot ID | Order | Component | Behavior |
 | :--- | :--- | :--- | :--- | :--- |
 | `settings:sections` | `general-settings` | `1` | `GeneralSettingsSection.vue` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, and collapsible CORS origins |
+| `settings:sections` | `navigation-settings` | `2` | `NavigationSettingsSection.vue` | Explicit site navigation editor (persisted to `site.navigation`): reorder, toggle visibility, and override localized labels for plugin-registered `builtinNavItems`, add custom internal/external links, or reset to defaults |
 | `shell:notices` | `system-notices` | `10` | `AdminSystemNotices.vue` | Renders a warning banner with one-click apply when an admin has pending D1 migrations (`migrationState.pending.length > 0`) |
 
 ### Slots Hosted for Other Plugins
 
 - **`dashboard:widgets`**: Rendered for admins (`sessionState.user?.role === "admin"`).
 - **`settings:sections`**: Receives `:slot-props="{ form }"` (`SettingsFormState`) so plugins participate in the unified dirty-check and save bar.
+
+### Site Navigation Data Model (`site.navigation` & `builtinNavItems`)
+
+- **`GET /v1/admin/settings`** returns `navigation: SiteNavItemConfig[] | null` (`null` means use SSR plugin registration order) together with host-resolved `builtinNavItems: BuiltinNavItemDTO[]` containing all enabled SSR plugin nav items and their localized labels.
+- **`PATCH /v1/admin/settings`** accepts `navigation: SiteNavItemConfig[] | null` (up to 50 items; `null` resets to defaults), persists to the public setting key `site.navigation`, and responds with `X-Rin-Cache-Scope: full` to invalidate site-wide caches. Custom links must have a non-empty label (or localized labels) and use a safe internal path (`/` rejecting `//`) or `https://` / `http://` / `mailto:`.
+- **Rendering resolution**: `buildThemeNavItems` in `@openrin/theme-sdk` follows `site.navigation` in order when configured, omits built-in entries whose plugins are disabled, and automatically appends newly installed or enabled plugin nav items at the end.
 
 ## Extending or Integrating
 
@@ -130,5 +137,6 @@ packages/plugin-admin-console/
         ├── AdminSystemNotices.vue        # shell:notices pending migrations callout
         ├── DashboardPage.vue             # Dashboard + dashboard:widgets host
         ├── GeneralSettingsSection.vue    # General / i18n / CORS settings section
+        ├── NavigationSettingsSection.vue # Site navigation settings section (site.navigation)
         └── SettingsPage.vue              # Unified settings form + settings:sections host
 ```

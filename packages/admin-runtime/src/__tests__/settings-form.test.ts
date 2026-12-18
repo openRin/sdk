@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test";
+import type { AdminSettingsResponse } from "@openrin/contracts";
+import {
+  applySettingsToForm,
+  buildSettingsUpdatePayload,
+  createDefaultSettingsForm,
+  snapshotSettingsForm,
+} from "../lib/settings-form.ts";
+
+function makeResponse(overrides: Partial<AdminSettingsResponse> = {}): AdminSettingsResponse {
+  return {
+    siteName: "Rin",
+    siteDescription: "Edge blog",
+    siteAvatar: "",
+    siteFavicon: "",
+    siteFooter: "",
+    pageSize: 10,
+    i18n: {
+      defaultLocale: "zh-CN",
+      enabledLocales: ["zh-CN", "en"],
+      showUntranslatedInList: true,
+    },
+    activeThemeId: "classic",
+    themeSettings: {},
+    themes: [],
+    modules: {},
+    corsOrigins: [],
+    navigation: null,
+    builtinNavItems: [
+      { target: "/", path: "/", labels: { en: "Home", "zh-CN": "首页" }, defaultLabel: "Home" },
+    ],
+    sections: {},
+    ...overrides,
+  };
+}
+
+describe("settings-form navigation handling", () => {
+  test("includes navigation in apply, snapshot, and payload while excluding builtinNavItems", () => {
+    const form = createDefaultSettingsForm();
+    applySettingsToForm(
+      form,
+      makeResponse({
+        navigation: [
+          {
+            id: "custom:1",
+            kind: "custom",
+            href: "/about",
+            label: "About",
+            labels: { "zh-CN": "关于" },
+            visible: true,
+          },
+        ],
+      }),
+    );
+
+    const before = snapshotSettingsForm(form);
+    form.builtinNavItems = [
+      ...form.builtinNavItems,
+      { target: "/tags", path: "/tags", labels: { en: "Tags" }, defaultLabel: "Tags" },
+    ];
+    expect(snapshotSettingsForm(form)).toBe(before);
+
+    const payload = buildSettingsUpdatePayload(form);
+    expect("builtinNavItems" in payload).toBe(false);
+    expect(payload.navigation).toEqual([
+      {
+        id: "custom:1",
+        kind: "custom",
+        href: "/about",
+        label: "About",
+        labels: { "zh-CN": "关于" },
+        visible: true,
+      },
+    ]);
+
+    form.navigation = null;
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).navigation).toBeNull();
+  });
+});

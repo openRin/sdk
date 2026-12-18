@@ -1,16 +1,19 @@
 import {
   BUILTIN_FEATURE_MANIFESTS,
+  type BuiltinNavItemDTO,
   type FeatureManifest,
   type InferOutput,
+  type PublicSiteConfig,
   type ThemeMetadata,
   UpdateSiteSettingsSchema,
 } from "@openrin/contracts";
 import {
   parseCacheEpochFromBatchResult,
+  parseSiteSettingsRows,
   prepareCacheEpochBumpStatement,
   SETTING_KEYS,
 } from "@openrin/core";
-import type { ServerEnv } from "../env.ts";
+import type { RinEnv, ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
@@ -39,7 +42,8 @@ export function resolveSettingsCacheScope(
     input.siteFavicon !== undefined ||
     input.siteFooter !== undefined ||
     input.pageSize !== undefined ||
-    input.i18n !== undefined;
+    input.i18n !== undefined ||
+    input.navigation !== undefined;
   const sections = input.sections ?? {};
   const sectionKeys = Object.keys(sections);
   if (hasSiteWideField || sectionKeys.some((key) => SITE_WIDE_SETTINGS_SECTIONS.has(key))) {
@@ -61,6 +65,10 @@ export function createAdminSettingsRoutes(
   moduleManifests: readonly FeatureManifest[] = BUILTIN_FEATURE_MANIFESTS,
   staticLockedIds: readonly string[] = [],
   host?: ServerPluginHost,
+  getBuiltinNavItems?: (
+    site: PublicSiteConfig,
+    env: RinEnv,
+  ) => Promise<readonly BuiltinNavItemDTO[]> | readonly BuiltinNavItemDTO[],
 ) {
   const app = new Router<ServerEnv>();
   const bundleSig = `${themes.map((t) => `${t.id}@${t.version}`).join(",")}|${moduleManifests.map((m) => m.id).join(",")}`;
@@ -86,12 +94,18 @@ export function createAdminSettingsRoutes(
     }
 
     host?.primeSnapshotFromSettingsMap(c.env, rawDb, byKey);
-    const sectionsList = await collectSettingsSections(host);
+    const site = parseSiteSettingsRows(publicRows);
+    const [sectionsList, builtinNavItems] = await Promise.all([
+      collectSettingsSections(host),
+      Promise.resolve(getBuiltinNavItems?.(site, c.env) ?? []),
+    ]);
     const { etag, payload } = buildAdminSettingsResponse({
       env: c.env,
       byKey,
       publicRows,
+      site,
       sectionsList,
+      builtinNavItems,
       themes,
       moduleManifests,
       staticLockedIds,

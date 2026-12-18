@@ -1,4 +1,4 @@
-import type { OAuthProfile, OAuthProvider } from "./provider.ts";
+import type { OAuthProfile, OAuthProvider } from "@openrin/plugin-kernel/server";
 
 interface GitHubTokenResponse {
   access_token?: string;

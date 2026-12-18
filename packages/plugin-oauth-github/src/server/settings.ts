@@ -24,7 +24,10 @@ const githubOAuthSection = createJsonSettingsSection<StoredGitHubOAuthConfig>({
     };
   },
   fromInput(input) {
-    const gh = (input.github as Record<string, unknown> | undefined) ?? {};
+    if (!input.github || typeof input.github !== "object" || Array.isArray(input.github)) {
+      return undefined;
+    }
+    const gh = input.github as Record<string, unknown>;
     return {
       enabled: Boolean(gh.enabled),
       clientId: String(gh.clientId ?? "").trim(),

@@ -1,7 +1,9 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { LayoutDashboard, Settings } from "lucide-vue-next";
 import AdminSystemNotices from "./admin/AdminSystemNotices.vue";
+import AdvancedSettingsSection from "./admin/AdvancedSettingsSection.vue";
 import GeneralSettingsSection from "./admin/GeneralSettingsSection.vue";
+import NavigationSettingsSection from "./admin/NavigationSettingsSection.vue";
 
 export const adminConsoleAdminPlugin = defineAdminPlugin({
   id: "admin-console",
@@ -57,6 +59,20 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         id: "general-settings",
         component: GeneralSettingsSection,
         order: 1,
+      }),
+    );
+    ctx.onDispose(
+      admin.addSlot("settings:sections", {
+        id: "navigation-settings",
+        component: NavigationSettingsSection,
+        order: 2,
+      }),
+    );
+    ctx.onDispose(
+      admin.addSlot("settings:sections", {
+        id: "advanced-settings",
+        component: AdvancedSettingsSection,
+        order: 90,
       }),
     );
     ctx.onDispose(

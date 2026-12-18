@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { PublicSiteConfig, ThemeMetadata, ThemeSettingsSchema } from "@openrin/contracts";
-import { createTranslator } from "@openrin/i18n";
+import type { ThemeMetadata, ThemeSettingsSchema } from "@openrin/contracts";
 import {
-  buildThemeLocaleLinks,
-  buildThemeNavItems,
   cx,
   defineTheme,
   escapeJsonForHtml,
@@ -98,63 +95,6 @@ describe("@openrin/theme-sdk", () => {
       accentColor: "#111; } body { background: red",
     });
     expect(sanitized.accentColor).toBe("#18181b");
-  });
-
-  test("buildThemeNavItems omits disabled modules and respects localized paths", () => {
-    const site: PublicSiteConfig = {
-      initialized: true,
-      siteName: "Rin",
-      siteDescription: "Desc",
-      siteAvatar: "",
-      activeThemeId: "classic",
-      themeSettings: {},
-      i18n: {
-        defaultLocale: "zh-CN",
-        enabledLocales: ["zh-CN", "en"],
-        showUntranslatedInList: false,
-      },
-      modules: {
-        tags: true,
-        comments: true,
-        search: true,
-        moments: false,
-        friends: true,
-        analytics: true,
-        "analytics-insights": true,
-        "ai-summary": false,
-        importer: true,
-        notifications: true,
-        mcp: true,
-      },
-      cacheEpoch: 1,
-      pageSize: 10,
-      navPages: [
-        { slug: "about", titles: { "zh-CN": "关于", en: "About" }, defaultTitle: "关于" },
-        { slug: "friends", titles: { en: "Dup Friends" }, defaultTitle: "Dup Friends" },
-      ],
-    };
-
-    const pluginNav = [
-      { label: "Home", path: "/", activePatterns: [/^\/page\/\d+$/] },
-      { label: "Friends", path: "/friends" },
-    ];
-    const nav = buildThemeNavItems(site, "en", "/friends", createTranslator("en"), pluginNav);
-    expect(nav.some((n) => n.href.includes("/moments"))).toBe(false);
-    expect(nav.find((n) => n.href === "/en/friends")?.active).toBe(true);
-    expect(nav.find((n) => n.href === "/en/about")?.label).toBe("About");
-    expect(nav.filter((n) => n.href === "/en/friends")).toHaveLength(1);
-
-    const zhNav = buildThemeNavItems(site, "zh-CN", "/about", createTranslator("zh-CN"), pluginNav);
-    const aboutItem = zhNav.find((n) => n.href === "/about");
-    expect(aboutItem?.label).toBe("关于");
-    expect(aboutItem?.active).toBe(true);
-
-    const links = buildThemeLocaleLinks(site, "en", "/friends");
-    expect(links.find((l) => l.locale === "zh-CN")?.href).toBe("/friends");
-    expect(links.find((l) => l.locale === "en")?.href).toBe("/en/friends");
-
-    const page2Nav = buildThemeNavItems(site, "en", "/page/2", createTranslator("en"), pluginNav);
-    expect(page2Nav.find((n) => n.href === "/en/")?.active).toBe(true);
   });
 });
 

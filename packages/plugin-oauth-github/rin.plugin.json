@@ -25,8 +25,8 @@
   "server": "./src/server.ts",
   "admin": "./src/admin.ts",
   "serverCapabilities": {
-    "routes": ["/v1/auth/oauth"],
+    "routes": [],
     "events": ["admin:settings-sections"],
-    "services": []
+    "services": ["auth"]
   }
 }

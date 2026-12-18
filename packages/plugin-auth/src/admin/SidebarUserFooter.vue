@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { clearSession, coreApi, sessionState, useAdminI18n } from "@openrin/admin-runtime";
+import type { RoleDTO } from "@openrin/contracts";
 import {
   confirmDialog,
   RinColumn,
@@ -8,8 +9,10 @@ import {
   RinImage,
 } from "@openrin/ui";
 import { LogOut, Pencil } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { fetchAuthRoles, peekAuthRoles } from "./api.ts";
+import { FALLBACK_ROLES, resolveRoleIdLabel } from "./auth-helpers.ts";
 import ProfileDialog from "./ProfileDialog.vue";
 
 const props = withDefaults(
@@ -22,11 +25,31 @@ const props = withDefaults(
 );
 
 const router = useRouter();
-const { t } = useAdminI18n();
+const { t, tryT, locale } = useAdminI18n();
 
 const profileOpen = ref(false);
 const user = computed(() => sessionState.user);
-const roleLabel = computed(() => (user.value ? t(`adminUsers.role_${user.value.role}`) : ""));
+const roles = ref<RoleDTO[]>(peekAuthRoles()?.items ?? [...FALLBACK_ROLES]);
+const roleLabel = computed(() =>
+  user.value ? resolveRoleIdLabel(user.value.role, roles.value, locale.value, tryT) : "",
+);
+
+watch(
+  () => user.value?.id,
+  (id) => {
+    if (!id) return;
+    void fetchAuthRoles()
+      .then((res) => {
+        if (res.items.length > 0) {
+          roles.value = res.items;
+        }
+      })
+      .catch(() => {
+        // Keep builtin fallback roles
+      });
+  },
+  { immediate: true },
+);
 
 function openProfile() {
   props.closeMobileNav();

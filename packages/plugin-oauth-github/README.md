@@ -4,7 +4,7 @@ GitHub OAuth sign-in, automatic account creation/linking, and Admin Settings sec
 
 ## Exports
 
-- `@openrin/plugin-oauth-github/server` — Server plugin mounting `/v1/auth/oauth` (`/providers`, `/github`, `/github/callback`) and the `oauth` settings section
+- `@openrin/plugin-oauth-github/server` — Server plugin registering the GitHub OAuth provider via `auth.registerOAuthProvider(...)` and contributing the `oauth` settings section
 - `@openrin/plugin-oauth-github/admin` — Admin plugin contributing the GitHub OAuth settings card to `settings:sections`
 - `@openrin/plugin-oauth-github/rin.plugin.json` — Plugin manifest (`id: "oauth-github"`)
 

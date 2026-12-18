@@ -32,11 +32,13 @@ export type SsrSlotProvider = (
 ) => SsrSlotContribution | unknown | null | undefined;
 
 export interface SsrNavItemInput {
+  readonly id?: string;
   readonly label: string;
   readonly path: string;
   readonly labelKey?: string;
   readonly order?: number;
   readonly activePatterns?: readonly RegExp[];
+  readonly external?: boolean;
 }
 
 export type SsrNavItemProvider = (

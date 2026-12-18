@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isModuleEnabled } from "@openrin/admin-runtime";
 import { AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
 import { RinButton, RinLocaleMenu, RinRow } from "@openrin/ui";
 import { Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
@@ -15,11 +14,11 @@ const {
   mobileNavOpen,
   siteBrandName,
   user,
-  isAdminUser,
   isWideRoute,
   isFlushRoute,
   pageTitle,
   navSections,
+  canAccessNavItem,
   isNavActive,
   toggleDark,
 } = useAdminShell();
@@ -54,9 +53,7 @@ const {
       <nav class="admin-nav">
         <template v-for="item in navSections" :key="item.to">
           <RouterLink
-            v-if="
-              (!item.adminOnly || isAdminUser) && (!item.featureId || isModuleEnabled(item.featureId))
-            "
+            v-if="canAccessNavItem(item)"
             :to="item.to"
             class="admin-nav-link"
             :data-active="isNavActive(item.to) ? 'true' : undefined"

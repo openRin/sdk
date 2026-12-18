@@ -26,7 +26,7 @@ export const authAdminPlugin = defineAdminPlugin({
         path: "/users",
         name: "users",
         component: () => import("./admin/UsersPage.vue"),
-        meta: { adminOnly: true, titleKey: "admin.users", skeleton: "list" },
+        meta: { permission: "users:manage", titleKey: "admin.users", skeleton: "list" },
       }),
     );
     ctx.onDispose(
@@ -44,7 +44,7 @@ export const authAdminPlugin = defineAdminPlugin({
         to: "/users",
         icon: UserCog,
         section: "system",
-        adminOnly: true,
+        permission: "users:manage",
         order: 15,
       }),
     );

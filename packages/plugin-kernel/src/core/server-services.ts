@@ -9,8 +9,9 @@ import type {
   UserDTO,
 } from "@openrin/contracts";
 import type { PluginConfigField, PluginConfigSchema } from "../schema.ts";
-import type { Disposer, InjectSpec, PluginDefinition, PluginRuntimeContext } from "../types.ts";
+import type { Disposer, PluginRuntimeContext } from "../types.ts";
 
+export * from "./auth-services.ts";
 export type { PluginConfigField, PluginConfigSchema, PluginRuntimeContext };
 
 export interface PluginMigration {
@@ -156,10 +157,6 @@ export interface MarkdownService {
 
 export interface CacheService {
   invalidateIsolate(): void;
-}
-
-export interface AuthService {
-  hasPermission(role: Role, permission: Permission): boolean;
 }
 
 export interface AiService {

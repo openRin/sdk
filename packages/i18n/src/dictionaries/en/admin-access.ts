@@ -114,6 +114,14 @@ export const en_admin_access = {
     newPassword: "New Password (leave blank to keep)",
     saved: "Profile updated",
     saveFailed: "Failed to update profile",
+    connectedAccounts: "Connected Accounts",
+    linked: "Linked",
+    notLinked: "Not linked",
+    linkAccount: "Link",
+    unlinkAccount: "Unlink",
+    unlinkedToast: "Unlinked {{provider}}",
+    unlinkConfirm:
+      "Unlink {{provider}} from your account? You will no longer be able to sign in with it.",
   },
   adminAvatar: {
     chooseFile: "Choose Image",

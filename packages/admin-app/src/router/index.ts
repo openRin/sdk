@@ -2,9 +2,12 @@ import {
   coreApi,
   ensureCurrentUser,
   ensureSetupStatus,
+  hasAdminPermission,
+  hasAnyAdminPermission,
   hasLoadedModuleStates,
   isModuleEnabled,
 } from "@openrin/admin-runtime";
+import type { Permission } from "@openrin/contracts";
 import { reactive } from "vue";
 import { createRouter, createWebHistory, type Router, type RouterHistory } from "vue-router";
 import AdminShell from "../components/AdminShell.vue";
@@ -150,6 +153,24 @@ export function createAdminRouter(options?: CreateAdminRouterOptions): Router {
       }
       if (to.matched.some((record) => record.meta.adminOnly) && user.role !== "admin") {
         return "/";
+      }
+      for (const record of to.matched) {
+        const requiredPermission = record.meta.permission;
+        if (
+          typeof requiredPermission === "string" &&
+          requiredPermission &&
+          !hasAdminPermission(requiredPermission as Permission)
+        ) {
+          return "/";
+        }
+        const anyPermissions = record.meta.anyPermissions;
+        if (
+          Array.isArray(anyPermissions) &&
+          anyPermissions.length > 0 &&
+          !hasAnyAdminPermission(anyPermissions as readonly Permission[])
+        ) {
+          return "/";
+        }
       }
     }
 
