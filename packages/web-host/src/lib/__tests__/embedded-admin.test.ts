@@ -50,10 +50,18 @@ describe("Embedded Admin SPA fallback", () => {
         {} as ExecutionContext,
       );
 
-    const res = await callFetch(new Request("https://rin.example/admin/modules?gh_app=created"));
+    const res = await callFetch(
+      new Request("https://rin.example/admin/modules/deploy?gh_app=created"),
+    );
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-cache, must-revalidate");
     expect(await res.text()).toContain("Admin SPA");
+
+    const legacyRes = await callFetch(
+      new Request("https://rin.example/admin/modules?gh_app=created"),
+    );
+    expect(legacyRes.status).toBe(200);
+    expect(await legacyRes.text()).toContain("Admin SPA");
 
     const indexRes = await callFetch(new Request("https://rin.example/admin/"));
     expect(indexRes.status).toBe(200);

@@ -517,4 +517,92 @@ describe("release-channels & version routes", () => {
     expect(deployBody.releaseChannels.mode).toBe("pinned");
     expect(deployBody.releaseChannels.configuredVersion).toBe("1.1.0-rc.2");
   });
+
+  test("GitHub App manifest and install callbacks redirect to /admin/modules/deploy", async () => {
+    const pem = await generateTestPrivateKeyPem();
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/app-manifests/code123/conversions") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            id: 77,
+            slug: "rin-plugins",
+            name: "Rin Plugins",
+            html_url: "https://github.com/apps/rin-plugins",
+            pem,
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.includes("/app/installations") && method === "GET") {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 88,
+              account: { login: "acme", avatar_url: "https://avatars.githubusercontent.com/u/1" },
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/access_tokens") && method === "POST") {
+        return new Response(JSON.stringify({ token: "ghs_test_token" }), { status: 201 });
+      }
+      if (url.includes("/installation/repositories") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            repositories: [{ full_name: "acme/blog", default_branch: "main", private: true }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/branches") && method === "GET") {
+        return new Response(JSON.stringify([{ name: "main" }]), { status: 200 });
+      }
+      if (url.includes("/actions/workflows") && method === "GET") {
+        return new Response(
+          JSON.stringify({
+            workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy", state: "active" }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const { app, env, authHeader } = await setupRouteHarness();
+
+    const createCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/callback?code=code123&state=s1",
+        {
+          headers: {
+            Authorization: authHeader,
+            Cookie: "rin_gh_app_state=s1",
+          },
+        },
+      ),
+      env,
+    );
+    expect(createCb.status).toBe(302);
+    expect(createCb.headers.get("Location")).toBe(
+      "https://blog.example/admin/modules/deploy?gh_app=created",
+    );
+
+    const installCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88",
+        {
+          headers: { Authorization: authHeader },
+        },
+      ),
+      env,
+    );
+    expect(installCb.status).toBe(302);
+    expect(installCb.headers.get("Location")).toBe(
+      "https://blog.example/admin/modules/deploy?gh_app=installed",
+    );
+  });
 });

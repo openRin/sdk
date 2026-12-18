@@ -29,5 +29,17 @@ export default defineAdminPlugin({
         },
       }),
     );
+    ctx.onDispose(
+      admin.addRoute({
+        name: "modules-deploy",
+        path: "/modules/deploy",
+        component: () => import("./admin/PluginDeployPage.vue"),
+        meta: {
+          titleKey: "adminPlugins.manageDialogTitle",
+          adminOnly: true,
+          skeleton: "form",
+        },
+      }),
+    );
   },
 });

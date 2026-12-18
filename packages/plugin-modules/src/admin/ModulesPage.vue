@@ -10,7 +10,6 @@ import {
   RinRow,
 } from "@openrin/ui";
 import { Github, Package, Search, Trash2, X } from "lucide-vue-next";
-import PluginManageDialog from "../plugin-deploy/PluginManageDialog.vue";
 import ModulePluginRow from "./ModulePluginRow.vue";
 import PluginConfigDialog from "./PluginConfigDialog.vue";
 import PluginPurgeDialog from "./PluginPurgeDialog.vue";
@@ -29,8 +28,6 @@ const {
   purgeDialogOpen,
   activePurgeId,
   activePurgeName,
-  manageDialogOpen,
-  deployStatus,
   builtinPlugins,
   communityPlugins,
   themesModuleEnabled,
@@ -110,7 +107,7 @@ const {
             variant="secondary"
             size="md"
             class="modules-manage-btn"
-            @click="manageDialogOpen = true"
+            @click="router.push('/modules/deploy')"
           >
             <Github :size="14" />
             <span>{{ t("adminModules.managePluginsBtn") }}</span>
@@ -182,7 +179,7 @@ const {
           :description="t('adminModules.emptyCommunityDesc')"
         >
           <template #action>
-            <RinButton size="sm" variant="primary" @click="manageDialogOpen = true">
+            <RinButton size="sm" variant="primary" @click="router.push('/modules/deploy')">
               <Github :size="14" />
               <span>{{ t("adminModules.managePluginsBtn") }}</span>
             </RinButton>
@@ -234,12 +231,6 @@ const {
         </RinColumn>
       </RinCard>
     </template>
-
-    <PluginManageDialog
-      v-model:open="manageDialogOpen"
-      @deployed="refreshAll(true)"
-      @status-change="deployStatus = $event"
-    />
 
     <PluginConfigDialog
       v-model:open="configDialogOpen"

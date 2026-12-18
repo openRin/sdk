@@ -26,8 +26,8 @@
 | 方法与路径 | 说明 |
 | :--- | :--- |
 | `POST /v1/admin/plugins/github-app/manifest` | 生成 GitHub App Manifest 表单载荷与 10 分钟防 CSRF `rin_gh_app_state` Cookie，支持个人账号或组织（`org`）创建 |
-| `GET /v1/admin/plugins/github-app/callback` | 接收 GitHub 回调 `code`，换取 App ID、Slug 与私钥 PEM，保存至 `site_settings` 并跳转回 `/admin/modules?gh_app=created` |
-| `GET /v1/admin/plugins/github-app/install-callback` | 绑定 GitHub App `installation_id`，自动探测仓库、分支与部署 Workflow 文件并跳转回 `/admin/modules?gh_app=installed` |
+| `GET /v1/admin/plugins/github-app/callback` | 接收 GitHub 回调 `code`，换取 App ID、Slug 与私钥 PEM，保存至 `site_settings` 并跳转回 `/admin/modules/deploy?gh_app=created` |
+| `GET /v1/admin/plugins/github-app/install-callback` | 绑定 GitHub App `installation_id`，自动探测仓库、分支与部署 Workflow 文件并跳转回 `/admin/modules/deploy?gh_app=installed` |
 | `POST /v1/admin/plugins/github-app/sync-installations` | 手动重新同步 GitHub App 安装信息及仓库 `RIN_PLUGINS` 变量 |
 | `DELETE /v1/admin/plugins/github-app` | 解除 GitHub App 绑定并重置配置 |
 | `GET /v1/admin/plugins/status` | 查询部署状态与当前 `RIN_PLUGINS` 列表；传入 `?refresh=1`（及可选 `repo=...`）时同时刷新可选仓库、分支、Workflow 与最近一次构建状态 |
@@ -59,13 +59,13 @@
 
 ## 后台界面、路由与导航贡献
 
-- **路由 & 导航**：注册 `/modules`（路由名 `modules`，`adminOnly: true`，导航分组 `system`，`order: 10`）。
+- **路由 & 导航**：注册 `/modules`（路由名 `modules`，`adminOnly: true`，导航分组 `system`，`order: 10`）以及独立的 `/modules/deploy` 插件部署管理页（路由名 `modules-deploy`，`adminOnly: true`，不占用主侧边栏入口，访问时保持「功能模块」高亮）。
 - **核心交互组件**：
-  - `ModulesPage.vue` & `ModulePluginRow.vue`：分类展示平台/业务/社区插件与主题的状态、锁定徽章、依赖信息与开关；
+  - `ModulesPage.vue` & `ModulePluginRow.vue`：分类展示平台/业务/社区插件与主题的状态、锁定徽章、依赖信息与开关，并提供跳转 `/modules/deploy` 的入口；
   - `PluginConfigDialog.vue`：基于插件 `configSchema` 自动渲染配置表单（支持密钥脱敏与保留）；
   - `PluginPurgeDialog.vue`：展示待清理的表行数、KV 键数与迁移记录，二次确认后清理；
-  - `PluginDeploySection.vue` & `plugin-deploy/*`：分步向导（`PluginSetupStepper.vue`），支持零命令行创建/安装 GitHub App、增删社区插件仓库、切换部署 Workflow 并一键触发重新部署；
-  - `ReleaseChannelSection.vue` & `use-release-channel.ts`：展示当前运行版本、查询 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）更新与精确版本锁定（附带 `dev` 仅从源码构建的提示），并支持保存或一键更新 `RIN_VERSION`。
+  - `PluginDeployPage.vue`、`PluginRepoList.vue`、`GitHubConnectionCard.vue` & `plugin-deploy/*`：独立 `/modules/deploy` 工作台，采用默认折叠的渐进式披露（发布通道与连接设置默认折叠），提供零命令行分步向导（`PluginSetupStepper.vue`）、社区插件仓库列表（`RIN_PLUGINS`）与一键触发重新部署；
+  - `ReleaseChannelSection.vue` & `use-release-channel.ts`：单行摘要头部（默认折叠）展示当前版本、所选通道与更新状态；展开后可切换 4 个 npm 发布通道（`release`、`rc`、`alpha`、`nightly`）或锁定精确版本号，并保存或一键部署 `RIN_VERSION`。
 
 ## 其他插件如何扩展或集成
 
@@ -121,7 +121,7 @@ packages/plugin-modules/
 ├── rin.plugin.json
 └── src/
     ├── server.ts                         # Server 入口：懒加载 /v1/admin/plugins 部署路由
-    ├── admin.ts                          # Admin 入口：注册 /modules 路由与导航
+    ├── admin.ts                          # Admin 入口：注册 /modules 与 /modules/deploy 路由及导航
     ├── deploy/
     │   ├── plugin-deploy.ts              # 权限与缓存作用域包装
     │   ├── deploy-manifest-routes.ts     # GitHub App Manifest 创建、回调与同步
@@ -138,7 +138,9 @@ packages/plugin-modules/
     │   ├── ModulePluginRow.vue
     │   ├── PluginConfigDialog.vue
     │   ├── PluginPurgeDialog.vue
-    │   ├── PluginDeploySection.vue
+    │   ├── PluginDeployPage.vue
+    │   ├── PluginRepoList.vue
+    │   ├── GitHubConnectionCard.vue
     │   ├── ReleaseChannelSection.vue
     │   ├── deploy-api.ts
     │   ├── use-modules-page.ts
@@ -151,7 +153,6 @@ packages/plugin-modules/
         ├── AddPluginRepoDialog.vue
         ├── DeployTargetDialog.vue
         ├── GitHubAppCreateDialog.vue
-        ├── PluginManageDialog.vue
         ├── PluginSetupStepper.vue
         └── helpers.ts
 ```

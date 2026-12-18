@@ -108,6 +108,14 @@ export function useReleaseChannel(deps: {
     }),
   );
   const activeChannelHint = computed(() => t(RELEASE_CHANNEL_KEYS[selectedChannel.value][1]));
+  const activeChannelBadge = computed(() => {
+    if (mode.value === "channel") {
+      return t(RELEASE_CHANNEL_KEYS[selectedChannel.value][0]);
+    }
+    return normalizedPinned.value
+      ? `v${normalizedPinned.value}`
+      : t("adminPlugins.versionModePinned");
+  });
   const busy = computed(() => action.value !== null);
   const canSave = computed(() =>
     Boolean(deps.connected.value && isDirty.value && draftSpec.value && !busy.value),
@@ -169,6 +177,7 @@ export function useReleaseChannel(deps: {
     modeOptions,
     channelOptions,
     activeChannelHint,
+    activeChannelBadge,
     effectiveTargetVersion: computed(() => preview.value.targetVersion),
     effectiveUpdateAvailable: computed(() => preview.value.updateAvailable),
     effectiveUpToDate: computed(() => preview.value.upToDate),

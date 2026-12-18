@@ -31,12 +31,10 @@ export function useModulesPage() {
   const loading = ref(true);
   const saving = ref(false);
 
-  const initialGhApp = firstQueryValue(route.query.gh_app);
   const initialTab = firstQueryValue(route.query.tab);
-  const initialManage = firstQueryValue(route.query.manage);
 
   const activeTab = ref<"builtin" | "community">(
-    initialTab === "community" || isGhAppCallback(initialGhApp) ? "community" : "builtin",
+    initialTab === "community" ? "community" : "builtin",
   );
   const searchQuery = ref("");
 
@@ -47,7 +45,6 @@ export function useModulesPage() {
   const activePurgeId = ref<string | null>(null);
   const activePurgeName = ref("");
 
-  const manageDialogOpen = ref(initialManage === "1" || isGhAppCallback(initialGhApp));
   const deployStatus = ref<PluginDeployStatusDTO | null>(
     pluginDeployApi.peekPluginDeployStatus() ?? null,
   );
@@ -123,33 +120,33 @@ export function useModulesPage() {
     }
   }
 
-  function applyRouteQuery() {
+  function applyRouteQuery(): boolean {
     const ghApp = firstQueryValue(route.query.gh_app);
     const tab = firstQueryValue(route.query.tab);
     const manage = firstQueryValue(route.query.manage);
-    if (tab === "community" || isGhAppCallback(ghApp)) {
+    const deploy = firstQueryValue(route.query.deploy);
+    if (manage === "1" || deploy === "1" || isGhAppCallback(ghApp)) {
+      const nextQuery = isGhAppCallback(ghApp) ? { gh_app: ghApp } : undefined;
+      void router.replace({ path: "/modules/deploy", query: nextQuery });
+      return true;
+    }
+    if (tab === "community") {
       activeTab.value = "community";
     }
-    if (manage === "1" || isGhAppCallback(ghApp)) {
-      manageDialogOpen.value = true;
-      if (manage === "1") {
-        void router.replace({ query: { ...route.query, manage: undefined } });
-      }
-    }
+    return false;
   }
 
   watch(
-    () => [route.query.tab, route.query.manage, route.query.gh_app] as const,
+    () => [route.query.tab, route.query.manage, route.query.deploy, route.query.gh_app] as const,
     () => {
       applyRouteQuery();
     },
   );
 
   onMounted(async () => {
-    applyRouteQuery();
-    const ghApp = firstQueryValue(route.query.gh_app);
+    if (applyRouteQuery()) return;
     void pluginDeployApi
-      .getPluginDeployStatus(false, undefined, isGhAppCallback(ghApp))
+      .getPluginDeployStatus(false, undefined, false)
       .then((s) => {
         deployStatus.value = s;
       })
@@ -262,7 +259,6 @@ export function useModulesPage() {
     purgeDialogOpen,
     activePurgeId,
     activePurgeName,
-    manageDialogOpen,
     deployStatus,
     builtinPlugins,
     communityPlugins,

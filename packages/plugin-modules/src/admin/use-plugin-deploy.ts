@@ -1,7 +1,6 @@
 import { toastApiError, useAdminI18n, usePolling } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
-import { confirmDialog, type RinDropdownMenuItem, toast } from "@openrin/ui";
-import { ExternalLink, Settings2, Unplug } from "lucide-vue-next";
+import { confirmDialog, toast } from "@openrin/ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { submitManifestForm } from "../plugin-deploy/helpers.ts";
@@ -13,9 +12,9 @@ function firstQueryValue(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-export function usePluginDeploy(onEmit: {
-  deployed: () => void;
-  statusChange: (status: PluginDeployStatusDTO) => void;
+export function usePluginDeploy(onEmit?: {
+  deployed?: () => void;
+  statusChange?: (status: PluginDeployStatusDTO) => void;
 }) {
   const { t } = useAdminI18n();
   const route = useRoute();
@@ -36,7 +35,7 @@ export function usePluginDeploy(onEmit: {
   watch(
     status,
     (next) => {
-      onEmit.statusChange(next);
+      onEmit?.statusChange?.(next);
     },
     { immediate: true },
   );
@@ -174,35 +173,11 @@ export function usePluginDeploy(onEmit: {
     }
   }
 
-  const appMenuItems = computed<RinDropdownMenuItem[]>(() => [
-    ...(status.value.installation
-      ? [
-          {
-            id: "target",
-            label: t("adminPlugins.changeTarget"),
-            icon: Settings2,
-            onSelect: () => {
-              void openTargetDialog();
-            },
-          },
-          {
-            id: "reinstall",
-            label: t("adminPlugins.installOneClick"),
-            icon: ExternalLink,
-            onSelect: openInstallUrl,
-          },
-        ]
-      : []),
-    {
-      id: "disconnect",
-      label: t("adminPlugins.disconnect"),
-      icon: Unplug,
-      tone: "danger",
-      onSelect: () => {
-        void confirmDisconnect();
-      },
-    },
-  ]);
+  const isDeployFailed = computed(
+    () =>
+      status.value.lastDeploy?.status === "completed" &&
+      status.value.lastDeploy.conclusion !== "success",
+  );
 
   async function confirmRemoveRepo(spec: string) {
     const ok = await confirmDialog({
@@ -236,11 +211,12 @@ export function usePluginDeploy(onEmit: {
       confirmRemoveRepo,
       startPollingIfActive,
       stopPolling,
-      onDeployed: onEmit.deployed,
+      onDeployed: () => onEmit?.deployed?.(),
     });
 
   return {
     t,
+    router,
     hasLoaded,
     status,
     creatingApp,
@@ -257,11 +233,11 @@ export function usePluginDeploy(onEmit: {
     handleSyncInstallation,
     openTargetDialog,
     confirmDisconnect,
-    appMenuItems,
     getRepoMenuItems,
     handleDeployNow,
     refreshRunStatus,
     runStatusMeta,
+    isDeployFailed,
     startPollingIfActive,
   };
 }

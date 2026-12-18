@@ -63,7 +63,14 @@ const _ja_admin_ops = {
   adminPlugins: {
     manageDialogTitle: "コミュニティプラグイン & デプロイ管理",
     manageDialogDesc:
-      "GitHub App 経由でリポジトリ変数 RIN_PLUGINS を直接読み書きし、自動ビルドを実行します。",
+      "リリースチャネルやコミュニティプラグイン（RIN_PLUGINS）を管理し、GitHub App から自動デプロイを実行します。",
+    backToModules: "モジュール管理へ戻る",
+    versionConfigure: "チャネル設定",
+    collapse: "折りたたむ",
+    connectionTitle: "GitHub App とデプロイ接続",
+    connectionSettings: "接続設定",
+    connectionVarsHint:
+      "プラグイン一覧とリリースチャネルはリポジトリ変数 RIN_PLUGINS / RIN_VERSION に自動同期されます。",
     step1Title: "ステップ 1: GitHub App を作成",
     step1Desc:
       "actions と actions_variables 権限のみを持つプライベート App を GitHub に作成します（初回のみ）。",

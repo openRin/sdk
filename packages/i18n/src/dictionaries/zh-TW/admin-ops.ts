@@ -59,7 +59,15 @@ const _zh_TW_admin_ops = {
   },
   adminPlugins: {
     manageDialogTitle: "社群外掛與部署管理",
-    manageDialogDesc: "透過 GitHub App 直接讀寫目標儲存庫的 RIN_PLUGINS 變數，並觸發自動建置部署。",
+    manageDialogDesc:
+      "管理發布通道、社群外掛儲存庫（RIN_PLUGINS）並透過 GitHub App 觸發自動建置部署。",
+    backToModules: "返回模組管理",
+    versionConfigure: "設定通道",
+    collapse: "收合",
+    connectionTitle: "GitHub App 與部署連接",
+    connectionSettings: "連接設定",
+    connectionVarsHint:
+      "外掛儲存庫與發布通道將自動同步至目標儲存庫變數 RIN_PLUGINS 與 RIN_VERSION。",
     step1Title: "第 1 步：建立 GitHub App",
     step1Desc:
       "在你的 GitHub 帳號下建立一個私有 App（僅申請 actions 與 actions_variables 權限，只需建立一次）。",

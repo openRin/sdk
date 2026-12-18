@@ -60,7 +60,14 @@ export const en_admin_ops = {
   adminPlugins: {
     manageDialogTitle: "Community Plugins & Deployment",
     manageDialogDesc:
-      "Read and update your repository's RIN_PLUGINS variable directly via GitHub App and trigger rebuilds.",
+      "Manage release channels, community plugin repositories (RIN_PLUGINS), and GitHub Actions deployments.",
+    backToModules: "Back to Modules",
+    versionConfigure: "Configure",
+    collapse: "Collapse",
+    connectionTitle: "GitHub App & Deployment",
+    connectionSettings: "Connection settings",
+    connectionVarsHint:
+      "Plugin specs and release channel sync directly to repository variables RIN_PLUGINS and RIN_VERSION.",
     step1Title: "Step 1: Create GitHub App",
     step1Desc:
       "Creates a private GitHub App in your account with actions & actions_variables permissions only (one-time setup).",

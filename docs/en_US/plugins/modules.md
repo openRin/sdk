@@ -26,8 +26,8 @@ All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Sc
 | Method & Path | Description |
 | :--- | :--- |
 | `POST /v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest form payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
-| `GET /v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?gh_app=created` |
-| `GET /v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules?gh_app=installed` |
+| `GET /v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules/deploy?gh_app=created` |
+| `GET /v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules/deploy?gh_app=installed` |
 | `POST /v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
 | `DELETE /v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
 | `GET /v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to also list available repos, branches, workflows, and latest workflow run |
@@ -59,13 +59,13 @@ No dedicated tables. Persists configuration in kernel `site_settings`:
 
 ## Admin UI, Routes & Navigation
 
-- **Route & Nav**: Registers `/modules` (`name: "modules"`, `adminOnly: true`, nav section `system`, `order: 10`).
+- **Routes & Nav**: Registers `/modules` (`name: "modules"`, `adminOnly: true`, nav section `system`, `order: 10`) and the standalone `/modules/deploy` management route (`name: "modules-deploy"`, `adminOnly: true`, kept out of the primary sidebar while keeping `/modules` highlighted).
 - **UI Components**:
-  - `ModulesPage.vue` & `ModulePluginRow.vue`: lists plugins and themes with status badges, lock indicators, dependency metadata, and toggles;
+  - `ModulesPage.vue` & `ModulePluginRow.vue`: lists plugins and themes with status badges, lock indicators, dependency metadata, toggles, and navigation to `/modules/deploy`;
   - `PluginConfigDialog.vue`: renders schema-driven forms from each plugin's `configSchema` with secret masking;
   - `PluginPurgeDialog.vue`: displays table row counts, KV counts, and migrations before destructive cleanup;
-  - `PluginDeploySection.vue` & `plugin-deploy/*`: guided stepper (`PluginSetupStepper.vue`) to create/install a GitHub App, add/remove community plugin repos, select deploy workflows, and trigger rebuilds;
-  - `ReleaseChannelSection.vue` & `use-release-channel.ts`: displays the running version, checks updates across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), supports exact semver pinning (with a subtle note that `dev` is built from source), and saves/deploys `RIN_VERSION`.
+  - `PluginDeployPage.vue`, `PluginRepoList.vue`, `GitHubConnectionCard.vue` & `plugin-deploy/*`: standalone `/modules/deploy` workspace with default-collapsed release channel & connection settings, guided onboarding (`PluginSetupStepper.vue`), community plugin repo list (`RIN_PLUGINS`), and one-click GitHub Actions redeployment;
+  - `ReleaseChannelSection.vue` & `use-release-channel.ts`: single-row summary header (collapsed by default) showing the running version, active channel, and update badge; expands to configure the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), pin exact semver versions, and save/deploy `RIN_VERSION`.
 
 ## Extending or Integrating
 
@@ -121,7 +121,7 @@ packages/plugin-modules/
 ├── rin.plugin.json
 └── src/
     ├── server.ts                         # Server entrypoint: lazy /v1/admin/plugins deploy routes
-    ├── admin.ts                          # Admin entrypoint: /modules route and nav item
+    ├── admin.ts                          # Admin entrypoint: /modules & /modules/deploy routes + nav item
     ├── deploy/
     │   ├── plugin-deploy.ts              # Permission & cache-scope wrapper
     │   ├── deploy-manifest-routes.ts     # GitHub App Manifest creation, callbacks & sync
@@ -138,7 +138,9 @@ packages/plugin-modules/
     │   ├── ModulePluginRow.vue
     │   ├── PluginConfigDialog.vue
     │   ├── PluginPurgeDialog.vue
-    │   ├── PluginDeploySection.vue
+    │   ├── PluginDeployPage.vue
+    │   ├── PluginRepoList.vue
+    │   ├── GitHubConnectionCard.vue
     │   ├── ReleaseChannelSection.vue
     │   ├── deploy-api.ts
     │   ├── use-modules-page.ts
@@ -151,7 +153,6 @@ packages/plugin-modules/
         ├── AddPluginRepoDialog.vue
         ├── DeployTargetDialog.vue
         ├── GitHubAppCreateDialog.vue
-        ├── PluginManageDialog.vue
         ├── PluginSetupStepper.vue
         └── helpers.ts
 ```

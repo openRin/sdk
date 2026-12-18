@@ -59,7 +59,14 @@ const _zh_CN_admin_ops = {
   },
   adminPlugins: {
     manageDialogTitle: "社区插件与部署管理",
-    manageDialogDesc: "通过 GitHub App 直接读写目标仓库的 RIN_PLUGINS 变量，并触发自动构建部署。",
+    manageDialogDesc:
+      "管理发布通道、社区插件仓库（RIN_PLUGINS）并通过 GitHub App 触发自动构建部署。",
+    backToModules: "返回模块管理",
+    versionConfigure: "配置通道",
+    collapse: "收起",
+    connectionTitle: "GitHub App 与部署连接",
+    connectionSettings: "连接设置",
+    connectionVarsHint: "插件仓库与发布通道将自动同步至目标仓库变量 RIN_PLUGINS 与 RIN_VERSION。",
     step1Title: "第 1 步：创建 GitHub App",
     step1Desc:
       "在你的 GitHub 账号下创建一个私有 App（仅申请 actions 与 actions_variables 权限，只需创建一次）。",
