@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { LanguageRegistration } from "shiki/core";
 import { enhanceProse } from "../../client/enhancer.ts";
+import { hydrateBlurHashImages } from "../../client/prose-blurhash.ts";
 import {
   createMermaidConfig,
   enhanceMermaidBlocks,
@@ -285,5 +286,57 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     mermaidIo!.trigger([mmd]);
     await flushMicrotasks();
     expect(mermaidLoads).toBe(1);
+  });
+
+  test('lazy-loads BlurHash decoder ONLY when img[src*="#blurhash="] exists and hydrates + cleans up cleanly', async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const plainImg = env.createElement("img");
+    plainImg.setAttribute("src", "/blob/plain.webp");
+    env.body.append(plainImg);
+
+    let blurhashLoads = 0;
+    enhanceProse({
+      loadBlurhash: async () => {
+        blurhashLoads += 1;
+        return { hydrateBlurHashImages };
+      },
+    });
+    await flushMicrotasks();
+    // Zero BlurHash images -> 0 extra module loads
+    expect(blurhashLoads).toBe(0);
+
+    // Add a BlurHash image (even without [data-rin-prose-enhance] marker)
+    const bhImg = env.createElement("img");
+    bhImg.setAttribute(
+      "src",
+      "/blob/hero.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=1200&height=600",
+    );
+    env.body.append(bhImg);
+
+    enhanceProse({
+      loadBlurhash: async () => {
+        blurhashLoads += 1;
+        return { hydrateBlurHashImages };
+      },
+    });
+    await flushMicrotasks();
+    expect(blurhashLoads).toBe(1);
+
+    // Image should be wrapped with a 32x16 canvas overlay and aspect-ratio set
+    const wrapper = bhImg.parentElement!;
+    expect(wrapper.className).toBe("rin-blurhash-wrap");
+    expect(bhImg.style.aspectRatio).toBe("1200 / 600");
+    const canvas = wrapper.children.find((c) => c.tagName === "canvas");
+    expect(canvas).toBeDefined();
+    expect(canvas!.width).toBe(32);
+    expect(canvas!.height).toBe(16);
+    expect(canvas!.lastPutImageData?.data.length).toBe(32 * 16 * 4);
+
+    // Trigger error -> cleans up immediately and unwraps image back into body
+    bhImg.dispatchEvent("error");
+    expect(bhImg.parentElement).toBe(env.body);
+    expect(env.body.children.some((c) => c.className === "rin-blurhash-wrap")).toBe(false);
   });
 });

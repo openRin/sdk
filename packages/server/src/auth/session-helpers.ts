@@ -1,5 +1,4 @@
 import type { AuthTokenResponse, Role } from "@openrin/contracts";
-import { setCookie } from "@openrin/contracts/router";
 import { prepInsert, prepUpdate, type TableRow } from "@openrin/db";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import {
@@ -10,9 +9,9 @@ import {
 } from "../infra/crypto.ts";
 import { AppError } from "../infra/errors.ts";
 import { toUserDto } from "../infra/utils.ts";
-import { SESSION_COOKIE_NAME } from "../middleware/auth.ts";
+import { SESSION_TTL_SECONDS, setSessionCookies } from "./session-cookies.ts";
 
-export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
+export { SESSION_TTL_SECONDS };
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 15;
 
 export interface SessionIssueContext {
@@ -106,14 +105,7 @@ export async function issueUserSession(
   };
 
   if (mode === "cookie") {
-    const isHttps = new URL(c.req.url).protocol === "https:";
-    setCookie(c as Parameters<typeof setCookie>[0], SESSION_COOKIE_NAME, sessionToken, {
-      path: "/",
-      httpOnly: true,
-      secure: isHttps,
-      sameSite: "Lax",
-      maxAge: SESSION_TTL_SECONDS,
-    });
+    setSessionCookies(c, sessionToken, SESSION_TTL_SECONDS);
   } else {
     const secret = await getOrCreateSigningSecret(db, envSecret ?? preloadedSecret, c.env.DB);
     const timing = c.get("timing") as

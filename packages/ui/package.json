@@ -29,6 +29,7 @@
     ".": "./src/index.ts",
     "./ssr": "./src/ssr/index.ts",
     "./dom": "./src/dom.ts",
+    "./blurhash": "./src/dom/blurhash.ts",
     "./clipboard": "./src/clipboard.ts",
     "./canvas-crop": "./src/utils/canvas-crop.ts",
     "./styles/index.less": "./src/styles/index.less",

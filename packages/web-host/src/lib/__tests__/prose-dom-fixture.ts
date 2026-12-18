@@ -5,10 +5,17 @@ export class MockElement {
   readonly style: Record<string, string> = {};
   readonly attributes = new Map<string, string>();
   private readonly classes = new Set<string>();
+  private readonly listeners = new Map<string, Set<() => void>>();
   parentElement: MockElement | null = null;
   textContent = "";
   private rawInnerHtml = "";
   content = { firstElementChild: null as MockElement | null };
+  src = "";
+  complete = false;
+  naturalWidth = 0;
+  width = 0;
+  height = 0;
+  lastPutImageData: { width: number; height: number; data: Uint8ClampedArray } | null = null;
 
   constructor(tagName: string) {
     this.tagName = tagName.toLowerCase();
@@ -54,15 +61,59 @@ export class MockElement {
     }
   }
 
+  getAttribute(name: string): string | null {
+    if (name === "src" && this.src) return this.src;
+    return this.attributes.get(name) ?? null;
+  }
+
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
+    if (name === "src") this.src = value;
   }
 
   removeAttribute(name: string): void {
     this.attributes.delete(name);
+    if (name === "src") this.src = "";
   }
 
-  addEventListener(_type: string, _listener: EventListenerOrEventListenerObject): void {}
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    const fn =
+      typeof listener === "function"
+        ? (listener as () => void)
+        : () => listener.handleEvent({} as Event);
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(fn);
+  }
+
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    if (typeof listener === "function") {
+      this.listeners.get(type)?.delete(listener as () => void);
+    }
+  }
+
+  dispatchEvent(type: string): void {
+    for (const fn of [...(this.listeners.get(type) ?? [])]) {
+      fn();
+    }
+  }
+
+  getContext(type: string) {
+    if (this.tagName !== "canvas" || type !== "2d") return null;
+    return {
+      createImageData: (w: number, h: number) => ({
+        width: w,
+        height: h,
+        data: new Uint8ClampedArray(w * h * 4),
+      }),
+      putImageData: (imgData: { width: number; height: number; data: Uint8ClampedArray }) => {
+        this.lastPutImageData = imgData;
+      },
+    };
+  }
 
   appendChild(node: MockElement): MockElement {
     this.append(node);
@@ -123,6 +174,12 @@ export class MockElement {
     }
     if (leaf === 'pre[data-language="mermaid"]') {
       return this.tagName === "pre" && this.dataset.language === "mermaid";
+    }
+    if (leaf === 'img[src*="#blurhash="]') {
+      return (
+        this.tagName === "img" &&
+        (this.src || this.attributes.get("src") || "").includes("#blurhash=")
+      );
     }
     return false;
   }

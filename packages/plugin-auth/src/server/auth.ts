@@ -6,7 +6,7 @@ import {
   RefreshTokenSchema,
   UpdateProfileSchema,
 } from "@openrin/contracts";
-import { deleteCookie, Router } from "@openrin/contracts/router";
+import { Router } from "@openrin/contracts/router";
 import {
   getRolePermissions,
   parseCacheEpochFromBatchResult,
@@ -16,7 +16,7 @@ import {
 import { findOne, prepUpdate, type TableRow, updateRow } from "@openrin/db";
 import type { AuthService } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
-import { invalidateAuthCache, requireAuth, SESSION_COOKIE_NAME } from "@openrin/server/auth";
+import { clearSessionCookies, invalidateAuthCache, requireAuth } from "@openrin/server/auth";
 import { setCacheScope } from "@openrin/server/cache-scope";
 import {
   generateOpaqueToken,
@@ -172,7 +172,7 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
       );
     }
     invalidateAuthCache(c.env.DB);
-    deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+    clearSessionCookies(c);
     return c.json({ ok: true });
   });
 

@@ -11,6 +11,9 @@ export interface ProseEnhancerLoaders {
   loadMermaid?: () => Promise<{
     renderMermaidBlocks: (pres: readonly HTMLElement[]) => Promise<void>;
   }>;
+  loadBlurhash?: () => Promise<{
+    hydrateBlurHashImages: (images?: Iterable<HTMLImageElement>) => void;
+  }>;
 }
 
 function addCopyButtons(marker: HTMLElement): void {
@@ -95,6 +98,12 @@ function addLightbox(): void {
 }
 
 export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
+  const blurhashImgs = document.querySelectorAll<HTMLImageElement>('img[src*="#blurhash="]');
+  if (blurhashImgs.length > 0) {
+    const loadBlurhash = loaders.loadBlurhash ?? (() => import("./prose-blurhash.ts"));
+    void loadBlurhash().then((m) => m.hydrateBlurHashImages(blurhashImgs));
+  }
+
   const marker = document.querySelector<HTMLElement>("[data-rin-prose-enhance]");
   if (!marker) return;
 

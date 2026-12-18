@@ -25,9 +25,9 @@
 
 | Method & Path | Guard / Rate Limit | Description |
 | :--- | :--- | :--- |
-| `POST /v1/auth/login` | `rateLimit` 60/60s (`auth:login`) | Authenticates username/password; supports `mode: "cookie"` (14-day `rin_session` HttpOnly cookie) or `mode: "token"` (15-min JWT + 14-day refresh token), transparently upgrades legacy password hashes, and emits `auth:after-login` |
+| `POST /v1/auth/login` | `rateLimit` 60/60s (`auth:login`) | Authenticates username/password; supports `mode: "cookie"` (14-day HttpOnly `rin_session` cookie plus non-HttpOnly `rin_logged_in=1` hint cookie) or `mode: "token"` (15-min JWT + 14-day refresh token), transparently upgrades legacy password hashes, and emits `auth:after-login` |
 | `POST /v1/auth/refresh` | `rateLimit` 60/60s (`auth:refresh`) | Rotates `refreshToken` and issues a fresh access token |
-| `POST /v1/auth/logout` | Public | Revokes the active session, invalidates the isolate auth cache, and clears `rin_session` |
+| `POST /v1/auth/logout` | Public | Revokes the active session, invalidates the isolate auth cache, and clears both `rin_session` and `rin_logged_in` |
 | `GET /v1/auth/me` | `requireAuth` | Returns `{ user, authMode, permissions }` (`cookie` / `bearer` / `pat` plus resolved permissions for the user's role) |
 | `PATCH /v1/auth/profile` | `requireAuth` | Updates display name, email, avatar (`/blob/` or `http(s)://`), and password; bumps `cacheEpoch` when display name or avatar changes |
 | `GET /v1/auth/methods` | Public | Evaluates all registered `AuthMethodDefinition` entries and returns `{ passwordEnabled: true, methods }` sorted by `order` |

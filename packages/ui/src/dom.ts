@@ -1,5 +1,15 @@
 import { CheckCircle2, type IconNode, Info, X, XCircle } from "lucide";
 
+export {
+  appendBlurHashFragment,
+  type BlurHashMeta,
+  decodeBlurHash,
+  encodeBlurHash,
+  encodeImageFileBlurHash,
+  isValidBlurHash,
+  parseBlurHashFragment,
+} from "./dom/blurhash.ts";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export type DomChild = Node | string | number | false | null | undefined;

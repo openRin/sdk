@@ -1,5 +1,10 @@
 import type { Permission, Role, UserDTO, UserStatus } from "@openrin/contracts";
 import { hasPermission } from "@openrin/core";
+import {
+  clearSessionCookies,
+  LOGGED_IN_HINT_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from "../auth/session-cookies.ts";
 import type { ServerEnv } from "../env.ts";
 import { getCookie, type MiddlewareHandler } from "../host/router.ts";
 import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
@@ -13,7 +18,8 @@ import {
 import { toUserDto } from "../infra/utils.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
-export const SESSION_COOKIE_NAME = "rin_session";
+export { LOGGED_IN_HINT_COOKIE_NAME, SESSION_COOKIE_NAME };
+
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
 const AUTH_CACHE_TTL_MS = 15_000;
 const MAX_AUTH_CACHE_ENTRIES = 128;
@@ -229,6 +235,7 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
       authDesc = "cookie-cache";
     } else {
       let hit: SessionHitRow | null = null;
+      let missingAuthTable = false;
       try {
         hit = await db
           .prepare(
@@ -239,7 +246,11 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
           .bind(tokenHash, nowIso)
           .first<SessionHitRow>();
       } catch (err) {
-        if (!isMissingAuthTable(err)) throw err;
+        if (isMissingAuthTable(err)) {
+          missingAuthTable = true;
+        } else {
+          throw err;
+        }
       }
 
       if (hit && hit.status === "active") {
@@ -254,6 +265,8 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
           expiresAt: nowMs + AUTH_CACHE_TTL_MS,
         });
         authDesc = "cookie";
+      } else if (!missingAuthTable) {
+        clearSessionCookies(c);
       }
     }
   }

@@ -7,11 +7,11 @@ import {
   type UserDTO,
   type UserStatus,
 } from "@openrin/contracts";
-import { Router, setCookie } from "@openrin/contracts/router";
+import { Router } from "@openrin/contracts/router";
 import { SETTING_KEYS } from "@openrin/core";
 import { findOne, prepInsert, type TableRow } from "@openrin/db";
 import { invalidateServerPluginSnapshot, type ServerEnv } from "@openrin/server";
-import { SESSION_COOKIE_NAME } from "@openrin/server/auth";
+import { setSessionCookies } from "@openrin/server/auth";
 import {
   generateOpaqueToken,
   getOrCreateSigningSecret,
@@ -181,14 +181,7 @@ export function createSetupRoutes() {
     const responseBody: AuthTokenResponse = { user: userDto };
 
     if (input.mode === "cookie") {
-      const isHttps = new URL(c.req.url).protocol === "https:";
-      setCookie(c, SESSION_COOKIE_NAME, sessionToken, {
-        path: "/",
-        httpOnly: true,
-        secure: isHttps,
-        sameSite: "Lax",
-        maxAge: SESSION_TTL_SECONDS,
-      });
+      setSessionCookies(c, sessionToken, SESSION_TTL_SECONDS);
     } else {
       const secret = await getOrCreateSigningSecret(db, signingSecret);
       responseBody.accessToken = await signAccessToken(

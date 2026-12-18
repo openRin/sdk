@@ -25,9 +25,9 @@
 
 | 方法与路径 | 权限 / 限流 | 说明 |
 | :--- | :--- | :--- |
-| `POST /v1/auth/login` | 限流 `60次/60秒`（`auth:login`） | 密码登录（支持 `mode: "cookie"` 签发 14 天 `rin_session` Cookie，或 `mode: "token"` 签发 15 分钟 JWT + 14 天 Refresh Token）；自动升级旧密码哈希并触发 `auth:after-login` |
+| `POST /v1/auth/login` | 限流 `60次/60秒`（`auth:login`） | 密码登录（支持 `mode: "cookie"` 签发 14 天 HttpOnly `rin_session` 与非 HttpOnly `rin_logged_in=1` 登录提示 Cookie，或 `mode: "token"` 签发 15 分钟 JWT + 14 天 Refresh Token）；自动升级旧密码哈希并触发 `auth:after-login` |
 | `POST /v1/auth/refresh` | 限流 `60次/60秒`（`auth:refresh`） | 轮换 `refreshToken` 并签发新 Access Token |
-| `POST /v1/auth/logout` | 公开 | 吊销当前 Session、清理 Isolate 认证缓存并删除 `rin_session` Cookie |
+| `POST /v1/auth/logout` | 公开 | 吊销当前 Session、清理 Isolate 认证缓存并清除 `rin_session` 与 `rin_logged_in` Cookie |
 | `GET /v1/auth/me` | `requireAuth` | 返回 `{ user, authMode, permissions }`（包含当前角色解析后的完整权限列表） |
 | `PATCH /v1/auth/profile` | `requireAuth` | 修改当前用户昵称、邮箱、头像（仅允许 `/blob/` 或 `http(s)://`）及密码；修改昵称/头像时自动递增 `cacheEpoch` |
 | `GET /v1/auth/methods` | 公开 | 评估所有已注册的 `AuthMethodDefinition`，按 `order` 排序返回 `{ passwordEnabled: true, methods }` |
