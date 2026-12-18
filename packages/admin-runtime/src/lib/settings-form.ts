@@ -12,6 +12,7 @@ export interface SettingsFormState {
   siteAvatar: string;
   siteFavicon: string;
   siteFooter: string;
+  siteHead: string;
   pageSize: number;
   defaultLocale: SupportedLocale;
   enabledLocales: SupportedLocale[];
@@ -98,6 +99,7 @@ export function createDefaultSettingsForm(): SettingsFormState {
     siteAvatar: "",
     siteFavicon: "",
     siteFooter: "",
+    siteHead: "",
     pageSize: 10,
     defaultLocale: "zh-CN",
     enabledLocales: ["zh-CN", "en"],
@@ -117,6 +119,7 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     siteAvatar: form.siteAvatar,
     siteFavicon: form.siteFavicon,
     siteFooter: form.siteFooter,
+    siteHead: form.siteHead,
     pageSize: form.pageSize,
     defaultLocale: form.defaultLocale,
     enabledLocales: form.enabledLocales,
@@ -134,6 +137,7 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.siteAvatar = s.siteAvatar;
   form.siteFavicon = s.siteFavicon ?? "";
   form.siteFooter = s.siteFooter ?? "";
+  form.siteHead = s.siteHead ?? "";
   form.pageSize = s.pageSize;
   form.defaultLocale = s.i18n.defaultLocale;
   form.enabledLocales = [...s.i18n.enabledLocales];
@@ -157,6 +161,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
     siteAvatar: form.siteAvatar,
     siteFavicon: form.siteFavicon,
     siteFooter: form.siteFooter,
+    siteHead: form.siteHead,
     pageSize: form.pageSize,
     i18n: {
       defaultLocale: form.defaultLocale,

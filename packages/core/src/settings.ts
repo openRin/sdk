@@ -17,6 +17,7 @@ export const SETTING_KEYS = {
   SITE_AVATAR: "site.avatar",
   SITE_FAVICON: "site.favicon",
   SITE_FOOTER: "site.footer",
+  SITE_HEAD: "site.head",
   SITE_PAGE_SIZE: "site.page_size",
   SITE_NAVIGATION: "site.navigation",
   THEME_ACTIVE: "theme.active",
@@ -50,6 +51,7 @@ export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   siteAvatar: "",
   siteFavicon: "",
   footerHtml: "",
+  siteHead: "",
   activeThemeId: "",
   themeSettings: {},
   i18n: DEFAULT_I18N_SETTINGS,
@@ -140,6 +142,8 @@ export function parseSiteSettingsRows(
     {},
   );
   const footerHtml = typeof siteFooterRaw.footerHtml === "string" ? siteFooterRaw.footerHtml : "";
+  const siteHeadRaw = safeJsonParse<unknown>(map.get(SETTING_KEYS.SITE_HEAD), "");
+  const siteHead = typeof siteHeadRaw === "string" ? siteHeadRaw : "";
   const navigationRaw = safeJsonParse<SiteNavItemConfig[] | null | undefined>(
     map.get(SETTING_KEYS.SITE_NAVIGATION),
     undefined,
@@ -153,6 +157,7 @@ export function parseSiteSettingsRows(
     siteAvatar,
     siteFavicon,
     footerHtml,
+    siteHead,
     activeThemeId: activeThemeId || DEFAULT_PUBLIC_SITE_CONFIG.activeThemeId,
     themeSettings,
     i18n: {

@@ -61,7 +61,22 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         order: 1,
         titleKey: "adminSettings.generalSection",
         group: "general",
-        keywords: ["site", "name", "avatar", "favicon", "footer", "locale", "language", "timezone"],
+        keywords: [
+          "site",
+          "name",
+          "avatar",
+          "favicon",
+          "footer",
+          "head",
+          "meta",
+          "analytics",
+          "script",
+          "html",
+          "css",
+          "locale",
+          "language",
+          "timezone",
+        ],
       }),
     );
     ctx.onDispose(

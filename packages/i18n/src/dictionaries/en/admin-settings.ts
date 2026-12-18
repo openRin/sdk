@@ -20,6 +20,16 @@ export const en_admin_settings = {
     siteFooterPlaceholder:
       "Supports Markdown and safe HTML, statically pre-rendered on save, e.g. [Privacy](/privacy)",
     siteFooterPreview: "Footer Preview",
+    siteHeadSection: "Custom <head> HTML",
+    siteHeadSummary:
+      "Add <meta>, <link>, <style>, or <script> tags to <head> on every public page.",
+    siteHeadConfigured: "Configured",
+    siteHead: "HTML Snippet (max 64 KB)",
+    siteHeadPlaceholder:
+      '<meta name="google-site-verification" content="..." />\n<link rel="preconnect" href="https://fonts.googleapis.com" />',
+    siteHeadHint:
+      "Useful for site verification, analytics, custom fonts, or CSS. Rendered verbatim — only paste trusted code.",
+    siteHeadTooLong: "Custom <head> HTML exceeds the 65,536-character limit.",
     defaultLocale: "Default Language",
     enabledLocales: "Enabled Languages",
     siteTimezone: "Site Timezone",

@@ -14,6 +14,7 @@ function makeResponse(overrides: Partial<AdminSettingsResponse> = {}): AdminSett
     siteAvatar: "",
     siteFavicon: "",
     siteFooter: "",
+    siteHead: "",
     pageSize: 10,
     i18n: {
       defaultLocale: "zh-CN",
@@ -100,5 +101,20 @@ describe("settings-form navigation handling", () => {
     form.timezone = "";
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).i18n?.timezone).toBe("");
+  });
+
+  test("round-trips siteHead through apply, snapshot, and update payload", () => {
+    const form = createDefaultSettingsForm();
+    expect(form.siteHead).toBe("");
+
+    const snippet = '<meta name="verify" content="123" />';
+    applySettingsToForm(form, makeResponse({ siteHead: snippet }));
+    expect(form.siteHead).toBe(snippet);
+    const before = snapshotSettingsForm(form);
+    expect(buildSettingsUpdatePayload(form).siteHead).toBe(snippet);
+
+    form.siteHead = `${snippet}\n<style>body{}</style>`;
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).siteHead).toBe(`${snippet}\n<style>body{}</style>`);
   });
 });

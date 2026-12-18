@@ -43,6 +43,7 @@ export function resolveSettingsCacheScope(
     input.siteAvatar !== undefined ||
     input.siteFavicon !== undefined ||
     input.siteFooter !== undefined ||
+    input.siteHead !== undefined ||
     input.pageSize !== undefined ||
     input.i18n !== undefined ||
     input.navigation !== undefined;

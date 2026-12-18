@@ -23,6 +23,16 @@ const _ja_admin_settings = {
     siteFooterPlaceholder:
       "Markdown と安全な HTML に対応（保存時に静的レンダリング）。例：[プライバシー](/privacy)",
     siteFooterPreview: "フッタープレビュー",
+    siteHeadSection: "カスタム <head> HTML",
+    siteHeadSummary:
+      "すべての公開ページの <head> に <meta> / <link> / <style> / <script> タグを追加します。",
+    siteHeadConfigured: "設定済み",
+    siteHead: "HTML スニペット（最大 64 KB）",
+    siteHeadPlaceholder:
+      '<meta name="google-site-verification" content="..." />\n<link rel="preconnect" href="https://fonts.googleapis.com" />',
+    siteHeadHint:
+      "所有権確認、アクセス解析、カスタムフォントや CSS に利用できます。そのまま出力されるため、信頼できるコードのみ貼り付けてください。",
+    siteHeadTooLong: "カスタム <head> HTML は 65,536 文字以内で入力してください。",
     defaultLocale: "デフォルト言語",
     enabledLocales: "有効な言語",
     siteTimezone: "サイトのタイムゾーン",

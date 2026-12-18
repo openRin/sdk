@@ -23,6 +23,15 @@ const _zh_CN_admin_settings = {
     siteFooterPlaceholder:
       "支持 Markdown 与安全 HTML，保存时静态预渲染，例如：[京ICP备00000000号](https://beian.miit.gov.cn/)",
     siteFooterPreview: "页脚预览",
+    siteHeadSection: "自定义 <head> 代码",
+    siteHeadSummary: "在所有公开页面的 <head> 中添加 <meta>、<link>、<style> 或 <script> 标签。",
+    siteHeadConfigured: "已配置",
+    siteHead: "HTML 代码片段（最多 64 KB）",
+    siteHeadPlaceholder:
+      '<meta name="google-site-verification" content="..." />\n<link rel="preconnect" href="https://fonts.googleapis.com" />',
+    siteHeadHint:
+      "可用于站长验证、访问统计、自定义字体或 CSS。内容将原样输出，请仅粘贴来源可信的代码。",
+    siteHeadTooLong: "自定义 <head> HTML 不能超过 65,536 个字符。",
     defaultLocale: "默认语言",
     enabledLocales: "启用语言",
     siteTimezone: "站点时区",

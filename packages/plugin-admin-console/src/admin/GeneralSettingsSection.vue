@@ -24,6 +24,7 @@ import {
 } from "@openrin/ui";
 import { User } from "lucide-vue-next";
 import { computed } from "vue";
+import SiteHeadSettingsCard from "./SiteHeadSettingsCard.vue";
 
 const COMMON_TIMEZONES = [
   "Asia/Shanghai",
@@ -194,6 +195,8 @@ function toggleLocale(loc: SupportedLocale) {
       </span>
     </RinColumn>
   </AdminSectionCard>
+
+  <SiteHeadSettingsCard :form="props.form" />
 </template>
 
 <style scoped lang="less">

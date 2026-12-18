@@ -106,6 +106,7 @@ export function buildAdminSettingsResponse(params: {
       siteAvatar: site.siteAvatar,
       siteFavicon: site.siteFavicon ?? "",
       siteFooter: siteFooter.footerMd ?? "",
+      siteHead: site.siteHead ?? "",
       pageSize: site.pageSize,
       i18n: site.i18n,
       activeThemeId: activeTheme?.id ?? site.activeThemeId,
@@ -160,6 +161,9 @@ export async function collectSiteSettingsPatch(params: {
       value: { footerMd, footerHtml },
       isPublic: true,
     });
+  }
+  if (input.siteHead !== undefined) {
+    updates.push({ key: SETTING_KEYS.SITE_HEAD, value: input.siteHead, isPublic: true });
   }
   if (input.pageSize !== undefined) {
     updates.push({ key: SETTING_KEYS.SITE_PAGE_SIZE, value: input.pageSize, isPublic: true });

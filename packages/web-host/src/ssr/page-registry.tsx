@@ -1,5 +1,5 @@
 /** @jsxImportSource @openrin/jsx */
-import type { SsrNode } from "@openrin/jsx";
+import { raw, type SsrNode } from "@openrin/jsx";
 import type { ThemeBaseSlots, ThemeRenderContext } from "@openrin/theme-sdk";
 import { buildAssetNodes, getAssetManifest } from "../lib/asset-manifest.ts";
 import type { LoadedRoute } from "../lib/route-loader.ts";
@@ -117,6 +117,11 @@ function dispatchPage<M extends RouteMode>(
   }
   const headExtraSlot = ssrHost.renderSlot("head:extra", slotCtx);
   const bodyEndSlot = ssrHost.renderSlot("body:end", slotCtx);
+  const headExtraNodes: SsrNode[] = [...headExtraSlot.nodes];
+  const customHeadHtml = route.site?.siteHead;
+  if (customHeadHtml?.trim()) {
+    headExtraNodes.push(raw(customHeadHtml));
+  }
 
   const slots: ThemeBaseSlots = {
     headerActions: (
@@ -153,7 +158,7 @@ function dispatchPage<M extends RouteMode>(
     origin: url.origin,
     pathname: url.pathname,
     ...buildAssetNodes(manifest, theme.id, used, needsEnhancer, activePluginIds),
-    headExtra: headExtraSlot.nodes.length > 0 ? headExtraSlot.nodes : undefined,
+    headExtra: headExtraNodes.length > 0 ? headExtraNodes : undefined,
     pageBanner: pageBannerSlot.nodes.length > 0 ? pageBannerSlot.nodes : undefined,
     pageBeforeMain: pageBeforeMainSlot.nodes.length > 0 ? pageBeforeMainSlot.nodes : undefined,
     pageSidebarLeft: pageSidebarLeftSlot.nodes.length > 0 ? pageSidebarLeftSlot.nodes : undefined,
