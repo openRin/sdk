@@ -16,6 +16,7 @@ import {
   type BrowserMarkdownOptions,
   type CompiledMarkdownResult,
   RENDER_VERSION,
+  type SanitizeHtmlOptions,
 } from "./types.ts";
 
 interface CodeBlockSlot {
@@ -88,7 +89,9 @@ export async function renderMarkdownBrowser(
     rawHtml = rawHtml.replace(`<div data-rin-code="${slot.id}"></div>`, () => replacement);
   }
 
-  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml));
+  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), {
+    allowStyleBlocks: options.allowStyleBlocks,
+  });
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
 
   return {
@@ -101,7 +104,10 @@ export async function renderMarkdownBrowser(
   };
 }
 
-export function renderMarkdownEdgeSync(markdown: string): CompiledMarkdownResult {
+export function renderMarkdownEdgeSync(
+  markdown: string,
+  options?: SanitizeHtmlOptions,
+): CompiledMarkdownResult {
   const raw = markdown || "";
   const { source, mathSlots } = preprocessMathPlaceholders(raw);
   const marked = new Marked({ gfm: true, breaks: true });
@@ -121,7 +127,7 @@ export function renderMarkdownEdgeSync(markdown: string): CompiledMarkdownResult
     marked.parse(source, { async: false }) as string,
     mathSlots,
   );
-  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml));
+  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), options);
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
   return {
     renderedHtml: html,

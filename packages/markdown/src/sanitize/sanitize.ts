@@ -1,5 +1,12 @@
 import { sanitizeIframeTag, sanitizeTagAttributes } from "./sanitize-attrs.ts";
-import { ALLOWED_TAGS, DANGEROUS_CONTAINER_TAG_SET, VOID_TAGS } from "./sanitize-rules.ts";
+import {
+  ALLOWED_TAGS,
+  DANGEROUS_CONTAINER_TAG_SET,
+  type SanitizeHtmlOptions,
+  sanitizeStyleBlockContent,
+  sanitizeStyleTagAttrs,
+  VOID_TAGS,
+} from "./sanitize-rules.ts";
 
 function isTagNameStart(code: number): boolean {
   return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
@@ -14,7 +21,11 @@ function isTagNameChar(code: number): boolean {
   );
 }
 
-function findClosingTagEnd(html: string, fromIndex: number, tagName: string): number {
+function findClosingTagSpan(
+  html: string,
+  fromIndex: number,
+  tagName: string,
+): { contentEnd: number; closeEnd: number } | null {
   const len = html.length;
   const tagLen = tagName.length;
   let searchFrom = fromIndex;
@@ -22,7 +33,7 @@ function findClosingTagEnd(html: string, fromIndex: number, tagName: string): nu
   while (searchFrom < len) {
     const closeStart = html.indexOf("</", searchFrom);
     if (closeStart === -1) {
-      return -1;
+      return null;
     }
     const nameStart = closeStart + 2;
     if (
@@ -34,13 +45,17 @@ function findClosingTagEnd(html: string, fromIndex: number, tagName: string): nu
         i += 1;
       }
       if (i < len && html.charCodeAt(i) === 62) {
-        return i + 1;
+        return { contentEnd: closeStart, closeEnd: i + 1 };
       }
     }
     searchFrom = closeStart + 2;
   }
 
-  return -1;
+  return null;
+}
+
+function findClosingTagEnd(html: string, fromIndex: number, tagName: string): number {
+  return findClosingTagSpan(html, fromIndex, tagName)?.closeEnd ?? -1;
 }
 
 /**
@@ -48,11 +63,12 @@ function findClosingTagEnd(html: string, fromIndex: number, tagName: string): nu
  * Uses a single-pass O(n) linear scanner to avoid regex backtracking and
  * multi-pass allocation overhead on large Shiki/KaTeX/Mermaid documents.
  */
-export function sanitizeRenderedHtml(html: string): string {
+export function sanitizeRenderedHtml(html: string, options?: SanitizeHtmlOptions): string {
   if (!html) {
     return "";
   }
 
+  const allowStyleBlocks = Boolean(options?.allowStyleBlocks);
   const len = html.length;
   const out: string[] = [];
   const styleCache = new Map<string, string | null>();
@@ -143,6 +159,21 @@ export function sanitizeRenderedHtml(html: string): string {
     }
 
     pos = gt + 1;
+
+    if (tagName === "style" && allowStyleBlocks) {
+      if (isClosing || selfClosing) {
+        continue;
+      }
+      const rawAttrs = html.slice(attrStart, attrEnd);
+      const span = findClosingTagSpan(html, pos, "style");
+      const rawCss = span ? html.slice(pos, span.contentEnd) : html.slice(pos);
+      pos = span ? span.closeEnd : len;
+      const safeCss = sanitizeStyleBlockContent(rawCss);
+      if (safeCss) {
+        out.push(`<style${sanitizeStyleTagAttrs(rawAttrs)}>${safeCss}</style>`);
+      }
+      continue;
+    }
 
     if (DANGEROUS_CONTAINER_TAG_SET.has(tagName)) {
       if (!isClosing && !selfClosing) {

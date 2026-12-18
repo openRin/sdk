@@ -18,7 +18,15 @@ export interface CompiledMarkdownResult {
   renderMode: RenderMode;
 }
 
-export interface BrowserMarkdownOptions {
+export interface SanitizeHtmlOptions {
+  /**
+   * Preserve sanitized `<style>` blocks (trusted author/admin articles only).
+   * Defaults to `false` so untrusted user input (e.g. comments) stays strictly locked down.
+   */
+  allowStyleBlocks?: boolean;
+}
+
+export interface BrowserMarkdownOptions extends SanitizeHtmlOptions {
   /** Hook for Shiki/highlighter integration */
   highlightCode?: (code: string, lang: string) => Promise<string> | string;
   /** Hook for KaTeX math pre-rendering */

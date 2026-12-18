@@ -1,3 +1,4 @@
+export type { SanitizeHtmlOptions } from "../types.ts";
 export * from "./sanitize-allowlists.ts";
 
 export const IFRAME_ALLOWED_ATTRS = new Set([
@@ -55,7 +56,21 @@ export const SVG_CAMELCASE_ATTRS: Record<string, string> = {
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[a-z0-9+/=]+$/i;
 const SAFE_CSS_PROP_RE =
-  /^(?:--[a-z0-9_-]+|color|background-color|font-style|font-weight|font-size|line-height|text-decoration|text-align|width|height|min-width|max-width|min-height|max-height|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|display|position|top|right|bottom|left|vertical-align|opacity|fill|stroke|stroke-width|transform)$/i;
+  /^(?:--[a-z0-9_-]+|color|background|background-color|font-family|font-style|font-weight|font-size|line-height|letter-spacing|white-space|text-transform|text-decoration|text-align|width|height|min-width|max-width|min-height|max-height|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|border-radius|border-(?:top|bottom)-(?:left|right)-radius|box-shadow|box-sizing|display|align-items|justify-content|place-items|gap|row-gap|column-gap|flex|flex-direction|flex-wrap|flex-shrink|flex-grow|grid-template-columns|grid-template-rows|top|right|bottom|left|vertical-align|opacity|fill|stroke|stroke-width|transform|cursor|overflow|overflow-x|overflow-y|transition|outline|object-fit|aspect-ratio)$/i;
+const DANGEROUS_INLINE_CSS_RE =
+  /(?:url\s*\(|expression\s*\(|@import\b|(?:javascript|vbscript)\s*:|-moz-binding\b|behavior\b)/i;
+const DANGEROUS_STYLE_BLOCK_RE =
+  /(?:@import\b|expression\s*\(|(?:javascript|vbscript)\s*:|-moz-binding\b|behavior\s*:|url\s*\(\s*['"]?\s*(?:javascript|vbscript|data)\s*:|<\/\s*style)/i;
+
+function decodeCssEscapes(css: string): string {
+  if (!css.includes("\\")) return css;
+  return css
+    .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, hex: string) => {
+      const cp = Number.parseInt(hex, 16);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/\\([^\n\r\f])/g, "$1");
+}
 
 export function decodeHtmlEntities(value: string): string {
   if (value.indexOf("&") === -1) {
@@ -124,16 +139,10 @@ export function sanitizeInlineStyle(
     const cached = styleCache.get(rawStyle);
     if (cached !== undefined) return cached;
   }
-  const decoded = decodeHtmlEntities(rawStyle);
-  const lower = decoded.toLowerCase();
+  const decoded = decodeHtmlEntities(rawStyle).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "");
   if (
-    lower.includes("url(") ||
-    lower.includes("expression(") ||
-    lower.includes("@import") ||
-    lower.includes("javascript:") ||
-    lower.includes("vbscript:") ||
-    lower.includes("-moz-binding") ||
-    lower.includes("behavior")
+    DANGEROUS_INLINE_CSS_RE.test(decoded) ||
+    DANGEROUS_INLINE_CSS_RE.test(decodeCssEscapes(decoded))
   ) {
     if (styleCache && styleCache.size < 512) styleCache.set(rawStyle, null);
     return null;
@@ -197,4 +206,33 @@ export function escapeAttrValue(value: string, escapeGt = false): string {
   let out = value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   if (escapeGt) out = out.replace(/>/g, "&gt;");
   return out;
+}
+
+export function sanitizeStyleBlockContent(rawCss: string): string {
+  if (!rawCss) return "";
+  let out = rawCss.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/<!--|-->/g, "");
+  while (/<\/\s*style/i.test(out)) {
+    out = out.replace(/<\/\s*style/gi, "");
+  }
+  out = out
+    .replace(/@import\b[^;\n]*(?:;|$)/gi, "")
+    .replace(/url\s*\(\s*['"]?\s*(?:javascript|vbscript|data)\s*:[^)]*\)?/gi, "")
+    .replace(/expression\s*\([^)]*\)?/gi, "")
+    .replace(/expression\s*\(/gi, "")
+    .replace(/\b(?:javascript|vbscript)\s*:/gi, "")
+    .replace(/\bbehavior\s*:[^;}\n]*;?/gi, "")
+    .replace(/-moz-binding\s*:[^;}\n]*;?/gi, "");
+
+  if (DANGEROUS_STYLE_BLOCK_RE.test(out) || DANGEROUS_STYLE_BLOCK_RE.test(decodeCssEscapes(out))) {
+    return "";
+  }
+  return out.trim();
+}
+
+export function sanitizeStyleTagAttrs(rawAttrs: string): string {
+  if (!rawAttrs) return "";
+  const match = rawAttrs.match(/\bmedia\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+  const val = (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim();
+  if (!val || /[<>]/.test(val)) return "";
+  return ` media="${escapeAttrValue(val)}"`;
 }

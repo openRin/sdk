@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { renderMarkdownBrowser, renderMarkdownEdgeSync } from "../browser.ts";
+import {
+  renderMarkdownBrowser,
+  renderMarkdownEdgeSync,
+  sanitizeRenderedHtml as sanitizeRenderedHtmlBrowser,
+} from "../browser.ts";
 import {
   extractImagesFromMarkdown,
   extractPlainText,
@@ -366,5 +370,125 @@ describe("@openrin/markdown", () => {
 
     const codeOnly = await renderMarkdownEdgeFallback("Price is `$50` and ```sh\necho $HOME\n```");
     expect(codeOnly.features.hasMath).toBe(false);
+  });
+
+  test("preserves safe <button>, expanded inline CSS (without position), and SVG attributes while blocking XSS", async () => {
+    const html = [
+      '<button type="button" disabled class="cta" title="Run" aria-label="Run" onclick="alert(1)" formaction="https://evil.test" style="background: linear-gradient(90deg, #111, #333); border-radius: 8px; border-top-left-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; gap: 8px; flex-direction: row; grid-template-columns: 1fr 1fr; font-family: monospace; letter-spacing: 0.05em; white-space: nowrap; text-transform: uppercase; cursor: pointer; overflow-x: auto; box-sizing: border-box; transition: opacity 0.2s; outline: none; object-fit: cover; aspect-ratio: 16 / 9; position: fixed; top: 0">Click</button>',
+      '<div style="background: url(https://evil.test/track.png); color: red">bad-bg</div>',
+      '<svg viewBox="0 0 24 24" focusable="false" overflow="visible" color="currentColor" x="0" y="0">',
+      '<path d="M0 0h24v24H0z" fill-rule="evenodd" clip-rule="evenodd" fill-opacity="0.8" stroke-opacity="0.5" stroke-miterlimit="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 2" opacity="0.9"></path>',
+      "</svg>",
+    ].join("");
+
+    for (const clean of [await sanitizeRenderedHtml(html), sanitizeRenderedHtmlBrowser(html)]) {
+      expect(clean).toContain("<button");
+      expect(clean).toContain('type="button"');
+      expect(clean).toContain("disabled");
+      expect(clean).toContain('class="cta"');
+      expect(clean).toContain('title="Run"');
+      expect(clean).toContain('aria-label="Run"');
+      expect(clean).not.toContain("onclick");
+      expect(clean).not.toContain("formaction");
+      expect(clean).toContain("background: linear-gradient(90deg, #111, #333)");
+      expect(clean).toContain("border-radius: 8px");
+      expect(clean).toContain("border-top-left-radius: 12px");
+      expect(clean).toContain("box-shadow: 0 2px 8px rgba(0,0,0,0.2)");
+      expect(clean).toContain("align-items: center");
+      expect(clean).toContain("justify-content: center");
+      expect(clean).toContain("gap: 8px");
+      expect(clean).toContain("grid-template-columns: 1fr 1fr");
+      expect(clean).toContain("aspect-ratio: 16 / 9");
+      expect(clean).not.toContain("position:");
+      expect(clean).not.toContain("url(");
+      expect(clean).toContain('fill-rule="evenodd"');
+      expect(clean).toContain('clip-rule="evenodd"');
+      expect(clean).toContain('fill-opacity="0.8"');
+      expect(clean).toContain('stroke-opacity="0.5"');
+      expect(clean).toContain('stroke-miterlimit="4"');
+      expect(clean).toContain('focusable="false"');
+      expect(clean).toContain('overflow="visible"');
+    }
+  });
+
+  test("blocks <style> by default and safely allows sanitized <style> blocks when allowStyleBlocks: true", async () => {
+    const richHtml = [
+      '<style media="screen" onload="evil()" id="s1">',
+      ".card > h3 { color: #111; background: linear-gradient(135deg, #fff, #eee); }",
+      '@import url("https://evil.test/x.css");',
+      ".x { width: expression(alert(1)); behavior: url(xss.htc); -moz-binding: url(x.xml); background: url(javascript:alert(1)); }",
+      ".y { background: url(data:text/html,<script>alert(1)</script>); }",
+      "</style>",
+      '<style>.breakout { content: "</style><script>alert(1)</script>"; }</style>',
+      "<form action='/steal'><script>alert(1)</script><object data='x'></object><embed src='x'><iframe src='javascript:alert(1)'></iframe><p onclick='bad()'>Hello</p></form>",
+    ].join("");
+
+    // Default mode (allowStyleBlocks: false) drops ALL <style> blocks
+    for (const strictClean of [
+      await sanitizeRenderedHtml(richHtml),
+      sanitizeRenderedHtmlBrowser(richHtml),
+    ]) {
+      expect(strictClean).not.toContain("<style");
+      expect(strictClean).not.toContain(".card > h3");
+      expect(strictClean).not.toContain("<script");
+      expect(strictClean).not.toContain("<form");
+      expect(strictClean).not.toContain("<object");
+      expect(strictClean).not.toContain("<embed");
+      expect(strictClean).not.toContain("<iframe");
+      expect(strictClean).not.toContain("onclick");
+      expect(strictClean).toContain("<p>Hello</p>");
+    }
+
+    // Trusted article mode (allowStyleBlocks: true) keeps sanitized <style> blocks
+    for (const articleClean of [
+      await sanitizeRenderedHtml(richHtml, { allowStyleBlocks: true }),
+      sanitizeRenderedHtmlBrowser(richHtml, { allowStyleBlocks: true }),
+    ]) {
+      expect(articleClean).toContain('<style media="screen">');
+      expect(articleClean).toContain(
+        ".card > h3 { color: #111; background: linear-gradient(135deg, #fff, #eee); }",
+      );
+      expect(articleClean).not.toContain("onload");
+      expect(articleClean).not.toContain('id="s1"');
+      expect(articleClean).not.toContain("@import");
+      expect(articleClean).not.toContain("expression(");
+      expect(articleClean).not.toContain("behavior:");
+      expect(articleClean).not.toContain("-moz-binding");
+      expect(articleClean).not.toContain("javascript:");
+      expect(articleClean).not.toContain("data:text/html");
+      expect(articleClean).not.toContain("<script");
+      expect(articleClean).not.toContain("<form");
+      expect(articleClean).not.toContain("<object");
+      expect(articleClean).not.toContain("<embed");
+      expect(articleClean).not.toContain("<iframe");
+      expect(articleClean).not.toContain("onclick");
+      expect(articleClean).toContain("<p>Hello</p>");
+    }
+
+    // CSS escape obfuscation inside <style> is rejected
+    const obfuscated = "<style>body { width: expr\\65 ssion(alert(1)); }</style><p>Safe</p>";
+    expect(await sanitizeRenderedHtml(obfuscated, { allowStyleBlocks: true })).not.toContain(
+      "ssion",
+    );
+    expect(sanitizeRenderedHtmlBrowser(obfuscated, { allowStyleBlocks: true })).not.toContain(
+      "ssion",
+    );
+
+    // Markdown renderers thread allowStyleBlocks and exclude CSS from plainText
+    const md = "<style>.hero { color: crimson; }</style>\n\n# Hello\n\nBody text";
+    const edgeDefault = await renderMarkdownEdgeFallback(md);
+    expect(edgeDefault.renderedHtml).not.toContain("<style");
+
+    const edgeAllowed = await renderMarkdownEdgeFallback(md, { allowStyleBlocks: true });
+    expect(edgeAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
+    expect(edgeAllowed.plainText).toBe("Hello Body text");
+
+    const browserAllowed = await renderMarkdownBrowser(md, { allowStyleBlocks: true });
+    expect(browserAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
+    expect(browserAllowed.plainText).toBe("Hello Body text");
+
+    const syncAllowed = renderMarkdownEdgeSync(md, { allowStyleBlocks: true });
+    expect(syncAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
+    expect(syncAllowed.plainText).toBe("Hello Body text");
   });
 });

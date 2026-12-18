@@ -4,7 +4,7 @@ import { transformCallouts } from "./render/callouts.ts";
 import { highlightCodeEdge } from "./render/highlight.ts";
 import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./render/math.ts";
 import { sanitizeRenderedHtmlRewriter } from "./sanitize/sanitize-rewriter.ts";
-import { type CompiledMarkdownResult, RENDER_VERSION } from "./types.ts";
+import { type CompiledMarkdownResult, RENDER_VERSION, type SanitizeHtmlOptions } from "./types.ts";
 
 let edgeMarkedInstance: Marked | null = null;
 function getEdgeMarked(): Marked {
@@ -53,35 +53,38 @@ export function slugifyHeading(text: string): string {
   return normalized || "section";
 }
 
-function stripPreBlocks(html: string): string {
-  if (!/<pre\b/i.test(html)) {
+function stripTagBlocks(html: string, tag: string): string {
+  const openToken = `<${tag}`;
+  const closeToken = `</${tag}`;
+  const lower = html.toLowerCase();
+  if (lower.indexOf(openToken) === -1) {
     return html;
   }
-  const lower = html.toLowerCase();
   const out: string[] = [];
   let pos = 0;
 
   while (pos < html.length) {
-    const openIdx = lower.indexOf("<pre", pos);
+    const openIdx = lower.indexOf(openToken, pos);
     if (openIdx === -1) {
       out.push(html.slice(pos));
       break;
     }
-    const nextChar = openIdx + 4 < lower.length ? lower.charCodeAt(openIdx + 4) : 62;
+    const afterOpen = openIdx + openToken.length;
+    const nextChar = afterOpen < lower.length ? lower.charCodeAt(afterOpen) : 62;
     const isBoundary =
-      nextChar <= 32 || nextChar === 62 || nextChar === 47 || openIdx + 4 === lower.length;
+      nextChar <= 32 || nextChar === 62 || nextChar === 47 || afterOpen === lower.length;
     if (!isBoundary) {
-      out.push(html.slice(pos, openIdx + 4));
-      pos = openIdx + 4;
+      out.push(html.slice(pos, afterOpen));
+      pos = afterOpen;
       continue;
     }
     out.push(html.slice(pos, openIdx), " ");
-    const closeIdx = lower.indexOf("</pre", openIdx + 4);
+    const closeIdx = lower.indexOf(closeToken, afterOpen);
     if (closeIdx === -1) {
       pos = html.length;
       break;
     }
-    const closeGt = lower.indexOf(">", closeIdx + 5);
+    const closeGt = lower.indexOf(">", closeIdx + closeToken.length);
     pos = closeGt === -1 ? html.length : closeGt + 1;
   }
 
@@ -89,8 +92,8 @@ function stripPreBlocks(html: string): string {
 }
 
 export function extractPlainText(html: string): string {
-  const withoutCodeBlocks = stripPreBlocks(html);
-  const spacedBlocks = withoutCodeBlocks
+  const withoutHiddenBlocks = stripTagBlocks(stripTagBlocks(html, "pre"), "style");
+  const spacedBlocks = withoutHiddenBlocks
     .replace(/<\/(?:p|div|h[1-6]|li|tr|td|th|blockquote|pre|section|article)>/gi, " ")
     .replace(/<(?:br|hr)\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, "");
@@ -148,7 +151,7 @@ export function detectFeatures(markdown: string, html: string): EntryFeatures {
   };
 }
 
-export interface MarkdownPluginHooks {
+export interface MarkdownPluginHooks extends SanitizeHtmlOptions {
   beforeParse?: ReadonlyArray<(markdown: string) => string>;
   afterRender?: ReadonlyArray<(html: string, markdown: string) => string>;
 }
@@ -193,7 +196,9 @@ export async function renderMarkdownEdgeFallback(
       htmlCandidate = fn(htmlCandidate, source);
     }
   }
-  const sanitized = await sanitizeRenderedHtmlRewriter(htmlCandidate);
+  const sanitized = await sanitizeRenderedHtmlRewriter(htmlCandidate, {
+    allowStyleBlocks: hooks?.allowStyleBlocks,
+  });
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
 
   return {
@@ -214,4 +219,8 @@ export {
 export { transformCallouts } from "./render/callouts.ts";
 export { highlightCodeEdge } from "./render/highlight.ts";
 export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize/sanitize-rewriter.ts";
-export { type CompiledMarkdownResult, RENDER_VERSION } from "./types.ts";
+export {
+  type CompiledMarkdownResult,
+  RENDER_VERSION,
+  type SanitizeHtmlOptions,
+} from "./types.ts";
