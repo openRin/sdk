@@ -193,12 +193,12 @@ export async function purgePluginStorage(
   let deletedKvRows = 0;
   let clearedMigrations = 0;
   try {
-    const [delKv, , delMig] = await db.batch([
-      db.prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1").bind(pluginId),
-      db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId),
+    const [delMig, , delKv] = await db.batch([
       db
         .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
         .bind(`plugin:${escapeLikePrefix(pluginId)}:%`),
+      db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId),
+      db.prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1").bind(pluginId),
     ]);
     deletedKvRows = delKv?.results?.length ?? 0;
     clearedMigrations = delMig?.results?.length ?? 0;

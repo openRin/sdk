@@ -216,4 +216,29 @@ describe("SQL indexes and EXPLAIN QUERY PLAN", () => {
     expect(batchCount).toBe(1);
     expect(lastBatchLen).toBe(3);
   });
+
+  test("purgePluginStorage returns deletedKvRows === 1 when d1_migrations is missing on a non-transactional mock", async () => {
+    const sqlite = new Database(":memory:");
+    const db = createTestD1(sqlite);
+    sqlite.exec(`
+      CREATE TABLE plugin_kv (
+        plugin_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        PRIMARY KEY (plugin_id, key)
+      );
+      CREATE TABLE plugin_tables (
+        plugin_id TEXT NOT NULL,
+        table_name TEXT NOT NULL
+      );
+    `);
+    sqlite
+      .prepare("INSERT INTO plugin_kv (plugin_id, key, value_json) VALUES (?, ?, ?)")
+      .run("orphan", "k1", "1");
+
+    const result = await purgePluginStorage(db, "orphan");
+    expect(result.deletedKvRows).toBe(1);
+    expect(result.clearedMigrations).toBe(0);
+    expect(result.droppedTables).toEqual([]);
+  });
 });
