@@ -7,7 +7,13 @@ export interface AdminChunkGroupRule {
 const LOCALE_KEYS = ["zh-CN", "zh-TW", "en", "ja"] as const;
 
 export function isAdminPluginsBootModule(id: string): boolean {
-  return /(?:[\\/]plugins[\\/][^\\/]+[\\/]src[\\/]admin\.ts|[\\/]@openrin[\\/]plugin-[^\\/]+[\\/]admin\.js|[\\/]i18n[\\/]admin-async\.(?:ts|js))$/.test(
+  return /(?:[\\/]plugins[\\/][^\\/]+[\\/]src[\\/]admin\.ts|[\\/]@openrin[\\/]plugin-[^\\/]+(?:[\\/](?:src|dist))?[\\/]admin\.(?:ts|js)|[\\/]node_modules[\\/].+[\\/]src[\\/]admin\.ts|[\\/]i18n[\\/]admin-async\.(?:ts|js))$/.test(
+    id,
+  );
+}
+
+export function isAdminUiOrRuntimeHelperModule(id: string): boolean {
+  return /(?:[\\/]@openrin[\\/](?:ui|admin-ui)[\\/]|[\\/]@openrin[\\/]admin-runtime[\\/](?!i18n[\\/]dictionaries[\\/])|[\\/]admin-runtime[\\/](?:src|dist)[\\/](?!i18n[\\/]dictionaries[\\/])|rolldown[:\\/]runtime|rolldown-runtime|plugin-vue:export-helper|_plugin-vue_export-helper)/.test(
     id,
   );
 }
@@ -15,15 +21,18 @@ export function isAdminPluginsBootModule(id: string): boolean {
 export function createAdminCodeSplittingGroups(): AdminChunkGroupRule[] {
   const localeGroups: AdminChunkGroupRule[] = LOCALE_KEYS.map((loc) => ({
     name: `admin-locale-${loc}`,
-    priority: 15,
-    test: new RegExp(`[\\\\/](?:dictionaries|errors)[\\\\/]${loc}(?:[\\\\/]|\\.(?:ts|js)$)`),
+    priority: 35,
+    test: new RegExp(
+      `(?:[\\\\/](?:dictionaries|errors)[\\\\/]${loc}(?:[\\\\/]|\\.(?:ts|js)$)|[\\\\/](?:@openrin[\\\\/]plugin-[^\\\\/]+(?:[\\\\/]dist)?|dist)[\\\\/]${loc}-[A-Za-z0-9_-]+\\.js$)`,
+    ),
   }));
 
   return [
+    ...localeGroups,
     {
       name: "admin-ui",
       priority: 30,
-      test: /[\\/]@openrin[\\/](?:ui|admin-ui)[\\/]/,
+      test: isAdminUiOrRuntimeHelperModule,
     },
     {
       name: "admin-icons",
@@ -35,7 +44,6 @@ export function createAdminCodeSplittingGroups(): AdminChunkGroupRule[] {
       priority: 20,
       test: isAdminPluginsBootModule,
     },
-    ...localeGroups,
   ];
 }
 

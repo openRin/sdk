@@ -10,6 +10,20 @@ export function inferFaviconMimeType(href: string): string | undefined {
   return undefined;
 }
 
+export interface IosDetectorNavigator {
+  readonly userAgent?: string;
+  readonly platform?: string;
+  readonly maxTouchPoints?: number;
+}
+
+export function isIosOrIpadOs(nav?: IosDetectorNavigator): boolean {
+  const target = nav ?? (typeof navigator !== "undefined" ? navigator : undefined);
+  if (!target) return false;
+  const ua = target.userAgent ?? "";
+  if (/iP(?:hone|ad|od)/i.test(ua)) return true;
+  return target.platform === "MacIntel" && (target.maxTouchPoints ?? 0) > 1;
+}
+
 function ensureHeadLink(rel: string): HTMLLinkElement {
   let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
   if (!link) {
@@ -65,8 +79,10 @@ export function syncDocumentFavicon(siteFavicon?: string | null, bustCache = fal
     iconLink.removeAttribute("type");
   }
 
-  const appleLink = ensureHeadLink("apple-touch-icon");
-  if (appleLink.getAttribute("href") !== href) {
-    appleLink.setAttribute("href", href);
+  if (isIosOrIpadOs()) {
+    const appleLink = ensureHeadLink("apple-touch-icon");
+    if (appleLink.getAttribute("href") !== href) {
+      appleLink.setAttribute("href", href);
+    }
   }
 }

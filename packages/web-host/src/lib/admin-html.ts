@@ -17,7 +17,15 @@ function escapeHtmlAttr(value: string): string {
 
 const EMPTY_ICON_LINK_RE = /<link\s+rel=["']icon["']\s+href=["']data:,["']\s*\/?>/i;
 
-export function injectFaviconIntoAdminHtml(html: string, siteFavicon: string): string {
+export interface InjectFaviconOptions {
+  readonly includeAppleTouchIcon?: boolean;
+}
+
+export function injectFaviconIntoAdminHtml(
+  html: string,
+  siteFavicon: string,
+  options?: InjectFaviconOptions,
+): string {
   const trimmed = siteFavicon.trim();
   if (!trimmed || !EMPTY_ICON_LINK_RE.test(html)) {
     return html;
@@ -25,8 +33,10 @@ export function injectFaviconIntoAdminHtml(html: string, siteFavicon: string): s
   const safeHref = escapeHtmlAttr(trimmed);
   const mime = inferFaviconMimeType(trimmed);
   const typeAttr = mime ? ` type="${mime}"` : "";
-  return html.replace(
-    EMPTY_ICON_LINK_RE,
-    `<link rel="icon" href="${safeHref}"${typeAttr} />\n    <link rel="apple-touch-icon" href="${safeHref}" />`,
-  );
+  const iconTag = `<link rel="icon" href="${safeHref}"${typeAttr} />`;
+  const includeApple = options?.includeAppleTouchIcon ?? true;
+  const replacement = includeApple
+    ? `${iconTag}\n    <link rel="apple-touch-icon" href="${safeHref}" />`
+    : iconTag;
+  return html.replace(EMPTY_ICON_LINK_RE, replacement);
 }

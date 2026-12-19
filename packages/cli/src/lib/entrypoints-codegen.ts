@@ -9,6 +9,54 @@ function toImportPath(fromDir: string, targetPath: string): string {
   return rel.startsWith(".") ? rel : `./${rel}`;
 }
 
+const ADMIN_BOOTSTRAP_SCRIPT = `<script data-cfasync="false">
+      (() => {
+        try {
+          const savedTheme = localStorage.getItem("rin-theme-mode");
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+            document.documentElement.classList.add("dark");
+          }
+          const currentLink = document.querySelector('link[rel="icon"]');
+          const savedFavicon = localStorage.getItem("rin-site-favicon")?.trim();
+          if (savedFavicon && (!currentLink || currentLink.getAttribute("href") === "data:,")) {
+            const clean = savedFavicon.split(/[?#]/, 1)[0]?.toLowerCase() ?? "";
+            const mime = clean.endsWith(".webp")
+              ? "image/webp"
+              : clean.endsWith(".png")
+                ? "image/png"
+                : clean.endsWith(".svg")
+                  ? "image/svg+xml"
+                  : clean.endsWith(".ico")
+                    ? "image/x-icon"
+                    : "";
+            let link = document.querySelector('link[rel="icon"]');
+            if (!link) {
+              link = document.createElement("link");
+              link.rel = "icon";
+              document.head.appendChild(link);
+            }
+            link.href = savedFavicon;
+            if (mime) link.type = mime;
+            else link.removeAttribute("type");
+
+            const isIos =
+              /iP(?:hone|ad|od)/i.test(navigator.userAgent || "") ||
+              (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+            if (isIos) {
+              let apple = document.querySelector('link[rel="apple-touch-icon"]');
+              if (!apple) {
+                apple = document.createElement("link");
+                apple.rel = "apple-touch-icon";
+                document.head.appendChild(apple);
+              }
+              apple.href = savedFavicon;
+            }
+          }
+        } catch {}
+      })();
+    </script>`;
+
 export async function writeGeneratedEntrypoints(
   workspaceRoot: string,
   generatedDir: string,
@@ -21,8 +69,9 @@ export async function writeGeneratedEntrypoints(
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:," />
     <title>${title}</title>
+    <link rel="icon" href="data:," />
+    ${ADMIN_BOOTSTRAP_SCRIPT}
   </head>
   <body>
     <div id="app"></div>

@@ -2,6 +2,7 @@ import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { LayoutDashboard, Settings } from "lucide-vue-next";
 import { defineAsyncComponent } from "vue";
 import AdminSystemNotices from "./admin/AdminSystemNotices.vue";
+import DashboardPage from "./admin/DashboardPage.vue";
 
 const AdvancedSettingsSection = defineAsyncComponent(
   () => import("./admin/AdvancedSettingsSection.vue"),
@@ -22,7 +23,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "",
         name: "dashboard",
-        component: () => import("./admin/DashboardPage.vue"),
+        component: DashboardPage,
         meta: {
           titleKey: "admin.dashboard",
           skeleton: "dashboard",
