@@ -2,6 +2,7 @@ import {
   type BuiltinNavItemDTO,
   normalizeNavPath,
   type PublicSiteConfig,
+  resolveEffectiveTimeZone,
   SUPPORTED_LOCALES,
 } from "@openrin/contracts/lite";
 import { parseLockedModuleIds } from "@openrin/core";
@@ -119,6 +120,10 @@ export async function resolveBuiltinNavItems(
       locale,
       defaultLocale: effectiveSite.i18n.defaultLocale,
       enabledLocales: effectiveSite.i18n.enabledLocales,
+      timezone: resolveEffectiveTimeZone(
+        effectiveSite.i18n.timezone,
+        effectiveSite.i18n.defaultLocale ?? locale,
+      ),
       localeLinks: [],
       navItems: [],
       modules: effectiveSite.modules,
@@ -186,6 +191,10 @@ export async function buildRenderContextFromSite(
     locale: resolvedLocale.locale,
     defaultLocale: effectiveSite.i18n.defaultLocale,
     enabledLocales: effectiveSite.i18n.enabledLocales,
+    timezone: resolveEffectiveTimeZone(
+      effectiveSite.i18n.timezone,
+      effectiveSite.i18n.defaultLocale ?? resolvedLocale.locale,
+    ),
     localeLinks: buildThemeLocaleLinks(
       effectiveSite,
       resolvedLocale.locale,

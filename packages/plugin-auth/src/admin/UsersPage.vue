@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatIsoDate } from "@openrin/admin-runtime";
 import { AdminListState, AdminPagination } from "@openrin/admin-ui";
 import type { Role } from "@openrin/contracts";
 import {
@@ -174,7 +175,7 @@ const {
               </RinBadge>
             </RinRow>
             <span class="rin-text" data-size="xs" data-tone="muted">
-              {{ u.email || t("adminUsers.noEmail") }} · {{ t("adminUsers.createdAt", { date: u.createdAt.slice(0, 10) }) }}
+              {{ u.email || t("adminUsers.noEmail") }} · {{ t("adminUsers.createdAt", { date: formatIsoDate(u.createdAt) }) }}
             </span>
           </RinColumn>
         </RinRow>

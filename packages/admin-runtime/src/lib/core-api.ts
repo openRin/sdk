@@ -1,23 +1,24 @@
-import type {
-  AdminSettingsResponse,
-  ApplyMigrationsResponseDTO,
-  AuthMeResponse,
-  AuthTokenResponse,
-  HealthResponse,
-  LoginInput,
-  MigrationStatusDTO,
-  PluginOrphanDataDTO,
-  PluginPurgePreviewDTO,
-  PluginPurgeResultDTO,
-  PluginRuntimeInfoDTO,
-  SetupInitialAdminInput,
-  SetupStatusResponse,
-  SiteBootstrapResponse,
-  UpdateModulesInput,
-  UpdateProfileInput,
-  UpdateSiteSettingsInput,
-  UpdateThemeInput,
-  UserDTO,
+import {
+  type AdminSettingsResponse,
+  type ApplyMigrationsResponseDTO,
+  type AuthMeResponse,
+  type AuthTokenResponse,
+  type HealthResponse,
+  type LoginInput,
+  type MigrationStatusDTO,
+  type PluginOrphanDataDTO,
+  type PluginPurgePreviewDTO,
+  type PluginPurgeResultDTO,
+  type PluginRuntimeInfoDTO,
+  resolveEffectiveTimeZone,
+  type SetupInitialAdminInput,
+  type SetupStatusResponse,
+  type SiteBootstrapResponse,
+  type UpdateModulesInput,
+  type UpdateProfileInput,
+  type UpdateSiteSettingsInput,
+  type UpdateThemeInput,
+  type UserDTO,
 } from "@openrin/contracts";
 import { patchAdminBootstrapSite, resetAdminBootstrapState } from "./bootstrap-state.ts";
 import { clearCache, invalidateCache, patchCache, peekCache } from "./cache.ts";
@@ -73,6 +74,11 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
   patchAdminBootstrapSite({
     ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
     ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
+    ...(input.i18n !== undefined
+      ? {
+          timezone: resolveEffectiveTimeZone(input.i18n.timezone, input.i18n.defaultLocale),
+        }
+      : {}),
   });
 }
 

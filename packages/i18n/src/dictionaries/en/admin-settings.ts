@@ -34,7 +34,14 @@ export const en_admin_settings = {
     enabledLocales: "Enabled Languages",
     siteTimezone: "Site Timezone",
     timezoneAuto: "Auto (follow default language: {{timezone}})",
-    timezoneHint: "Used to format timestamps in notifications and system messages.",
+    timezonePlaceholder: "Search city, region, or UTC offset (e.g. Tokyo, UTC+8)",
+    timezoneClear: "Reset to auto",
+    timezoneInvalid:
+      "Invalid IANA timezone. Please select from the list or enter a valid name like Asia/Shanghai.",
+    timezonePreview: "Current time ({{timezone}}): {{time}}",
+    timezoneNoMatch: "No matching timezones",
+    timezoneHint:
+      "Applies to public pages (posts, comments, moments), admin timestamps, and notifications.",
     corsOrigins: "Allowed Admin Origins",
     corsPlaceholder: "https://admin.yourdomain.com",
     secretSet: "Secret configured",

@@ -37,7 +37,14 @@ const _ja_admin_settings = {
     enabledLocales: "有効な言語",
     siteTimezone: "サイトのタイムゾーン",
     timezoneAuto: "自動（デフォルト言語に従う: {{timezone}}）",
-    timezoneHint: "通知メールやシステムメッセージの時刻表示に使用されます。",
+    timezonePlaceholder: "都市・地域・UTC オフセットで検索（例: Tokyo、UTC+8）",
+    timezoneClear: "自動に戻す",
+    timezoneInvalid:
+      "無効な IANA タイムゾーンです。一覧から選択するか、Asia/Tokyo のような有効な名前を入力してください。",
+    timezonePreview: "現在時刻（{{timezone}}）：{{time}}",
+    timezoneNoMatch: "一致するタイムゾーンがありません",
+    timezoneHint:
+      "公開ページ（記事・コメント・つぶやき）、管理画面の時刻、通知メールなどのシステムメッセージに適用されます。",
     corsOrigins: "許可された管理画面オリジン",
     corsPlaceholder: "https://admin.yourdomain.com",
     secretSet: "シークレット設定済み",

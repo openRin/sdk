@@ -114,6 +114,7 @@ export {
 } from "./lib/topbar-link.ts";
 export {
   copyWithToast,
+  type FormatIsoOptions,
   formatIsoDate,
   formatIsoDateTime,
   getApiErrorMessage,

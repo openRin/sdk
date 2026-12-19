@@ -3,6 +3,7 @@ import {
   type AdminBootstrapSiteDTO,
   BUILTIN_FEATURE_MANIFESTS,
   type FeatureManifest,
+  resolveEffectiveTimeZone,
   resolveLocalizedMetadata,
   type ThemeMetadata,
 } from "@openrin/contracts";
@@ -43,6 +44,7 @@ export function createAdminBootstrapHandler(
       modules: resolveBundledModuleStates(rawSite.modules, moduleManifests, lockedIds),
       cacheEpoch: rawSite.cacheEpoch,
       activeThemeId: effectiveThemeId,
+      timezone: resolveEffectiveTimeZone(rawSite.i18n.timezone, rawSite.i18n.defaultLocale),
     };
 
     const user = c.get("user");
