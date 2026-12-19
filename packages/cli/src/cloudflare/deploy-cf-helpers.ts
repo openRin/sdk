@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { RemoteWorkerBinding } from "./cf-bindings.ts";
 
 interface WranglerD1Entry {
@@ -231,6 +233,24 @@ export function resolveD1DatabaseIdFromBindings(
   const match = remoteBindings.find((b) => b.type === "d1" && b.name === bindingName);
   const id = match?.id ?? match?.database_id;
   return typeof id === "string" && id.trim() ? id.trim() : null;
+}
+
+export function readPluginWorkerRoutes(root: string): string[] {
+  const assetsPath = resolve(root, ".rin/generated/plugin-assets.json");
+  if (!existsSync(assetsPath)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(assetsPath, "utf8")) as { workerRoutes?: unknown };
+    if (!Array.isArray(parsed.workerRoutes)) return [];
+    const out = new Set<string>();
+    for (const item of parsed.workerRoutes) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (trimmed) out.add(trimmed);
+    }
+    return [...out];
+  } catch {
+    return [];
+  }
 }
 
 export async function ensureQueue(root: string, queueName: string): Promise<void> {

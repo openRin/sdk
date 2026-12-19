@@ -81,6 +81,27 @@ export const RinPluginManifestSchema = v.object({
   ),
   migrations: v.optional(PluginRelativePathSchema),
   styles: v.optional(PluginRelativePathSchema),
+  workerRoutes: v.optional(
+    v.pipe(
+      v.array(
+        v.pipe(
+          v.string(),
+          v.trim(),
+          v.minLength(2),
+          v.maxLength(120),
+          v.regex(
+            /^\/[a-zA-Z0-9/_-]+$/,
+            "Worker route must start with '/' and contain only safe path chars",
+          ),
+          v.check(
+            (val) => !val.includes("..") && !val.includes("//"),
+            "Worker route must not contain '..' or '//'",
+          ),
+        ),
+      ),
+      v.maxLength(16),
+    ),
+  ),
 });
 
 export type RinPluginManifest = v.InferOutput<typeof RinPluginManifestSchema>;

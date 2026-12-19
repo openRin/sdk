@@ -1,4 +1,5 @@
 export { handleMetaRequest, type MetaRequestOptions } from "./handlers/meta.ts";
+export { collectPluginMirrorPaths } from "./lib/render-context.ts";
 export type { LoadRouteOptions } from "./lib/route-loader.ts";
 export {
   fetchSiteContextWithConfig,
