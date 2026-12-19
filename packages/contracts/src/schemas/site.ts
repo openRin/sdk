@@ -40,6 +40,7 @@ export const HEALTH_BINDING_KEYS = [
   "rateLimiter",
   "ai",
   "analyticsEngine",
+  "email",
 ] as const;
 
 export type HealthBindingKey = (typeof HEALTH_BINDING_KEYS)[number];
@@ -53,6 +54,7 @@ export interface HealthBindingsStatus {
   rateLimiter: boolean;
   ai: boolean;
   analyticsEngine: boolean;
+  email?: boolean;
 }
 
 export interface HealthBindingNames {
@@ -63,6 +65,7 @@ export interface HealthBindingNames {
   rateLimiter?: string | null;
   ai?: string | null;
   analyticsEngine?: string | null;
+  email?: string | null;
 }
 
 export interface HealthResponse {

@@ -47,6 +47,7 @@ async function buildHealthPayload(
       rateLimiter: Boolean(detected.rateLimiter),
       ai: Boolean(detected.ai),
       analyticsEngine: Boolean(detected.analyticsEngine),
+      email: Boolean(detected.email),
     },
     bindingNames: {
       r2: detected.r2?.bindingName ?? null,
@@ -56,6 +57,7 @@ async function buildHealthPayload(
       rateLimiter: detected.rateLimiter?.bindingName ?? null,
       ai: detected.ai?.bindingName ?? null,
       analyticsEngine: detected.analyticsEngine?.bindingName ?? null,
+      email: detected.email?.bindingName ?? null,
     },
     ...(declaredBindings ? { declaredBindings: [...declaredBindings] } : {}),
   };

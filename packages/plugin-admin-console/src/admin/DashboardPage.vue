@@ -20,6 +20,7 @@ const ALL_BINDING_KEYS = [
   "rateLimiter",
   "ai",
   "analyticsEngine",
+  "email",
 ] as const;
 
 const DEFAULT_VISIBLE_BINDINGS = [
@@ -30,6 +31,7 @@ const DEFAULT_VISIBLE_BINDINGS = [
   "rateLimiter",
   "ai",
   "analyticsEngine",
+  "email",
 ] as const;
 
 const { t, tryT, locale } = useAdminI18n();
@@ -125,6 +127,12 @@ const bindingRows = computed<BindingStatusRow[]>(() => {
       statusText: b?.analyticsEngine
         ? boundLabel(names?.analyticsEngine)
         : t("adminDashboard.analyticsEngineFallback"),
+    },
+    {
+      id: "email",
+      label: t("adminDashboard.bindingEmail"),
+      tone: b?.email ? "success" : "muted",
+      statusText: b?.email ? boundLabel(names?.email) : t("adminDashboard.emailFallback"),
     },
   ];
 

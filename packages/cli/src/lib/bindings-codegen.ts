@@ -84,6 +84,10 @@ function extractWranglerDeclaredBindings(workspaceRoot: string): HealthBindingKe
     found.add("analyticsEngine");
   }
 
+  if (Array.isArray(parsed.send_email) && parsed.send_email.length > 0) {
+    found.add("email");
+  }
+
   return [...found];
 }
 

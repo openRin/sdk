@@ -41,15 +41,38 @@ export function collectAdminEmailAddresses(
   return adminEmails;
 }
 
+export function orderRecipientEmailChannels(
+  emailChannels: readonly NotificationChannelRow[],
+  event: string,
+): NotificationChannelRow[] {
+  const explicit: NotificationChannelRow[] = [];
+  const dedicatedOrNonCf: NotificationChannelRow[] = [];
+  const rest: NotificationChannelRow[] = [];
+
+  for (const row of emailChannels) {
+    const events = safeJsonParse<string[]>(row.events_json, ["*"]);
+    if (events.includes(event) || hasCustomTemplateForEvent(row, event)) {
+      explicit.push(row);
+    } else if (events.length === 0 || row.provider_id !== "email-cloudflare") {
+      dedicatedOrNonCf.push(row);
+    } else {
+      rest.push(row);
+    }
+  }
+  return [...explicit, ...dedicatedOrNonCf, ...rest];
+}
+
 export function pickRecipientEmailChannel(
   emailChannels: readonly NotificationChannelRow[],
   event: string,
 ): NotificationChannelRow | undefined {
+  return orderRecipientEmailChannels(emailChannels, event)[0];
+}
+
+function shouldFallbackRecipientError(error?: string): boolean {
+  if (!error) return false;
   return (
-    emailChannels.find((row) => {
-      const events = safeJsonParse<string[]>(row.events_json, ["*"]);
-      return events.includes(event) || hasCustomTemplateForEvent(row, event);
-    }) ?? emailChannels[0]
+    error.includes("E_RECIPIENT_PLAN_RESTRICTED") || error.includes("E_RECIPIENT_NOT_ALLOWED")
   );
 }
 
@@ -83,28 +106,40 @@ export async function dispatchRecipientNotification(input: {
     return;
   }
 
-  const targetRow = pickRecipientEmailChannel(emailChannels, event);
-  if (!targetRow) return;
-  const provider = providers.get(targetRow.provider_id);
-  if (!provider) return;
-
+  const ordered = orderRecipientEmailChannels(emailChannels, event);
   const rawKey = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey.trim() : "";
   const idempotencyKey = rawKey || undefined;
 
-  try {
-    const result = await deliver(targetRow, provider, {
-      recipientOverride: recipientEmail,
-      idempotencyKey,
-    });
-    if (result.ok) {
-      const nowIso = new Date().toISOString();
-      await db
-        .prepare("UPDATE notification_channels SET last_sent_at = ? WHERE id = ?")
-        .bind(nowIso, targetRow.id)
-        .run()
-        .catch(() => {});
+  for (let i = 0; i < ordered.length; i += 1) {
+    const targetRow = ordered[i];
+    if (!targetRow) continue;
+    const provider = providers.get(targetRow.provider_id);
+    if (!provider) continue;
+
+    try {
+      const result = await deliver(targetRow, provider, {
+        recipientOverride: recipientEmail,
+        idempotencyKey,
+      });
+      if (result.ok) {
+        const nowIso = new Date().toISOString();
+        await db
+          .prepare("UPDATE notification_channels SET last_sent_at = ? WHERE id = ?")
+          .bind(nowIso, targetRow.id)
+          .run()
+          .catch(() => {});
+        return;
+      }
+      const hasNext = i + 1 < ordered.length;
+      if (!hasNext) return;
+      const events = safeJsonParse<string[]>(targetRow.events_json, ["*"]);
+      const isExplicit = events.includes(event) || hasCustomTemplateForEvent(targetRow, event);
+      if (isExplicit && !shouldFallbackRecipientError(result.error)) {
+        return;
+      }
+    } catch {
+      // Never let a single visitor email failure throw or poison channel health
+      if (i + 1 >= ordered.length) return;
     }
-  } catch {
-    // Never let a single visitor email failure throw or poison channel health
   }
 }

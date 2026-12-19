@@ -26,11 +26,11 @@
 | :--- | :--- | :--- | :--- |
 | `webhook` | `webhook` | `url`（必填）、`secret`（secret）、`headersJson` | 发送 HTTP POST JSON（超时 8 秒），附带 `X-Rin-Event`；配置 `secret` 时附加 `X-Rin-Signature: sha256=<hmac>` |
 | `email-resend` | `email` | `apiKey`（secret，必填）、`from`（必填）、`to`（多邮箱）、`replyTo` | 调用 Resend HTTP API 发送 HTML + 纯文本邮件；支持 `recipientOverride` 单收件人直发与 `Idempotency-Key` 幂等去重请求头 |
-| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 优先检测并使用 Worker 原生 `send_email` 绑定（`resolveEmailBinding`，自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）；未绑定时自动回退至 Cloudflare Email Sending REST API；两种模式均支持 `recipientOverride` 单收件人直发 |
+| `email-cloudflare` | `email` | `from`（必填）、`fromName`、`to`（多邮箱）、`replyTo`、`accountId`、`apiToken`（secret） | 自动发现 Worker 原生 `send_email` 绑定（`resolveEmailBinding`：优先匹配 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`，并支持任意自定义绑定名，自动排除 Queue 等其他绑定）；未绑定时自动回退至 Cloudflare Email Sending REST API；失败时透传错误码（如 `[E_RECIPIENT_PLAN_RESTRICTED]`）；两种模式均支持 `recipientOverride` 单收件人直发 |
 
 #### Cloudflare 原生 `send_email` 绑定配置示例
 
-若希望通过 Workers 原生绑定发送邮件（免填 `accountId` 与 `apiToken`），可在 `wrangler.jsonc` 中添加 `send_email` 绑定（`resolveEmailBinding` 按优先级自动识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`）：
+若希望通过 Workers 原生绑定发送邮件（免填 `accountId` 与 `apiToken`），可在 Cloudflare Dashboard 中为 Worker 添加 **Send email** 绑定（任意绑定名均可自动发现），或在 `wrangler.jsonc` 中声明（`resolveEmailBinding` 优先识别 `EMAIL`、`SEND_EMAIL`、`CF_EMAIL`、`RIN_EMAIL`，随后按结构特征扫描其余绑定并排除 Queue）：
 
 ```jsonc
 {
@@ -49,7 +49,7 @@
 - **时区、站点源地址与模板渲染**：投递时会自动读取站点的 `i18n.config`（默认语言与可选 `timezone`），按站点时区（未指定时自动按默认语言回退，如 `zh-CN → Asia/Shanghai`、`ja → Asia/Tokyo`、`en → UTC`）将 `{{timestamp}}` 格式化为 `YYYY-MM-DD HH:mm:ss (UTC±H)`；同时保留 `{{timestampIso}}`（及 Webhook 默认 JSON 载荷中的 `timestamp`）为标准 ISO-8601。调用方及 `/channels/:id/test` 可在未配置 `env.SITE_ORIGIN` 时传入 `siteOrigin` 兜底；HTML 邮件正文会在安全转义后自动将 `http(s)://` 链接转换为可点击的 `<a>` 标签，同时保持纯文本正文原样。模板按「渠道单事件自定义 > 渠道全局默认模板 > 事件 `defaultTemplates[locale]` > 事件 `defaultTemplate` > 多语言通用模板」顺序解析。
 - **事件订阅规则与直发收件人邮件**：
   - `optInOnly: true` 的事件（例如文章发布 `entry.published`）不会被 `"*"` 通配符渠道匹配，必须由渠道显式勾选订阅。
-  - `audience: "recipient"` 的事件（或载荷包含 `recipientEmail` 的事件，例如评论回复/过审读者邮件）自动复用已启用的邮件渠道，通过 `recipientOverride` 仅发送给该单个读者邮箱（不广播给管理员邮箱、Webhook 渠道或旧版 Webhook）；优先选用为该事件配置了自定义模板或显式关联的邮件渠道，支持 `idempotencyKey`（透传至 Resend `Idempotency-Key`）与 `dedupeAgainstAdminChannel: true`（自动跳过与管理员邮件渠道 `to` 重复的邮箱，避免重复提醒）。单个读者邮箱投递失败不会抛出异常，也不会覆盖渠道的 `last_status`。
+  - `audience: "recipient"` 的事件（或载荷包含 `recipientEmail` 的事件，例如评论回复/过审读者邮件）自动复用已启用的邮件渠道，通过 `recipientOverride` 仅发送给该单个读者邮箱（不广播给管理员邮箱、Webhook 渠道或旧版 Webhook）。候选排序优先选择：（1）显式订阅该事件或配置了该事件自定义模板的邮件渠道；（2）专用读者渠道（`events: []`）或非 `email-cloudflare` 渠道（如 `email-resend`）；（3）其余已启用邮件渠道。若候选渠道失败且属于非显式指定渠道，或 Cloudflare 返回收件人限制错误（`E_RECIPIENT_PLAN_RESTRICTED` / `E_RECIPIENT_NOT_ALLOWED`），会自动回退尝试下一个已启用的邮件渠道。支持 `idempotencyKey`（透传至 Resend `Idempotency-Key`）与 `dedupeAgainstAdminChannel: true`（自动跳过与管理员邮件渠道 `to` 重复的邮箱，避免重复提醒）。单个读者邮箱投递失败不会抛出异常，也不会覆盖渠道的 `last_status`。
 - **队列任务**：
   - `notifications:dispatch`（以及兼容旧任务名 `webhook`）：加载所有启用的匹配渠道；当匹配渠道数超过 `5` 且存在 `TASK_QUEUE` 绑定时，自动通过 `sendBatch` 扇出为逐条 `notifications:send-channel` 任务，否则并发投递并批量回写每个渠道的 `last_status`、`last_error`、`last_sent_at`。
   - `notifications:send-channel`：按 `channelId` 执行单渠道投递。
