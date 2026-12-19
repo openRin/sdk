@@ -127,13 +127,14 @@ export async function collectSiteSettingsPatch(params: {
   env: RinEnv;
   reqUrl: string;
   host?: ServerPluginHost;
+  prevByKey?: ReadonlyMap<string, string>;
 }): Promise<{
   updates: SiteSettingBatchEntry[];
   preserveSecrets: PreserveSecretEntry[];
   touchedSections: AdminSettingsSection[];
   sectionKeys: Map<string, string[]>;
 }> {
-  const { input, env, reqUrl, host } = params;
+  const { input, env, reqUrl, host, prevByKey } = params;
   const updates: SiteSettingBatchEntry[] = [];
   const preserveSecrets: PreserveSecretEntry[] = [];
 
@@ -217,7 +218,14 @@ export async function collectSiteSettingsPatch(params: {
       for (const sec of matching) {
         const prevUpdates = updates.length;
         const prevSecrets = preserveSecrets.length;
-        await sec.write({ input: secInput, env: envRecord, reqUrl, updates, preserveSecrets });
+        await sec.write({
+          input: secInput,
+          env: envRecord,
+          reqUrl,
+          updates,
+          preserveSecrets,
+          prevByKey,
+        });
         for (let i = prevUpdates; i < updates.length; i++) keysForSection.push(updates[i]!.key);
         for (let i = prevSecrets; i < preserveSecrets.length; i++) {
           keysForSection.push(preserveSecrets[i]!.key);
