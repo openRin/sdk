@@ -84,6 +84,7 @@ async function buildUiPackage(pkgDir: string) {
         entry: {
           index: resolve(pkgDir, "src/index.ts"),
           dom: resolve(pkgDir, "src/dom.ts"),
+          "dom/lightbox": resolve(pkgDir, "src/dom/lightbox.ts"),
           "dom/blurhash": resolve(pkgDir, "src/dom/blurhash.ts"),
           clipboard: resolve(pkgDir, "src/clipboard.ts"),
           "utils/canvas-crop": resolve(pkgDir, "src/utils/canvas-crop.ts"),
@@ -658,6 +659,7 @@ import { defineTheme } from "@openrin/theme-sdk";
 import { RinButton, type RinDropdownMenuItem } from "@openrin/ui";
 import { Column, Text } from "@openrin/ui/ssr";
 import { el } from "@openrin/ui/dom";
+import { openLightbox } from "@openrin/ui/lightbox";
 import { copyToClipboard } from "@openrin/ui/clipboard";
 import { hasPermission } from "@openrin/core";
 import { ServerPluginHost } from "@openrin/server";

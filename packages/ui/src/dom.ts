@@ -9,6 +9,14 @@ export {
   isValidBlurHash,
   parseBlurHashFragment,
 } from "./dom/blurhash.ts";
+export {
+  collectLightboxGallery,
+  type LightboxHandle,
+  type LightboxItem,
+  type LightboxLabels,
+  type LightboxOptions,
+  openLightbox,
+} from "./dom/lightbox.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

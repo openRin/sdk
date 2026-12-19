@@ -63,6 +63,8 @@ export async function resolveBuiltinNavItems(
 ): Promise<BuiltinNavItemDTO[]> {
   const effectiveSite = await resolveEffectiveSite(site, workerEnv, ssrHost);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
+  const config = getWorkerAppConfig();
+  const appVersion = config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion;
   const translators = await Promise.all(
     SUPPORTED_LOCALES.map(async (locale) => [locale, await loadPublicTranslator(locale)] as const),
   );
@@ -80,6 +82,7 @@ export async function resolveBuiltinNavItems(
       turnstileSiteKey: effectiveSite.turnstileSiteKey ?? "",
       initialized: effectiveSite.initialized,
       embeddedAdminEnabled,
+      appVersion,
       locale,
       defaultLocale: effectiveSite.i18n.defaultLocale,
       enabledLocales: effectiveSite.i18n.enabledLocales,
@@ -133,6 +136,8 @@ export async function buildRenderContextFromSite(
   ]);
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
+  const config = getWorkerAppConfig();
+  const appVersion = config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion;
 
   const baseViewModel: ThemeSiteViewModel = {
     siteName: effectiveSite.siteName,
@@ -143,6 +148,7 @@ export async function buildRenderContextFromSite(
     turnstileSiteKey: effectiveSite.turnstileSiteKey ?? "",
     initialized: effectiveSite.initialized,
     embeddedAdminEnabled,
+    appVersion,
     locale: resolvedLocale.locale,
     defaultLocale: effectiveSite.i18n.defaultLocale,
     enabledLocales: effectiveSite.i18n.enabledLocales,
