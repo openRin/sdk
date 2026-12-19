@@ -1,11 +1,6 @@
 # Modules & Deploy
 
-`@openrin/plugin-modules` (plugin ID: `modules`) powers the **Modules & Plugins** management console in Admin and provides a zero-CLI GitHub App Manifest workflow to install community plugins, sync the `RIN_PLUGINS` repository variable, and trigger Cloudflare Worker redeployments directly from the browser. It pairs seamlessly with `@openrin/server`'s built-in plugin runtime endpoints.
-
-## Purpose & When to Enable
-
-- **When to enable**: Required for apps that expose runtime module toggles, schema-driven plugin configuration, orphaned data purging, or one-click community plugin installation.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`.
+`@openrin/plugin-modules` (plugin ID: `modules`, locked enabled) powers the 3-tab **Modules & Plugins** console in Admin for toggling modules, schema-driven plugin configuration, orphan data purging, and zero-CLI GitHub App deployments.
 
 ## Manifest & Capabilities
 
@@ -13,67 +8,14 @@
 | :--- | :--- |
 | **Plugin ID** | `modules` |
 | **Package** | `@openrin/plugin-modules` |
+| **Lock Status** | `"locked": true`, `"defaultEnabled": true` |
 | **Entrypoints** | `server`: `./src/server.ts`, `admin`: `./src/admin.ts` |
-| **Routes (`serverCapabilities.routes`)** | `/v1/admin/plugins` |
-| **Injected Services** | `router` |
+| **Routes / Injects** | `/v1/admin/plugins`; `inject: ["router"]` |
+| **Storage (`site_settings`)** | `plugins.github_app` (private), `modules.states` (public), `plugins.configs` (private) |
 
-### Server API Routes
+## Extending Plugins with Config Dialogs & Safe Purge
 
-#### 1. GitHub App Deploy Routes Mounted by `@openrin/plugin-modules` (`/api/v1/admin/plugins`)
-
-All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Scope: none` on mutations:
-
-| Method & Path | Description |
-| :--- | :--- |
-| `POST /api/v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest form payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
-| `GET /api/v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?tab=deploy&gh_app=created` |
-| `GET /api/v1/admin/plugins/github-app/install-callback` | Binds the `installation_id`, auto-discovers repo/branch/deploy workflow, and redirects to `/admin/modules?tab=deploy&gh_app=installed` |
-| `POST /api/v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
-| `DELETE /api/v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
-| `GET /api/v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to also list available repos, branches, workflows, and latest workflow run |
-| `PATCH /api/v1/admin/plugins/target` | Updates target `repoFullName`, `defaultBranch`, and `workflowFile` |
-| `PUT /api/v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes the GitHub Actions variable `RIN_PLUGINS`, and sets `pendingDeploy: true` |
-| `POST /api/v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
-| `GET /api/v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
-| `GET /api/v1/admin/plugins/release-channels` | Returns current build info, configured `RIN_VERSION`, and npm dist-tags across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`); source-only `dev` is resolved without npm dist-tags; pass `?refresh=1` to bypass the 5-minute cache |
-| `PUT /api/v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`, `dev`) or pinned semver version, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
-
-> **GitHub App callback URLs**: During one-click creation, the GitHub App Manifest automatically populates both callback URLs from your current Admin origin. If you move to a new custom domain later, update these URLs in your GitHub App settings:
-> - **Manifest Redirect URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/callback`
-> - **Installation Setup URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/install-callback`
-
-> **Release channels**: npm packages are published across 4 channels (`release`, `rc`, `alpha`, `nightly`). Bleeding-edge `dev` builds directly from `main` source (never published to npm) and requires confirming an instability & data-safety warning in Admin before switching.
-
-#### 2. Companion Runtime Routes in `@openrin/server`
-
-`ModulesPage.vue` also calls these core host routes:
-
-- `GET /api/v1/admin/plugins/runtime`: returns runtime snapshots of bundled plugins and themes (state, services, `ownedTables`, pending migrations, `configSchema`, masked `config`) plus `orphans`.
-- `PATCH /api/v1/admin/modules`: toggles module states (`403 settings.moduleLocked` for locked plugins) and applies newly enabled plugin migrations.
-- `PUT /api/v1/admin/plugins/:id/config`: validates and persists plugin configuration against `configSchema` (preserving blank secrets), bumps `cacheEpoch`, and reconciles.
-- `GET /api/v1/admin/plugins/:id/purge-preview` / `DELETE /api/v1/admin/plugins/:id/data`: inspects and purges disabled/orphaned plugin storage (runs `onUninstall`, drops `ownedTables`, deletes `plugin_kv`, clears `plugins.configs` and migration rows).
-
-## Database Tables & Migrations
-
-No dedicated tables. Persists configuration in kernel `site_settings`:
-
-- `SETTING_KEYS.PLUGIN_DEPLOY_CONFIG` (`plugins.github_app`, private): GitHub App credentials, installation binding, and last deploy run;
-- `SETTING_KEYS.MODULES_STATES` (`modules.states`, public): module enable/disable overrides;
-- `SETTING_KEYS.PLUGIN_CONFIGS` (`plugins.configs`, private): per-plugin config JSON map.
-
-## Admin UI, Routes & Navigation
-
-- **Routes & Nav**: Registers `/modules` (`name: "modules"`, `adminOnly: true`, nav section `system`, `order: 10`) with a unified 3-tab switcher (`?tab=builtin|community|deploy`), plus a backward-compatible `/modules/deploy` alias (`name: "modules-deploy"`) that canonicalizes to `/modules?tab=deploy` while preserving `gh_app` callback query parameters.
-- **UI Components**:
-  - `ModulesPage.vue` & `ModulePluginRow.vue`: 3-tab workspace (**Built-in Modules**, **Community Plugins**, **Deploy & Updates**) listing installed plugins and themes with status badges, lock indicators, dependency metadata, toggles, and inline tab switching to deploy settings;
-  - `PluginConfigDialog.vue`: renders schema-driven forms from each plugin's `configSchema` with secret masking;
-  - `PluginPurgeDialog.vue`: displays table row counts, KV counts, and migrations before destructive cleanup;
-  - `PluginDeployPanel.vue`, `PluginRepoList.vue`, `GitHubConnectionCard.vue` & `plugin-deploy/*`: embedded **Deploy & Updates** tab panel with default-collapsed release channel & connection settings, guided onboarding (`PluginSetupStepper.vue`), community plugin repo list (`RIN_PLUGINS`), and one-click GitHub Actions redeployment;
-  - `ReleaseChannelSection.vue`, `DevChannelWarningDialog.vue` & `use-release-channel.ts`: single-row summary header (collapsed by default) showing the running version, active channel, and update/source badge; expands to configure the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), the source-only `dev` channel (gated behind a risk & D1 backup warning dialog), or pin exact semver versions and save/deploy `RIN_VERSION`.
-
-## Extending or Integrating
-
-Declare `configSchema` in your `rin.plugin.json` (and optionally `onUninstall` in `server.ts`) to automatically get Admin configuration dialogs and safe data purge support:
+Declare `configSchema` in `rin.plugin.json` (and optionally `onUninstall` in `server.ts`) to automatically get Admin configuration dialogs and safe data purge support:
 
 ```json
 // plugins/my-plugin/rin.plugin.json
@@ -94,7 +36,7 @@ import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
 const schema: PluginConfigSchema = [
   { key: "apiEndpoint", label: "API Endpoint", type: "url", required: true },
   { key: "apiKey", label: "API Key", type: "secret" },
-  { key: "maxItems", label: "Max Items", type: "number", default: 20, min: 1, max: 100 },
+  { key: "maxItems", label: "Max Items", type: "number", defaultValue: 20, min: 1, max: 100 },
 ];
 
 export default schema;
@@ -117,7 +59,56 @@ export default defineServerPlugin({
 });
 ```
 
-## Source Layout
+## Admin Console Features (`/modules`)
+
+Registered under nav section `system` (`order: 10`, `adminOnly: true`), with a backward-compatible `/modules/deploy` alias that canonicalizes to `/modules?tab=deploy` while preserving `gh_app` callback query parameters:
+
+- **3-Tab Workspace**: switch smoothly between **Built-in Modules**, **Community Plugins**, and **Deploy & Updates** (`?tab=builtin|community|deploy`), viewing status, lock badges, dependencies, and toggles.
+- **Schema Config Dialog**: auto-renders forms from each plugin's `configSchema`, masking secrets and preserving blank fields on save.
+- **Safe Data Purge**: previews affected table row counts, KV keys, and migrations before invoking `onUninstall` and deleting orphaned storage.
+- **GitHub App Deployment & Plugin Repos**: guided zero-CLI onboarding, community repo list (`RIN_PLUGINS`), and one-click redeployments, with connection settings collapsed by default.
+- **Release Channels & Version Pinning**: collapsed single-row summary header expanding to configure the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), source-only `dev` (gated by a risk & D1 backup dialog), or exact semver pins saved to `RIN_VERSION`.
+
+> [!NOTE]
+> **GitHub App callback URLs**: auto-filled from your current Admin origin during one-click creation; update them in your GitHub App settings if you later move to a custom domain:
+> - **Manifest Redirect URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/callback`
+> - **Installation Setup URL**: `https://blog.example.com/api/v1/admin/plugins/github-app/install-callback`
+
+## Reference: Internal API Routes & Source Layout
+
+<details>
+<summary>Expand 12 GitHub App deploy routes &amp; 4 companion runtime routes</summary>
+
+#### 1. GitHub App Deploy Routes Mounted by `@openrin/plugin-modules` (`/api/v1/admin/plugins`)
+
+All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Scope: none` on mutations:
+
+| Method & Path | Description |
+| :--- | :--- |
+| `POST /api/v1/admin/plugins/github-app/manifest` | Generates a GitHub App Manifest payload + 10-min anti-CSRF cookie (`rin_gh_app_state`), supporting personal accounts or organizations (`org`) |
+| `GET /api/v1/admin/plugins/github-app/callback` | Exchanges the manifest `code` for App ID, slug, and private PEM key, saves to `site_settings`, and redirects to `/admin/modules?tab=deploy&gh_app=created` |
+| `GET /api/v1/admin/plugins/github-app/install-callback` | Binds `installation_id`, auto-discovers repo/branch/workflow, and redirects to `/admin/modules?tab=deploy&gh_app=installed` |
+| `POST /api/v1/admin/plugins/github-app/sync-installations` | Re-syncs installations and reads the repository's `RIN_PLUGINS` variable |
+| `DELETE /api/v1/admin/plugins/github-app` | Disconnects the GitHub App and clears stored deploy config |
+| `GET /api/v1/admin/plugins/status` | Returns deploy status and `RIN_PLUGINS`; pass `?refresh=1` (and optional `repo=...`) to list repos, branches, workflows, and latest run |
+| `PATCH /api/v1/admin/plugins/target` | Updates target `repoFullName`, `defaultBranch`, and `workflowFile` |
+| `PUT /api/v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes `RIN_PLUGINS`, and sets `pendingDeploy: true` |
+| `POST /api/v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
+| `GET /api/v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
+| `GET /api/v1/admin/plugins/release-channels` | Returns current build info, `RIN_VERSION`, and npm dist-tags across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`); pass `?refresh=1` to bypass the 5-min cache |
+| `PUT /api/v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`, `dev`) or pinned semver, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
+
+#### 2. Companion Runtime Routes in `@openrin/server`
+
+- `GET /api/v1/admin/plugins/runtime`: returns runtime snapshots of bundled plugins and themes plus `orphans`.
+- `PATCH /api/v1/admin/modules`: toggles module states (`403 settings.moduleLocked` for locked plugins) and applies newly enabled plugin migrations.
+- `PUT /api/v1/admin/plugins/:id/config`: validates and persists config against `configSchema` (preserving blank secrets), bumps `cacheEpoch`, and reconciles.
+- `GET /api/v1/admin/plugins/:id/purge-preview` / `DELETE /api/v1/admin/plugins/:id/data`: inspects and purges disabled/orphaned plugin storage (runs `onUninstall`, drops `ownedTables`, deletes `plugin_kv`, clears `plugins.configs` and migration rows).
+
+</details>
+
+<details>
+<summary>Expand source layout</summary>
 
 ```text
 packages/plugin-modules/
@@ -161,3 +152,5 @@ packages/plugin-modules/
         ├── PluginSetupStepper.vue
         └── helpers.ts
 ```
+
+</details>

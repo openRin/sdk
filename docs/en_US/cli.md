@@ -4,22 +4,26 @@
 
 ## Commands
 
-```bash
-openrin sync                           # Resolve plugin manifests and generate .rin/generated/*
-openrin build                          # sync + build Admin SPA + build Web client assets & Worker
-openrin dev                            # build + run wrangler dev (default port 4321)
-openrin dev --admin                    # sync + start Admin Vite HMR server (default port 4322, proxies /api)
-openrin deploy                         # Build, provision D1/Queue, preserve remote bindings, and deploy Worker
-openrin check-i18n [--sdk] [--cwd dir] # Static i18n check (duplicates, parity, missing/unused keys, placeholders)
-```
+| Scenario | Command | Output / Behavior |
+| :--- | :--- | :--- |
+| Sync plugin manifests & entrypoints | `openrin sync` | Validates `rin.plugin.json` and generates `.rin/generated/*` |
+| Full Web / Admin / Worker build | `openrin build` | Runs `sync`, then builds Admin SPA and Web client/Worker |
+| Local Worker & frontend dev | `openrin dev` | Builds and runs `wrangler dev` (default port `4321`) |
+| Local Admin SPA HMR dev | `openrin dev --admin` | Runs `sync` and starts Admin Vite HMR (default port `4322`, proxies `/api`) |
+| Deploy to Cloudflare Workers | `openrin deploy` | Builds, provisions D1/Queue, preserves remote bindings, and deploys |
+| Static i18n audit | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | Checks duplicates, parity, missing/unused keys, and placeholders |
 
-### Build Output Layout
+<details>
+<summary>Expand <code>.rin/generated/*</code> and build output layout</summary>
 
-- `.rin/generated/`: generated entrypoints (`worker-entry.ts`, `admin-entry.ts`, `admin-index.html`, `islands-boot.ts`, `server-plugins.ts`, `ssr-plugins.ts`, `admin-plugins.ts`, `islands.ts`, `api-dispatch.ts`, `plugin-assets.json`, `main.less`, `enhancer.ts`).
-- `.rin/dist/admin/`: Vue 3 Admin SPA bundle.
-- `.rin/dist/web/client/`: public client assets, theme/plugin CSS, islands, embedded `/admin/`, and `_headers`.
-- `.rin/dist/web/server/`: code-split ESModule Worker bundle (`index.js`, `chunks/*`) and generated `wrangler.json`.
-- `.rin/.wrangler/state/`: local D1/Queue persistence directory used by `openrin dev`.
+- **`.rin/generated/`**: 12 virtual entrypoints emitted by `openrin sync`:
+  `worker-entry.ts`, `admin-entry.ts`, `admin-index.html`, `islands-boot.ts`, `server-plugins.ts`, `ssr-plugins.ts`, `admin-plugins.ts`, `islands.ts`, `api-dispatch.ts`, `plugin-assets.json`, `main.less`, `enhancer.ts`.
+- **`.rin/dist/admin/`**: Vue 3 Admin SPA bundle.
+- **`.rin/dist/web/client/`**: public client assets, theme/plugin CSS, islands, embedded `/admin/`, and `_headers`.
+- **`.rin/dist/web/server/`**: code-split ESModule Worker bundle (`index.js`, `chunks/*`) and generated `wrangler.json`.
+- **`.rin/.wrangler/state/`**: local D1/Queue persistence directory used by `openrin dev`.
+
+</details>
 
 ## `rin.config.ts` Reference
 
@@ -50,7 +54,7 @@ export default defineRinAppConfig({
 | :--- | :--- | :--- | :--- |
 | `plugins` | `readonly string[]` | `[]` | Default plugin/theme specs (`@scope/pkg`, `plugins/<id>`, `builtin:<id>`, `local:<path>`, or GitHub repos) |
 | `lockedPlugins` | `readonly string[]` | `[]` | Plugin IDs forced enabled regardless of database state |
-| `bindings` | `readonly HealthBindingKey[]` | — | Additional Cloudflare binding keys (`db`, `r2`, `siteMirror`, `queue`, `images`, `rateLimiter`, `ai`, `analyticsEngine`) merged into `DECLARED_BINDINGS` for `/api/v1/health` |
+| `bindings` | `readonly HealthBindingKey[]` | — | Additional Cloudflare binding keys (`db`, `r2`, `siteMirror`, `queue`, `images`, `rateLimiter`, `ai`, `analyticsEngine`) merged into `DECLARED_BINDINGS` |
 | `adminTitle` | `string` | `"Rin Admin"` | `<title>` for the embedded Admin SPA HTML |
 | `extraIslandTriggerSelector` | `string` | — | Additional CSS selector forwarded to `bootIslands` for click-to-hydrate triggers |
 | `workerHooksModule` | `string` | — | Relative path to a module exporting `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
@@ -81,27 +85,38 @@ export default defineRinAppConfig({
 | **Local directory** | `local:../my-plugin`, `file:./vendor/theme` | Copies into `.rin-plugins/plugin-<n>` (skipping `node_modules`, `.git`, `dist`) |
 | **GitHub repository** | `owner/repo`, `owner/repo#v1.0.0`, `owner/repo@main`, `owner/repo/subpath#ref`, `https://github.com/owner/repo/tree/main/packages/foo` | Downloads tarball from GitHub and extracts into `.rin-plugins/plugin-<n>` |
 
+> [!NOTE]
 > Islands declared by community plugins are automatically namespaced as `${pluginId}:${islandName}` to prevent collisions with built-in plugins.
 
 ### Build-Time CSS Import Guard
 
-During `openrin sync` (on plugin/theme `styles` files) and `openrin build` (across `.less` files and `.vue` `<style>` blocks in both Web and Admin builds), `@openrin/cli` enforces a guard against bare `@import` statements targeting `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less`. Because the host stylesheets (`@openrin/web-host` and `@openrin/admin-app`) already load `@openrin/ui/styles/index.less`, plugins and themes should consume CSS custom properties (`var(--rin-*)`) directly instead of re-importing base stylesheets (or use `@import (reference)` if Less-level references are genuinely needed).
+- **When it runs**: during `openrin sync` (plugin/theme `styles` files) and `openrin build` (all `.less` files and `.vue` `<style>` blocks across Web and Admin builds).
+- **What it blocks**: bare `@import "@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less"` statements, which duplicate host stylesheets and cause cascade conflicts.
+- **Correct usage**: consume global CSS custom properties (`var(--rin-*)`) directly; if Less-level references are genuinely needed, use `@import (reference)` explicitly.
 
 ## AOT Dispatch Codegen (`api-dispatch.ts`)
 
-To avoid loading every plugin on cold start, `generateApiDispatchSource` compiles each plugin's `serverCapabilities` into a zero-regex, segment-switched trie and bitmask router in `.rin/generated/api-dispatch.ts`:
+To avoid loading every plugin on cold start, the CLI compiles each plugin's `serverCapabilities` into a zero-regex, segment-switched trie in `.rin/generated/api-dispatch.ts`:
 
-- **`resolveRoutePluginIds(path)`**: skips an optional `/api` prefix and walks a static segment `switch` trie to return the exact plugin IDs required for the request (automatically promotes bitmasks to `BigInt` when > 30 server plugins are bundled).
-- **`isPublicReadPath(path)`**: compiles `publicReadRoutes` (plus built-in `/v1/health` and `/v1/site`) into a boolean trie for fast anonymous read checks.
-- **Transitive Service Closures**: inspects `providesServices` and `requiresServices` to build a dependency graph; matching a consumer's route or event automatically activates all transitive service providers.
-- **Capability Service Mapping**:
+- **`resolveRoutePluginIds(path)`**: resolves the exact plugin IDs required for a request path.
+- **`isPublicReadPath(path)`**: flags anonymous public-read paths (`publicReadRoutes` plus `/v1/health` and `/v1/site`).
+- **Transitive service closures**: expands `providesServices` → `requiresServices` at build time so hitting a consumer activates its providers automatically.
+- **`DECLARED_BINDINGS` (`server-plugins.ts`)**: merges required Cloudflare binding keys for `/api/v1/health`.
+
+<details>
+<summary>Expand AOT bitmask, capability mapping &amp; <code>API_EVENT_SUBSCRIBERS</code> internals</summary>
+
+- **Bitmask promotion**: `resolveRoutePluginIds(path)` skips an optional `/api` prefix and walks a static segment `switch` trie, automatically promoting bitmasks to `BigInt` when > 30 server plugins are bundled.
+- **Capability service mapping**:
   - `services` includes `"mcp"` → registers `/mcp` route hit;
   - `"resources"` → registers `/v1/admin/resources`;
   - `"notifier"` → registers `/v1/admin/notifications`;
   - `"cron"` / `"queue"` / `"email"` → added to `API_CRON_PLUGIN_IDS`, `API_QUEUE_PLUGIN_IDS`, `API_EMAIL_PLUGIN_IDS`;
   - `"middleware"` / `"markdown"` or omitted `serverCapabilities` → marked always-active (`API_ALWAYS_ACTIVE_PLUGIN_IDS`).
 - **`API_EVENT_SUBSCRIBERS`**: static map of event names to subscriber plugin IDs (`"*"` marks the plugin always-active).
-- **`DECLARED_BINDINGS` (`server-plugins.ts`)**: merges `"db"`, `"queue"` (if any plugin uses the `queue` service), plugin `serverCapabilities.bindings`, active bindings in `wrangler.jsonc`/`wrangler.json`, and `rin.config.ts` `bindings` in canonical `HEALTH_BINDING_KEYS` order for `/api/v1/health`.
+- **`DECLARED_BINDINGS` sources**: merges `"db"`, `"queue"` (if any plugin uses the `queue` service), plugin `serverCapabilities.bindings`, active bindings in `wrangler.jsonc`/`wrangler.json`, and `rin.config.ts` `bindings` in canonical `HEALTH_BINDING_KEYS` order.
+
+</details>
 
 ## Automated Cloudflare Deployment (`openrin deploy`)
 
@@ -119,11 +134,14 @@ flowchart LR
 
 ### 1. Automatic Cloudflare Dashboard Binding Preservation
 
-Bindings attached in the Cloudflare Dashboard (such as R2 buckets, KV namespaces, Workers AI, or Email Sending) are often absent from `wrangler.jsonc`. When `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, `openrin deploy` fetches the deployed Worker's current bindings and merges any missing ones into `.rin/dist/web/server/wrangler.json` via `mergeRemoteBindingsIntoWranglerConfig` (never overwriting bindings declared locally). Supported binding types:
+When `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, `openrin deploy` fetches the deployed Worker's current bindings and merges any missing ones into `.rin/dist/web/server/wrangler.json` via `mergeRemoteBindingsIntoWranglerConfig` (never overwriting bindings declared locally). Deployment also passes `--keep-vars` to preserve Dashboard environment variables and secrets.
+
+<details>
+<summary>Expand all 17 preserved Cloudflare binding types</summary>
 
 `r2_bucket`, `kv_namespace`, `d1`, `queue`, `service`, `ai`, `browser`, `images`, `version_metadata`, `hyperdrive`, `vectorize`, `analytics_engine`, `mtls_certificate`, `send_email`, `durable_object_namespace`, `secrets_store_secret`, and `ratelimit`.
 
-Deployment also passes `--keep-vars` to preserve Dashboard environment variables and secrets.
+</details>
 
 ### 2. Automatic D1 & Queue Provisioning
 
@@ -156,25 +174,19 @@ openrin check-i18n --cwd ./app  # Check a specific workspace directory
 openrin check-i18n --json       # Output machine-readable JSON report
 ```
 
-### Checks Performed
+### 6 Core Checks
 
-1. **Duplicated & Shadowed Keys**:
-   - In-file duplicate object properties inside dictionary files, error maps, and `admin.addMessages(...)` literals (with exact file and line numbers).
-   - Cross-file collisions within the same locale (e.g. two split files under `dictionaries/en/` defining the same flattened key).
-   - Cross-layer shadowing (e.g. a plugin's `admin.addMessages(...)` redefining a key already owned by `@openrin/i18n`, `@openrin/admin-runtime`, or an app dictionary layer).
-2. **Locale Parity & Missing Call-Site Keys**:
-   - Verifies every configured locale (`en`, `zh-CN`, `zh-TW`, `ja` by default) defines the exact same set of non-empty keys per owned layer.
-   - Verifies every static `t("...")`, `*.t("...")`, `*Key: "..."` (`labelKey`, `titleKey`, `descKey`, `descriptionKey`, `placeholderKey`, `emptyKey`, `subtitleKey`, `confirmKey`, `errorKey`), `new AppError(..., "...")` (excluding `AppError.raw`), `validateJson`, `validationErrorResponse`, `localizedErrorPayload`, and `translateServerError` call resolves to a defined UI or server error key.
-3. **Unused Keys**:
-   - Flags any key defined in workspace-owned dictionaries or plugin `admin.addMessages(...)` that is never referenced in non-test source files, unless matched by an explicit `dynamicPatterns` regex or listed in `exportedKeys` / `allowUnusedKeys`.
-4. **Placeholder Parity**:
-   - Extracts `{{name}}` and `{name}` interpolation placeholders for every key and verifies all locales match the baseline (`en`) placeholder set.
-5. **Plugin Manifest i18n (`manifest-i18n`)**:
-   - Scans `rin.plugin.json` across workspace root, `packages/*`, and `plugins/*`, requiring every non-base locale (`zh-CN`, `zh-TW`, `ja`) to provide a non-empty `name` (and non-empty `description` whenever top-level `description` is set).
-6. **Declarative Schema i18n (`schema-i18n`)**:
-   - Audits `ThemeSettingsSchema`, `ThemeMetadata`, `PluginConfigSchema`, `AdminResourceSpec` (`resources.register(...)` / `defineAdminResource(...)`), `NotificationEventDefinition` (`registerEvent(...)`), and `NotificationProviderDefinition` (`registerProvider(...)`) for complete non-base locale translations across field labels, descriptions, prose placeholders, select options, resource columns/filters/actions, and all 4 locales in notification `defaultTemplates`.
+| Check | Trigger | How to Fix or Exempt |
+| :--- | :--- | :--- |
+| **Duplicated & Shadowed Keys** | Duplicate object properties in dictionaries, error maps, or `admin.addMessages(...)`; cross-file collisions within the same locale; cross-layer shadowing across SDK/app/plugin layers | Remove duplicate definitions or namespace plugin keys distinctly |
+| **Locale Parity & Missing Keys** | Uneven/empty keys across configured locales (`en`, `zh-CN`, `zh-TW`, `ja`); undefined static `t("...")`, `*.t("...")`, `*Key: "..."` (`labelKey`/`titleKey`/`descKey`/`descriptionKey`/`placeholderKey`/`emptyKey`/`subtitleKey`/`confirmKey`/`errorKey`), `new AppError(..., "...")` (excluding `AppError.raw`), `validateJson`, `validationErrorResponse`, `localizedErrorPayload`, or `translateServerError` calls | Add non-empty entries across all locales; replace dynamic keys with explicit branches or add `dynamicPatterns` |
+| **Unused Keys** | Keys defined in workspace dictionaries or plugin `admin.addMessages(...)` never referenced in non-test source files | Remove dead keys, or exempt via `dynamicPatterns`, `exportedKeys`, or `allowUnusedKeys` |
+| **Placeholder Parity** | `{{name}}` or `{name}` interpolation sets differ from baseline (`en`) | Align placeholder names and counts across every locale |
+| **Plugin Manifest i18n (`manifest-i18n`)** | `rin.plugin.json` in root, `packages/*`, or `plugins/*` misses non-base locale (`zh-CN`, `zh-TW`, `ja`) `name` (or `description` when top-level `description` is set) | Populate non-empty translations under `i18n` in `rin.plugin.json` |
+| **Declarative Schema i18n (`schema-i18n`)** | `ThemeSettingsSchema`, `ThemeMetadata`, `PluginConfigSchema`, `AdminResourceSpec` (`resources.register` / `defineAdminResource`), `NotificationEventDefinition` (`registerEvent`), or `NotificationProviderDefinition` (`registerProvider`) misses translations for labels, descriptions, prose placeholders, options, columns/filters/actions, or all 4 locales in `defaultTemplates` | Add complete `i18n` metadata and 4-locale `defaultTemplates` |
 
-### Configuration (`i18n-check.config.json` or `rin.config.ts`)
+<details>
+<summary>Expand configuration reference (<code>i18n-check.config.json</code> or <code>rin.config.ts</code>)</summary>
 
 Place an optional `i18n-check.config.json` in the workspace root (or set `i18nCheck` inside `rin.config.ts`):
 
@@ -202,3 +214,5 @@ Place an optional `i18n-check.config.json` in the workspace root (or set `i18nCh
 | `allowUnusedKeys` | `readonly string[]` | `[]` | Explicit list of keys exempt from unused-key checks |
 | `extraDictionaryPaths` | `readonly string[]` | `[]` | Additional dictionary directories or locale-map files to analyze |
 | `scanDirs` | `readonly string[]` | Existing `packages`, `plugins`, `src`, `apps` | Directories scanned for source call sites and inline registrations |
+
+</details>

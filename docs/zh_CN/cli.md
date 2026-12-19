@@ -4,22 +4,26 @@
 
 ## 命令一览
 
-```bash
-openrin sync                           # 解析插件清单并生成 .rin/generated/*
-openrin build                          # sync + 构建 Admin SPA + 构建 Web 客户端与 Worker
-openrin dev                            # build + 启动 wrangler dev（默认端口 4321）
-openrin dev --admin                    # sync + 启动 Admin Vite 热更新服务（默认端口 4322，代理 /api）
-openrin deploy                         # 同步构建、自动创建 D1/Queue、保留远端绑定并部署 Worker
-openrin check-i18n [--sdk] [--cwd dir] # 静态多语言检查（重复键、语种对齐、缺失/冗余键、占位符一致性）
-```
+| 使用场景 | 命令 | 产物 / 行为 |
+| :--- | :--- | :--- |
+| 同步插件清单并生成入口 | `openrin sync` | 解析 `rin.plugin.json` 并生成 `.rin/generated/*` |
+| 全量构建 Web / Admin / Worker | `openrin build` | 执行 `sync` 后打包 Admin SPA 与 Web 客户端/Worker |
+| 本地联调 Worker 与前端 | `openrin dev` | 构建并启动 `wrangler dev`（默认端口 `4321`） |
+| 本地热更新调试管理后台 | `openrin dev --admin` | 执行 `sync` 后启动 Admin Vite HMR（默认端口 `4322`，代理 `/api`） |
+| 一键部署至 Cloudflare | `openrin deploy` | 构建、自动创建 D1/Queue、保留远端绑定并执行部署 |
+| 静态检查多语言完整度 | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | 检查重复键、语种对齐、缺失/冗余键与占位符一致性 |
 
-### 各命令产物路径
+<details>
+<summary>展开 <code>.rin/generated/*</code> 与构建产物目录明细</summary>
 
-- `.rin/generated/`：`openrin sync` 生成的虚拟入口（`worker-entry.ts`、`admin-entry.ts`、`admin-index.html`、`islands-boot.ts`、`server-plugins.ts`、`ssr-plugins.ts`、`admin-plugins.ts`、`islands.ts`、`api-dispatch.ts`、`plugin-assets.json`、`main.less`、`enhancer.ts`）。
-- `.rin/dist/admin/`：Vue 3 管理后台 SPA 产物。
-- `.rin/dist/web/client/`：前端静态资源、主题/插件样式、岛屿脚本、内嵌 `/admin/` 与 `_headers`。
-- `.rin/dist/web/server/`：ESModule 代码分割后的 Worker 产物（`index.js`、`chunks/*`）及最终 `wrangler.json`。
-- `.rin/.wrangler/state/`：`openrin dev` 持久化本地 D1/Queue 状态目录。
+- **`.rin/generated/`**：`openrin sync` 生成的 12 个虚拟入口文件：
+  `worker-entry.ts`、`admin-entry.ts`、`admin-index.html`、`islands-boot.ts`、`server-plugins.ts`、`ssr-plugins.ts`、`admin-plugins.ts`、`islands.ts`、`api-dispatch.ts`、`plugin-assets.json`、`main.less`、`enhancer.ts`。
+- **`.rin/dist/admin/`**：Vue 3 管理后台 SPA 产物。
+- **`.rin/dist/web/client/`**：前端静态资源、主题/插件样式、岛屿脚本、内嵌 `/admin/` 与 `_headers`。
+- **`.rin/dist/web/server/`**：ESModule 代码分割后的 Worker 产物（`index.js`、`chunks/*`）及最终 `wrangler.json`。
+- **`.rin/.wrangler/state/`**：`openrin dev` 持久化本地 D1/Queue 状态目录。
+
+</details>
 
 ## `rin.config.ts` 配置参考
 
@@ -50,7 +54,7 @@ export default defineRinAppConfig({
 | :--- | :--- | :--- | :--- |
 | `plugins` | `readonly string[]` | `[]` | 默认加载的插件/主题列表，支持 `@scope/pkg`、`plugins/<id>`、`builtin:<id>`、`local:<path>` 或 GitHub 仓库 |
 | `lockedPlugins` | `readonly string[]` | `[]` | 强制锁定启用的插件 ID，后台无法禁用或清理 |
-| `bindings` | `readonly HealthBindingKey[]` | — | 额外声明的 Cloudflare 绑定键（`db`、`r2`、`siteMirror`、`queue`、`images`、`rateLimiter`、`ai`、`analyticsEngine`），会合并生成到 `DECLARED_BINDINGS` 供 `/api/v1/health` 返回 |
+| `bindings` | `readonly HealthBindingKey[]` | — | 额外声明的 Cloudflare 绑定键（`db`、`r2`、`siteMirror`、`queue`、`images`、`rateLimiter`、`ai`、`analyticsEngine`），合并至 `DECLARED_BINDINGS` |
 | `adminTitle` | `string` | `"Rin Admin"` | 内嵌管理后台 HTML 的 `<title>` |
 | `extraIslandTriggerSelector` | `string` | — | 传递给 `bootIslands` 的额外点击水合 CSS 选择器 |
 | `workerHooksModule` | `string` | — | 相对路径模块，导出 `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
@@ -69,31 +73,40 @@ export default defineRinAppConfig({
 | `RIN_BUILTIN_PLUGINS` | 若设置，**覆盖** `rin.config.ts` 中的 `plugins` 列表；逗号或换行分隔，支持纯插件 ID（映射到 `plugins/<id>`）或完整 spec |
 | `RIN_PLUGINS` | 追加社区插件或可选插件（`community: true`），支持逗号、分号、空格或换行分隔，忽略 `#` 注释行 |
 | `RIN_FORCE_PLUGINS` | 强制锁定的插件 ID 或插件 spec（若 spec 尚未在列表中会自动加入并标记 `forced: true`） |
-| `RIN_VERSION` | 可选发布通道（`release`、`rc`、`alpha`、`nightly`）或锁定语义化版本号，会写入 `BUNDLED_BUILD_INFO.releaseChannel`（`main` 分支的 `dev` 仅从源码构建，不发布至 npm） |
+| `RIN_VERSION` | 可选发布通道（`release`、`rc`、`alpha`、`nightly`）或锁定语义化版本号，写入 `BUNDLED_BUILD_INFO.releaseChannel`（`main` 分支的 `dev` 仅从源码构建，不发布至 npm） |
 | `GITHUB_TOKEN` | 下载私有 GitHub 插件仓库压缩包时使用的认证 Token |
 
 ### 支持的插件 Spec 语法
 
 | 语法类型 | 示例 | 解析规则 |
 | :--- | :--- | :--- |
-| **npm 作用域包** | `@openrin/plugin-auth` | 通过 `node_modules` 解析 `rin.plugin.json`，生成 `${pkg}/server`、`${pkg}/admin`、`${pkg}/ssr`、`${pkg}/migrations`、`config-schema` 导入 |
+| **npm 作用域包** | `@openrin/plugin-auth` | 通过 `node_modules` 解析 `rin.plugin.json`，生成 `/server`、`/admin`、`/ssr`、`/migrations`、`config-schema` 导入 |
 | **工作区插件** | `plugins/entries` 或 `builtin:db-migrator` | 解析工作区下 `plugins/<id>` 目录 |
 | **本地目录** | `local:../my-plugin` 或 `file:./vendor/theme` | 复制到 `.rin-plugins/plugin-<n>`（自动忽略 `node_modules`、`.git`、`dist`） |
 | **GitHub 仓库** | `owner/repo`、`owner/repo#v1.0.0`、`owner/repo@main`、`owner/repo/subpath#ref`、`https://github.com/owner/repo/tree/main/packages/foo` | 下载 GitHub tarball 并解压至 `.rin-plugins/plugin-<n>` |
 
+> [!NOTE]
 > 社区插件的客户端岛屿键会自动加命名空间前缀 `${pluginId}:${islandName}`，避免与内置插件冲突。
 
 ### 构建期 CSS 导入守卫
 
-在 `openrin sync`（扫描插件/主题声明的 `styles` 文件）与 `openrin build`（覆盖 Web 与 Admin 构建中的所有 `.less` 文件和 `.vue` `<style>` 块）阶段，`@openrin/cli` 会自动拦截针对 `@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less` 的裸 `@import`。由于宿主样式（`@openrin/web-host` 与 `@openrin/admin-app`）已经统一加载 `@openrin/ui/styles/index.less`，插件与主题应直接使用 CSS 自定义属性（`var(--rin-*)`）以防样式重复打包与层叠冲突（若确实需要 Less 引用语义，请显式使用 `@import (reference)`）。
+- **何时触发**：在 `openrin sync`（扫描插件/主题声明的 `styles` 文件）与 `openrin build`（覆盖 Web 与 Admin 构建中的所有 `.less` 文件和 `.vue` `<style>` 块）阶段执行。
+- **拦截内容**：禁止裸 `@import "@openrin/ui/styles/(index|tokens|prose|reset|primitives|controls|feedback).less"`，避免与宿主样式重复打包或造成层叠冲突。
+- **正确做法**：直接使用全局 CSS 自定义属性（`var(--rin-*)`）；若确实需要 Less 变量/mixin 引用，请显式改用 `@import (reference)`。
 
 ## AOT 分发代码生成（`api-dispatch.ts`）
 
-为了避免每次 API 冷启动都加载全部插件，CLI 的 `generateApiDispatchSource` 会根据所有插件的 `serverCapabilities` 在构建期编译出一份零正则、基于路径分段 `switch` 树和位掩码的 `.rin/generated/api-dispatch.ts`：
+为避免每次 API 冷启动都加载全部插件，CLI 会读取各插件的 `serverCapabilities`，在构建期编译出零正则、基于路径分段 `switch` 树的 `.rin/generated/api-dispatch.ts`：
 
-- **`resolveRoutePluginIds(path)`**：跳过可选 `/api` 前缀后，按静态分段字典树匹配需要激活的插件 ID（当插件数量 > 30 时自动切换为 `BigInt` 位掩码）。
-- **`isPublicReadPath(path)`**：根据 `publicReadRoutes`（以及内置 `/v1/health`、`/v1/site`）生成布尔字典树，供快速路径判断是否允许匿名公开读。
-- **服务闭包自动展开**：解析 `providesServices` 与 `requiresServices` 构建有向依赖图，任何命中消费方路由/事件的位掩码都会自动并入其全部传递依赖提供方。
+- **`resolveRoutePluginIds(path)`**：按静态路径匹配请求所需的插件 ID。
+- **`isPublicReadPath(path)`**：判断匿名公开读路径（基于 `publicReadRoutes` 及内置 `/v1/health`、`/v1/site`）。
+- **服务依赖闭包**：自动展开 `providesServices` → `requiresServices` 传递依赖，确保命中消费方时同步激活提供方。
+- **`DECLARED_BINDINGS`（`server-plugins.ts`）**：汇总应用与插件依赖的 Cloudflare 绑定键并透传给 `/api/v1/health`。
+
+<details>
+<summary>展开 AOT 位掩码、能力映射与 <code>API_EVENT_SUBSCRIBERS</code> 内部细节</summary>
+
+- **位掩码升级**：`resolveRoutePluginIds(path)` 跳过可选 `/api` 前缀后遍历静态分段字典树；当服务端插件数量 > 30 时自动切换为 `BigInt` 位掩码。
 - **能力服务映射**：
   - `services` 包含 `"mcp"` → 自动注册 `/mcp` 路由命中；
   - `"resources"` → 自动注册 `/v1/admin/resources`；
@@ -101,7 +114,9 @@ export default defineRinAppConfig({
   - `"cron"` / `"queue"` / `"email"` → 分别加入 `API_CRON_PLUGIN_IDS`、`API_QUEUE_PLUGIN_IDS`、`API_EMAIL_PLUGIN_IDS`；
   - `"middleware"` / `"markdown"` 或未声明 `serverCapabilities` → 标记为全局常驻（`root.mask` / `API_ALWAYS_ACTIVE_PLUGIN_IDS`）。
 - **`API_EVENT_SUBSCRIBERS`**：按 `events` 建立事件名到订阅插件 ID 列表的静态映射（`"*"` 视为常驻）。
-- **`DECLARED_BINDINGS`（`server-plugins.ts`）**：自动汇总 `"db"`、使用 `queue` 服务的插件、插件 `serverCapabilities.bindings`、`wrangler.jsonc`/`wrangler.json` 中未注释的绑定以及 `rin.config.ts` 的 `bindings`，按 `HEALTH_BINDING_KEYS` 规范顺序导出并透传给 `/api/v1/health`。
+- **`DECLARED_BINDINGS` 来源**：自动汇总 `"db"`、使用 `queue` 服务的插件、插件 `serverCapabilities.bindings`、`wrangler.jsonc`/`wrangler.json` 中未注释的绑定以及 `rin.config.ts` 的 `bindings`，按 `HEALTH_BINDING_KEYS` 规范顺序导出。
+
+</details>
 
 ## Cloudflare 自动化部署（`openrin deploy`）
 
@@ -119,11 +134,14 @@ flowchart LR
 
 ### 1. 自动保留 Cloudflare Dashboard 绑定
 
-在 Cloudflare 控制台中手动添加的 R2、KV、Workers AI、Email Sending 等绑定通常不存在于代码仓库的 `wrangler.jsonc` 中。若设置了 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，`openrin deploy` 会在部署前拉取远端 Worker 的现有绑定列表，并由 `mergeRemoteBindingsIntoWranglerConfig` 自动合并进 `.rin/dist/web/server/wrangler.json`（不覆盖本地已声明的同名绑定），支持的绑定类型包括：
+若设置了 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，`openrin deploy` 会在部署前拉取远端 Worker 的现有绑定列表，并由 `mergeRemoteBindingsIntoWranglerConfig` 自动合并进 `.rin/dist/web/server/wrangler.json`（不覆盖本地已声明的同名绑定）。部署命令还会附带 `--keep-vars`，保护控制台环境变量与 Secrets。
+
+<details>
+<summary>展开自动保留的 17 类 Cloudflare 绑定类型</summary>
 
 `r2_bucket`、`kv_namespace`、`d1`、`queue`、`service`、`ai`、`browser`、`images`、`version_metadata`、`hyperdrive`、`vectorize`、`analytics_engine`、`mtls_certificate`、`send_email`、`durable_object_namespace`、`secrets_store_secret`、`ratelimit`。
 
-部署命令还会附带 `--keep-vars`，保护你在控制台设置的环境变量与 Secrets。
+</details>
 
 ### 2. D1 数据库与 Queue 自动编排
 
@@ -147,7 +165,7 @@ flowchart LR
 
 ## 静态多语言分析（`openrin check-i18n`）
 
-`openrin check-i18n` 内置零依赖静态分析器，扫描 TypeScript、TSX 与 Vue 单文件组件，在编译与校验阶段自动拦截多语言隐患：
+`openrin check-i18n` 内置零依赖静态分析器，扫描 TypeScript、TSX 与 Vue 单文件组件，在构建前自动拦截多语言隐患：
 
 ```bash
 openrin check-i18n              # 自动识别 SDK 或应用仓库模式
@@ -156,25 +174,19 @@ openrin check-i18n --cwd ./app  # 指定待检查的工作区目录
 openrin check-i18n --json       # 输出机器可读的 JSON 报告
 ```
 
-### 核心检查项
+### 6 项核心检查
 
-1. **重复键与跨层覆盖（Duplicated Keys）**：
-   - 文件内重复属性：定位词典文件、错误表及 `admin.addMessages(...)` 对象字面量中重复定义的键与精确行号。
-   - 同语种跨文件冲突：捕获同一语种拆分子文件（如 `dictionaries/en/*.ts`）中重复定义的扁平键。
-   - 跨层覆盖冲突：检测不同词典层（`@openrin/i18n`、`@openrin/admin-runtime`、应用词典、插件 `admin.addMessages(...)`）之间的重复定义。
-2. **语种对齐与缺失键（Missing Keys & Locale Parity）**：
-   - 校验每个工作区词典层在全部语种（默认 `en`、`zh-CN`、`zh-TW`、`ja`）中定义完全一致且非空的键集合。
-   - 校验源码中所有静态 `t("...")`、`*.t("...")`、`*Key: "..."`（`labelKey`、`titleKey`、`descKey`、`descriptionKey`、`placeholderKey`、`emptyKey`、`subtitleKey`、`confirmKey`、`errorKey`）、`new AppError(..., "...")`（排除 `AppError.raw`）、`validateJson`、`validationErrorResponse`、`localizedErrorPayload` 与 `translateServerError` 调用点均存在对应定义。
-3. **冗余未使用键（Unused Keys）**：
-   - 检查工作区自有词典与插件 `admin.addMessages(...)` 中从未在非测试源码中被引用的键，除非命中显式声明的 `dynamicPatterns` 正则或列入 `exportedKeys` / `allowUnusedKeys`。
-4. **占位符一致性（Placeholder Parity）**：
-   - 提取所有语种文案中的 `{{name}}` 与 `{name}` 插值占位符，确保与基准语种（`en`）完全一致。
-5. **插件清单多语言（`manifest-i18n`）**：
-   - 扫描根目录、`packages/*` 与 `plugins/*` 中的 `rin.plugin.json`，要求 `i18n` 中为每个非基准语种（`zh-CN`、`zh-TW`、`ja`）提供非空 `name`（以及当顶层 `description` 非空时提供非空 `description`）。
-6. **声明式 Schema 多语言（`schema-i18n`）**：
-   - 扫描 `ThemeSettingsSchema`、`ThemeMetadata`、`PluginConfigSchema`、`AdminResourceSpec`（`resources.register(...)` / `defineAdminResource(...)`）、`NotificationEventDefinition`（`registerEvent(...)`）与 `NotificationProviderDefinition`（`registerProvider(...)`），校验字段标签、描述、自然语言占位符、下拉选项、资源列/筛选/操作及通知事件四语种 `defaultTemplates` 的完整翻译。
+| 检查项 | 触发条件 | 修复或豁免方式 |
+| :--- | :--- | :--- |
+| **重复与跨层覆盖** | 词典/错误表/`admin.addMessages(...)` 内出现重复属性、同语种拆分文件键冲突，或跨层（SDK / 应用 / 插件）重复定义 | 删除重复键或改用插件独立命名空间前缀 |
+| **语种对齐与缺失键** | 各语种（默认 `en`、`zh-CN`、`zh-TW`、`ja`）键集合不一致或值为空；源码中的静态 `t("...")`、`*.t("...")`、`*Key: "..."`（`labelKey`/`titleKey`/`descKey`/`descriptionKey`/`placeholderKey`/`emptyKey`/`subtitleKey`/`confirmKey`/`errorKey`）、`new AppError(..., "...")`（排除 `AppError.raw`）、`validateJson`、`validationErrorResponse`、`localizedErrorPayload`、`translateServerError` 未定义 | 在所有目标语种补齐对应非空翻译；动态拼接键改为显式静态分支或配置 `dynamicPatterns` |
+| **冗余未使用键** | 工作区词典或插件 `admin.addMessages(...)` 中的键在非测试源码中未被引用 | 删除冗余键；动态前缀查表写入 `dynamicPatterns`，对外导出键或保留键写入 `exportedKeys` / `allowUnusedKeys` |
+| **占位符一致性** | 任一语种文案中的 `{{name}}` 或 `{name}` 占位符集合与基准语种（`en`）不一致 | 对齐各语种占位符名称与数量 |
+| **插件清单多语言（`manifest-i18n`）** | 根目录、`packages/*`、`plugins/*` 的 `rin.plugin.json` 缺少非基准语种（`zh-CN`、`zh-TW`、`ja`）的 `name`（或顶层非空时的 `description`） | 在 `rin.plugin.json` 的 `i18n` 字段中补齐对应语种非空文案 |
+| **声明式 Schema 多语言（`schema-i18n`）** | `ThemeSettingsSchema`、`ThemeMetadata`、`PluginConfigSchema`、`AdminResourceSpec`（`resources.register` / `defineAdminResource`）、`NotificationEventDefinition`（`registerEvent`）、`NotificationProviderDefinition`（`registerProvider`）缺失标签、描述、占位符、选项、列/筛选/操作或四语种 `defaultTemplates` 翻译 | 为对应声明补充完整 `i18n` 字段及四语种 `defaultTemplates` |
 
-### 配置文件（`i18n-check.config.json` 或 `rin.config.ts`）
+<details>
+<summary>展开配置文件参考（<code>i18n-check.config.json</code> 或 <code>rin.config.ts</code>）</summary>
 
 可在工作区根目录添加 `i18n-check.config.json`（或在 `rin.config.ts` 中配置 `i18nCheck` 字段）：
 
@@ -202,3 +214,5 @@ openrin check-i18n --json       # 输出机器可读的 JSON 报告
 | `allowUnusedKeys` | `readonly string[]` | `[]` | 显式豁免未使用检查的键列表 |
 | `extraDictionaryPaths` | `readonly string[]` | `[]` | 额外纳入分析的词典目录或语种映射文件路径 |
 | `scanDirs` | `readonly string[]` | 存在的 `packages`、`plugins`、`src`、`apps` | 源码调用点与内联注册扫描目录 |
+
+</details>

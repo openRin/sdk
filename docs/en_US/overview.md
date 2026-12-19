@@ -1,9 +1,62 @@
 # SDK & Architecture Overview
 
-`@openrin/*` is an open-source edge application development kit built for Cloudflare Workers and D1. Its 25 lockstep-versioned packages form a strictly downward Directed Acyclic Graph (DAG). Beyond powering the [Rin blogging platform](https://github.com/openRin/Rin), it lets developers boot status pages, documentation portals, internal tools, or custom SaaS applications with zero `apps/` boilerplate.
+`@openrin/*` is an open-source edge application development kit built for Cloudflare Workers and D1. Its 25 lockstep-versioned packages form a strictly downward Directed Acyclic Graph (DAG).
 
-- CLI & build pipeline: [OpenRin CLI Guide](./cli.md)
-- Built-in platform plugins: [Platform Core Plugins](./plugins/index.md)
+- Boot blogs, status pages, documentation portals, or lightweight SaaS apps with zero `apps/` boilerplate.
+- Start from your role below, then expand the full package matrix and extension APIs as needed.
+
+## Zero-`apps/` Application Boot Model
+
+Applications built on OpenRin SDK do not need to maintain `apps/web` or `apps/admin` directories. An application repository only needs:
+
+1. `rin.config.ts`: declares platform plugins, custom domain plugins, locked plugins, and optional lifecycle hooks.
+2. `wrangler.jsonc`: defines Worker name, D1 (`DB`), and Queue (`TASK_QUEUE`) bindings.
+3. Custom domain plugins (e.g., `plugins/*`) and an optional `worker-hooks.ts`.
+
+```ts
+// rin.config.ts — Minimal status page / custom SaaS app example
+import { defineRinAppConfig } from "@openrin/cli";
+
+export default defineRinAppConfig({
+  adminTitle: "Status Admin",
+  workerHooksModule: "./worker-hooks.ts",
+  plugins: [
+    "@openrin/plugin-admin-console",
+    "@openrin/plugin-auth",
+    "@openrin/plugin-renderer-jsx",
+    "@openrin/plugin-notifications",
+    "@openrin/plugin-modules",
+    "@openrin/plugin-mcp",
+    "plugins/incidents",
+    "plugins/monitors",
+  ],
+  lockedPlugins: ["admin-console", "auth", "renderer-jsx", "modules"],
+});
+```
+
+When running `openrin sync` or `openrin build`, `@openrin/cli` generates entrypoints in `.rin/generated/`, splits plugins by target runtime, and wires them into the shared runtime hosts:
+
+```mermaid
+flowchart LR
+  CFG["rin.config.ts + wrangler.jsonc"] --> CLI["@openrin/cli (openrin sync / build)"]
+  CLI --> GEN[".rin/generated/*"]
+  GEN --> WEB["worker-entry.ts -> @openrin/web-host (createWorkerHandler)"]
+  GEN --> ADM["admin-entry.ts -> @openrin/admin-app (mountAdminApp)"]
+  GEN --> ISL["islands-boot.ts -> Zero-Vue client islands"]
+  GEN --> AOT["api-dispatch.ts -> AOT route/event/service closure tables"]
+```
+
+- **`worker-hooks.ts`**: injects custom `siteContextFetcher`, `queryParamCacheRoutes`, and `WorkerLifecycleHooks` (`extraRoutes`, `metaExtraRoutes`, `onApiKernelInit`, `onAfterApiMutation`, `onQueueBatch`) into `@openrin/web-host`.
+- **Automatic Kernel Migrations**: if the app root has no `migrations/` folder, `@openrin/cli` automatically points D1 migrations to `node_modules/@openrin/db/migrations` (`0000_kernel.sql`), while plugin-owned `migrations` run dynamically via the migration runner.
+
+## Role Routing
+
+| Your Goal | Recommended Starting Point | Next Step |
+| :--- | :--- | :--- |
+| **Boot a new app or wire CI/CD** | [OpenRin CLI Guide](./cli.md) | Configure `rin.config.ts`, `openrin deploy`, and env vars |
+| **Build a domain plugin or theme** | [Architecture & Manifest](/en/plugins/overview) | Read [Theme Development](/en/plugins/theme-development) and [Best Practices & Pitfalls](/en/plugins/best-practices) |
+| **Reuse auth / notifications / MCP / Turnstile** | [Platform Core Plugins](./plugins/index.md) | Jump to the plugin page for copy-paste integration snippets |
+| **Inspect package boundaries & DAG rules** | 6-layer summary below | Expand the full 25-package matrix |
 
 ## 25 `@openrin/*` Packages & Strict Downward DAG
 
@@ -26,6 +79,18 @@ flowchart TD
   L2 --> L1
   L1 --> L0
 ```
+
+| Layer | Packages | Core Focus |
+| :--- | :--- | :--- |
+| **Layer 0 · Primitives** | 3 | Zero-dependency contracts/validation, D1 helpers, and sync Micro-JSX |
+| **Layer 1 · Foundation** | 4 | i18n registries, edge Markdown sanitization, plugin micro-kernel, and Vue/SSR UI |
+| **Layer 2 · Runtime Core** | 4 | Cloudflare empty-shell drivers, dynamic RBAC/settings, theme SDK, and Admin runtime |
+| **Layer 3 · UI & Server** | 2 | Reusable Admin UI components and empty-shell API/Queue/Cron/Email kernel |
+| **Layer 4 · Plugins & Hosts** | 11 | 9 built-in platform core plugins + `web-host` / `admin-app` shared hosts |
+| **Layer 5 · Toolchain** | 1 | `@openrin/cli` sync, AOT codegen, build, dev, and deploy pipeline |
+
+<details>
+<summary>Expand full 25 <code>@openrin/*</code> package matrix</summary>
 
 | Layer | Package | Responsibility |
 | :--- | :--- | :--- |
@@ -55,55 +120,11 @@ flowchart TD
 | **Layer 4** | `@openrin/admin-app` | Shared Vue 3 Admin SPA shell (`mountAdminApp`) and declarative resource workspace |
 | **Layer 5** | `@openrin/cli` | `openrin` CLI for plugin sync, AOT dispatch codegen, Vite builds, local dev, and Cloudflare Workers deployment |
 
-## Zero-`apps/` Application Boot Model
-
-Applications built on OpenRin SDK (a blog, status page, or custom SaaS) do not need to maintain `apps/web` or `apps/admin` directories. An application repository only needs:
-
-1. `rin.config.ts`: declares platform plugins, custom domain plugins, locked plugins, and optional lifecycle hooks.
-2. `wrangler.jsonc`: defines Worker name, D1 (`DB`), and Queue (`TASK_QUEUE`) bindings.
-3. Custom domain plugins (e.g., `plugins/*`) and an optional `worker-hooks.ts`.
-
-When running `openrin sync` or `openrin build`, `@openrin/cli` generates entrypoints in `.rin/generated/`, splits plugins by target runtime, and wires them into `@openrin/web-host` and `@openrin/admin-app`:
-
-```ts
-// rin.config.ts — Example: minimal status page / custom SaaS app
-import { defineRinAppConfig } from "@openrin/cli";
-
-export default defineRinAppConfig({
-  adminTitle: "Status Admin",
-  workerHooksModule: "./worker-hooks.ts",
-  plugins: [
-    "@openrin/plugin-admin-console",
-    "@openrin/plugin-auth",
-    "@openrin/plugin-renderer-jsx",
-    "@openrin/plugin-notifications",
-    "@openrin/plugin-modules",
-    "@openrin/plugin-mcp",
-    "plugins/incidents",
-    "plugins/monitors",
-  ],
-  lockedPlugins: ["admin-console", "auth", "renderer-jsx", "modules"],
-});
-```
-
-### Runtime Host Assembly
-
-```mermaid
-flowchart LR
-  CFG["rin.config.ts + wrangler.jsonc"] --> CLI["@openrin/cli (openrin sync / build)"]
-  CLI --> GEN[".rin/generated/*"]
-  GEN --> WEB["worker-entry.ts -> @openrin/web-host (createWorkerHandler)"]
-  GEN --> ADM["admin-entry.ts -> @openrin/admin-app (mountAdminApp)"]
-  GEN --> ISL["islands-boot.ts -> Zero-Vue client islands"]
-  GEN --> AOT["api-dispatch.ts -> AOT route/event/service closure tables"]
-```
-
-- **`worker-hooks.ts`**: injects custom `siteContextFetcher`, `queryParamCacheRoutes`, and `WorkerLifecycleHooks` (`extraRoutes`, `metaExtraRoutes`, `onApiKernelInit`, `onAfterApiMutation`, `onQueueBatch`) into `@openrin/web-host`.
-- **Automatic Kernel Migrations**: if the app root has no `migrations/` folder, `@openrin/cli` automatically points D1 migrations to `node_modules/@openrin/db/migrations` (`0000_kernel.sql`), while plugin-owned `migrations` run dynamically via the migration runner.
+</details>
 
 ## Core Extension APIs
 
-To keep the SDK domain-agnostic, translations, localized server errors, and RBAC permissions are registered dynamically at boot time (for example in `worker-hooks.ts` or inside plugins).
+Translations, localized server errors, and RBAC permissions are registered dynamically at boot time (for example in `worker-hooks.ts` or inside plugins).
 
 ### 1. `registerTranslations` — Extend Locale Dictionaries
 
@@ -127,11 +148,12 @@ registerTranslations("zh-CN", {
 });
 ```
 
+> [!TIP]
 > Admin plugins can call `admin.addMessages(locale, messages)` for eager messages or `admin.addLocaleLoader(loader)` to lazy-load dictionaries per active locale (deduplicated, awaited before locale switches, and automatically disposed on plugin disable).
 
 ### 2. `registerServerErrors` — Register Localized Server Error Keys
 
-Exported from `@openrin/i18n` (and `@openrin/i18n/errors`), binds localized templates (supporting `{{param}}` interpolation with automatic fallback to `en`) to custom error keys thrown via `AppError`:
+Exported from `@openrin/i18n/errors`, binds localized templates (supporting `{{param}}` interpolation with automatic fallback to `en`) to custom error keys thrown via `AppError`:
 
 ```ts
 import { registerServerErrors } from "@openrin/i18n/errors";
@@ -144,13 +166,13 @@ registerServerErrors("zh-CN", {
   "incidents.notFound": "未找到编号为 #{{id}} 的事件。",
 });
 
-// Inside a route handler:
 throw new AppError("NOT_FOUND", 404, "incidents.notFound", { params: { id: 42 } });
 ```
 
-#### Type-Safe Key Augmentation (`declare module "@openrin/i18n"`)
+<details>
+<summary>Compile-time key augmentation (<code>declare module "@openrin/i18n"</code>)</summary>
 
-Apps and plugins can augment `I18nKeyRegistry` and `ServerErrorKeyRegistry` via TypeScript module augmentation so `t(...)`, `AppError`, and `translateServerError(...)` strictly type-check custom domain keys at compile time (and use `AssertExactDictionary` / `AssertExactFlatKeys` to enforce locale parity in types):
+Apps and plugins can augment `I18nKeyRegistry` and `ServerErrorKeyRegistry` so `t(...)`, `AppError`, and `translateServerError(...)` strictly type-check custom domain keys at compile time (and use `AssertExactDictionary` / `AssertExactFlatKeys` to enforce locale parity):
 
 ```ts
 import type { FlattenDictionaryKeys } from "@openrin/i18n";
@@ -166,9 +188,11 @@ declare module "@openrin/i18n" {
 
 Pair this with `openrin check-i18n` in CI to catch missing keys, cross-layer duplicates, unused keys, and placeholder mismatches automatically (see [OpenRin CLI Guide](./cli.md#static-i18n-analysis-openrin-check-i18n)).
 
+</details>
+
 ### 3. `registerRolePermissions` — Extend the RBAC Matrix
 
-`@openrin/contracts` ships 3 base roles (`admin`, `author`, `member`) and 4 platform permissions (`site:manage`, `users:manage`, `modules:manage`, `media:upload`). Apps and plugins extend these grants via `@openrin/core`'s `registerRolePermissions`, integrating seamlessly with `requirePermission(...)` and `:own` / `:any` ownership semantics:
+`@openrin/contracts` ships 3 base roles (`admin`, `author`, `member`) and 4 platform permissions (`site:manage`, `users:manage`, `modules:manage`, `media:upload`). Apps and plugins extend these grants via `registerRolePermissions`, integrating seamlessly with `:own` / `:any` ownership semantics:
 
 ```ts
 import { registerRolePermissions } from "@openrin/core";
@@ -182,61 +206,7 @@ registerRolePermissions({
 
 When evaluating `hasPermission(role, "incidents:write:own", { isOwner })`, a role holding `incidents:write:any` is automatically permitted; otherwise `:own` and `isOwner` are checked.
 
-### 4. `providesServices` & `requiresServices` — AOT Service Dependency Closures
+### 4. `providesServices`, `bindings` & Cache-Scope Helpers
 
-To minimize cold-start cost on Cloudflare Workers, `@openrin/cli` compiles every plugin's `serverCapabilities` from `rin.plugin.json` into an AOT dispatch table (`.rin/generated/api-dispatch.ts`).
-
-When Plugin A provides a service (such as `turnstile`) without owning HTTP routes of its own, and Plugin B consumes that service on its routes, declaring `providesServices` and `requiresServices` allows the CLI to compute the **transitive dependency closure** at build time so Plugin A activates automatically whenever Plugin B is triggered:
-
-```json
-// Service provider (e.g. @openrin/plugin-turnstile/rin.plugin.json)
-{
-  "serverCapabilities": {
-    "routes": [],
-    "events": ["admin:settings-sections"],
-    "providesServices": ["turnstile"]
-  }
-}
-```
-
-```json
-// Service consumer (e.g. plugins/feedback/rin.plugin.json)
-{
-  "serverCapabilities": {
-    "routes": ["/v1/feedback"],
-    "requiresServices": ["turnstile"]
-  }
-}
-```
-
-At runtime, the consumer reads `ctx.service("turnstile")` or uses `ctx.inject(["turnstile"], ...)` knowing the provider has already been reconciled for that request.
-
-Plugins can also declare `serverCapabilities.bindings` (a list of `HealthBindingKey` values such as `"r2"`, `"queue"`, `"ai"`, `"analyticsEngine"`) — and apps can add overrides via `rin.config.ts` `bindings` — so `@openrin/cli` emits `DECLARED_BINDINGS` into `.rin/generated/server-plugins.ts` and `/api/v1/health` reports exactly which Cloudflare bindings the application uses.
-
-### 5. Typed Cache-Scope & D1-Bookmark Helpers (`@openrin/server/cache-scope`)
-
-Server routes and plugins should use the typed helpers from `@openrin/server/cache-scope` instead of hardcoding internal `X-Rin-*` header strings:
-
-```ts
-import {
-  cacheScopeMiddleware,
-  resourceCacheScope,
-  setCacheScope,
-  skipD1Bookmark,
-} from "@openrin/server/cache-scope";
-
-app.use("/telemetry/*", cacheScopeMiddleware("none"));
-
-app.post("/entries/:id/publish", async (c) => {
-  setCacheScope(c, resourceCacheScope("entry", id), { deferStaticSync: true });
-  return c.json({ ok: true });
-});
-
-app.post("/beacon", async (c) => {
-  setCacheScope(c, "none");
-  skipD1Bookmark(c);
-  return c.json({ ok: true });
-});
-```
-
-Consumers (such as `@openrin/web-host` and `worker-hooks.ts`) read these signals via `getCacheScope(headers)` and `isStaticSyncDeferred(headers)`.
+- **AOT service dependency closures**: route-less service providers declare `serverCapabilities.providesServices` in `rin.plugin.json` while consumers declare `requiresServices`. See [OpenRin CLI Guide](./cli.md#aot-dispatch-codegen-api-dispatchts) for transitive closure and `DECLARED_BINDINGS` compilation details (and [Cloudflare Turnstile](./plugins/turnstile.md) for a worked example).
+- **Typed cache-scope & D1-bookmark helpers**: use `@openrin/server/cache-scope` (`cacheScopeMiddleware`, `setCacheScope`, `resourceCacheScope`, `skipD1Bookmark`, `getCacheScope`, `isStaticSyncDeferred`) instead of raw `X-Rin-*` header strings. See [Best Practices & Pitfalls](/en/plugins/best-practices) for full caching and public `POST` guidance.

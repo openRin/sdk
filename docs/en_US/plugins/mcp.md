@@ -1,71 +1,10 @@
 # MCP Server
 
-`@openrin/plugin-mcp` (plugin ID: `mcp`) exposes a Streamable HTTP **Model Context Protocol (MCP)** JSON-RPC 2.0 endpoint at `/api/mcp` (`https://blog.example.com/api/mcp`) and provides an extensible `mcp` DI service so any domain or community plugin can publish tools to AI agents (Claude, Cursor, Antigravity, etc.) with a few lines of TypeScript.
+`@openrin/plugin-mcp` (plugin ID: `mcp`, optional / server-only) exposes a Streamable HTTP MCP JSON-RPC 2.0 endpoint at `/api/mcp` so plugins can publish tools to AI agents.
 
-## Purpose & When to Enable
+## 1. Connect an AI Client
 
-- **When to enable**: Enable when AI agents should inspect site state, manage content, or invoke plugin-specific tools over standard MCP.
-- **Lock status**: Optional (`"locked": false`, `"defaultEnabled": true`). Server-only plugin with zero Admin SPA bundle impact.
-
-## Manifest & Capabilities
-
-| Field | Value |
-| :--- | :--- |
-| **Plugin ID** | `mcp` |
-| **Package** | `@openrin/plugin-mcp` |
-| **Entrypoint** | `server`: `./src/server.ts` |
-| **Routes (`serverCapabilities.routes`)** | `/mcp` (externally mounted at `/api/mcp`) |
-| **Capabilities (`serverCapabilities.services`)** | `["mcp"]` |
-| **Injected Services** | Required: `router`; Optional: `internalFetch` (used by `registerApiTool` for in-process API dispatch) |
-| **Service Provided** | `mcp` (`McpService`) |
-
-### Protocol & Endpoint Behavior (`/api/mcp`)
-
-- **Public Endpoint URL**: `https://blog.example.com/api/mcp`
-- **Authentication**: Requires an authenticated user (`Authorization: Bearer rin_pat_...`, JWT Bearer, or session cookie). Returns `401` with `WWW-Authenticate: Bearer` when unauthenticated.
-- **HTTP Methods**:
-  - `POST /api/mcp`: handles single and batched JSON-RPC 2.0 payloads; JSON-RPC notifications (omitting `id`) return `202`;
-  - `DELETE /api/mcp`: returns `204` for client session close compatibility;
-  - `GET /api/mcp`: returns `405 Method Not Allowed` (`Allow: POST, DELETE, OPTIONS`).
-- **Protocol Versions**: `2025-06-18`, `2025-03-26` (default), `2024-11-05`; `serverInfo: { name: "rin-mcp", version: "1.0.0" }`.
-- **JSON-RPC Methods**:
-  - `initialize`: negotiates protocol version and declares `capabilities.tools`;
-  - `ping`: liveness check;
-  - `tools/list`: filters registered tools by the authenticated user's RBAC role via `canUseMcpTool(user.role, tool)`;
-  - `tools/call`: authorizes and executes the tool, returning `content: [{ type: "text", text: JSON.stringify(outcome.data) }]`; on mutating calls (`mutated && !isError`), sets `X-Rin-Mutated: 1` and `X-Rin-Cache-Scope` so the Worker host invalidates edge caches.
-
-### Built-in Core Tool
-
-- **`get_site_info`** (read-only, `mutating: false`): calls `/v1/site` internally and returns site configuration, enabled modules/locales, and the authenticated token owner.
-
-### DI Service Provided: `McpService`
-
-```ts
-export interface McpService {
-  registerTool(def: McpToolDefinition): Disposer;
-  registerApiTool(spec: McpApiToolSpec): Disposer;
-  listTools(role: Role): McpToolDefinition[];
-  executeTool(
-    name: string,
-    args: Record<string, unknown>,
-    ctx: McpToolExecutionContext,
-  ): Promise<McpToolResult | null>;
-}
-```
-
-- `registerApiTool(spec)`: declaratively wraps an existing REST route as an MCP tool—uses `attachInternalContext` to forward the authenticated user and `rawDb` over `internalFetch` with zero network hop, copies `authorization`, `cookie`, `accept-language`, and `x-rin-locale`, and defaults `mutating` from the HTTP method.
-
-## Database Tables & Migrations
-
-None.
-
-## Admin UI, Settings & Slots
-
-None. Users create `rin_pat_*` tokens under **Admin → API Tokens (`https://blog.example.com/admin/tokens`)** (provided by `plugin-auth`) to connect MCP clients.
-
-### MCP Client Configuration
-
-Add the following snippet to any Streamable HTTP MCP client (Claude Code, Cursor, Antigravity, etc.) with your generated `rin_pat_*` token:
+Create a `rin_pat_*` token under **Admin → API Tokens (`https://blog.example.com/admin/tokens`)** (provided by `plugin-auth`), then add this configuration to any Streamable HTTP MCP client (Claude Code, Cursor, Antigravity, etc.):
 
 ```json
 {
@@ -80,9 +19,12 @@ Add the following snippet to any Streamable HTTP MCP client (Claude Code, Cursor
 }
 ```
 
-## Extending or Integrating
+> [!NOTE]
+> Every `/api/mcp` request requires authentication (`rin_pat_*` PAT, JWT Bearer, or session cookie); unauthenticated requests return `401` with `WWW-Authenticate: Bearer`. The built-in read-only tool `get_site_info` works immediately for inspecting site config and token ownership.
 
-### 1. Declare `"mcp"` in `rin.plugin.json`
+## 2. Expose Plugin Tools to MCP
+
+### ① Declare `"mcp"` in `rin.plugin.json`
 
 Add `"mcp"` to `serverCapabilities.services` so AOT dispatch activates your plugin whenever `/api/mcp` is called:
 
@@ -95,9 +37,14 @@ Add `"mcp"` to `serverCapabilities.services` so AOT dispatch activates your plug
 }
 ```
 
-### 2. Register Tools via `registerApiTool` or `registerTool`
+### ② Choose `registerApiTool` or `registerTool`
 
-Use `ctx.inject(["mcp"], ...)` for optional integration so your plugin still works if `mcp` is disabled, and clean up automatically via `onDispose`:
+| Method | Best For | How It Works |
+| :--- | :--- | :--- |
+| **`mcp.registerApiTool(spec)`** | Wrapping an existing REST endpoint | Dispatches through `internalFetch` with zero network hop, forwards user identity, `rawDb`, `authorization`/`cookie`/`accept-language`/`x-rin-locale`, and derives `mutating` from HTTP method |
+| **`mcp.registerTool(def)`** | Direct D1 queries or custom orchestration | Provide `inputSchema`, `mutating`, and `execute(args, toolCtx)` directly |
+
+Use `ctx.inject(["mcp"], ...)` for optional integration so your plugin still runs when `mcp` is disabled, with automatic cleanup via `onDispose`:
 
 ```ts
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
@@ -148,7 +95,47 @@ export default defineServerPlugin({
 });
 ```
 
-## Source Layout
+## 3. Manifest & Reference (Protocol, Types & Source Layout)
+
+| Field | Value |
+| :--- | :--- |
+| **Plugin ID / Package** | `mcp` / `@openrin/plugin-mcp` |
+| **Lock Status / Entry** | Optional (`"defaultEnabled": true`), server-only `./src/server.ts` (no DB tables, no Admin UI) |
+| **Route / Capability** | `/mcp` (externally `/api/mcp`), `services: ["mcp"]` |
+| **Injected / Provided** | Required `router`, optional `internalFetch`; provides `mcp` (`McpService`) |
+
+<details>
+<summary>Expand protocol behavior, <code>McpService</code> interface &amp; source layout</summary>
+
+### Protocol & Endpoint Behavior (`/api/mcp`)
+
+- **HTTP Methods**:
+  - `POST /api/mcp`: handles single and batched JSON-RPC 2.0 payloads; notifications (omitting `id`) return `202`;
+  - `DELETE /api/mcp`: returns `204` for session close compatibility;
+  - `GET /api/mcp`: returns `405 Method Not Allowed` (`Allow: POST, DELETE, OPTIONS`).
+- **Protocol Versions**: `2025-06-18`, `2025-03-26` (default), `2024-11-05`; `serverInfo: { name: "rin-mcp", version: "1.0.0" }`.
+- **JSON-RPC Methods**:
+  - `initialize`: negotiates protocol version and declares `capabilities.tools`;
+  - `ping`: liveness check;
+  - `tools/list`: filters registered tools by the authenticated user's RBAC role via `canUseMcpTool(user.role, tool)`;
+  - `tools/call`: authorizes and executes the tool, returning `content: [{ type: "text", text: JSON.stringify(outcome.data) }]`; on mutating calls (`mutated && !isError`), sets `X-Rin-Mutated: 1` and `X-Rin-Cache-Scope` so the Worker host invalidates edge caches.
+
+### `McpService` Interface
+
+```ts
+export interface McpService {
+  registerTool(def: McpToolDefinition): Disposer;
+  registerApiTool(spec: McpApiToolSpec): Disposer;
+  listTools(role: Role): McpToolDefinition[];
+  executeTool(
+    name: string,
+    args: Record<string, unknown>,
+    ctx: McpToolExecutionContext,
+  ): Promise<McpToolResult | null>;
+}
+```
+
+### Source Layout
 
 ```text
 packages/plugin-mcp/
@@ -159,3 +146,5 @@ packages/plugin-mcp/
     ├── routes.ts      # Streamable HTTP JSON-RPC 2.0 handler, auth, batching & cache headers
     └── core-tools.ts  # Built-in get_site_info tool
 ```
+
+</details>
