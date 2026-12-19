@@ -18,6 +18,14 @@ export {
   type LightboxOptions,
   openLightbox,
 } from "./dom/lightbox.ts";
+export {
+  enhanceProseTables,
+  openTableViewer,
+  resolveTableViewerLabels,
+  type TableViewerHandle,
+  type TableViewerLabels,
+  type TableViewerOptions,
+} from "./dom/table-viewer.ts";
 export { type DomChild, el, lucideSvg };
 
 export type ToastTone = "default" | "success" | "error" | "info";

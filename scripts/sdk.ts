@@ -86,6 +86,7 @@ async function buildUiPackage(pkgDir: string) {
           index: resolve(srcRoot, "index.ts"),
           dom: resolve(srcRoot, "dom.ts"),
           "dom/lightbox": resolve(srcRoot, "dom/lightbox.ts"),
+          "dom/table-viewer": resolve(srcRoot, "dom/table-viewer.ts"),
           "dom/blurhash": resolve(srcRoot, "dom/blurhash.ts"),
           clipboard: resolve(srcRoot, "clipboard.ts"),
           "utils/canvas-crop": resolve(srcRoot, "utils/canvas-crop.ts"),

@@ -148,6 +148,26 @@ export async function enhanceProseContainer(
     );
   }
 
+  if (root.querySelector("table")) {
+    const loadTableViewer = options.loadTableViewer ?? (() => import("@openrin/ui/table-viewer"));
+    const loadTableViewerCss =
+      options.loadTableViewerCss ??
+      (options.loadTableViewer ? undefined : () => import("./prose-table-viewer-css.ts"));
+    if (loadTableViewerCss) {
+      tasks.push(
+        Promise.all([loadTableViewerCss(), loadTableViewer()]).then(([, m]) => {
+          if (!isAborted()) m.enhanceProseTables(root);
+        }),
+      );
+    } else {
+      tasks.push(
+        loadTableViewer().then((m) => {
+          if (!isAborted()) m.enhanceProseTables(root);
+        }),
+      );
+    }
+  }
+
   if (tasks.length > 0) {
     await Promise.allSettled(tasks);
   }
