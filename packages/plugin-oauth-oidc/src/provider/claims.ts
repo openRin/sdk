@@ -137,6 +137,29 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
 }
 
 const ID_TOKEN_CLOCK_SKEW_SECONDS = 60;
+const ENTRA_MULTI_TENANT_ISSUER_RE =
+  /^https:\/\/login\.microsoftonline\.com\/(?:common|organizations|consumers|\{tenantid\})\/v2\.0$/i;
+const ENTRA_TENANT_ISSUER_RE = /^https:\/\/login\.microsoftonline\.com\/([0-9a-zA-Z-]+)\/v2\.0$/i;
+
+function issuerMatches(
+  actualIssuer: string,
+  expectedIssuer: string,
+  claims: Record<string, unknown>,
+): boolean {
+  if (actualIssuer === expectedIssuer) return true;
+  if (ENTRA_MULTI_TENANT_ISSUER_RE.test(expectedIssuer)) {
+    const match = ENTRA_TENANT_ISSUER_RE.exec(actualIssuer);
+    if (!match) return false;
+    const tenantId = match[1]!;
+    if (claims.tid !== undefined) {
+      return (
+        typeof claims.tid === "string" && claims.tid.trim().toLowerCase() === tenantId.toLowerCase()
+      );
+    }
+    return true;
+  }
+  return false;
+}
 
 export function validateIdTokenClaims(
   claims: Record<string, unknown>,
@@ -167,7 +190,7 @@ export function validateIdTokenClaims(
   if (expectedIssuer) {
     const actualIssuer =
       typeof claims.iss === "string" ? claims.iss.trim().replace(/\/+$/, "") : "";
-    if (actualIssuer !== expectedIssuer) {
+    if (!issuerMatches(actualIssuer, expectedIssuer, claims)) {
       throw new Error("OAuth id_token issuer does not match configured issuerUrl");
     }
   }

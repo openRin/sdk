@@ -11,8 +11,8 @@ function applyDefaultSecurityHeaders(res: Response, pathname: string): Response 
 
   const missingNoSniff = !res.headers.has("X-Content-Type-Options");
   const missingReferrer = !res.headers.has("Referrer-Policy");
-  const missingPerms = !res.headers.has("Permissions-Policy");
-  const missingFrame = isHtml && !res.headers.has("X-Frame-Options");
+  const missingPerms = isAdmin && !res.headers.has("Permissions-Policy");
+  const missingFrame = isHtml && isAdmin && !res.headers.has("X-Frame-Options");
   const missingCsp = isHtml && isAdmin && !res.headers.has("Content-Security-Policy");
 
   if (!missingNoSniff && !missingReferrer && !missingPerms && !missingFrame && !missingCsp) {
@@ -23,7 +23,7 @@ function applyDefaultSecurityHeaders(res: Response, pathname: string): Response 
   if (missingNoSniff) headers.set("X-Content-Type-Options", "nosniff");
   if (missingReferrer) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   if (missingPerms) headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  if (missingFrame) headers.set("X-Frame-Options", isAdmin ? "DENY" : "SAMEORIGIN");
+  if (missingFrame) headers.set("X-Frame-Options", "DENY");
   if (missingCsp) headers.set("Content-Security-Policy", "frame-ancestors 'none'");
 
   return new Response(res.body, {

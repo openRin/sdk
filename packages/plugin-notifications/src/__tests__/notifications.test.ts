@@ -135,6 +135,25 @@ describe("notifications built-in providers", () => {
     expect(capturedHeaders["x-rin-signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
     expect(capturedHeaders["x-custom"]).toBe("val-1");
     expect(JSON.parse(capturedBody).event).toBe("test.ping");
+
+    // Self-hosted/LAN webhook endpoints must be allowed without redirect: "error"
+    let seenRedirect: RequestRedirect | undefined;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seenRedirect = init?.redirect;
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+    const lanRes = await webhookProvider.send({
+      event: "test.ping",
+      payload: { message: "lan" },
+      channelConfig: { url: "http://192.168.1.50:9000/hook" },
+      rendered: { subject: "s", html: "<p>lan</p>", text: "lan" },
+      env: {},
+      db: d1 as never,
+      siteName: "Rin",
+      siteOrigin: "https://blog.example",
+    });
+    expect(lanRes.ok).toBe(true);
+    expect(seenRedirect).toBeUndefined();
   });
 
   test("resendEmailProvider sends multi-recipient email via Resend API", async () => {

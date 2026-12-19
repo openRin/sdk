@@ -8,10 +8,12 @@ import { Router } from "@openrin/server";
 import { AppError } from "@openrin/server/errors";
 import { NOTIFICATIONS_MIGRATIONS } from "../migrations.ts";
 import {
+  buildBroadcastIdempotencyKey,
   dispatchNotificationEvent,
   dispatchSingleChannelNotification,
 } from "../server/dispatcher.ts";
 import { createNotificationsRoutes } from "../server/routes.ts";
+import { dispatchWebhook } from "../server/webhook.ts";
 import { createSqliteD1Mock } from "./d1-mock.ts";
 
 function createTracingNotificationsDb() {
@@ -197,5 +199,129 @@ describe("notifications SQL & RTT optimizations", () => {
       { DB: d1 },
     );
     expect(res404.status).toBe(404);
+  });
+
+  test("buildBroadcastIdempotencyKey extracts nested entity IDs and never falls back to slug or 'event'", () => {
+    expect(
+      buildBroadcastIdempotencyKey("comment.created", 1, {
+        entryId: 10,
+        entrySlug: "same-post",
+        comment: { id: 101, content: "First" },
+      }),
+    ).toBe("rin:comment.created:ch-1:101");
+    expect(
+      buildBroadcastIdempotencyKey("comment.created", 1, {
+        entryId: 10,
+        entrySlug: "same-post",
+        comment: { id: 102, content: "Second" },
+      }),
+    ).toBe("rin:comment.created:ch-1:102");
+
+    expect(
+      buildBroadcastIdempotencyKey("friend.applied", 2, {
+        friend: { id: 7, name: "Alice" },
+      }),
+    ).toBe("rin:friend.applied:ch-2:7");
+    expect(
+      buildBroadcastIdempotencyKey("friend.applied", 2, {
+        friend: { id: 8, name: "Bob" },
+      }),
+    ).toBe("rin:friend.applied:ch-2:8");
+
+    expect(
+      buildBroadcastIdempotencyKey("entry.published", 3, {
+        entry: { id: 55 },
+        slug: "ignored-slug",
+      }),
+    ).toBe("rin:entry.published:ch-3:55");
+
+    // Never falls back to "event", entrySlug, or slug when no real entity ID is present
+    expect(
+      buildBroadcastIdempotencyKey("comment.created", 1, { entrySlug: "post-a" }),
+    ).toBeUndefined();
+    expect(buildBroadcastIdempotencyKey("entry.published", 1, { slug: "post-a" })).toBeUndefined();
+    expect(buildBroadcastIdempotencyKey("test.ping", 1, { message: "hi" })).toBeUndefined();
+
+    // Explicit caller-supplied key is preserved per channel
+    expect(buildBroadcastIdempotencyKey("custom.event", 4, { idempotencyKey: "req-abc" })).toBe(
+      "req-abc:ch-4",
+    );
+  });
+
+  test("POST /channels/:id/test omits idempotencyKey for repeated manual test sends", async () => {
+    const { sqlite, d1 } = createTracingNotificationsDb();
+    sqlite
+      .prepare(
+        "INSERT INTO notification_channels (id, name, provider_id, enabled, events_json, config_json) VALUES (1, 'Email', 'mock-email', 1, '[\"*\"]', '{}')",
+      )
+      .run();
+
+    const seenKeys: Array<string | undefined> = [];
+    const notifier: NotifierService = {
+      notify: async () => {},
+      enqueue: async () => {},
+      listProviders: () => [
+        {
+          id: "mock-email",
+          name: "Mock Email",
+          category: "email",
+          configSchema: [],
+          send: async (ctx) => {
+            seenKeys.push(ctx.idempotencyKey);
+            return { ok: true };
+          },
+        },
+      ],
+      listEvents: () => [
+        {
+          id: "comment.created",
+          name: "Comment Created",
+          samplePayload: { comment: { id: 999 }, entryId: 42 },
+        },
+      ],
+    };
+
+    const app = new Router();
+    app.use("*", async (c, next) => {
+      c.set("rawDb" as never, d1 as never);
+      c.set("user" as never, { id: 1, role: "admin" } as never);
+      await next();
+    });
+    app.route("/notifications", createNotificationsRoutes(notifier) as never);
+
+    for (let i = 0; i < 2; i++) {
+      const res = await app.fetch(
+        new Request("https://example.test/notifications/channels/1/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: "comment.created" }),
+        }),
+        { DB: d1 },
+      );
+      expect(res.status).toBe(200);
+    }
+    expect(seenKeys).toEqual([undefined, undefined]);
+  });
+
+  test("dispatchWebhook allows self-hosted/LAN hosts and does not set redirect: error", async () => {
+    const originalFetch = globalThis.fetch;
+    let seenUrl = "";
+    let seenRedirect: RequestRedirect | undefined;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seenUrl = String(input);
+      seenRedirect = init?.redirect;
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      const res = await dispatchWebhook({ url: "http://127.0.0.1:8080/hook" }, "test.ping", {
+        ok: true,
+      });
+      expect(res.ok).toBe(true);
+      expect(seenUrl).toBe("http://127.0.0.1:8080/hook");
+      expect(seenRedirect).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -1,5 +1,3 @@
-import { isBlockedRemoteHost } from "@openrin/server/utils";
-
 export interface WebhookConfig {
   url: string;
   secret?: string;
@@ -41,7 +39,7 @@ export async function dispatchWebhook(
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return { ok: false };
     }
-    if (parsed.username || parsed.password || isBlockedRemoteHost(parsed.hostname)) {
+    if (parsed.username || parsed.password) {
       return { ok: false };
     }
   } catch {
@@ -70,7 +68,6 @@ export async function dispatchWebhook(
       method: "POST",
       headers,
       body,
-      redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     const ok = response.ok;
