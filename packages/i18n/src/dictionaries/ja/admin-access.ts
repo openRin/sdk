@@ -163,7 +163,6 @@ const _ja_admin_access = {
     cropTitle: "画像をトリミング",
     zoom: "拡大縮小",
     confirmUpload: "切り抜いてアップロード",
-    confirmCrop: "トリミングを適用",
     uploading: "アップロード中...",
     invalidType: "有効な画像ファイルを選択してください",
     fileTooLarge: "画像サイズが上限を超えています",

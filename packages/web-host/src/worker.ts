@@ -4,6 +4,35 @@ import { buildWorkerErrorResponse } from "./lib/worker-error.ts";
 import { setWorkerAppConfig, type WorkerAppConfig } from "./runtime-config.ts";
 import { buildWorkerRoutes } from "./worker-routes.ts";
 
+function applyDefaultSecurityHeaders(res: Response, pathname: string): Response {
+  const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+  const isHtml = ct.includes("text/html");
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+
+  const missingNoSniff = !res.headers.has("X-Content-Type-Options");
+  const missingReferrer = !res.headers.has("Referrer-Policy");
+  const missingPerms = !res.headers.has("Permissions-Policy");
+  const missingFrame = isHtml && !res.headers.has("X-Frame-Options");
+  const missingCsp = isHtml && isAdmin && !res.headers.has("Content-Security-Policy");
+
+  if (!missingNoSniff && !missingReferrer && !missingPerms && !missingFrame && !missingCsp) {
+    return res;
+  }
+
+  const headers = new Headers(res.headers);
+  if (missingNoSniff) headers.set("X-Content-Type-Options", "nosniff");
+  if (missingReferrer) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (missingPerms) headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (missingFrame) headers.set("X-Frame-Options", isAdmin ? "DENY" : "SAMEORIGIN");
+  if (missingCsp) headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
 async function ensurePrimaryD1Env(env: RinEnv): Promise<RinEnv> {
   if (env && typeof env === "object" && env.DB) {
     return env;
@@ -21,16 +50,17 @@ export function createWorkerHandler(config: WorkerAppConfig): ExportedHandler<Ri
       const url = new URL(request.url);
       try {
         const resolvedEnv = await ensurePrimaryD1Env(env);
-        return await dispatchWorkerRoutes(routes, {
+        const res = await dispatchWorkerRoutes(routes, {
           request,
           url,
           pathname: url.pathname,
           env: resolvedEnv,
           ctx,
         });
+        return applyDefaultSecurityHeaders(res, url.pathname);
       } catch (err) {
         console.error("[worker.fetch] Unhandled error:", err);
-        return buildWorkerErrorResponse(url, err);
+        return applyDefaultSecurityHeaders(buildWorkerErrorResponse(url, err), url.pathname);
       }
     },
 

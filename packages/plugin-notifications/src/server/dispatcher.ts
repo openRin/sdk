@@ -42,6 +42,19 @@ export interface NotificationChannelRow {
 
 const FANOUT_THRESHOLD = 5;
 
+function buildBroadcastIdempotencyKey(
+  event: string,
+  channelId: number,
+  payload: Record<string, unknown>,
+): string {
+  const explicit = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey.trim() : "";
+  if (explicit) return `${explicit}:ch-${channelId}`;
+  const entityId =
+    payload.entryId ?? payload.commentId ?? payload.id ?? payload.slug ?? payload.entrySlug ?? "";
+  const suffix = entityId !== "" ? String(entityId).slice(0, 64) : "event";
+  return `rin:${event}:ch-${channelId}:${suffix}`;
+}
+
 export interface DispatchNotificationOptions {
   siteOrigin?: string;
 }
@@ -240,6 +253,7 @@ export async function dispatchNotificationEvent(
         payload,
         siteMeta,
         notifier,
+        { idempotencyKey: buildBroadcastIdempotencyKey(event, row.id, payload) },
       );
       return { id: row.id, result };
     }),
@@ -280,7 +294,19 @@ export async function dispatchSingleChannelNotification(
   const overrideOrigin = resolvePayloadSiteOrigin(payload, options?.siteOrigin);
   const settingsRows = (settingsRes?.results ?? []) as Array<{ key: string; value_json: string }>;
   const siteMeta = parseSiteMetaRows(settingsRows, env, overrideOrigin);
-  const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta, notifier);
+  const result = await deliverToChannel(
+    db,
+    env,
+    provider,
+    row,
+    event,
+    payload,
+    siteMeta,
+    notifier,
+    {
+      idempotencyKey: buildBroadcastIdempotencyKey(event, row.id, payload),
+    },
+  );
   await recordChannelStatusBatch(db, [{ id: row.id, result }]);
   return result;
 }

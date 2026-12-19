@@ -52,4 +52,41 @@ describe("turnstile config cache", () => {
     await verifyTurnstileIfEnabled(db, "", "127.0.0.1", false, okFetch);
     expect(getQueries()).toBe(2);
   });
+
+  test("maps network errors and non-OK responses to turnstile.unavailable and cancels body", async () => {
+    const { verifyTurnstileWithConfig } = await import("../verify.ts");
+    let cancelled = false;
+    const errorFetch = async () =>
+      new Response(
+        new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        { status: 503 },
+      );
+
+    await expect(
+      verifyTurnstileWithConfig(
+        { enabled: true, siteKey: "site-k" },
+        "secret-k",
+        "tok-1",
+        "127.0.0.1",
+        errorFetch,
+      ),
+    ).rejects.toThrow(/turnstile\.unavailable/);
+    expect(cancelled).toBe(true);
+
+    await expect(
+      verifyTurnstileWithConfig(
+        { enabled: true, siteKey: "site-k" },
+        "secret-k",
+        "tok-1",
+        "127.0.0.1",
+        async () => {
+          throw new DOMException("Timed out", "TimeoutError");
+        },
+      ),
+    ).rejects.toThrow(/turnstile\.unavailable/);
+  });
 });

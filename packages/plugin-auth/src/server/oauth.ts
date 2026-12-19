@@ -58,8 +58,16 @@ async function computePkceS256Challenge(verifier: string): Promise<string> {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: reject control chars in redirect targets
+const REDIRECT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
 function sanitizeRedirectTarget(raw: string | undefined): string {
-  if (!raw?.startsWith("/") || raw.startsWith("//")) {
+  if (
+    !raw?.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.includes("\\") ||
+    REDIRECT_CONTROL_CHAR_RE.test(raw)
+  ) {
     return "/";
   }
   return raw;

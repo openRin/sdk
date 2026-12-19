@@ -3,7 +3,6 @@ import {
   array,
   boolean,
   cloneDefault,
-  fail,
   type InferInput,
   type InferOutput,
   type IssuePathItem,

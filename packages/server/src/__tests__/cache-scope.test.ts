@@ -66,12 +66,11 @@ describe("cache-scope helpers", () => {
     expect(res2.headers.get(D1_SKIP_BOOKMARK_HEADER)).toBe("1");
   });
 
-  test("isStaticSyncDeferred supports both canonical and legacy X-Rin-Mirror-Deferred headers", () => {
+  test("isStaticSyncDeferred checks canonical X-Rin-Cache-Defer-Sync header only", () => {
     expect(isStaticSyncDeferred(new Headers())).toBe(false);
     expect(isStaticSyncDeferred(new Headers({ [CACHE_DEFER_SYNC_HEADER]: "0" }))).toBe(false);
     expect(isStaticSyncDeferred(new Headers({ [CACHE_DEFER_SYNC_HEADER]: "1" }))).toBe(true);
-    expect(isStaticSyncDeferred(new Headers({ "X-Rin-Mirror-Deferred": "1" }))).toBe(true);
-    expect(isStaticSyncDeferred(new Headers({ "X-Rin-Mirror-Deferred": " 1 " }))).toBe(true);
+    expect(isStaticSyncDeferred(new Headers({ "X-Rin-Mirror-Deferred": "1" }))).toBe(false);
   });
 
   test("getCacheScope trims whitespace and returns null when empty or missing", () => {

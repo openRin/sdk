@@ -5,18 +5,11 @@ import {
   type MediaBlurHashLookup,
 } from "./media-blurhash.ts";
 import {
-  buildVariantStorageKey,
-  getFallbackPresetsForWidth,
   type ImageDisplaySize,
-  isCompressibleImageMime,
   isTransformableBlobUrl,
   MEDIA_VARIANT_PRESETS,
   type MediaVariantDTO,
-  type MediaVariantPreset,
-  MIN_THUMBNAIL_SOURCE_WIDTH,
-  needsThumbnailGeneration,
   pickPresetForWidth,
-  selectTargetPresetsForDimensions,
 } from "./media-variants-core.ts";
 
 export * from "./media-blurhash.ts";

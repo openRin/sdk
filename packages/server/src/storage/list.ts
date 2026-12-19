@@ -2,8 +2,12 @@ import { createHash } from "node:crypto";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
+import { readResponseBytesLimited } from "../infra/utils.ts";
 import { buildPublicBlobUrl } from "./headers.ts";
 import { executeSignedS3, signAndFetchS3 } from "./s3-signing.ts";
+
+const MAX_S3_ERROR_BYTES = 16 * 1024;
+const decoder = new TextDecoder();
 
 export interface StorageObjectInfo {
   key: string;
@@ -119,7 +123,8 @@ export async function listStorageObjects(
         queryParams,
       );
       if (!response.ok) {
-        const text = await response.text().catch(() => "");
+        const errBytes = await readResponseBytesLimited(response, MAX_S3_ERROR_BYTES);
+        const text = errBytes ? decoder.decode(errBytes) : "";
         throw new Error(`S3 LIST failed (${response.status}): ${text.slice(0, 200)}`);
       }
       const xml = await response.text();
@@ -210,6 +215,7 @@ export async function deleteStorageObjectsBatch(
           { delete: "" },
           { "Content-MD5": contentMd5 },
         );
+        await response.body?.cancel().catch(() => {});
         if (!response.ok) {
           if (response.status === 400 || response.status === 405 || response.status === 501) {
             await deleteS3ObjectsSingleFallback(s3Cfg, chunk);

@@ -33,12 +33,15 @@ export async function ghRequest<T>(
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (res.status === 204 || res.status === 404 || options.allowStatuses?.includes(res.status)) {
+    await res.body?.cancel().catch(() => {});
     return { status: res.status, data: undefined as T };
   }
   if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
     throw new AppError("INTERNAL_ERROR", 502, "plugins.githubApiError", {
       params: { status: res.status },
     });

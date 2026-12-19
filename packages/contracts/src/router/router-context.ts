@@ -203,13 +203,3 @@ export class RouterContext<E extends EnvSpec = any> {
     return new Response(null, { status, headers: h });
   }
 }
-
-import {
-  classifyPattern,
-  EMPTY_PARAMS,
-  matchPattern,
-  matchPrefix,
-  normalizePrefix,
-  type PatternKind,
-  stripTrailingSlashes,
-} from "./router-match.ts";

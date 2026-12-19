@@ -22,9 +22,6 @@ const _zh_CN_admin_settings = {
     blurhashEnabled: "启用 BlurHash 图片模糊占位",
     blurhashEnabledHint:
       "公开页面图片加载时先显示模糊色块预览。关闭后直接加载原图，不注入占位属性。",
-    siteFooter: "自定义页脚（Markdown / 安全 HTML）",
-    siteFooterPlaceholder:
-      "支持 Markdown 与安全 HTML，保存时静态预渲染，例如：[京ICP备00000000号](https://beian.miit.gov.cn/)",
     siteFooterPreview: "页脚预览",
     siteHeadSection: "自定义 <head> 代码",
     siteHeadSummary: "在所有公开页面的 <head> 中添加 <meta>、<link>、<style> 或 <script> 标签。",

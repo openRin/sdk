@@ -27,6 +27,21 @@ function createMemoryD1(initialSettings: Record<string, string> = {}) {
       return {
         bind(...args: unknown[]) {
           return {
+            async all<T>() {
+              if (sql.includes("FROM site_settings")) {
+                reads++;
+                const results: T[] = [];
+                for (const arg of args) {
+                  const key = String(arg ?? "");
+                  const value = store.get(key);
+                  if (value !== undefined) {
+                    results.push({ key, value_json: value } as T);
+                  }
+                }
+                return { results };
+              }
+              return { results: [] as T[] };
+            },
             async first<T>() {
               if (sql.includes("FROM site_settings")) {
                 reads++;

@@ -14,14 +14,10 @@ interface EpochMarkerPayload {
 const EDGE_FRESH_MS = 60_000;
 const EDGE_STALE_MS = 600_000;
 const EPOCH_PATH = "/__rin_meta/epoch";
+const MAX_CACHED_QUERY_PARAM_LENGTH = 128;
 
 let isolateKnownEpoch = 0;
 let isolateInvalidatedAt = 0;
-
-export function resetEdgeCacheStateForTests(): void {
-  isolateKnownEpoch = 0;
-  isolateInvalidatedAt = 0;
-}
 
 function getDefaultEdgeCache(): Cache | null {
   if (typeof caches !== "undefined" && "default" in caches) {
@@ -48,7 +44,12 @@ export function normalizeCacheUrl(requestUrl: string): URL {
       const next = new URLSearchParams();
       for (const k of allowedKeys) {
         const val = url.searchParams.get(k)?.trim() ?? "";
-        if (val) next.set(k, val);
+        if (!val) continue;
+        if (k === "page") {
+          if (/^[1-9]\d{0,4}$/.test(val) && val !== "1") next.set(k, val);
+          continue;
+        }
+        next.set(k, val.slice(0, MAX_CACHED_QUERY_PARAM_LENGTH));
       }
       const qs = next.toString();
       url.search = qs ? `?${qs}` : "";
@@ -60,8 +61,7 @@ export function normalizeCacheUrl(requestUrl: string): URL {
   return url;
 }
 
-function buildPageCacheKey(requestUrl: string): Request {
-  const url = normalizeCacheUrl(requestUrl);
+function buildPageCacheKeyFromUrl(url: URL): Request {
   return new Request(`${url.origin}${url.pathname}${url.search}`, { method: "GET" });
 }
 
@@ -91,7 +91,7 @@ export async function matchEdgePage(requestUrl: string): Promise<EdgeCacheMatchR
 
   const url = normalizeCacheUrl(requestUrl);
   const [cached, marker] = await Promise.all([
-    edgeCache.match(buildPageCacheKey(requestUrl)),
+    edgeCache.match(buildPageCacheKeyFromUrl(url)),
     readEpochMarker(edgeCache, url.origin),
   ]);
 
@@ -208,20 +208,25 @@ export async function storeEdgePage(
       if (cacheEpoch < existingMarker.cacheEpoch) {
         await edgeClone.body?.cancel().catch(() => {});
       } else {
-        await edgeCache.put(buildPageCacheKey(requestUrl), edgeClone);
+        await edgeCache.put(buildPageCacheKeyFromUrl(url), edgeClone);
         const markerPayload: EpochMarkerPayload = {
           cacheEpoch: Math.max(cacheEpoch, isolateKnownEpoch, existingMarker.cacheEpoch),
           invalidatedAt: Math.max(isolateInvalidatedAt, existingMarker.invalidatedAt),
         };
-        await edgeCache.put(
-          buildEpochMarkerKey(url.origin),
-          new Response(JSON.stringify(markerPayload), {
-            headers: {
-              "Content-Type": "application/json",
-              "Cache-Control": "public, max-age=600, s-maxage=600",
-            },
-          }),
-        );
+        if (
+          markerPayload.cacheEpoch !== existingMarker.cacheEpoch ||
+          markerPayload.invalidatedAt !== existingMarker.invalidatedAt
+        ) {
+          await edgeCache.put(
+            buildEpochMarkerKey(url.origin),
+            new Response(JSON.stringify(markerPayload), {
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "public, max-age=600, s-maxage=600",
+              },
+            }),
+          );
+        }
       }
     } catch {
       // Cache API persistence is best-effort

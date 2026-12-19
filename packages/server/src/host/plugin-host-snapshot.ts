@@ -1,5 +1,10 @@
 import type { FeatureManifest } from "@openrin/contracts";
-import { parseLockedModuleIds, resolveBundledModuleStates, SETTING_KEYS } from "@openrin/core";
+import {
+  isMissingTableError,
+  parseLockedModuleIds,
+  resolveBundledModuleStates,
+  SETTING_KEYS,
+} from "@openrin/core";
 import type { BundledMigration } from "@openrin/db/migrations";
 import type { ReconcilePluginEntry } from "@openrin/plugin-kernel";
 import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
@@ -133,7 +138,10 @@ export async function readServerPluginSnapshot(
         // Ignore malformed JSON row
       }
     }
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
     // Uninitialized DB (before migrations) uses default states cleanly
   }
 

@@ -649,11 +649,22 @@ describe("release-channels & version routes", () => {
       "https://blog.example/admin/modules?tab=deploy&gh_app=created",
     );
 
-    const installCb = await app.fetch(
+    const missingStateInstallCb = await app.fetch(
       new Request(
         "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88",
         {
           headers: { Authorization: authHeader },
+        },
+      ),
+      env,
+    );
+    expect(missingStateInstallCb.status).toBe(400);
+
+    const installCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88&state=install-state-1",
+        {
+          headers: { Authorization: authHeader, Cookie: "rin_gh_app_state=install-state-1" },
         },
       ),
       env,

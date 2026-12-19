@@ -1,4 +1,8 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
+import { isBlockedRemoteHost, readResponseBytesLimited } from "@openrin/server/utils";
+
+const MAX_WEBHOOK_ERROR_BYTES = 16 * 1024;
+const textDecoder = new TextDecoder();
 
 function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -81,6 +85,12 @@ export const webhookProvider: NotificationProviderDefinition = {
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         return { ok: false, error: "Webhook URL must use http or https" };
       }
+      if (parsed.username || parsed.password) {
+        return { ok: false, error: "Webhook URL must not contain credentials" };
+      }
+      if (isBlockedRemoteHost(parsed.hostname)) {
+        return { ok: false, error: `Blocked webhook host: ${parsed.hostname}` };
+      }
     } catch {
       return { ok: false, error: "Invalid Webhook URL" };
     }
@@ -129,15 +139,17 @@ export const webhookProvider: NotificationProviderDefinition = {
         method: "POST",
         headers,
         body,
+        redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
       const ok = response.ok;
       const status = response.status;
-      const errText = ok ? undefined : (await response.text().catch(() => "")).slice(0, 300);
       if (ok) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {});
         return { ok: true, status };
       }
+      const errBytes = await readResponseBytesLimited(response, MAX_WEBHOOK_ERROR_BYTES);
+      const errText = errBytes ? textDecoder.decode(errBytes).slice(0, 300) : "";
       return { ok: false, status, error: errText || `HTTP ${status}` };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : "Webhook request failed" };

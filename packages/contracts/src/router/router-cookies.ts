@@ -1,4 +1,4 @@
-import type { EnvSpec, RouterContext } from "./router-context.ts";
+import type { RouterContext } from "./router-context.ts";
 
 export interface CookieOptions {
   path?: string;

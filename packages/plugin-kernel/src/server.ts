@@ -1,15 +1,6 @@
-import type {
-  LocalizedMetaMap,
-  MiddlewareHandler,
-  Permission,
-  RinD1Database,
-  Role,
-  Router,
-  SupportedLocale,
-  UserDTO,
-} from "@openrin/contracts";
-import type { PluginConfigField, PluginConfigSchema } from "./schema.ts";
-import type { Disposer, InjectSpec, PluginDefinition, PluginRuntimeContext } from "./types.ts";
+import type { RinD1Database } from "@openrin/contracts";
+import type { PluginConfigSchema } from "./schema.ts";
+import type { InjectSpec, PluginDefinition, PluginRuntimeContext } from "./types.ts";
 
 export {
   definePluginConfigSchema,

@@ -85,7 +85,7 @@ function createOverlayCanvas(meta: BlurHashMeta): HTMLCanvasElement | null {
 
 function ensurePositionedContainer(container: ParentNode): void {
   const el = container as HTMLElement;
-  if (!el || !el.style) return;
+  if (!el?.style) return;
   if (typeof getComputedStyle === "function") {
     try {
       if (getComputedStyle(el).position === "static") {

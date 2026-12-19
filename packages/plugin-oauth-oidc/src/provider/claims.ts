@@ -136,6 +136,43 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+const ID_TOKEN_CLOCK_SKEW_SECONDS = 60;
+
+export function validateIdTokenClaims(
+  claims: Record<string, unknown>,
+  expected: { clientId: string; issuerUrl?: string; nowMs?: number },
+): void {
+  const nowSeconds = Math.floor((expected.nowMs ?? Date.now()) / 1000);
+  const exp = claims.exp;
+  if (
+    typeof exp !== "number" ||
+    !Number.isFinite(exp) ||
+    exp + ID_TOKEN_CLOCK_SKEW_SECONDS < nowSeconds
+  ) {
+    throw new Error("OAuth id_token has expired or has an invalid exp claim");
+  }
+
+  const aud = claims.aud;
+  if (expected.clientId) {
+    const audMatches =
+      typeof aud === "string"
+        ? aud === expected.clientId
+        : Array.isArray(aud) && aud.some((entry) => entry === expected.clientId);
+    if (!audMatches) {
+      throw new Error("OAuth id_token audience does not include clientId");
+    }
+  }
+
+  const expectedIssuer = expected.issuerUrl?.trim().replace(/\/+$/, "");
+  if (expectedIssuer) {
+    const actualIssuer =
+      typeof claims.iss === "string" ? claims.iss.trim().replace(/\/+$/, "") : "";
+    if (actualIssuer !== expectedIssuer) {
+      throw new Error("OAuth id_token issuer does not match configured issuerUrl");
+    }
+  }
+}
+
 export function mapClaimsToProfile(
   claims: Record<string, unknown>,
   options: {

@@ -158,7 +158,6 @@ const _zh_CN_admin_access = {
     cropTitle: "裁剪图片",
     zoom: "缩放",
     confirmUpload: "裁剪并上传",
-    confirmCrop: "确认裁剪",
     uploading: "上传中...",
     invalidType: "请选择有效的图片文件",
     fileTooLarge: "图片体积超出限制",

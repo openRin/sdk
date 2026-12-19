@@ -216,6 +216,22 @@ export async function verifyAccessToken(
   }
 }
 
+function isUniqueConstraintError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /unique constraint|constraint failed/i.test(msg);
+}
+
+function parseSigningSecret(valueJson: string | undefined): string | null {
+  if (!valueJson) return null;
+  try {
+    const parsed = JSON.parse(valueJson);
+    return typeof parsed === "string" && parsed.length >= 16 ? parsed : null;
+  } catch (err) {
+    if (err instanceof SyntaxError) return null;
+    throw err;
+  }
+}
+
 export async function getOrCreateSigningSecret(
   db: D1Database,
   envSecret?: string,
@@ -230,39 +246,40 @@ export async function getOrCreateSigningSecret(
     return bucket.signingSecret;
   }
 
-  try {
-    const row = await db
-      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-      .bind(SETTING_KEYS.AUTH_SIGNING_SECRET)
-      .first<{ value_json?: string }>();
+  const row = await db
+    .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+    .bind(SETTING_KEYS.AUTH_SIGNING_SECRET)
+    .first<{ value_json?: string }>();
 
-    if (row?.value_json) {
-      const parsed = JSON.parse(row.value_json) as string;
-      if (typeof parsed === "string" && parsed.length >= 16) {
-        if (bucket) {
-          bucket.signingSecret = parsed;
-        }
-        return parsed;
-      }
+  const existing = parseSigningSecret(row?.value_json);
+  if (existing) {
+    if (bucket) {
+      bucket.signingSecret = existing;
     }
+    return existing;
+  }
 
-    const generated = generateOpaqueToken(32);
-    const upserted = await db
+  const generated = generateOpaqueToken(32);
+  let upserted: { value_json?: string } | null;
+  try {
+    upserted = await db
       .prepare(
         "INSERT INTO site_settings (key, value_json, is_public) VALUES (?, ?, 0) " +
           "ON CONFLICT(key) DO UPDATE SET value_json = site_settings.value_json RETURNING value_json",
       )
       .bind(SETTING_KEYS.AUTH_SIGNING_SECRET, JSON.stringify(generated))
       .first<{ value_json?: string }>();
-    const persisted = upserted?.value_json
-      ? (JSON.parse(upserted.value_json) as string)
-      : generated;
-    const secret = typeof persisted === "string" && persisted.length >= 16 ? persisted : generated;
-    if (bucket) {
-      bucket.signingSecret = secret;
-    }
-    return secret;
-  } catch {
-    return generateOpaqueToken(32);
+  } catch (err) {
+    if (!isUniqueConstraintError(err)) throw err;
+    upserted = await db
+      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+      .bind(SETTING_KEYS.AUTH_SIGNING_SECRET)
+      .first<{ value_json?: string }>();
   }
+
+  const secret = parseSigningSecret(upserted?.value_json) ?? generated;
+  if (bucket) {
+    bucket.signingSecret = secret;
+  }
+  return secret;
 }

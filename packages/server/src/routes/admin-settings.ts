@@ -167,52 +167,78 @@ export function createAdminSettingsRoutes(
         prevAccessHost = normalizeHttpUrl(prevCfg.s3AccessHost ?? "");
       }
 
-      const cacheEpoch = await timing.time(
-        "settings_write",
-        async () => {
-          const nowIso = new Date().toISOString();
-          const stmts = [
-            ...updates.map((entry) =>
-              rawDb
-                .prepare(
-                  "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = excluded.is_public, updated_at = excluded.updated_at",
-                )
-                .bind(entry.key, JSON.stringify(entry.value), entry.isPublic ? 1 : 0, nowIso),
-            ),
-            ...preserveSecrets.map((entry) => {
-              if (!/^[a-zA-Z0-9_]+$/.test(entry.secretField)) {
-                throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
-              }
-              return rawDb
-                .prepare(
-                  `INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?) ON CONFLICT(key) DO UPDATE SET value_json = json_set(excluded.value_json, '$.${entry.secretField}', COALESCE(json_extract(site_settings.value_json, '$.${entry.secretField}'), '')), is_public = excluded.is_public, updated_at = excluded.updated_at`,
-                )
-                .bind(entry.key, JSON.stringify(entry.value), nowIso);
-            }),
-            prepareCacheEpochBumpStatement(rawDb, nowIso),
-          ];
-          const results = await rawDb.batch(stmts);
-          return parseCacheEpochFromBatchResult(results[results.length - 1]);
-        },
-        `${updates.length + preserveSecrets.length} keys`,
-      );
+      const changedInput = buildChangedSettingsInput({
+        input,
+        updates,
+        preserveSecrets,
+        sectionKeys,
+        prevByKey,
+      });
+      const cacheScope = resolveSettingsCacheScope(changedInput);
+      const hasAnyChanges = Object.keys(changedInput).length > 0;
+      const prevEpochRaw = prevByKey.get(SETTING_KEYS.CACHE_EPOCH);
+      const prevEpochParsed =
+        prevEpochRaw !== undefined ? Number(safeJsonParse<unknown>(prevEpochRaw, 1)) : 1;
+      const currentEpoch =
+        Number.isFinite(prevEpochParsed) && prevEpochParsed > 0 ? prevEpochParsed : 1;
 
-      if (input.corsOrigins !== undefined) {
+      const cacheEpoch = !hasAnyChanges
+        ? currentEpoch
+        : await timing.time(
+            "settings_write",
+            async () => {
+              const nowIso = new Date().toISOString();
+              const shouldBumpEpoch = cacheScope !== "none";
+              const stmts = [
+                ...updates.map((entry) =>
+                  rawDb
+                    .prepare(
+                      "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = excluded.is_public, updated_at = excluded.updated_at",
+                    )
+                    .bind(entry.key, JSON.stringify(entry.value), entry.isPublic ? 1 : 0, nowIso),
+                ),
+                ...preserveSecrets.map((entry) => {
+                  if (!/^[a-zA-Z0-9_]+$/.test(entry.secretField)) {
+                    throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
+                  }
+                  return rawDb
+                    .prepare(
+                      `INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?) ON CONFLICT(key) DO UPDATE SET value_json = json_set(excluded.value_json, '$.${entry.secretField}', COALESCE(json_extract(site_settings.value_json, '$.${entry.secretField}'), '')), is_public = excluded.is_public, updated_at = excluded.updated_at`,
+                    )
+                    .bind(entry.key, JSON.stringify(entry.value), nowIso);
+                }),
+                ...(shouldBumpEpoch ? [prepareCacheEpochBumpStatement(rawDb, nowIso)] : []),
+              ];
+              if (stmts.length === 0) return currentEpoch;
+              const results = await rawDb.batch(stmts);
+              return shouldBumpEpoch
+                ? parseCacheEpochFromBatchResult(results[results.length - 1])
+                : currentEpoch;
+            },
+            `${updates.length + preserveSecrets.length} keys`,
+          );
+
+      if (hasAnyChanges && input.corsOrigins !== undefined) {
         invalidateCorsOriginsCache(c.env.DB);
       }
-      if (input.siteFavicon !== undefined || input.siteFaviconVariants !== undefined) {
+      if (
+        hasAnyChanges &&
+        (input.siteFavicon !== undefined || input.siteFaviconVariants !== undefined)
+      ) {
         invalidateMetaSettingCaches(c.env.DB);
       }
-      for (const sec of touchedSections) {
-        try {
-          await sec.afterWrite?.({ env: envRecord, db: c.env.DB });
-        } catch (err) {
-          console.error(`[settings:${sec.id}] afterWrite failed:`, err);
+      if (hasAnyChanges) {
+        for (const sec of touchedSections) {
+          try {
+            await sec.afterWrite?.({ env: envRecord, db: c.env.DB });
+          } catch (err) {
+            console.error(`[settings:${sec.id}] afterWrite failed:`, err);
+          }
         }
       }
 
       let mediaUrlRewriteQueued = false;
-      if (input.sections?.storage !== undefined) {
+      if (hasAnyChanges && input.sections?.storage !== undefined) {
         const storageUpdate =
           updates.find((u) => u.key === SETTING_KEYS.STORAGE_S3)?.value ??
           preserveSecrets.find((p) => p.key === SETTING_KEYS.STORAGE_S3)?.value;
@@ -240,14 +266,7 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      const changedInput = buildChangedSettingsInput({
-        input,
-        updates,
-        preserveSecrets,
-        sectionKeys,
-        prevByKey,
-      });
-      setCacheScope(c, resolveSettingsCacheScope(changedInput));
+      setCacheScope(c, cacheScope);
       return c.json({
         ok: true,
         cacheEpoch,

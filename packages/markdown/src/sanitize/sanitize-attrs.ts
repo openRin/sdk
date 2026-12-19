@@ -1,6 +1,4 @@
 import {
-  ALLOWED_TAGS,
-  DANGEROUS_CONTAINER_TAG_SET,
   decodeHtmlEntities,
   escapeAttrValue,
   GLOBAL_ALLOWED_ATTRS,
@@ -13,7 +11,6 @@ import {
   TAG_ALLOWED_ATTRS,
   VALID_IFRAME_LOADING,
   VALID_IFRAME_REFERRER_POLICIES,
-  VOID_TAGS,
 } from "./sanitize-rules.ts";
 
 function isAttrNameStart(code: number): boolean {

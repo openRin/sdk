@@ -87,40 +87,223 @@ export function parseIdParam(
   return id;
 }
 
+const BLOCKED_HOSTNAME_SUFFIXES = [
+  ".localhost",
+  ".local",
+  ".internal",
+  ".home.arpa",
+  ".localdomain",
+];
+
+const BLOCKED_EXACT_HOSTNAMES = new Set([
+  "localhost",
+  "metadata.google.internal",
+  "metadata.goog",
+  "instance-data",
+]);
+
+function isPrivateIpv4Octets(a: number, b: number, c: number): boolean {
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a === 198 && b === 51 && c === 100) return true;
+  if (a === 203 && b === 0 && c === 113) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function parseStrictDecimalIpv4(host: string): [number, number, number, number] | null {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^(0|[1-9]\d{0,2})$/.test(part)) return null;
+    const num = Number(part);
+    if (!Number.isInteger(num) || num < 0 || num > 255) return null;
+    octets.push(num);
+  }
+  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!];
+}
+
+function isBlockedIpv4(host: string): boolean {
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+    return true;
+  }
+  const parts = host.split(".");
+  if (
+    parts.length >= 2 &&
+    parts.length < 4 &&
+    parts.every((part) => /^(\d+|0x[0-9a-f]+)$/i.test(part))
+  ) {
+    return true;
+  }
+  if (parts.length !== 4) return false;
+  if (!parts.every((part) => /^(0|[1-9]\d{0,2}|0\d+|0x[0-9a-f]+)$/i.test(part))) {
+    return false;
+  }
+  for (const part of parts) {
+    if (part.length > 1 && part.startsWith("0")) {
+      return true;
+    }
+  }
+  const parsed = parseStrictDecimalIpv4(host);
+  if (!parsed) return false;
+  return isPrivateIpv4Octets(parsed[0], parsed[1], parsed[2]);
+}
+
+function parseHextetGroup(raw: string): number[] | null {
+  if (!raw) return [];
+  const parts = raw.split(":");
+  const out: number[] = [];
+  for (const part of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+    out.push(Number.parseInt(part, 16));
+  }
+  return out;
+}
+
+function expandIpv6(rawHost: string): number[] | null {
+  const host = (
+    rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost
+  ).toLowerCase();
+  if (!host.includes(":") || host.includes("%")) return null;
+
+  let normalized = host;
+  const lastColon = host.lastIndexOf(":");
+  const tail = host.slice(lastColon + 1);
+  if (tail.includes(".")) {
+    const ipv4 = parseStrictDecimalIpv4(tail);
+    if (!ipv4) return null;
+    const hi = ((ipv4[0] << 8) | ipv4[1]).toString(16);
+    const lo = ((ipv4[2] << 8) | ipv4[3]).toString(16);
+    normalized = `${host.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const halves = normalized.split("::");
+  if (halves.length > 2) return null;
+
+  if (halves.length === 1) {
+    const groups = parseHextetGroup(halves[0]!);
+    return groups && groups.length === 8 ? groups : null;
+  }
+
+  const left = parseHextetGroup(halves[0]!);
+  const right = parseHextetGroup(halves[1]!);
+  if (!left || !right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
+function isBlockedIpv6(rawHost: string): boolean {
+  const h = expandIpv6(rawHost);
+  if (!h) return true;
+
+  const [h0, h1, h2, h3, h4, h5] = h as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const zeroPrefix4 = h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0;
+
+  // ::/96 (unspecified ::, loopback ::1, IPv4-compatible ::a.b.c.d)
+  if (zeroPrefix4 && h4 === 0 && h5 === 0) return true;
+  // ::ffff:0:0/96 (all IPv4-mapped ::ffff:*)
+  if (zeroPrefix4 && h4 === 0 && h5 === 0xffff) return true;
+  // ::ffff:0:0:0/96 (IPv4-translated ::ffff:0:*)
+  if (zeroPrefix4 && h4 === 0xffff && h5 === 0) return true;
+  // 64:ff9b::/96 and 64:ff9b:1::/48 (NAT64)
+  if (
+    h0 === 0x0064 &&
+    h1 === 0xff9b &&
+    ((h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0) || h2 === 1)
+  ) {
+    return true;
+  }
+  // 100::/64 (discard-only)
+  if (h0 === 0x0100 && h1 === 0 && h2 === 0 && h3 === 0) return true;
+  // 2001::/23 (IETF special / Teredo / benchmarking) & 2001:db8::/32 (documentation)
+  if (h0 === 0x2001 && (h1 < 0x0200 || h1 === 0x0db8)) return true;
+  // 2002::/16 (6to4)
+  if (h0 === 0x2002) return true;
+  // fc00::/7 (unique local), fe80::/10 (link-local), fec0::/10 (site-local), ff00::/8 (multicast)
+  if ((h0 & 0xfe00) === 0xfc00) return true;
+  if ((h0 & 0xffc0) === 0xfe80) return true;
+  if ((h0 & 0xffc0) === 0xfec0) return true;
+  if ((h0 & 0xff00) === 0xff00) return true;
+
+  return false;
+}
+
+const SENSITIVE_REDIRECT_HEADERS = new Set(["authorization", "proxy-authorization", "cookie"]);
+
+export async function readResponseBytesLimited(
+  res: Response,
+  maxBytes = 10 * 1024 * 1024,
+): Promise<Uint8Array | null> {
+  const contentLength = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.byteLength <= maxBytes ? buf : null;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    return null;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return merged;
+}
+
 export function isBlockedRemoteHost(hostname: string): boolean {
   const host = hostname
     .trim()
     .toLowerCase()
-    .replace(/^\[|\]$/g, "");
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
+  if (!host) return true;
+  if (host.includes(":")) {
+    return isBlockedIpv6(host);
+  }
   if (
-    !host ||
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host === "::1" ||
-    host === "::" ||
-    host.startsWith("fe80:") ||
-    (host.includes(":") && (host.startsWith("fc") || host.startsWith("fd"))) ||
-    host.startsWith("::ffff:")
+    !host.includes(".") ||
+    BLOCKED_EXACT_HOSTNAMES.has(host) ||
+    BLOCKED_HOSTNAME_SUFFIXES.some((suffix) => host.endsWith(suffix)) ||
+    isBlockedIpv4(host)
   ) {
     return true;
-  }
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (ipv4) {
-    const a = Number(ipv4[1]);
-    const b = Number(ipv4[2]);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    ) {
-      return true;
-    }
   }
   return false;
 }
@@ -139,23 +322,26 @@ export async function safeFetchRemoteBytes(
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const fetchFn = opts.fetchImpl ?? fetch;
   let currentUrl = rawUrl;
+  let currentHeaders: Record<string, string> = {
+    ...(opts.headers ?? {}),
+    ...(opts.accept ? { Accept: opts.accept } : {}),
+  };
 
   for (let redirects = 0; redirects < 4; redirects++) {
     const parsed = new URL(currentUrl);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new Error(`Disallowed protocol: ${parsed.protocol}`);
     }
+    if (parsed.username || parsed.password) {
+      throw new Error("Remote URL must not contain credentials");
+    }
     if (isBlockedRemoteHost(parsed.hostname)) {
       throw new Error(`Blocked remote host: ${parsed.hostname}`);
     }
-    const headers: Record<string, string> = {
-      ...(opts.headers ?? {}),
-      ...(opts.accept ? { Accept: opts.accept } : {}),
-    };
     const res = await fetchFn(parsed.toString(), {
       method: "GET",
       redirect: "manual",
-      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(Object.keys(currentHeaders).length > 0 ? { headers: currentHeaders } : {}),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status >= 300 && res.status < 400) {
@@ -164,24 +350,29 @@ export async function safeFetchRemoteBytes(
       if (!location) {
         throw new Error(`Redirect (${res.status}) missing location header`);
       }
-      currentUrl = new URL(location, parsed).toString();
+      const nextParsed = new URL(location, parsed);
+      if (nextParsed.origin !== parsed.origin) {
+        const filtered: Record<string, string> = {};
+        for (const [k, v] of Object.entries(currentHeaders)) {
+          if (!SENSITIVE_REDIRECT_HEADERS.has(k.toLowerCase())) {
+            filtered[k] = v;
+          }
+        }
+        currentHeaders = filtered;
+      }
+      currentUrl = nextParsed.toString();
       continue;
     }
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
       throw new Error(`Remote fetch failed (${res.status})`);
     }
-    const lenHeader = res.headers.get("content-length");
-    if (lenHeader && Number(lenHeader) > maxBytes) {
-      await res.body?.cancel().catch(() => {});
-      throw new Error(`Remote payload exceeds ${maxBytes} bytes`);
-    }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > maxBytes) {
+    const bytes = await readResponseBytesLimited(res, maxBytes);
+    if (!bytes) {
       throw new Error(`Remote payload exceeds ${maxBytes} bytes`);
     }
     return {
-      bytes: new Uint8Array(buf),
+      bytes,
       contentType: res.headers.get("content-type") ?? "application/octet-stream",
     };
   }

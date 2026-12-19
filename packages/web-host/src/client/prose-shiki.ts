@@ -90,8 +90,57 @@ export const COMMON_LANG_LOADERS: Record<string, LangLoader> = {
   csv: () => import("@shikijs/langs/csv"),
 };
 
+const LANG_ALIASES: Record<string, string> = {
+  js: "javascript",
+  ts: "typescript",
+  yml: "yaml",
+  md: "markdown",
+  bash: "shellscript",
+  sh: "shellscript",
+  shell: "shellscript",
+  py: "python",
+  rs: "rust",
+  docker: "dockerfile",
+  "c++": "cpp",
+  cs: "csharp",
+  kt: "kotlin",
+  rb: "ruby",
+  ps1: "powershell",
+  gql: "graphql",
+  make: "makefile",
+  tex: "latex",
+};
+
+function resolveCanonicalLang(lang: string): string {
+  return LANG_ALIASES[lang] ?? lang;
+}
+
 let shikiPromise: Promise<HighlighterCore> | null = null;
 const loadedLangs = new Set<string>();
+const inFlightLangLoads = new Map<string, Promise<LanguageRegistration[] | null>>();
+
+function fetchLangRegistration(
+  canonicalLang: string,
+  loader: LangLoader,
+  useCustomRuntime: boolean,
+): Promise<LanguageRegistration[] | null> {
+  if (!useCustomRuntime) {
+    const existing = inFlightLangLoads.get(canonicalLang);
+    if (existing) return existing;
+  }
+  const promise = loader()
+    .then((mod) => mod.default)
+    .catch(() => null)
+    .finally(() => {
+      if (!useCustomRuntime) {
+        inFlightLangLoads.delete(canonicalLang);
+      }
+    });
+  if (!useCustomRuntime) {
+    inFlightLangLoads.set(canonicalLang, promise);
+  }
+  return promise;
+}
 
 function loadShiki(): Promise<HighlighterCore> {
   if (!shikiPromise) {
@@ -121,32 +170,31 @@ export async function enhanceCodeBlocks(
   options?: ShikiEnhanceOptions,
 ): Promise<void> {
   const langLoaders = options?.langLoaders ?? COMMON_LANG_LOADERS;
-  const targets: Array<{ pre: HTMLElement; lang: string }> = [];
+  const targets: Array<{ pre: HTMLElement; lang: string; canonicalLang: string }> = [];
   for (const pre of pres) {
     if (pre.classList.contains("shiki")) continue;
     const lang = (pre.dataset.language || "").trim().toLowerCase();
     if (!lang || lang === "mermaid" || !langLoaders[lang]) continue;
-    targets.push({ pre, lang });
+    const canonicalLang = resolveCanonicalLang(lang);
+    targets.push({ pre, lang, canonicalLang });
   }
   if (targets.length === 0) return;
 
   const useCustomRuntime = Boolean(options?.loadShiki || options?.langLoaders);
   const readyLangs = useCustomRuntime ? new Set<string>() : loadedLangs;
-  const distinctLangs = [...new Set(targets.map((t) => t.lang))];
-  const missingLangs = distinctLangs.filter((lang) => !readyLangs.has(lang));
+  const distinctCanonical = [...new Set(targets.map((t) => t.canonicalLang))];
+  const missingLangs = distinctCanonical.filter((canonical) => !readyLangs.has(canonical));
 
   // Start Shiki core + themes and all needed language imports concurrently in one Promise.all
   const [highlighter, ...fetchedLangs] = await Promise.all([
     options?.loadShiki ? options.loadShiki() : loadShiki(),
-    ...missingLangs.map(async (lang) => {
-      const loader = langLoaders[lang];
+    ...missingLangs.map(async (canonical) => {
+      const loader =
+        langLoaders[canonical] ??
+        langLoaders[targets.find((t) => t.canonicalLang === canonical)?.lang ?? ""];
       if (!loader) return null;
-      try {
-        const mod = await loader();
-        return { lang, registration: mod.default };
-      } catch {
-        return null;
-      }
+      const registration = await fetchLangRegistration(canonical, loader, useCustomRuntime);
+      return registration ? { lang: canonical, registration } : null;
     }),
   ]);
 
@@ -163,8 +211,12 @@ export async function enhanceCodeBlocks(
     );
   }
 
-  for (const { pre, lang } of targets) {
-    if (pre.isConnected === false || !readyLangs.has(lang) || pre.classList.contains("shiki")) {
+  for (const { pre, lang, canonicalLang } of targets) {
+    if (
+      pre.isConnected === false ||
+      !readyLangs.has(canonicalLang) ||
+      pre.classList.contains("shiki")
+    ) {
       continue;
     }
     const code = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";

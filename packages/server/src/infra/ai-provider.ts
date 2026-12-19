@@ -5,6 +5,10 @@ import { translateServerError } from "@openrin/i18n/errors";
 import { resolveWorkersAi } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import type { StoredAiConfig } from "./settings-store.ts";
+import { isBlockedRemoteHost, readResponseBytesLimited } from "./utils.ts";
+
+const MAX_AI_JSON_BYTES = 256 * 1024;
+const textDecoder = new TextDecoder();
 
 export { DEFAULT_WORKERS_AI_MODEL };
 
@@ -114,6 +118,15 @@ async function callExternalOpenAi(
   const uiLocale = options.uiLocale ?? "en";
   const endpoint = `${aiConfig.apiUrl.replace(/\/+$/, "")}/chat/completions`;
   try {
+    const parsedEndpoint = new URL(endpoint);
+    if (
+      (parsedEndpoint.protocol !== "https:" && parsedEndpoint.protocol !== "http:") ||
+      parsedEndpoint.username ||
+      parsedEndpoint.password ||
+      isBlockedRemoteHost(parsedEndpoint.hostname)
+    ) {
+      return { ok: false, reason: translateServerError(uiLocale, "ai.summaryFailed") };
+    }
     const body: Record<string, unknown> = {
       model: aiConfig.model || "gpt-4o-mini",
       temperature: options.temperature ?? 0.3,
@@ -123,24 +136,30 @@ async function callExternalOpenAi(
       body.max_tokens = options.maxTokens;
     }
 
-    const response = await fetch(endpoint, {
+    const response = await fetch(parsedEndpoint.toString(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${aiConfig.apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
     });
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return {
         ok: false,
         reason: translateServerError(uiLocale, "ai.providerHttpError", { status: response.status }),
       };
     }
 
-    const json = (await response.json()) as {
+    const rawBytes = await readResponseBytesLimited(response, MAX_AI_JSON_BYTES);
+    if (!rawBytes) {
+      return { ok: false, reason: translateServerError(uiLocale, "ai.summaryFailed") };
+    }
+    const json = JSON.parse(textDecoder.decode(rawBytes)) as {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const rawText = json.choices?.[0]?.message?.content;

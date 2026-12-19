@@ -54,13 +54,20 @@ export async function verifyTurnstileWithConfig(
     form.set("remoteip", remoteIp);
   }
 
-  const response = await fetchFn(TURNSTILE_VERIFY_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: form.toString(),
-  });
+  let response: Response;
+  try {
+    response = await fetchFn(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    throw new AppError("VALIDATION_ERROR", 400, "turnstile.unavailable");
+  }
 
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     throw new AppError("VALIDATION_ERROR", 400, "turnstile.unavailable");
   }
 
