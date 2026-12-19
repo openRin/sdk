@@ -101,6 +101,12 @@ export {
   resetSystemNoticesForTest,
 } from "./lib/system-notices.ts";
 export {
+  setTopbarPublicLink,
+  type TopbarPublicLinkOverride,
+  topbarPublicLink,
+  useTopbarPublicLink,
+} from "./lib/topbar-link.ts";
+export {
   copyWithToast,
   formatIsoDate,
   formatIsoDateTime,

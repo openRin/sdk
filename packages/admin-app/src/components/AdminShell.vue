@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AdminSkeleton, PluginProvenancePopover, PluginSlot } from "@openrin/admin-ui";
 import { RinButton, RinLocaleMenu, RinRow } from "@openrin/ui";
-import { Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
+import { ExternalLink, Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
 import { RouterLink } from "vue-router";
 import { routeNavigationState } from "../router/index.ts";
 import { useAdminShell } from "./use-admin-shell.ts";
@@ -18,6 +18,7 @@ const {
   isWideRoute,
   isFlushRoute,
   pageTitle,
+  topbarPublicLink,
   navSections,
   canAccessNavItem,
   isNavActive,
@@ -107,14 +108,17 @@ const {
           <PluginSlot name="header:actions" />
           <RinButton
             as="a"
-            href="/"
+            :href="topbarPublicLink?.href || '/'"
+            target="_blank"
+            rel="noopener noreferrer"
             variant="secondary"
             size="sm"
-            :title="t('admin.publicSite')"
-            :aria-label="t('admin.publicSite')"
+            :title="topbarPublicLink?.title || topbarPublicLink?.label || t('admin.publicSite')"
+            :aria-label="topbarPublicLink?.label || t('admin.publicSite')"
           >
-            <Globe :size="14" />
-            <span class="admin-topbar-site-label">{{ t("admin.publicSite") }}</span>
+            <ExternalLink v-if="topbarPublicLink?.icon === 'external-link'" :size="14" />
+            <Globe v-else :size="14" />
+            <span class="admin-topbar-site-label">{{ topbarPublicLink?.label || t("admin.publicSite") }}</span>
           </RinButton>
           <RinLocaleMenu :items="localeMenuItems" :aria-label="t('common.language')" @select="setLocale" />
           <RinButton

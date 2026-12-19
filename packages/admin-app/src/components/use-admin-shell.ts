@@ -9,6 +9,7 @@ import {
   moduleStates,
   refreshSystemNotices,
   sessionState,
+  topbarPublicLink,
   useAdminI18n,
 } from "@openrin/admin-runtime";
 import type { FeatureId, Permission } from "@openrin/contracts";
@@ -281,6 +282,7 @@ export function useAdminShell() {
     isWideRoute,
     isFlushRoute,
     pageTitle,
+    topbarPublicLink,
     navSections,
     canAccessNavItem,
     isNavActive,
