@@ -4,9 +4,14 @@ import type {
   NotificationSendResult,
 } from "@openrin/plugin-kernel/server";
 import { safeJsonParse } from "@openrin/server/utils";
+import { type NotificationDeliveryScope, resolveDeliveryScope } from "../delivery-scope.ts";
 import { normalizeRecipientList } from "../providers/resend.ts";
 import type { NotificationChannelRow } from "./dispatcher.ts";
 import type { ChannelTemplatesConfig } from "./templates.ts";
+
+function getRowDeliveryScope(row: NotificationChannelRow): NotificationDeliveryScope {
+  return resolveDeliveryScope(safeJsonParse<Record<string, unknown>>(row.config_json, {}));
+}
 
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -34,6 +39,7 @@ export function collectAdminEmailAddresses(
   const adminEmails = new Set<string>();
   for (const row of emailChannels) {
     const cfg = safeJsonParse<Record<string, unknown>>(row.config_json, {});
+    if (resolveDeliveryScope(cfg) === "recipient_only") continue;
     for (const addr of normalizeRecipientList(cfg.to)) {
       adminEmails.add(addr.toLowerCase());
     }
@@ -46,20 +52,25 @@ export function orderRecipientEmailChannels(
   event: string,
 ): NotificationChannelRow[] {
   const explicit: NotificationChannelRow[] = [];
+  const recipientScoped: NotificationChannelRow[] = [];
   const dedicatedOrNonCf: NotificationChannelRow[] = [];
   const rest: NotificationChannelRow[] = [];
 
   for (const row of emailChannels) {
+    const scope = getRowDeliveryScope(row);
+    if (scope === "admin_only") continue;
     const events = safeJsonParse<string[]>(row.events_json, ["*"]);
     if (events.includes(event) || hasCustomTemplateForEvent(row, event)) {
       explicit.push(row);
+    } else if (scope === "recipient_only") {
+      recipientScoped.push(row);
     } else if (events.length === 0 || row.provider_id !== "email-cloudflare") {
       dedicatedOrNonCf.push(row);
     } else {
       rest.push(row);
     }
   }
-  return [...explicit, ...dedicatedOrNonCf, ...rest];
+  return [...explicit, ...recipientScoped, ...dedicatedOrNonCf, ...rest];
 }
 
 export function pickRecipientEmailChannel(

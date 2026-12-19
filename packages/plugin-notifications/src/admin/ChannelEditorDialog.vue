@@ -42,6 +42,11 @@ const {
   localizeMeta,
   localizeField,
   currentProvider,
+  isEmailProvider,
+  deliveryScope,
+  setDeliveryScope,
+  isRecipientOnlyEmail,
+  deliveryScopeOptions,
   providerOptions,
   subscribableEvents,
   optInEvents,
@@ -114,22 +119,47 @@ const {
           :remove-recipient="removeRecipient"
         />
 
+        <RinSelect
+          v-if="isEmailProvider"
+          id="notif-delivery-scope"
+          :model-value="deliveryScope"
+          :label="t('adminNotifications.deliveryScopeLabel')"
+          :options="deliveryScopeOptions"
+          @update:model-value="setDeliveryScope"
+        />
+
         <RinColumn :gap="2">
           <span class="rin-text" data-size="sm" data-weight="medium">
             {{ t("adminNotifications.eventsLabel") }}
           </span>
-          <RinCheckbox
-            id="notif-events-all"
-            v-model="form.allEvents"
-            :label="t('adminNotifications.allEvents')"
-          />
-          <template v-if="form.allEvents && optInEvents.length > 0">
-            <span class="rin-text" data-size="xs" data-tone="muted">
-              {{ t("adminNotifications.allEventsOptInHint") }}
-            </span>
-            <RinGrid :cols="2" :gap="2">
+          <template v-if="!isRecipientOnlyEmail">
+            <RinCheckbox
+              id="notif-events-all"
+              v-model="form.allEvents"
+              :label="t('adminNotifications.allEvents')"
+            />
+            <template v-if="form.allEvents && optInEvents.length > 0">
+              <span class="rin-text" data-size="xs" data-tone="muted">
+                {{ t("adminNotifications.allEventsOptInHint") }}
+              </span>
+              <RinGrid :cols="2" :gap="2">
+                <RinCheckbox
+                  v-for="ev in optInEvents"
+                  :key="ev.id"
+                  :id="`notif-ev-${ev.id}`"
+                  :model-value="form.selectedEvents.includes(ev.id)"
+                  @update:model-value="toggleEvent(ev.id, $event)"
+                >
+                  <span class="notifications-event-option">
+                    <span>{{ localizeMeta(ev, ev.i18n).name }}</span>
+                    <RinBadge tone="muted">{{ t("adminNotifications.optInBadge") }}</RinBadge>
+                  </span>
+                </RinCheckbox>
+              </RinGrid>
+            </template>
+            <RinGrid v-else-if="!form.allEvents" :cols="2" :gap="2">
               <RinCheckbox
-                v-for="ev in optInEvents"
+                v-for="ev in subscribableEvents"
                 :key="ev.id"
                 :id="`notif-ev-${ev.id}`"
                 :model-value="form.selectedEvents.includes(ev.id)"
@@ -137,27 +167,16 @@ const {
               >
                 <span class="notifications-event-option">
                   <span>{{ localizeMeta(ev, ev.i18n).name }}</span>
-                  <RinBadge tone="muted">{{ t("adminNotifications.optInBadge") }}</RinBadge>
+                  <RinBadge v-if="ev.optInOnly" tone="muted">
+                    {{ t("adminNotifications.optInBadge") }}
+                  </RinBadge>
                 </span>
               </RinCheckbox>
             </RinGrid>
           </template>
-          <RinGrid v-else-if="!form.allEvents" :cols="2" :gap="2">
-            <RinCheckbox
-              v-for="ev in subscribableEvents"
-              :key="ev.id"
-              :id="`notif-ev-${ev.id}`"
-              :model-value="form.selectedEvents.includes(ev.id)"
-              @update:model-value="toggleEvent(ev.id, $event)"
-            >
-              <span class="notifications-event-option">
-                <span>{{ localizeMeta(ev, ev.i18n).name }}</span>
-                <RinBadge v-if="ev.optInOnly" tone="muted">
-                  {{ t("adminNotifications.optInBadge") }}
-                </RinBadge>
-              </span>
-            </RinCheckbox>
-          </RinGrid>
+          <span class="rin-text" data-size="xs" data-tone="muted">
+            {{ t("adminNotifications.readerEventsHint") }}
+          </span>
         </RinColumn>
 
         <RinColumn :gap="2">
