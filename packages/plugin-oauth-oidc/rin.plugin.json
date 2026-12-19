@@ -3,7 +3,7 @@
   "id": "oauth-oidc",
   "kind": "plugin",
   "name": "Generic OAuth2 / OIDC",
-  "version": "1.0.2-dev",
+  "version": "1.2.0-dev",
   "author": "openRin",
   "description": "Multi-provider OAuth2 and OpenID Connect (OIDC) login with presets, discovery, and PKCE S256",
   "i18n": {
