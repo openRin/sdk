@@ -43,3 +43,30 @@ export function stripLegacyKatexFonts(): Plugin {
     },
   };
 }
+
+const MERMAID_CORE_CHUNK_RE = /mermaid\/dist\/chunks\/mermaid\.core\/chunk-[^/]+\.mjs$/;
+const ELK_LAYOUT_LOADERS_RE =
+  /var\s+elkLayoutLoaders\s*=\s*(?:\/\*\s*@__PURE__\s*\*\/\s*)?__name\(\(\)\s*=>\s*\{[\s\S]*?\},\s*["']elkLayoutLoaders["']\);/;
+
+export function stripMermaidElkLayoutCode(code: string): string {
+  return code.replace(ELK_LAYOUT_LOADERS_RE, "var elkLayoutLoaders = () => [];");
+}
+
+/**
+ * Strips Mermaid's bundled ELK layout registration so the ~1.47 MiB raw elkjs
+ * chunk is never emitted. `prose-mermaid.ts` enforces `layout: "dagre"`.
+ */
+export function stripMermaidElkLayout(): Plugin {
+  return {
+    name: "strip-mermaid-elk-layout",
+    enforce: "pre",
+    transform(code, id) {
+      const cleanId = (id.split("?", 1)[0] ?? id).replace(/\\/g, "/");
+      if (!MERMAID_CORE_CHUNK_RE.test(cleanId) || !code.includes("elkLayoutLoaders")) {
+        return null;
+      }
+      const next = stripMermaidElkLayoutCode(code);
+      return next === code ? null : { code: next, map: null };
+    },
+  };
+}

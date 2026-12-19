@@ -1,0 +1,27 @@
+export const ADMIN_EXT_ZH_CN = {
+  "adminModules.mod_admin_console": "管理控制台",
+  "adminModules.mod_renderer_jsx": "JSX 服务端渲染",
+  "adminModules.mod_themes": "主题与外观",
+  "adminModules.mod_modules": "插件模块",
+  "adminSettings.advancedSection": "高级与安全",
+  "adminSettings.advancedToggleHint": "跨域访问等低频安全配置",
+  "adminResource.searchPlaceholder": "搜索…",
+  "adminResource.allFilter": "全部{label}",
+  "adminResource.createTitle": "新建{label}",
+  "adminResource.editTitle": "编辑{label}",
+  "adminResource.deleteButton": "删除",
+  "adminResource.deleteConfirm": "确定要删除“{name}”吗？此操作不可撤销。",
+  "adminResource.deleteSuccess": "已删除",
+  "adminResource.createSuccess": "已创建",
+  "adminResource.updateSuccess": "已更新",
+  "adminResource.actionDone": "操作完成",
+  "adminResource.emptyState": "暂无记录",
+  "adminResource.pageInfo": "第 {page} / {total} 页",
+  "adminResource.prevPage": "上一页",
+  "adminResource.nextPage": "下一页",
+  "adminResource.yes": "是",
+  "adminResource.no": "否",
+  "adminResource.advancedOptions": "高级选项",
+} as const;
+
+export default ADMIN_EXT_ZH_CN;

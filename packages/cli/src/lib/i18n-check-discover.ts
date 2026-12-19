@@ -153,17 +153,26 @@ export function discoverStaticLayers(
       "server-error",
       false,
     );
-    push(
-      loadLocaleMapFileLayer,
-      firstExisting(root, [
-        "node_modules/@openrin/admin-runtime/lib/i18n-ext.js",
-        "node_modules/@openrin/admin-runtime/src/lib/i18n-ext.ts",
-        "node_modules/@openrin/admin-runtime/dist/lib/i18n-ext.js",
-      ]),
-      "@openrin/admin-runtime/i18n-ext",
-      "ui",
-      false,
-    );
+    const extDictDir = firstExisting(root, [
+      "node_modules/@openrin/admin-runtime/i18n/dictionaries",
+      "node_modules/@openrin/admin-runtime/src/i18n/dictionaries",
+      "node_modules/@openrin/admin-runtime/dist/i18n/dictionaries",
+    ]);
+    if (extDictDir) {
+      push(loadDictionaryDirLayer, extDictDir, "@openrin/admin-runtime/i18n-ext", "ui", false);
+    } else {
+      push(
+        loadLocaleMapFileLayer,
+        firstExisting(root, [
+          "node_modules/@openrin/admin-runtime/lib/i18n-ext.js",
+          "node_modules/@openrin/admin-runtime/src/lib/i18n-ext.ts",
+          "node_modules/@openrin/admin-runtime/dist/lib/i18n-ext.js",
+        ]),
+        "@openrin/admin-runtime/i18n-ext",
+        "ui",
+        false,
+      );
+    }
     loadExternalPluginMessages(root, config.locales, layers);
 
     for (const base of ["packages", "plugins"]) {

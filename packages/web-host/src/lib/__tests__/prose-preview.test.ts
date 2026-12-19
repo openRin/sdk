@@ -63,6 +63,7 @@ describe("enhanceProseContainer", () => {
       loadKatexCss: bump,
       loadMermaid: bump,
       loadShiki: bump,
+      loadLightboxCss: bump,
       loadLightbox: bump,
     });
 
@@ -122,6 +123,9 @@ describe("enhanceProseContainer", () => {
           calls.push(`shiki:${pres.length}`);
         },
       }),
+      loadLightboxCss: async () => {
+        calls.push("lightbox-css");
+      },
       loadLightbox: async () => ({
         collectLightboxGallery: () => ({ items: [], index: 0 }),
         openLightbox: (items, index = 0) => {
@@ -142,8 +146,10 @@ describe("enhanceProseContainer", () => {
 
     // Lightbox lazy-loads only on click and passes previewSrc
     expect(opened).toHaveLength(0);
+    expect(calls).not.toContain("lightbox-css");
     img.dispatchEvent("click", { preventDefault() {} });
     await flushMicrotasks();
+    expect(calls).toContain("lightbox-css");
     expect(opened).toHaveLength(1);
     expect(opened[0]?.items[0]?.src).toBe("https://img.example/full.webp");
     expect(opened[0]?.items[0]?.previewSrc).toBe(img.src);

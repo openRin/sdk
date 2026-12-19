@@ -144,9 +144,13 @@ describe("enhancer shared lightbox delegation", () => {
   test("lazy-loads lightbox only on click and groups images by container", async () => {
     const { img2, m1Img, dispatched } = setupEnhancerDoc();
     let loadCalls = 0;
+    let cssCalls = 0;
     const opened: Array<{ items: unknown[]; index: number }> = [];
 
     enhanceProse({
+      loadLightboxCss: async () => {
+        cssCalls += 1;
+      },
       loadLightbox: async () => {
         loadCalls += 1;
         return {
@@ -159,14 +163,18 @@ describe("enhancer shared lightbox delegation", () => {
     });
 
     expect(loadCalls).toBe(0);
+    expect(cssCalls).toBe(0);
     img2.click();
     await Promise.resolve();
+    await Promise.resolve();
     expect(loadCalls).toBe(1);
+    expect(cssCalls).toBe(1);
     expect(dispatched[0]?.type).toBe("rin:lightbox:open");
     expect(opened[0]?.items).toHaveLength(2);
     expect(opened[0]?.index).toBe(1);
 
     m1Img.click();
+    await Promise.resolve();
     await Promise.resolve();
     expect(opened[1]?.items).toHaveLength(1);
     expect(opened[1]?.index).toBe(0);

@@ -17,7 +17,12 @@ import {
   formatClientHeaders,
   injectAdminProsePreviewMeta,
 } from "../commands/build-web.ts";
-import { stripLegacyKatexFonts, stripLegacyKatexFontUrls } from "../lib/vite-prod.ts";
+import {
+  stripLegacyKatexFonts,
+  stripLegacyKatexFontUrls,
+  stripMermaidElkLayout,
+  stripMermaidElkLayoutCode,
+} from "../lib/vite-prod.ts";
 
 function collectFiles(dir: string): string[] {
   const out: string[] = [];
@@ -73,6 +78,45 @@ describe("production build optimizations", () => {
     expect(res?.code).toContain(".woff2)");
     expect(res?.code).not.toContain(".woff)");
     expect(res?.code).not.toContain(".ttf)");
+  });
+
+  test("stripMermaidElkLayout removes elk dynamic import from mermaid.core chunks only", () => {
+    const sample = `
+var ELK_ALGORITHMS = ["elk.layered", "elk.rectpacking"];
+var elkLayoutLoaders = /* @__PURE__ */ __name(() => {
+  const loader = /* @__PURE__ */ __name(async () => await import("./elk-O5DQBFGD.mjs"), "loader");
+  return [
+    { name: "elk", loader, algorithm: "elk.layered" },
+    ...ELK_ALGORITHMS.map((algorithm) => ({ name: algorithm, loader, algorithm }))
+  ];
+}, "elkLayoutLoaders");
+var registerDefaultLayoutLoaders = /* @__PURE__ */ __name(() => {
+  registerLayoutLoaders([{ name: "dagre", loader: () => import("./dagre.mjs") }, ...elkLayoutLoaders()]);
+}, "registerDefaultLayoutLoaders");
+`;
+    const stripped = stripMermaidElkLayoutCode(sample);
+    expect(stripped).toContain("var elkLayoutLoaders = () => [];");
+    expect(stripped).not.toContain("elk-O5DQBFGD.mjs");
+    expect(stripped).toContain("dagre.mjs");
+    expect(stripped).toContain("...elkLayoutLoaders()");
+
+    const plugin = stripMermaidElkLayout();
+    const transform = plugin.transform as (
+      code: string,
+      id: string,
+    ) => { code: string; map: null } | null;
+
+    expect(transform(sample, "/app/src/mermaid.mjs")).toBeNull();
+    expect(
+      transform(sample, "/node_modules/mermaid/dist/chunks/mermaid.esm/chunk-CCCEAJ67.mjs"),
+    ).toBeNull();
+    const res = transform(
+      sample,
+      "/node_modules/mermaid/dist/chunks/mermaid.core/chunk-A2MGBORI.mjs?v=1",
+    );
+    expect(res).not.toBeNull();
+    expect(res?.code).not.toContain("elk-O5DQBFGD.mjs");
+    expect(res?.code).toContain("var elkLayoutLoaders = () => [];");
   });
 
   test("buildAdmin and buildWeb stay in production mode even when NODE_ENV=development", async () => {

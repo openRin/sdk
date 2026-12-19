@@ -4,7 +4,11 @@ import type { WebAssetManifest } from "@openrin/web-host/asset-manifest";
 import { build, type Manifest } from "vite";
 import type { Unstable_RawConfig } from "wrangler";
 import { rinCssImportGuardPlugin } from "../lib/css-guard.ts";
-import { stripLegacyKatexFonts, withProductionNodeEnv } from "../lib/vite-prod.ts";
+import {
+  stripLegacyKatexFonts,
+  stripMermaidElkLayout,
+  withProductionNodeEnv,
+} from "../lib/vite-prod.ts";
 
 export function createAssetManifest(manifest: Manifest, rinDir: string): WebAssetManifest {
   function entry(key: string) {
@@ -169,7 +173,7 @@ export async function buildWeb(root: string): Promise<void> {
       resolve: {
         dedupe: ["katex"],
       },
-      plugins: [rinCssImportGuardPlugin(), stripLegacyKatexFonts()],
+      plugins: [rinCssImportGuardPlugin(), stripLegacyKatexFonts(), stripMermaidElkLayout()],
       css: {
         preprocessorMaxWorkers: 0,
         preprocessorOptions: {
@@ -180,7 +184,7 @@ export async function buildWeb(root: string): Promise<void> {
         outDir: clientDistDir,
         emptyOutDir: true,
         manifest: true,
-        // Lazy-loaded prose vendor grammars/parsers (elk, Shiki cpp, mermaid parser)
+        // Lazy-loaded prose vendor grammars/parsers (Shiki cpp, mermaid parser)
         // exceed 500 kB while eager entry chunks stay tiny.
         chunkSizeWarningLimit: 1600,
         rollupOptions: {

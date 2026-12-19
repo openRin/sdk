@@ -10,7 +10,8 @@ import {
 import type { Permission } from "@openrin/contracts";
 import { reactive } from "vue";
 import { createRouter, createWebHistory, type Router, type RouterHistory } from "vue-router";
-import AdminShell from "../components/AdminShell.vue";
+
+const AdminShell = () => import("../components/AdminShell.vue");
 
 export type RouteSkeletonVariant = "list" | "grid" | "dashboard" | "form" | "editor" | "inline";
 

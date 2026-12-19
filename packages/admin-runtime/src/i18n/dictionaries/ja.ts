@@ -1,0 +1,27 @@
+export const ADMIN_EXT_JA = {
+  "adminModules.mod_admin_console": "管理コンソール",
+  "adminModules.mod_renderer_jsx": "JSX SSR レンダラー",
+  "adminModules.mod_themes": "テーマと外観",
+  "adminModules.mod_modules": "プラグインモジュール",
+  "adminSettings.advancedSection": "詳細設定とセキュリティ",
+  "adminSettings.advancedToggleHint": "クロスオリジン設定などの詳細オプション",
+  "adminResource.searchPlaceholder": "検索…",
+  "adminResource.allFilter": "すべての{label}",
+  "adminResource.createTitle": "{label}を作成",
+  "adminResource.editTitle": "{label}を編集",
+  "adminResource.deleteButton": "削除",
+  "adminResource.deleteConfirm": "「{name}」を削除しますか？この操作は元に戻せません。",
+  "adminResource.deleteSuccess": "削除しました",
+  "adminResource.createSuccess": "作成しました",
+  "adminResource.updateSuccess": "更新しました",
+  "adminResource.actionDone": "完了しました",
+  "adminResource.emptyState": "レコードがありません",
+  "adminResource.pageInfo": "{page} / {total} ページ",
+  "adminResource.prevPage": "前へ",
+  "adminResource.nextPage": "次へ",
+  "adminResource.yes": "はい",
+  "adminResource.no": "いいえ",
+  "adminResource.advancedOptions": "詳細オプション",
+} as const;
+
+export default ADMIN_EXT_JA;

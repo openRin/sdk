@@ -10,7 +10,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide";
-import { el, lucideSvg } from "../dom.ts";
+import { el, lucideSvg } from "./dom-helpers.ts";
 import { computeSvgDisplaySize, isSvgImageUrl, type LightboxLabels } from "./lightbox-transform.ts";
 
 export interface LightboxItem {
