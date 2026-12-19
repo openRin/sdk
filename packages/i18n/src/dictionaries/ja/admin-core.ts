@@ -35,6 +35,10 @@ const _ja_admin_core = {
     prevPage: "前へ",
     nextPage: "次へ",
     pageInfo: "{{page}} / {{totalPages}} ページ",
+    pagination: "ページネーション",
+    pageNumber: "{{page}} ページ",
+    jumpToPage: "ページ",
+    go: "移動",
   },
   adminDashboard: {
     healthy: "正常",
