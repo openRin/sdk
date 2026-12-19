@@ -56,6 +56,7 @@ export function createAdminPluginRuntimeRoutes(
     let registeredTableRows: Array<{ plugin_id: string; table_name: string }> | undefined;
     let sqliteTables: string[] | undefined;
     let pluginKvPluginIds: string[] | undefined;
+    let pluginKvCounts: Map<string, number> | undefined;
 
     try {
       const [settingsRes, migRes, tblRes, masterRes, kvRes] = await rawDb.batch([
@@ -69,7 +70,7 @@ export function createAdminPluginRuntimeRoutes(
         rawDb.prepare("SELECT name FROM d1_migrations ORDER BY id ASC"),
         rawDb.prepare("SELECT plugin_id, table_name FROM plugin_tables ORDER BY table_name ASC"),
         rawDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name ASC"),
-        rawDb.prepare("SELECT DISTINCT plugin_id FROM plugin_kv"),
+        rawDb.prepare("SELECT plugin_id, COUNT(*) AS cnt FROM plugin_kv GROUP BY plugin_id"),
       ]);
 
       for (const row of (settingsRes?.results ?? []) as Array<{
@@ -99,9 +100,9 @@ export function createAdminPluginRuntimeRoutes(
         table_name: string;
       }>;
       sqliteTables = ((masterRes?.results ?? []) as Array<{ name: string }>).map((r) => r.name);
-      pluginKvPluginIds = ((kvRes?.results ?? []) as Array<{ plugin_id: string }>).map(
-        (r) => r.plugin_id,
-      );
+      const kvRows = (kvRes?.results ?? []) as Array<{ plugin_id: string; cnt: number }>;
+      pluginKvPluginIds = kvRows.map((r) => r.plugin_id);
+      pluginKvCounts = new Map(kvRows.map((r) => [r.plugin_id, Number(r.cnt ?? 0)]));
     } catch {
       const [fbOverrides, fbConfigs, fbMigStatus, fbActiveThemeRow] = await Promise.all([
         readModuleOverrides(rawDb),
@@ -218,6 +219,7 @@ export function createAdminPluginRuntimeRoutes(
       registeredTableRows,
       sqliteTables,
       pluginKvPluginIds,
+      pluginKvCounts,
       appliedMigrationNames,
     });
 

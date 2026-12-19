@@ -17,6 +17,80 @@ export const CORE_KERNEL_TABLES: ReadonlySet<string> = new Set([
 
 const SAFE_IDENT_RE = /^[a-z_][a-z0-9_]*$/i;
 const D1_BOOKMARK_COOKIE = "cf_d1_bookmark";
+const TABLE_OWNERSHIP_TTL_MS = 60_000;
+const MAX_TABLE_OWNERSHIP_ENTRIES = 256;
+
+interface TableOwnershipEntry {
+  owned: boolean;
+  expiresAt: number;
+}
+
+let ownershipCache = new WeakMap<object, Map<string, TableOwnershipEntry>>();
+
+function isObjectKey(value: unknown): value is object {
+  return value !== null && (typeof value === "object" || typeof value === "function");
+}
+
+function getOwnershipMap(db: object): Map<string, TableOwnershipEntry> {
+  let map = ownershipCache.get(db);
+  if (!map) {
+    map = new Map();
+    ownershipCache.set(db, map);
+  }
+  return map;
+}
+
+function setOwnershipCacheEntry(
+  db: object,
+  pluginId: string,
+  tableName: string,
+  owned: boolean,
+  nowMs: number,
+): void {
+  const map = getOwnershipMap(db);
+  const key = `${pluginId}\0${tableName}`;
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= MAX_TABLE_OWNERSHIP_ENTRIES) {
+    for (const [k, entry] of map) {
+      if (entry.expiresAt <= nowMs) map.delete(k);
+    }
+    while (map.size >= MAX_TABLE_OWNERSHIP_ENTRIES) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+  }
+  map.set(key, { owned, expiresAt: nowMs + TABLE_OWNERSHIP_TTL_MS });
+}
+
+export function invalidateTableOwnershipCache(
+  db?: unknown,
+  pluginId?: string,
+  tableName?: string,
+): void {
+  if (db === undefined) {
+    ownershipCache = new WeakMap();
+    return;
+  }
+  if (!isObjectKey(db)) return;
+  if (!pluginId) {
+    ownershipCache.delete(db);
+    return;
+  }
+  const map = ownershipCache.get(db);
+  if (!map) return;
+  if (tableName) {
+    map.delete(`${pluginId}\0${tableName}`);
+    return;
+  }
+  const prefix = `${pluginId}\0`;
+  for (const key of map.keys()) {
+    if (key.startsWith(prefix)) {
+      map.delete(key);
+    }
+  }
+}
 
 export function readD1BookmarkFromRequest(req: Request): string | undefined {
   const header = req.headers.get("x-cf-d1-bookmark")?.trim();
@@ -130,17 +204,39 @@ export class EdgeD1Driver {
       "INSERT OR IGNORE INTO plugin_tables (plugin_id, table_name, created_at) VALUES (?, ?, ?)",
       [pluginId, tableName, new Date().toISOString()],
     );
+    if (isObjectKey(this.db)) {
+      setOwnershipCacheEntry(this.db, pluginId, tableName, true, Date.now());
+    }
     return tableName;
+  }
+
+  invalidateTableOwnershipCache(pluginId?: string, tableName?: string): void {
+    invalidateTableOwnershipCache(this.db, pluginId, tableName);
   }
 
   async isTableOwnedBy(pluginId: string, tableName: string): Promise<boolean> {
     if (!SAFE_IDENT_RE.test(tableName) || CORE_KERNEL_TABLES.has(tableName)) {
       return false;
     }
-    const row = await this.first<{ plugin_id: string }>(
-      "SELECT plugin_id FROM plugin_tables WHERE table_name = ? LIMIT 1",
-      [tableName],
+    const nowMs = Date.now();
+    if (isObjectKey(this.db)) {
+      const map = ownershipCache.get(this.db);
+      const cached = map?.get(`${pluginId}\0${tableName}`);
+      if (cached && cached.expiresAt > nowMs) {
+        return cached.owned;
+      }
+      if (cached) {
+        map?.delete(`${pluginId}\0${tableName}`);
+      }
+    }
+    const row = await this.first<{ 1: number }>(
+      "SELECT 1 FROM plugin_tables WHERE plugin_id = ? AND table_name = ? LIMIT 1",
+      [pluginId, tableName],
     );
-    return row?.plugin_id === pluginId;
+    const owned = row !== null;
+    if (owned && isObjectKey(this.db)) {
+      setOwnershipCacheEntry(this.db, pluginId, tableName, true, nowMs);
+    }
+    return owned;
   }
 }

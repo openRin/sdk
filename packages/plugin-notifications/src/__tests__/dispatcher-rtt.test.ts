@@ -1,0 +1,201 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { SETTING_KEYS } from "@openrin/core";
+import { BUNDLED_MIGRATIONS } from "@openrin/db/migrations";
+import type { NotifierService } from "@openrin/plugin-kernel/server";
+import type { RinEnv } from "@openrin/server";
+import { Router } from "@openrin/server";
+import { AppError } from "@openrin/server/errors";
+import { NOTIFICATIONS_MIGRATIONS } from "../migrations.ts";
+import {
+  dispatchNotificationEvent,
+  dispatchSingleChannelNotification,
+} from "../server/dispatcher.ts";
+import { createNotificationsRoutes } from "../server/routes.ts";
+import { createSqliteD1Mock } from "./d1-mock.ts";
+
+function createTracingNotificationsDb() {
+  const sqlite = new Database(":memory:");
+  for (const mig of BUNDLED_MIGRATIONS) sqlite.exec(mig.sql);
+  for (const mig of NOTIFICATIONS_MIGRATIONS) sqlite.exec(mig.sql);
+  const base = createSqliteD1Mock(sqlite);
+  const trace: Array<{ kind: string; sql: string }> = [];
+  const d1 = {
+    prepare: (sql: string) => {
+      const stmt = base.prepare(sql);
+      const wrap = (s: D1PreparedStatement): D1PreparedStatement =>
+        ({
+          bind: (...vals: unknown[]) => wrap(s.bind(...vals)),
+          first: async <T = unknown>() => {
+            trace.push({ kind: "first", sql });
+            return s.first<T>();
+          },
+          all: async <T = unknown>() => {
+            trace.push({ kind: "all", sql });
+            return s.all<T>();
+          },
+          run: async () => {
+            trace.push({ kind: "run", sql });
+            return s.run();
+          },
+        }) as unknown as D1PreparedStatement;
+      return wrap(stmt);
+    },
+    batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+      const start = trace.length;
+      const res = await base.batch<T>(stmts);
+      const inner = trace.splice(start);
+      trace.push({ kind: "batch", sql: inner.map((e) => e.sql).join(" || ") });
+      return res;
+    },
+    withSession: () => d1,
+  } as unknown as D1Database;
+  return { sqlite, d1, trace };
+}
+
+describe("notifications SQL & RTT optimizations", () => {
+  test("0002_drop_provider_idx.sql drops notification_channels_provider_idx", () => {
+    const { sqlite } = createTracingNotificationsDb();
+    const idx = sqlite.query("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{
+      name: string;
+    }>;
+    const names = new Set(idx.map((r) => r.name));
+    expect(names.has("notification_channels_provider_idx")).toBe(false);
+    expect(names.has("notification_channels_enabled_idx")).toBe(true);
+  });
+
+  test("batches channels + site_settings and hoists siteMeta out of recipient fallback loop", async () => {
+    const { sqlite, d1, trace } = createTracingNotificationsDb();
+    sqlite
+      .prepare("INSERT INTO site_settings (key, value_json, is_public) VALUES (?, ?, 1)")
+      .run(SETTING_KEYS.SITE_NAME, JSON.stringify("OptSite"));
+    sqlite
+      .prepare(
+        "INSERT INTO notification_channels (name, provider_id, enabled, events_json, config_json) VALUES (?, ?, 1, ?, ?)",
+      )
+      .run("Primary Email", "mock-email-1", JSON.stringify(["*"]), JSON.stringify({}));
+    sqlite
+      .prepare(
+        "INSERT INTO notification_channels (name, provider_id, enabled, events_json, config_json) VALUES (?, ?, 1, ?, ?)",
+      )
+      .run("Backup Email", "mock-email-2", JSON.stringify(["*"]), JSON.stringify({}));
+
+    const seenSiteNames: string[] = [];
+    const notifier: NotifierService = {
+      notify: async () => {},
+      enqueue: async () => {},
+      listEvents: () => [{ id: "comment.replied", name: "Reply", audience: "recipient" }],
+      listProviders: () => [
+        {
+          id: "mock-email-1",
+          name: "Mock 1",
+          category: "email",
+          configSchema: [],
+          send: async (ctx) => {
+            seenSiteNames.push(ctx.siteName);
+            return { ok: false, error: "E_RECIPIENT_PLAN_RESTRICTED" };
+          },
+        },
+        {
+          id: "mock-email-2",
+          name: "Mock 2",
+          category: "email",
+          configSchema: [],
+          send: async (ctx) => {
+            seenSiteNames.push(ctx.siteName);
+            return { ok: true };
+          },
+        },
+      ],
+    };
+
+    trace.length = 0;
+    await dispatchNotificationEvent(
+      d1,
+      { DB: d1, SITE_ORIGIN: "https://opt.example" } as unknown as RinEnv,
+      notifier,
+      "comment.replied",
+      { recipientEmail: "reader@example.com" },
+    );
+    expect(seenSiteNames).toEqual(["OptSite", "OptSite"]);
+    const batches = trace.filter(
+      (t) =>
+        t.kind === "batch" &&
+        t.sql.includes("notification_channels") &&
+        t.sql.includes("site_settings"),
+    );
+    expect(batches).toHaveLength(1);
+    expect(trace.filter((t) => t.kind !== "batch" && t.sql.includes("site_settings"))).toHaveLength(
+      0,
+    );
+
+    trace.length = 0;
+    const singleRes = await dispatchSingleChannelNotification(
+      d1,
+      { DB: d1, SITE_ORIGIN: "https://opt.example" } as unknown as RinEnv,
+      notifier,
+      2,
+      "test.ping",
+      {},
+    );
+    expect(singleRes.ok).toBe(true);
+    expect(trace.filter((t) => t.kind === "batch")).toHaveLength(1);
+    expect(trace.filter((t) => t.kind !== "batch" && t.sql.includes("site_settings"))).toHaveLength(
+      0,
+    );
+  });
+
+  test("PATCH /channels/:id/toggle executes a single atomic UPDATE ... RETURNING *", async () => {
+    const { sqlite, d1, trace } = createTracingNotificationsDb();
+    sqlite
+      .prepare(
+        "INSERT INTO notification_channels (id, name, provider_id, enabled, events_json, config_json) VALUES (1, 'Ch', 'webhook', 1, '[\"*\"]', '{}')",
+      )
+      .run();
+
+    const notifier: NotifierService = {
+      notify: async () => {},
+      enqueue: async () => {},
+      listProviders: () => [],
+      listEvents: () => [],
+    };
+    const app = new Router();
+    app.onError((err, c) => {
+      if (err instanceof AppError) {
+        return c.json({ error: { code: err.code, message: err.message } }, err.status);
+      }
+      return c.json({ error: { code: "INTERNAL", message: String(err) } }, 500);
+    });
+    app.use("*", async (c, next) => {
+      c.set("rawDb" as never, d1 as never);
+      c.set("user" as never, { id: 1, role: "admin" } as never);
+      await next();
+    });
+    app.route("/notifications", createNotificationsRoutes(notifier) as never);
+
+    trace.length = 0;
+    const res1 = await app.fetch(
+      new Request("https://example.test/notifications/channels/1/toggle", { method: "PATCH" }),
+      { DB: d1 },
+    );
+    expect(res1.status).toBe(200);
+    expect(((await res1.json()) as { item: { enabled: boolean } }).item.enabled).toBe(false);
+    expect(trace).toHaveLength(1);
+    expect(trace[0]?.sql).toContain("CASE WHEN enabled = 1 THEN 0 ELSE 1 END");
+
+    trace.length = 0;
+    const res2 = await app.fetch(
+      new Request("https://example.test/notifications/channels/1/toggle", { method: "PATCH" }),
+      { DB: d1 },
+    );
+    expect(res2.status).toBe(200);
+    expect(((await res2.json()) as { item: { enabled: boolean } }).item.enabled).toBe(true);
+    expect(trace).toHaveLength(1);
+
+    const res404 = await app.fetch(
+      new Request("https://example.test/notifications/channels/999/toggle", { method: "PATCH" }),
+      { DB: d1 },
+    );
+    expect(res404.status).toBe(404);
+  });
+});

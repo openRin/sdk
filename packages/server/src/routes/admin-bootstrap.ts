@@ -3,6 +3,7 @@ import {
   type AdminBootstrapSiteDTO,
   BUILTIN_FEATURE_MANIFESTS,
   type FeatureManifest,
+  type PublicSiteConfig,
   resolveEffectiveTimeZone,
   resolveLocalizedMetadata,
   type ThemeMetadata,
@@ -10,8 +11,11 @@ import {
 import {
   fetchSiteContextFast,
   getRolePermissions,
+  isMissingTableError,
   parseLockedModuleIds,
+  parseSiteResult,
   resolveBundledModuleStates,
+  SITE_SQL,
 } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
@@ -28,7 +32,54 @@ export function createAdminBootstrapHandler(
     c.header("Cache-Control", "private, no-store");
 
     const rawDb = c.get("rawDb");
-    const rawSite = await fetchSiteContextFast(rawDb);
+    const user = c.get("user");
+    const authService = host?.kernel.service("auth");
+    const permissions = user
+      ? [
+          ...(authService
+            ? authService.getRolePermissions(user.role)
+            : getRolePermissions(user.role)),
+        ]
+      : [];
+    const hasPanelAccess = Boolean(user && (user.role === "admin" || permissions.length > 0));
+    const canManageSite = Boolean(
+      hasPanelAccess && (user?.role === "admin" || permissions.includes("site:manage")),
+    );
+
+    let rawSite: PublicSiteConfig;
+    let appliedMigrationNames: string[] = [];
+    if (canManageSite) {
+      try {
+        const [siteRes, migRes] = await rawDb.batch([
+          rawDb.prepare(SITE_SQL),
+          rawDb.prepare("SELECT name FROM d1_migrations ORDER BY id ASC"),
+        ]);
+        rawSite = parseSiteResult(
+          (siteRes?.results ?? []) as Array<{ key: string; value_json: string }>,
+        );
+        appliedMigrationNames = ((migRes?.results ?? []) as Array<{ name: string }>).map(
+          (r) => r.name,
+        );
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        rawSite = await fetchSiteContextFast(rawDb);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/d1_migrations/i.test(msg)) {
+          try {
+            const migRes = await rawDb
+              .prepare("SELECT name FROM d1_migrations ORDER BY id ASC")
+              .all<{ name: string }>();
+            appliedMigrationNames = (migRes.results ?? []).map((r) => r.name);
+          } catch (migErr) {
+            if (!isMissingTableError(migErr)) throw migErr;
+            appliedMigrationNames = [];
+          }
+        }
+      }
+    } else {
+      rawSite = await fetchSiteContextFast(rawDb);
+    }
+
     const lockedIds = parseLockedModuleIds(
       c.env.RIN_FORCE_PLUGINS,
       moduleManifests,
@@ -50,16 +101,6 @@ export function createAdminBootstrapHandler(
       timezone: resolveEffectiveTimeZone(rawSite.i18n.timezone, rawSite.i18n.defaultLocale),
     };
 
-    const user = c.get("user");
-    const authService = host?.kernel.service("auth");
-    const permissions = user
-      ? [
-          ...(authService
-            ? authService.getRolePermissions(user.role)
-            : getRolePermissions(user.role)),
-        ]
-      : [];
-
     const payload: AdminBootstrapResponse = {
       initialized: rawSite.initialized,
       user: user ?? null,
@@ -67,7 +108,6 @@ export function createAdminBootstrapHandler(
       site,
     };
 
-    const hasPanelAccess = Boolean(user && (user.role === "admin" || permissions.length > 0));
     if (hasPanelAccess) {
       payload.resourceManifests = host ? host.resources.getManifest() : [];
 
@@ -78,14 +118,18 @@ export function createAdminBootstrapHandler(
       }
       payload.moduleLabels = moduleLabels;
 
-      const canManageSite = user?.role === "admin" || permissions.includes("site:manage");
       if (canManageSite) {
-        const { getMigrationStatus } = await import("@openrin/db/migrations");
-        const enabledMigrations = host ? await host.getEnabledMigrations(c.env, rawDb) : [];
-        const status = await getMigrationStatus(rawDb, enabledMigrations);
+        const { BUNDLED_MIGRATIONS } = await import("@openrin/db/migrations");
+        const enabledMigrations = host
+          ? await host.getEnabledMigrationsForStatesAsync(site.modules)
+          : [];
+        const appliedSet = new Set(appliedMigrationNames);
+        const pendingNames = [...BUNDLED_MIGRATIONS, ...enabledMigrations]
+          .filter((m) => !appliedSet.has(m.name))
+          .map((m) => m.name);
         payload.pendingMigrations = {
-          names: status.pending,
-          count: status.pending.length,
+          names: pendingNames,
+          count: pendingNames.length,
         };
       }
     }

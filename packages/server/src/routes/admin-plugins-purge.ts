@@ -12,6 +12,7 @@ import {
   listOrphanedPluginIds,
   purgePluginStorage,
 } from "@openrin/db";
+import { invalidateTableOwnershipCache } from "@openrin/edge-core/drivers";
 import type { RinEnv } from "../env.ts";
 import { invalidateServerPluginSnapshot, type ServerPluginHost } from "../host/plugin-host.ts";
 import { AppError } from "../infra/errors.ts";
@@ -93,6 +94,8 @@ export async function purgePluginDataById(
   }
 
   const purged = await purgePluginStorage(rawDb, id);
+  invalidateTableOwnershipCache(env.DB, id);
+  invalidateTableOwnershipCache(rawDb, id);
   const configsMap = await readPluginConfigsMap(rawDb);
   const hadConfig = Boolean(configsMap[id]);
   if (hadConfig) {
@@ -131,6 +134,7 @@ export async function collectOrphanPluginData(params: {
   registeredTableRows?: Array<{ plugin_id: string; table_name: string }>;
   sqliteTables?: string[];
   pluginKvPluginIds?: string[];
+  pluginKvCounts?: ReadonlyMap<string, number>;
   appliedMigrationNames: string[];
 }): Promise<PluginOrphanDataDTO[]> {
   const {
@@ -140,6 +144,7 @@ export async function collectOrphanPluginData(params: {
     registeredTableRows,
     sqliteTables,
     pluginKvPluginIds,
+    pluginKvCounts,
     appliedMigrationNames,
   } = params;
   const orphanIds = await listOrphanedPluginIds(
@@ -154,13 +159,33 @@ export async function collectOrphanPluginData(params: {
         }
       : undefined,
   );
+  if (orphanIds.length === 0) return [];
+
   const orphanTablesById =
-    orphanIds.length > 0 && registeredTableRows && sqliteTables
+    registeredTableRows && sqliteTables
       ? await listAllOwnedPluginTables(rawDb, orphanIds, {
           registeredRows: registeredTableRows,
           sqliteTables,
         })
       : null;
+
+  if (orphanTablesById && pluginKvCounts) {
+    const migrationCounts = new Map<string, number>();
+    for (const name of appliedMigrationNames) {
+      if (!name.startsWith("plugin:")) continue;
+      const pid = name.split(":")[1];
+      if (!pid) continue;
+      migrationCounts.set(pid, (migrationCounts.get(pid) ?? 0) + 1);
+    }
+    return orphanIds.map((id) => ({
+      pluginId: id,
+      tables: orphanTablesById.get(id) ?? [],
+      kvCount: pluginKvCounts.get(id) ?? 0,
+      hasConfig: Boolean(configsMap[id]),
+      migrationCount: migrationCounts.get(id) ?? 0,
+    }));
+  }
+
   return Promise.all(
     orphanIds.map(async (id) => {
       const inspected = await inspectPluginData(

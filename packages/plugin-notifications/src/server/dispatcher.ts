@@ -1,5 +1,5 @@
 import type { RinD1Database } from "@openrin/contracts";
-import { isMissingTableError, readSetting, SETTING_KEYS } from "@openrin/core";
+import { isMissingTableError, SETTING_KEYS } from "@openrin/core";
 import type {
   NotificationEventDefinition,
   NotificationProviderDefinition,
@@ -18,7 +18,7 @@ import {
   dispatchRecipientNotification,
   isRecipientDispatch,
 } from "./recipient-dispatch.ts";
-import { readSiteMeta, type SiteNotificationMeta } from "./site-meta.ts";
+import { parseSiteMetaRows, readSiteMeta, type SiteNotificationMeta } from "./site-meta.ts";
 import { type ChannelTemplatesConfig, renderNotificationTemplate } from "./templates.ts";
 
 export { readSiteMeta, resolveEffectiveSiteOrigin, type SiteNotificationMeta };
@@ -141,20 +141,35 @@ export async function dispatchNotificationEvent(
   options?: DispatchNotificationOptions,
 ): Promise<void> {
   let rows: NotificationChannelRow[] = [];
+  let settingsRows: Array<{ key: string; value_json: string }> = [];
   try {
-    const res = await db
-      .prepare(
+    const [channelsRes, settingsRes] = await db.batch([
+      db.prepare(
         "SELECT id, name, provider_id, enabled, events_json, config_json, templates_json, last_status, last_error, last_sent_at, created_at, updated_at FROM notification_channels WHERE enabled = 1 ORDER BY id ASC",
-      )
-      .all<NotificationChannelRow>();
-    rows = res.results ?? [];
+      ),
+      db
+        .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?, ?)")
+        .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG, SETTING_KEYS.WEBHOOK_CONFIG),
+    ]);
+    rows = (channelsRes?.results ?? []) as NotificationChannelRow[];
+    settingsRows = (settingsRes?.results ?? []) as Array<{ key: string; value_json: string }>;
   } catch (err) {
     if (!isMissingTableError(err)) throw err;
+    try {
+      const settingsRes = await db
+        .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?, ?)")
+        .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG, SETTING_KEYS.WEBHOOK_CONFIG)
+        .all<{ key: string; value_json: string }>();
+      settingsRows = settingsRes.results ?? [];
+    } catch {
+      settingsRows = [];
+    }
   }
 
   const eventDef = notifier.listEvents?.().find((e) => e.id === event);
   const providers = new Map((notifier.listProviders?.() ?? []).map((p) => [p.id, p]));
   const overrideOrigin = resolvePayloadSiteOrigin(payload, options?.siteOrigin);
+  const siteMeta = parseSiteMetaRows(settingsRows, env, overrideOrigin);
 
   if (isRecipientDispatch(eventDef, payload)) {
     await dispatchRecipientNotification({
@@ -163,30 +178,18 @@ export async function dispatchNotificationEvent(
       providers,
       event,
       payload,
-      deliver: async (row, provider, deliveryOpts) => {
-        const siteMeta = await readSiteMeta(db, env, overrideOrigin);
-        return deliverToChannel(
-          db,
-          env,
-          provider,
-          row,
-          event,
-          payload,
-          siteMeta,
-          notifier,
-          deliveryOpts,
-        );
-      },
+      deliver: (row, provider, deliveryOpts) =>
+        deliverToChannel(db, env, provider, row, event, payload, siteMeta, notifier, deliveryOpts),
     });
     return;
   }
 
   const hasEnabledWebhook = rows.some((r) => r.provider_id === "webhook");
   if (!hasEnabledWebhook) {
-    const legacyWebhook = await readSetting<StoredWebhookConfig>(db, SETTING_KEYS.WEBHOOK_CONFIG, {
-      url: "",
-      secret: "",
-    });
+    const webhookRaw = settingsRows.find((r) => r.key === SETTING_KEYS.WEBHOOK_CONFIG)?.value_json;
+    const legacyWebhook = webhookRaw
+      ? safeJsonParse<StoredWebhookConfig>(webhookRaw, { url: "", secret: "" })
+      : { url: "", secret: "" };
     if (legacyWebhook.url) {
       await dispatchWebhook(legacyWebhook, event, payload);
     }
@@ -225,7 +228,6 @@ export async function dispatchNotificationEvent(
     return;
   }
 
-  const siteMeta = await readSiteMeta(db, env, overrideOrigin);
   const outcomes = await Promise.all(
     matching.map(async (row) => {
       const provider = providers.get(row.provider_id)!;
@@ -254,12 +256,17 @@ export async function dispatchSingleChannelNotification(
   payload: Record<string, unknown>,
   options?: { allowDisabled?: boolean; siteOrigin?: string },
 ): Promise<NotificationSendResult> {
-  const row = await db
-    .prepare(
-      "SELECT id, name, provider_id, enabled, events_json, config_json, templates_json, last_status, last_error, last_sent_at, created_at, updated_at FROM notification_channels WHERE id = ?",
-    )
-    .bind(channelId)
-    .first<NotificationChannelRow>();
+  const [channelRes, settingsRes] = await db.batch([
+    db
+      .prepare(
+        "SELECT id, name, provider_id, enabled, events_json, config_json, templates_json, last_status, last_error, last_sent_at, created_at, updated_at FROM notification_channels WHERE id = ?",
+      )
+      .bind(channelId),
+    db
+      .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?)")
+      .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG),
+  ]);
+  const row = (channelRes?.results?.[0] ?? null) as NotificationChannelRow | null;
   if (!row) {
     return { ok: false, error: "Channel not found" };
   }
@@ -271,7 +278,8 @@ export async function dispatchSingleChannelNotification(
     return { ok: false, error: `Unknown provider: ${row.provider_id}` };
   }
   const overrideOrigin = resolvePayloadSiteOrigin(payload, options?.siteOrigin);
-  const siteMeta = await readSiteMeta(db, env, overrideOrigin);
+  const settingsRows = (settingsRes?.results ?? []) as Array<{ key: string; value_json: string }>;
+  const siteMeta = parseSiteMetaRows(settingsRows, env, overrideOrigin);
   const result = await deliverToChannel(db, env, provider, row, event, payload, siteMeta, notifier);
   await recordChannelStatusBatch(db, [{ id: row.id, result }]);
   return result;

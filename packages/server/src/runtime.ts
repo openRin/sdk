@@ -9,7 +9,7 @@ import {
   ServerPluginHost,
 } from "./host/plugin-host.ts";
 import { Router } from "./host/router.ts";
-import { invalidateIsolateCache } from "./infra/isolate-cache.ts";
+import { getIsolateCache, invalidateIsolateCache } from "./infra/isolate-cache.ts";
 import type { BackgroundTaskPayload } from "./infra/task-queue.ts";
 
 async function readCacheEpoch(db: D1Database): Promise<number> {
@@ -54,11 +54,12 @@ export async function handleScheduled(
   if (!db) {
     return { invalidated: false };
   }
-  const epochBefore = await readCacheEpoch(db);
-
   const host =
     existingHost ?? createBackgroundHost(db, communityPlugins, staticLockedIds, aotDispatch);
   await host.reconcileForCron(resolvedEnv, db);
+  const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
+  const epochBefore = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
+
   await host.runCronAll({
     db: db as unknown as RinD1Database,
     env: resolvedEnv as unknown as Record<string, unknown>,
@@ -89,10 +90,11 @@ export async function handleQueue(
   if (!db) {
     return { invalidated: false };
   }
-  const prevEpoch = await readCacheEpoch(db);
   const host =
     existingHost ?? createBackgroundHost(db, communityPlugins, staticLockedIds, aotDispatch);
   await host.reconcileForQueue(resolvedEnv, db);
+  const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
+  const prevEpoch = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
 
   for (const message of batch.messages) {
     try {

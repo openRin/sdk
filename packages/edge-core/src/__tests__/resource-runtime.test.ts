@@ -288,4 +288,36 @@ describe("ResourceRuntimeService (admin.registerResource)", () => {
       await expect(assertOwnedD1Table(d1, "evil", protectedName)).rejects.toThrow(/protected/);
     }
   });
+
+  it("uses composite PK seek in isTableOwnedBy with bounded cache invalidation", async () => {
+    const { db } = createTestEdgeD1();
+    const seen: string[] = [];
+    const origFirst = db.prepare.bind(db);
+    const wrapped = {
+      ...db,
+      prepare: (sql: string) => {
+        seen.push(sql);
+        return origFirst(sql);
+      },
+    };
+    const d1 = new EdgeD1Driver(wrapped);
+    await d1.registerTable("notes", "notes_items");
+    seen.length = 0;
+
+    // Warm cache from registerTable -> 0 DB queries
+    expect(await d1.isTableOwnedBy("notes", "notes_items")).toBe(true);
+    expect(seen).toHaveLength(0);
+
+    // After invalidation -> queries exact composite PK (plugin_id, table_name)
+    d1.invalidateTableOwnershipCache("notes", "notes_items");
+    expect(await d1.isTableOwnedBy("notes", "notes_items")).toBe(true);
+    expect(seen).toEqual([
+      "SELECT 1 FROM plugin_tables WHERE plugin_id = ? AND table_name = ? LIMIT 1",
+    ]);
+
+    // Subsequent call hits cache again
+    seen.length = 0;
+    expect(await d1.isTableOwnedBy("notes", "notes_items")).toBe(true);
+    expect(seen).toHaveLength(0);
+  });
 });

@@ -1,7 +1,7 @@
 import { type MiddlewareHandler, Router } from "@openrin/contracts/router";
 import type { Disposer } from "@openrin/plugin-kernel";
 import { serializePluginConfigSchema, validatePluginConfig } from "@openrin/plugin-kernel/schema";
-import type { EdgeD1Driver } from "../drivers/d1-driver.ts";
+import { type EdgeD1Driver, invalidateTableOwnershipCache } from "../drivers/d1-driver.ts";
 import {
   deleteD1ResourceRow,
   insertD1ResourceRow,
@@ -78,6 +78,9 @@ export class ResourceRuntimeService {
       if (this.resources.get(k) === entry) {
         this.resources.delete(k);
         this.cachedManifest = null;
+        if (spec.source.kind === "d1-table") {
+          invalidateTableOwnershipCache();
+        }
       }
     };
   }

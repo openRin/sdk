@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { SETTING_KEYS } from "@openrin/core";
+import { isMissingTableError, SETTING_KEYS } from "@openrin/core";
 import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
@@ -144,17 +144,22 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
       const uploaded = await putStorageObject(c.env, s3Cfg, key, bytes, contentType);
       url = uploaded.url;
     } else {
-      await rawDb.prepare(CREATE_SITE_ASSETS_SQL).run();
-      await rawDb
-        .prepare(UPSERT_SITE_ASSET_SQL)
-        .bind(
-          key,
-          contentType,
-          Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
-          bytes.byteLength,
-          new Date().toISOString(),
-        )
-        .run();
+      const nowIso = new Date().toISOString();
+      const dataBase64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+        "base64",
+      );
+      const runUpsert = () =>
+        rawDb
+          .prepare(UPSERT_SITE_ASSET_SQL)
+          .bind(key, contentType, dataBase64, bytes.byteLength, nowIso)
+          .run();
+      try {
+        await runUpsert();
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        await rawDb.prepare(CREATE_SITE_ASSETS_SQL).run();
+        await runUpsert();
+      }
       url = `/blob/${key}`;
     }
 

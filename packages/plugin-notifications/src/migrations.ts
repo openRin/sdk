@@ -21,6 +21,10 @@ export const NOTIFICATIONS_MIGRATIONS: readonly PluginMigration[] = [
 CREATE INDEX IF NOT EXISTS notification_channels_provider_idx ON notification_channels (provider_id);
 CREATE INDEX IF NOT EXISTS notification_channels_enabled_idx ON notification_channels (enabled);`,
   },
+  {
+    name: "0002_drop_provider_idx.sql",
+    sql: `DROP INDEX IF EXISTS notification_channels_provider_idx;`,
+  },
 ];
 
 export default NOTIFICATIONS_MIGRATIONS;

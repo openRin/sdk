@@ -18,6 +18,28 @@ export function escapeLikePrefix(prefix: string): string {
   return prefix.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+/**
+ * Computes the exclusive UTF-8 / Unicode scalar upper bound for a prefix range scan
+ * (`key >= prefix AND key < upper`). Returns `null` when the prefix is empty or
+ * consists solely of U+10FFFF code points.
+ */
+export function computePrefixUpperBound(prefix: string): string | null {
+  if (!prefix) return null;
+  const codePoints = Array.from(prefix, (ch) => ch.codePointAt(0)!);
+  for (let i = codePoints.length - 1; i >= 0; i--) {
+    const cp = codePoints[i]!;
+    if (cp >= 0x10ffff) {
+      continue;
+    }
+    const nextCp = cp === 0xd7ff ? 0xe000 : cp + 1;
+    return `${codePoints
+      .slice(0, i)
+      .map((c) => String.fromCodePoint(c))
+      .join("")}${String.fromCodePoint(nextCp)}`;
+  }
+  return null;
+}
+
 export function normalizePluginTablePrefix(pluginId: string): string {
   return `plugin_${pluginId.replaceAll("-", "_")}_`;
 }
@@ -66,19 +88,31 @@ export function createPluginKvStore(db: D1Database, pluginId: string): PluginKvS
     async list(
       prefix?: string,
     ): Promise<Array<{ key: string; value: unknown; updatedAt: string }>> {
-      const res = prefix
-        ? await db
-            .prepare(
-              "SELECT key, value_json, updated_at FROM plugin_kv WHERE plugin_id = ? AND key LIKE ? ESCAPE '\\' ORDER BY key ASC",
-            )
-            .bind(pluginId, `${escapeLikePrefix(prefix)}%`)
-            .all<{ key: string; value_json: string; updated_at: string }>()
-        : await db
-            .prepare(
-              "SELECT key, value_json, updated_at FROM plugin_kv WHERE plugin_id = ? ORDER BY key ASC",
-            )
-            .bind(pluginId)
-            .all<{ key: string; value_json: string; updated_at: string }>();
+      let res: D1Result<{ key: string; value_json: string; updated_at: string }>;
+      if (prefix) {
+        const upper = computePrefixUpperBound(prefix);
+        res =
+          upper !== null
+            ? await db
+                .prepare(
+                  "SELECT key, value_json, updated_at FROM plugin_kv WHERE plugin_id = ? AND key >= ? AND key < ? ORDER BY key ASC",
+                )
+                .bind(pluginId, prefix, upper)
+                .all<{ key: string; value_json: string; updated_at: string }>()
+            : await db
+                .prepare(
+                  "SELECT key, value_json, updated_at FROM plugin_kv WHERE plugin_id = ? AND key >= ? ORDER BY key ASC",
+                )
+                .bind(pluginId, prefix)
+                .all<{ key: string; value_json: string; updated_at: string }>();
+      } else {
+        res = await db
+          .prepare(
+            "SELECT key, value_json, updated_at FROM plugin_kv WHERE plugin_id = ? ORDER BY key ASC",
+          )
+          .bind(pluginId)
+          .all<{ key: string; value_json: string; updated_at: string }>();
+      }
 
       return (res.results ?? []).map((row) => {
         let value: unknown = null;

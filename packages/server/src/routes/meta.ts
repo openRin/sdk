@@ -10,7 +10,7 @@ import {
   FAVICON_CACHE_CONTROL,
   invalidateMetaSettingCaches,
   readCachedFaviconAndOptionalS3,
-  readCachedMediaCacheControl,
+  readCachedMediaAndOptionalS3,
   readCachedSiteFavicon,
   readCachedSiteFaviconBundle,
   serveBlobKey,
@@ -129,7 +129,8 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
     method: "GET" | "HEAD",
     ifNoneMatch: string | null,
   ): Promise<Response> {
-    const mediaCacheControl = await readCachedMediaCacheControl(c.env.DB);
+    const needS3 = !resolveR2Bucket(c.env);
+    const { mediaCacheControl, s3 } = await readCachedMediaAndOptionalS3(c.env.DB, needS3);
     const cacheOverride =
       mediaCacheControl !== DEFAULT_MEDIA_CACHE_CONTROL ? mediaCacheControl : undefined;
 
@@ -146,7 +147,7 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
         if (Number.isFinite(w) && w >= 16 && w <= 4096) {
           for (const preset of getFallbackPresetsForWidth(w)) {
             const variantKey = buildVariantStorageKey(key, preset);
-            const variantRes = await serveBlobKey(variantKey, "GET", c.env, mediaCacheControl);
+            const variantRes = await serveBlobKey(variantKey, "GET", c.env, mediaCacheControl, s3);
             if (variantRes) {
               const headers = new Headers(variantRes.headers);
               headers.set("X-Rin-Image-Transform", `pregenerated-${preset}`);
@@ -161,7 +162,7 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
       }
     }
 
-    const res = await serveBlobKey(key, method, c.env, cacheOverride, undefined, ifNoneMatch);
+    const res = await serveBlobKey(key, method, c.env, cacheOverride, s3, ifNoneMatch);
     if (!res) {
       return c.text("Not Found", 404);
     }
