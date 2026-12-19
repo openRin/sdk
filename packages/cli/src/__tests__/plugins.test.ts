@@ -654,7 +654,7 @@ describe("RIN_PLUGINS parser and sync", () => {
       await writeStubPlugin("stats");
       await writeStubPlugin("entries");
 
-      // Non-prose app -> enhancer-core
+      // Non-prose app -> enhancer-core, no prose-preview entry
       await syncPlugins({
         rawEnv: "",
         workspaceRoot: ws,
@@ -663,6 +663,7 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
         'import "@openrin/web-host/client/enhancer-core";\n',
       );
+      expect(existsSync(resolve(ws, ".rin/generated/prose-preview.ts"))).toBe(false);
 
       // Explicit proseEnhancer: true overrides auto-detection
       await syncPlugins({
@@ -672,6 +673,9 @@ describe("RIN_PLUGINS parser and sync", () => {
       });
       expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
         'import "@openrin/web-host/client/enhancer";\n',
+      );
+      expect(readFileSync(resolve(ws, ".rin/generated/prose-preview.ts"), "utf8")).toBe(
+        'export { enhanceProseContainer } from "@openrin/web-host/client/prose-preview";\n',
       );
 
       // Bundled "entries" plugin auto-enables full prose enhancer
@@ -683,8 +687,11 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
         'import "@openrin/web-host/client/enhancer";\n',
       );
+      expect(readFileSync(resolve(ws, ".rin/generated/prose-preview.ts"), "utf8")).toBe(
+        'export { enhanceProseContainer } from "@openrin/web-host/client/prose-preview";\n',
+      );
 
-      // Explicit proseEnhancer: false forces enhancer-core even with entries
+      // Explicit proseEnhancer: false forces enhancer-core and removes prose-preview entry
       await syncPlugins({
         rawEnv: "",
         workspaceRoot: ws,
@@ -693,6 +700,7 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(readFileSync(resolve(ws, ".rin/generated/enhancer.ts"), "utf8")).toBe(
         'import "@openrin/web-host/client/enhancer-core";\n',
       );
+      expect(existsSync(resolve(ws, ".rin/generated/prose-preview.ts"))).toBe(false);
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

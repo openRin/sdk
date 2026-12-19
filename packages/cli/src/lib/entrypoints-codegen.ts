@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import type { RinAppConfig } from "../config.ts";
 
@@ -101,7 +102,8 @@ ${hooksSpread}});
     ? "@openrin/web-host/client/enhancer"
     : "@openrin/web-host/client/enhancer-core";
 
-  await Promise.all([
+  const prosePreviewPath = resolve(generatedDir, "prose-preview.ts");
+  const writes: Promise<unknown>[] = [
     Bun.write(resolve(generatedDir, "admin-index.html"), adminIndexHtml),
     Bun.write(resolve(generatedDir, "admin-entry.ts"), adminEntryTs),
     Bun.write(resolve(generatedDir, "islands-boot.ts"), islandsBootTs),
@@ -111,5 +113,16 @@ ${hooksSpread}});
       '@import "@openrin/web-host/styles/main.less";\n',
     ),
     Bun.write(resolve(generatedDir, "enhancer.ts"), `import ${JSON.stringify(enhancerImport)};\n`),
-  ]);
+  ];
+  if (enableProse) {
+    writes.push(
+      Bun.write(
+        prosePreviewPath,
+        'export { enhanceProseContainer } from "@openrin/web-host/client/prose-preview";\n',
+      ),
+    );
+  } else {
+    rmSync(prosePreviewPath, { force: true });
+  }
+  await Promise.all(writes);
 }

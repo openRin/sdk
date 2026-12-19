@@ -115,6 +115,14 @@ export function formatClientHeaders(hasAdmin: boolean): string {
   return hasAdmin ? `${STATIC_ASSET_HEADERS}\n${ADMIN_ASSET_HEADERS}` : STATIC_ASSET_HEADERS;
 }
 
+export function injectAdminProsePreviewMeta(html: string, moduleUrl: string): string {
+  if (!moduleUrl || html.includes('name="rin-prose-preview"')) return html;
+  return html.replace(
+    /<\/head>/i,
+    `    <meta name="rin-prose-preview" content="${moduleUrl}" />\n  </head>`,
+  );
+}
+
 export async function buildWeb(root: string): Promise<void> {
   const rinDir = resolve(root, ".rin");
   const clientDistDir = resolve(rinDir, "dist/web/client");
@@ -126,6 +134,10 @@ export async function buildWeb(root: string): Promise<void> {
     enhancer: resolve(rinDir, "generated/enhancer.ts"),
     islandsBoot: resolve(rinDir, "generated/islands-boot.ts"),
   };
+  const prosePreviewEntryPath = resolve(rinDir, "generated/prose-preview.ts");
+  if (existsSync(prosePreviewEntryPath)) {
+    inputs.prosePreview = prosePreviewEntryPath;
+  }
 
   try {
     const pluginAssets = JSON.parse(
@@ -179,6 +191,8 @@ export async function buildWeb(root: string): Promise<void> {
   const manifestPath = resolve(clientDistDir, ".vite/manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Manifest;
   const prodManifest = createAssetManifest(manifest, rinDir);
+  const prosePreviewChunk = manifest["generated/prose-preview.ts"];
+  const prosePreviewUrl = prosePreviewChunk ? `/${prosePreviewChunk.file}` : "";
 
   const hasAdminDist = existsSync(adminDistDir);
   if (hasAdminDist) {
@@ -186,6 +200,17 @@ export async function buildWeb(root: string): Promise<void> {
     rmSync(embeddedAdminDir, { recursive: true, force: true });
     mkdirSync(embeddedAdminDir, { recursive: true });
     cpSync(adminDistDir, embeddedAdminDir, { recursive: true });
+    if (prosePreviewUrl) {
+      const embeddedAdminHtmlPath = resolve(embeddedAdminDir, "index.html");
+      if (existsSync(embeddedAdminHtmlPath)) {
+        const rawHtml = readFileSync(embeddedAdminHtmlPath, "utf8");
+        writeFileSync(
+          embeddedAdminHtmlPath,
+          injectAdminProsePreviewMeta(rawHtml, prosePreviewUrl),
+          "utf8",
+        );
+      }
+    }
   }
   writeFileSync(resolve(clientDistDir, "_headers"), formatClientHeaders(hasAdminDist), "utf8");
 

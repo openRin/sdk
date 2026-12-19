@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { build, type Plugin } from "vite";
 import { rinCssImportGuardPlugin } from "../lib/css-guard.ts";
-import { stripLegacyKatexFonts, withProductionNodeEnv } from "../lib/vite-prod.ts";
+import { withProductionNodeEnv } from "../lib/vite-prod.ts";
 
 function cfasyncOptOut(): Plugin {
   return {
@@ -33,15 +33,7 @@ export async function buildAdmin(root: string): Promise<void> {
       oxc: {
         jsx: { development: false },
       },
-      resolve: {
-        dedupe: ["katex"],
-      },
-      plugins: [
-        rinCssImportGuardPlugin(),
-        stripLegacyKatexFonts(),
-        vue({ isProduction: true }),
-        cfasyncOptOut(),
-      ],
+      plugins: [rinCssImportGuardPlugin(), vue({ isProduction: true }), cfasyncOptOut()],
       css: {
         preprocessorMaxWorkers: 0,
         preprocessorOptions: {
@@ -51,7 +43,6 @@ export async function buildAdmin(root: string): Promise<void> {
       build: {
         outDir,
         emptyOutDir: true,
-        chunkSizeWarningLimit: 1600,
         rollupOptions: {
           input: inputHtml,
         },

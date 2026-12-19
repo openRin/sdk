@@ -12,7 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildAdmin } from "../commands/build-admin.ts";
-import { buildWeb, formatClientHeaders } from "../commands/build-web.ts";
+import {
+  buildWeb,
+  formatClientHeaders,
+  injectAdminProsePreviewMeta,
+} from "../commands/build-web.ts";
 import { stripLegacyKatexFonts, stripLegacyKatexFontUrls } from "../lib/vite-prod.ts";
 
 function collectFiles(dir: string): string[] {
@@ -252,5 +256,16 @@ export default {
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }
+  });
+
+  test("injectAdminProsePreviewMeta injects meta once and leaves html unchanged when empty", () => {
+    const html = "<!doctype html><html><head><title>Rin Admin</title></head><body></body></html>";
+    expect(injectAdminProsePreviewMeta(html, "")).toBe(html);
+    const injected = injectAdminProsePreviewMeta(html, "/assets/prose-preview-abc.js");
+    expect(injected).toContain(
+      '<meta name="rin-prose-preview" content="/assets/prose-preview-abc.js" />',
+    );
+    expect(injected.indexOf("rin-prose-preview")).toBeLessThan(injected.indexOf("</head>"));
+    expect(injectAdminProsePreviewMeta(injected, "/assets/prose-preview-other.js")).toBe(injected);
   });
 });
