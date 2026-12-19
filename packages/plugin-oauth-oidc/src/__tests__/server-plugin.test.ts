@@ -346,4 +346,96 @@ describe("oauthOidcServerPlugin & settings section", () => {
     }) as { providers: unknown[] };
     expect(readAfterEmpty.providers).toEqual([]);
   });
+
+  test("write with prevByKey preserves oauth.oidc.providers and legacy oauth.github secrets with 0 D1 reads", async () => {
+    const db = createMemoryD1();
+    const oidcPayload = JSON.stringify({
+      providers: [
+        {
+          id: "acme",
+          name: "Acme SSO",
+          preset: "oidc",
+          enabled: true,
+          clientId: "acme-id",
+          clientSecret: "acme-secret-keep",
+          issuerUrl: "https://idp.example.com",
+          authorizationUrl: "",
+          tokenUrl: "",
+          userinfoUrl: "",
+          scopes: "openid profile email",
+          usePkce: true,
+          tokenAuthMethod: "client_secret_post",
+          claimMapping: {},
+          allowSignUp: false,
+          defaultRole: "member",
+          icon: "shield",
+          order: 10,
+        },
+      ],
+    });
+    const oidcUpdates: Array<{ key: string; value: unknown; isPublic: boolean }> = [];
+    await oauthOidcSettingsSection.write({
+      input: {
+        providers: [
+          {
+            id: "acme",
+            name: "Acme Updated",
+            preset: "oidc",
+            enabled: true,
+            clientId: "acme-id",
+            clientSecret: "",
+            issuerUrl: "https://idp.example.com",
+          },
+        ],
+      },
+      env: { DB: db },
+      reqUrl: "https://blog.example.com/api/v1/admin/settings",
+      updates: oidcUpdates,
+      preserveSecrets: [],
+      prevByKey: new Map([[OAUTH_OIDC_SETTING_KEY, oidcPayload]]),
+    });
+    expect(db.reads).toBe(0);
+    expect(oidcUpdates).toHaveLength(1);
+    expect((oidcUpdates[0]!.value as StoredGenericOAuthConfig).providers[0]?.clientSecret).toBe(
+      "acme-secret-keep",
+    );
+
+    const legacyUpdates: Array<{ key: string; value: unknown; isPublic: boolean }> = [];
+    await oauthOidcSettingsSection.write({
+      input: {
+        providers: [
+          {
+            id: "github",
+            name: "GitHub",
+            preset: "github",
+            enabled: true,
+            clientId: "legacy-id",
+            clientSecret: "",
+            authorizationUrl: "https://github.com/login/oauth/authorize",
+            tokenUrl: "https://github.com/login/oauth/access_token",
+            userinfoUrl: "https://api.github.com/user",
+          },
+        ],
+      },
+      env: { DB: db },
+      reqUrl: "https://blog.example.com/api/v1/admin/settings",
+      updates: legacyUpdates,
+      preserveSecrets: [],
+      prevByKey: new Map([
+        [
+          "oauth.github",
+          JSON.stringify({
+            enabled: true,
+            clientId: "legacy-id",
+            clientSecret: "legacy-secret-keep",
+          }),
+        ],
+      ]),
+    });
+    expect(db.reads).toBe(0);
+    expect(legacyUpdates).toHaveLength(1);
+    expect((legacyUpdates[0]!.value as StoredGenericOAuthConfig).providers[0]?.clientSecret).toBe(
+      "legacy-secret-keep",
+    );
+  });
 });

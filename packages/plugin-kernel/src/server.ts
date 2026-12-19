@@ -62,7 +62,8 @@ export interface AdminSettingsSection {
     reqUrl: string;
     updates: Array<{ key: string; value: unknown; isPublic: boolean }>;
     preserveSecrets: PreserveSecretEntry[];
-  }): void;
+    prevByKey?: ReadonlyMap<string, string>;
+  }): void | Promise<void>;
   afterWrite?(ctx: { env: Record<string, unknown>; db: unknown }): void | Promise<void>;
 }
 

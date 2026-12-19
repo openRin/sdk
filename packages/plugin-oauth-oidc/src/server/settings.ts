@@ -58,19 +58,22 @@ export const oauthOidcSettingsSection: AdminSettingsSection = {
       providers: stored.providers.map(toAdminProvider),
     };
   },
-  async write({ input, env, updates }) {
+  async write({ input, env, updates, prevByKey }) {
     if (!Object.hasOwn(input, "providers")) {
       return;
     }
 
-    const db = resolveD1(env);
-    const existing = db
-      ? await loadOAuthOidcConfigWithLegacyFallback(db)
-      : DEFAULT_OAUTH_OIDC_CONFIG;
+    const existing = prevByKey
+      ? parseStoredFromMap(prevByKey)
+      : (() => {
+          const db = resolveD1(env);
+          return db ? loadOAuthOidcConfigWithLegacyFallback(db) : DEFAULT_OAUTH_OIDC_CONFIG;
+        })();
+    const resolvedExisting = await existing;
 
     let nextProviders: StoredGenericOAuthConfig["providers"];
     try {
-      nextProviders = normalizeAndMergeProvidersInput(input.providers, existing.providers);
+      nextProviders = normalizeAndMergeProvidersInput(input.providers, resolvedExisting.providers);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid OAuth2 / OIDC configuration";
       throw AppError.raw("VALIDATION_ERROR", 400, message);
