@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderMarkdownBrowser, renderMarkdownEdgeSync } from "../browser.ts";
+import { renderMarkdownEdgeSync, renderMarkdownWithHooks } from "../browser.ts";
 import { renderMarkdownEdgeFallback, renderMarkdownRaw } from "../edge.ts";
 import { sanitizeRenderedHtmlRewriter } from "../sanitize/sanitize-rewriter.ts";
 import { RENDER_VERSION } from "../types.ts";
@@ -9,7 +9,7 @@ describe("GFM footnotes", () => {
     const md = ["Edge rendering is fast[^1].", "", "[^1]: Footnote explanation text."].join("\n");
 
     const edge = await renderMarkdownEdgeFallback(md);
-    const browser = await renderMarkdownBrowser(md);
+    const browser = await renderMarkdownWithHooks(md);
     const sync = renderMarkdownEdgeSync(md);
     const raw = renderMarkdownRaw(md);
 
@@ -53,7 +53,7 @@ describe("GFM footnotes", () => {
     );
     expect(edge.renderedHtml).toContain("<p>Second paragraph in footnote.");
 
-    const browser = await renderMarkdownBrowser(md, {
+    const browser = await renderMarkdownWithHooks(md, {
       renderMath: (expr) => `<math><mi>${expr}</mi></math>`,
     });
     expect(browser.renderedHtml).toContain("<math><mi>E = mc^2</mi></math>");

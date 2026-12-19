@@ -727,7 +727,7 @@ import { ResourceRuntimeService } from "@openrin/edge-core/resources";
 import { createTranslator } from "@openrin/i18n";
 import { buildLocalizedPath } from "@openrin/i18n/routing";
 import { renderMarkdownEdgeFallback } from "@openrin/markdown";
-import { renderMarkdownBrowser } from "@openrin/markdown/browser";
+import { renderMarkdownWithHooks } from "@openrin/markdown/browser";
 import { defineTheme } from "@openrin/theme-sdk";
 import { RinButton, type RinDropdownMenuItem } from "@openrin/ui";
 import { Column, Text } from "@openrin/ui/ssr";
@@ -814,7 +814,7 @@ void _uiRefs;
 
 const mdEdge = await renderMarkdownEdgeFallback("# Hello\\n\\n\`\`\`ts\\nconst a = 1;\\n\`\`\`");
 if (!mdEdge.renderedHtml.includes("rin-code")) throw new Error("Markdown edge failed");
-const mdBrowser = await renderMarkdownBrowser("# Hello");
+const mdBrowser = await renderMarkdownWithHooks("# Hello");
 if (!mdBrowser.renderedHtml.includes("Hello")) throw new Error("Markdown browser failed");
 
 console.log("Verified @openrin/* packed SDKs (types + runtime)");

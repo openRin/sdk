@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  renderMarkdownBrowser,
   renderMarkdownEdgeSync,
+  renderMarkdownWithHooks,
   sanitizeRenderedHtml as sanitizeRenderedHtmlBrowser,
 } from "../browser.ts";
 import {
@@ -174,14 +174,14 @@ describe("@openrin/markdown", () => {
       "```",
     ].join("\n");
 
-    const result = await renderMarkdownBrowser(md, {
+    const result = await renderMarkdownWithHooks(md, {
       renderMath: (expr, display) => `<span class="katex" data-display="${display}">${expr}</span>`,
       highlightCode: (code, lang) =>
         `<pre class="shiki" data-language="${lang}" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8"><code>${code}</code></pre>`,
       renderMermaid: () => '<svg viewBox="0 0 10 10"><rect width="10" height="10" /></svg>',
     });
 
-    expect(result.renderMode).toBe("browser-full");
+    expect(result.renderMode).toBe("edge-fallback");
     expect(result.features.hasMermaid).toBe(true);
     expect(result.features.hasMath).toBe(true);
     expect(result.features.hasCode).toBe(true);
@@ -491,7 +491,7 @@ describe("@openrin/markdown", () => {
     expect(edgeAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
     expect(edgeAllowed.plainText).toBe("Hello Body text");
 
-    const browserAllowed = await renderMarkdownBrowser(md, { allowStyleBlocks: true });
+    const browserAllowed = await renderMarkdownWithHooks(md, { allowStyleBlocks: true });
     expect(browserAllowed.renderedHtml).toContain("<style>.hero { color: crimson; }</style>");
     expect(browserAllowed.plainText).toBe("Hello Body text");
 
@@ -514,7 +514,7 @@ describe("@openrin/markdown", () => {
     ].join("");
 
     const edgeCompiled = await renderMarkdownEdgeFallback(richUiMockup);
-    const browserCompiled = await renderMarkdownBrowser(richUiMockup);
+    const browserCompiled = await renderMarkdownWithHooks(richUiMockup);
     const syncCompiled = renderMarkdownEdgeSync(richUiMockup);
 
     expect(edgeCompiled.renderVersion).toBe(5);
@@ -611,7 +611,7 @@ describe("@openrin/markdown", () => {
     ].join("\n");
 
     const edgeOut = (await renderMarkdownEdgeFallback(md)).renderedHtml;
-    const browserOut = (await renderMarkdownBrowser(md)).renderedHtml;
+    const browserOut = (await renderMarkdownWithHooks(md)).renderedHtml;
     const syncOut = renderMarkdownEdgeSync(md).renderedHtml;
 
     for (const html of [edgeOut, browserOut, syncOut]) {
@@ -646,7 +646,7 @@ describe("@openrin/markdown", () => {
 
     const edge = await renderMarkdownEdgeFallback(cjkMath);
     const sync = renderMarkdownEdgeSync(cjkMath);
-    const browser = await renderMarkdownBrowser(cjkMath, {
+    const browser = await renderMarkdownWithHooks(cjkMath, {
       renderMath: (expr) => `<span class="katex">${expr}</span>`,
     });
 
