@@ -1,4 +1,10 @@
-import { apiRequest, cachedGet, mutateJson, patchCache, peekCache } from "@openrin/admin-runtime";
+import {
+  apiRequest,
+  cachedGet,
+  mutateJson,
+  patchCacheByPrefix,
+  peekCache,
+} from "@openrin/admin-runtime";
 import type {
   AuthMethodsResponse,
   BatchTokensInput,
@@ -44,26 +50,27 @@ export const authPluginApi = {
   fetchAuthIdentities,
   unlinkAuthIdentity,
 
-  peekUsers(): UsersListResponse | undefined {
-    return peekCache<UsersListResponse>("/api/v1/users");
+  peekUsers(limit = 20, offset = 0): UsersListResponse | undefined {
+    return peekCache<UsersListResponse>(`/api/v1/users?limit=${limit}&offset=${offset}`);
   },
 
-  listUsers(force = false): Promise<UsersListResponse> {
-    return cachedGet("/api/v1/users", force);
+  listUsers(limit = 20, offset = 0, force = false): Promise<UsersListResponse> {
+    return cachedGet(`/api/v1/users?limit=${limit}&offset=${offset}`, force);
   },
 
   async createUser(input: CreateUserInput): Promise<{ user: UserDTO }> {
     const res = await mutateJson<{ user: UserDTO }>("POST", "/api/v1/users", input);
-    patchCache<UsersListResponse>("/api/v1/users", (prev) => ({
+    patchCacheByPrefix<UsersListResponse>("/api/v1/users", (prev) => ({
       ...prev,
       items: [res.user, ...prev.items],
+      total: (prev.total ?? prev.items.length) + 1,
     }));
     return res;
   },
 
   async updateUser(id: number, input: UpdateUserInput): Promise<{ user: UserDTO }> {
     const res = await mutateJson<{ user: UserDTO }>("PATCH", `/api/v1/users/${id}`, input);
-    patchCache<UsersListResponse>("/api/v1/users", (prev) => ({
+    patchCacheByPrefix<UsersListResponse>("/api/v1/users", (prev) => ({
       ...prev,
       items: prev.items.map((u) => (u.id === id ? res.user : u)),
     }));
@@ -72,33 +79,38 @@ export const authPluginApi = {
 
   async deleteUser(id: number): Promise<{ ok: boolean }> {
     const res = await mutateJson<{ ok: boolean }>("DELETE", `/api/v1/users/${id}`);
-    patchCache<UsersListResponse>("/api/v1/users", (prev) => ({
+    patchCacheByPrefix<UsersListResponse>("/api/v1/users", (prev) => ({
       ...prev,
       items: prev.items.filter((u) => u.id !== id),
+      total: Math.max(0, (prev.total ?? prev.items.length) - 1),
     }));
     return res;
   },
 
-  peekTokens(): { items: PatDTO[] } | undefined {
-    return peekCache<{ items: PatDTO[] }>("/api/v1/tokens");
+  peekTokens(limit = 20, offset = 0): { items: PatDTO[]; total?: number } | undefined {
+    return peekCache<{ items: PatDTO[]; total?: number }>(
+      `/api/v1/tokens?limit=${limit}&offset=${offset}`,
+    );
   },
 
-  listTokens(force = false): Promise<{ items: PatDTO[] }> {
-    return cachedGet("/api/v1/tokens", force);
+  listTokens(limit = 20, offset = 0, force = false): Promise<{ items: PatDTO[]; total?: number }> {
+    return cachedGet(`/api/v1/tokens?limit=${limit}&offset=${offset}`, force);
   },
 
   async createToken(input: CreatePatInput): Promise<CreatePatResponse> {
     const res = await mutateJson<CreatePatResponse>("POST", "/api/v1/tokens", input);
-    patchCache<{ items: PatDTO[] }>("/api/v1/tokens", (prev) => ({
+    patchCacheByPrefix<{ items: PatDTO[]; total?: number }>("/api/v1/tokens", (prev) => ({
       items: [res.pat, ...prev.items.filter((item) => item.id !== res.pat.id)],
+      total: (prev.total ?? prev.items.length) + 1,
     }));
     return res;
   },
 
   async deleteToken(id: number): Promise<{ ok: boolean }> {
     const res = await mutateJson<{ ok: boolean }>("DELETE", `/api/v1/tokens/${id}`);
-    patchCache<{ items: PatDTO[] }>("/api/v1/tokens", (prev) => ({
+    patchCacheByPrefix<{ items: PatDTO[]; total?: number }>("/api/v1/tokens", (prev) => ({
       items: prev.items.filter((t) => t.id !== id),
+      total: Math.max(0, (prev.total ?? prev.items.length) - 1),
     }));
     return res;
   },
@@ -106,8 +118,9 @@ export const authPluginApi = {
   async batchTokens(input: BatchTokensInput): Promise<BatchTokensResponse> {
     const res = await mutateJson<BatchTokensResponse>("POST", "/api/v1/tokens/batch", input);
     const removed = new Set(res.affectedIds.length > 0 ? res.affectedIds : input.ids);
-    patchCache<{ items: PatDTO[] }>("/api/v1/tokens", (prev) => ({
+    patchCacheByPrefix<{ items: PatDTO[]; total?: number }>("/api/v1/tokens", (prev) => ({
       items: prev.items.filter((t) => !removed.has(t.id)),
+      total: Math.max(0, (prev.total ?? prev.items.length) - res.affectedCount),
     }));
     return res;
   },

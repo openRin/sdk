@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toastApiError, useAdminI18n } from "@openrin/admin-runtime";
-import { AdminSectionCard, AdminSkeleton } from "@openrin/admin-ui";
+import { AdminPagination, AdminSectionCard, AdminSkeleton } from "@openrin/admin-ui";
 import {
   confirmDialog,
   RinBadge,
@@ -26,6 +26,11 @@ const loading = ref(true);
 const providers = ref<NotificationProviderDTO[]>([]);
 const events = ref<NotificationEventDTO[]>([]);
 const channels = ref<NotificationChannelDTO[]>([]);
+const CHANNELS_PAGE_SIZE = 20;
+const page = ref(1);
+const pagedChannels = computed(() =>
+  channels.value.slice((page.value - 1) * CHANNELS_PAGE_SIZE, page.value * CHANNELS_PAGE_SIZE),
+);
 
 const editorOpen = ref(false);
 const editingChannel = ref<NotificationChannelDTO | null>(null);
@@ -195,7 +200,7 @@ async function handleDelete(ch: NotificationChannelDTO) {
         </RinEmptyState>
 
         <RinColumn v-else :gap="3">
-          <div v-for="ch in channels" :key="ch.id" class="notifications-channel-card">
+          <div v-for="ch in pagedChannels" :key="ch.id" class="notifications-channel-card">
             <RinColumn :gap="3">
               <RinRow :gap="3" align="center" justify="between" wrap>
                 <RinColumn :gap="1" style="min-width: 0; flex: 1 1 16rem;">
@@ -266,6 +271,12 @@ async function handleDelete(ch: NotificationChannelDTO) {
               </div>
             </RinColumn>
           </div>
+          <AdminPagination
+            :page="page"
+            :page-size="CHANNELS_PAGE_SIZE"
+            :total="channels.length"
+            @change="page = $event"
+          />
         </RinColumn>
       </AdminSectionCard>
     </RinColumn>

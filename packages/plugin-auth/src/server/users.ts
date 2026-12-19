@@ -46,8 +46,26 @@ export function createUserRoutes(providedAuthService?: AuthService) {
   };
 
   app.get("/", async (c) => {
-    const rows = await findMany(c.get("db"), "users", { orderBy: "id ASC" });
-    const body: UsersListResponse = { items: rows.map(toUserDto) };
+    const db = c.get("db");
+    const limitParam = c.req.query("limit");
+    const offsetParam = c.req.query("offset");
+    const hasPagination = limitParam !== undefined || offsetParam !== undefined;
+    if (!hasPagination) {
+      const rows = await findMany(db, "users", { orderBy: "id ASC" });
+      const body: UsersListResponse = { items: rows.map(toUserDto), total: rows.length };
+      return c.json(body);
+    }
+    const rawLimit = Number.parseInt(limitParam ?? "20", 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 20;
+    const rawOffset = Number.parseInt(offsetParam ?? "0", 10);
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+    const [countRes, listRes] = await db.batch([
+      db.prepare("SELECT COUNT(*) AS total FROM users"),
+      db.prepare("SELECT * FROM users ORDER BY id ASC LIMIT ? OFFSET ?").bind(limit, offset),
+    ]);
+    const total = Number((countRes?.results?.[0] as { total?: number } | undefined)?.total ?? 0);
+    const rows = (listRes?.results ?? []) as TableRow<"users">[];
+    const body: UsersListResponse = { items: rows.map(toUserDto), total };
     return c.json(body);
   });
 

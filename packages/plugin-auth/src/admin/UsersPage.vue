@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AdminListState } from "@openrin/admin-ui";
+import { AdminListState, AdminPagination } from "@openrin/admin-ui";
 import type { Role } from "@openrin/contracts";
 import {
   RinBadge,
@@ -15,13 +15,16 @@ import {
   RinSelect,
 } from "@openrin/ui";
 import { Pencil, UserPlus } from "lucide-vue-next";
-import { useUsersPage } from "./use-users-page.ts";
+import { USERS_PAGE_SIZE, useUsersPage } from "./use-users-page.ts";
 
 const {
   t,
   uploadAvatar,
   avatarLabels,
   users,
+  page,
+  total,
+  goToPage,
   loading,
   hasLoaded,
   dialogOpen,
@@ -176,5 +179,13 @@ const {
         </RinRow>
       </div>
     </AdminListState>
+
+    <AdminPagination
+      :page="page"
+      :page-size="USERS_PAGE_SIZE"
+      :total="total"
+      :loading="loading"
+      @change="void goToPage($event)"
+    />
   </RinColumn>
 </template>

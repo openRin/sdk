@@ -32,6 +32,9 @@ const _zh_CN_admin_core = {
     status: "状态",
     type: "类型",
     moreActions: "更多操作",
+    prevPage: "上一页",
+    nextPage: "下一页",
+    pageInfo: "第 {{page}} / {{totalPages}} 页",
   },
   adminDashboard: {
     healthy: "正常",

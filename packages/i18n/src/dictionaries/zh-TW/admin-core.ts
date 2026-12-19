@@ -32,6 +32,9 @@ const _zh_TW_admin_core = {
     status: "狀態",
     type: "類型",
     moreActions: "更多操作",
+    prevPage: "上一頁",
+    nextPage: "下一頁",
+    pageInfo: "第 {{page}} / {{totalPages}} 頁",
   },
   adminDashboard: {
     healthy: "正常",

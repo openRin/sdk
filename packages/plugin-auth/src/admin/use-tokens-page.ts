@@ -11,6 +11,8 @@ import { Trash2 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
 import { authPluginApi } from "./api.ts";
 
+export const TOKENS_PAGE_SIZE = 20;
+
 export function useTokensPage() {
   const { t } = useAdminI18n();
   const newName = ref("");
@@ -19,20 +21,42 @@ export function useTokensPage() {
   const secretDialogOpen = ref(false);
   const createdSecret = ref("");
   const usageTab = ref<"mcp" | "rest">("mcp");
+  const page = ref(1);
+  const total = ref(0);
+  const offsetForPage = () => (page.value - 1) * TOKENS_PAGE_SIZE;
 
   const {
     items: tokens,
     loading,
     hasLoaded,
+    hydrateFromPeek,
     load: loadData,
     optimisticRemove,
   } = useCachedList<PatDTO>({
-    peek: () => authPluginApi.peekTokens()?.items,
-    fetch: async () => (await authPluginApi.listTokens()).items,
+    peek: () => {
+      const cached = authPluginApi.peekTokens(TOKENS_PAGE_SIZE, offsetForPage());
+      if (cached) total.value = cached.total ?? cached.items.length;
+      return cached?.items;
+    },
+    fetch: async () => {
+      const res = await authPluginApi.listTokens(TOKENS_PAGE_SIZE, offsetForPage());
+      total.value = res.total ?? res.items.length;
+      return res.items;
+    },
     errorMessage: () => t("common.error"),
   });
 
   const batch = useBatchSelection(tokens);
+
+  async function goToPage(nextPage: number) {
+    const totalPages = Math.max(1, Math.ceil(total.value / TOKENS_PAGE_SIZE));
+    const clamped = Math.max(1, Math.min(totalPages, Math.floor(nextPage)));
+    if (clamped === page.value) return;
+    page.value = clamped;
+    batch.clearSelection();
+    hydrateFromPeek();
+    await loadData();
+  }
   const mcpEndpoint = `${window.location.origin}/api/mcp`;
 
   function buildMcpConfigJson(tokenValue: string): string {
@@ -72,7 +96,16 @@ export function useTokensPage() {
     try {
       const res = await authPluginApi.createToken({ name: trimmedName });
       createdSecret.value = res.token;
-      tokens.value = [res.pat, ...tokens.value.filter((item) => item.id !== res.pat.id)];
+      total.value += 1;
+      if (page.value === 1) {
+        tokens.value = [res.pat, ...tokens.value.filter((item) => item.id !== res.pat.id)].slice(
+          0,
+          TOKENS_PAGE_SIZE,
+        );
+      } else {
+        page.value = 1;
+        await loadData();
+      }
       newName.value = "";
       popoverOpen.value = false;
       secretDialogOpen.value = true;
@@ -94,7 +127,12 @@ export function useTokensPage() {
     const ok = await optimisticRemove(id, () => authPluginApi.deleteToken(id), {
       fallbackError: t("common.error"),
     });
-    if (ok) batch.removeFromSelection(id);
+    if (!ok) return;
+    batch.removeFromSelection(id);
+    total.value = Math.max(0, total.value - 1);
+    if (tokens.value.length === 0 && page.value > 1) {
+      await goToPage(page.value - 1);
+    }
   }
 
   async function confirmBatchRevoke() {
@@ -114,8 +152,14 @@ export function useTokensPage() {
       const res = await authPluginApi.batchTokens({ ids, action: "delete" });
       const removed = new Set(res.affectedIds.length > 0 ? res.affectedIds : ids);
       tokens.value = tokens.value.filter((item) => !removed.has(item.id));
+      total.value = Math.max(0, total.value - res.affectedCount);
       batch.clearSelection();
       toast.success(t("adminTokens.batchRevoked", { count: res.affectedCount }));
+      if (tokens.value.length === 0 && page.value > 1) {
+        await goToPage(page.value - 1);
+      } else if (total.value > tokens.value.length) {
+        await loadData();
+      }
     } catch (err) {
       toastApiError(err, t("common.error"));
     } finally {
@@ -157,6 +201,9 @@ export function useTokensPage() {
     createdSecret,
     usageTab,
     tokens,
+    page,
+    total,
+    goToPage,
     loading,
     hasLoaded,
     batch,
