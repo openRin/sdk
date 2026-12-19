@@ -38,7 +38,7 @@ const _zh_TW_admin_core = {
     pagination: "分頁",
     pageNumber: "第 {{page}} 頁",
     jumpToPage: "跳至",
-    go: "前往",
+    clickToJump: "點擊輸入頁碼，按 Enter 跳轉",
   },
   adminDashboard: {
     healthy: "正常",

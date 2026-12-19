@@ -54,3 +54,31 @@ export function buildPaginationSlots(currentPage: number, totalPages: number): P
   pushPage(total);
   return slots;
 }
+
+/** Find the nearest scrollable admin container above `el`, or `null` to fall back to `window`. */
+export function findPaginationScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null;
+  while (node) {
+    const canScroll = node.scrollHeight > node.clientHeight || node.scrollTop > 0;
+    if (node.classList.contains("admin-main") && canScroll) {
+      return node;
+    }
+    const style = window.getComputedStyle(node);
+    if ((style.overflowY === "auto" || style.overflowY === "scroll") && canScroll) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/** Scroll the enclosing container (or window) to the top instantly without layout shift. */
+export function scrollPaginationToTop(el: HTMLElement | null): void {
+  if (typeof window === "undefined") return;
+  const container = findPaginationScrollContainer(el);
+  if (container) {
+    container.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
