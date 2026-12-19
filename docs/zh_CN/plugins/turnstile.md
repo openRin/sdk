@@ -47,35 +47,22 @@ export interface TurnstileService {
 }
 ```
 
-- `verify(...)`：自动从 `site_settings` 读取 `turnstile.public` 与 `turnstile.secret`；若 `bypassForAdmin === true` 或未启用/密钥不完整则直接放行。
-- `verifyWithConfig(...)`：直接复用路由已在 `db.batch` 中预读的配置，省去一次 D1 往返；向 `https://challenges.cloudflare.com/turnstile/v0/siteverify` 发起校验，失败时抛出本地化 `AppError`（`turnstile.required`、`turnstile.unavailable`、`turnstile.failed`，HTTP `400`）。
+- **`verify(...)`**：自动从 `site_settings` 读取 `turnstile.public` 与 `turnstile.secret`；若 `bypassForAdmin === true`、未启用或密钥不完整则直接放行。
+- **`verifyWithConfig(...)`**：直接复用路由已在 `db.batch` 中预读的配置，省去一次 D1 往返。
+- **校验端点与错误码**：两者均请求 `https://challenges.cloudflare.com/turnstile/v0/siteverify`，失败时抛出本地化 `AppError`（`turnstile.required`、`turnstile.unavailable`、`turnstile.failed`，HTTP `400`）。
 
 ### 站点设置段（`admin:settings-sections`）
 
-- **Section ID**：`turnstile`
+- **Section ID**：`turnstile`（无独立数据库表，存储于内核 `site_settings`）
 - **存储键**：
-  - `SETTING_KEYS.TURNSTILE_PUBLIC`（`turnstile.public`，`isPublic: true`）：`{ enabled: boolean, siteKey: string }`，并自动映射到公开 `PublicSiteConfig.turnstileSiteKey`；
-  - `SETTING_KEYS.TURNSTILE_SECRET`（`turnstile.secret`，`isPublic: false`）：Secret Key 字符串（仅当表单非空时更新，读取时仅返回 `hasSecretKey: boolean`）。
+  - `SETTING_KEYS.TURNSTILE_PUBLIC`（`turnstile.public`，`isPublic: true`）：`{ enabled: boolean, siteKey: string }`，自动映射至 `PublicSiteConfig.turnstileSiteKey`
+  - `SETTING_KEYS.TURNSTILE_SECRET`（`turnstile.secret`，`isPublic: false`）：Secret Key 字符串（留空保存自动保留，读取时仅返回 `hasSecretKey: boolean`）
 
-## 数据库表与迁移
+## 后台界面与域名白名单
 
-无独立数据库表或迁移；配置存储于内核 `site_settings` 表。
-
-## 后台界面、设置与插槽贡献
-
-- **设置插槽**：向 `settings:sections` 挂载 `TurnstileSettingsSection.vue`（ID：`turnstile-settings`，`order: 50`），提供启用开关、Site Key 与 Secret Key 表单。
-- **后台多语言文案**：通过 `admin.addMessages` 注册 `adminModules.mod_turnstile`（`en` / `zh-CN` / `zh-TW` / `ja`）。
-
-### Cloudflare Turnstile 域名白名单与后台配置
-
-在 Cloudflare Dashboard **Turnstile → Add Widget** 中创建小组件时，请确认 **Hostname Management** 已加入站点域名：
-
-- **生产域名**：`blog.example.com`
-- **本地开发域名（可选）**：`localhost`
-
-获取 **Site Key** 与 **Secret Key** 后，前往管理后台填写并开启：
-
-- **后台配置入口**：`https://blog.example.com/admin/settings`
+- **设置插槽**：向 `settings:sections` 挂载 `TurnstileSettingsSection.vue`（ID：`turnstile-settings`，`order: 50`），配置入口为 `https://blog.example.com/admin/settings`。
+- **多语言文案**：通过 `admin.addMessages` 注册 `adminModules.mod_turnstile`（`en` / `zh-CN` / `zh-TW` / `ja`）。
+- **Cloudflare Dashboard 白名单**：在 **Turnstile → Add Widget → Hostname Management** 中加入生产域名（如 `blog.example.com`）与可选本地开发域名（`localhost`）。
 
 ## 其他插件如何扩展或集成
 
@@ -146,7 +133,8 @@ if (props.turnstileSiteKey) {
 }
 ```
 
-## 源码目录结构
+<details>
+<summary>展开源码目录结构</summary>
 
 ```text
 packages/plugin-turnstile/
@@ -158,3 +146,5 @@ packages/plugin-turnstile/
     ├── admin.ts                       # 注册 settings:sections 插槽与模块文案
     └── TurnstileSettingsSection.vue   # 后台设置页 Turnstile 配置卡片
 ```
+
+</details>

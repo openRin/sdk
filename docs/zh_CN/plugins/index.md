@@ -1,6 +1,6 @@
 # 平台核心插件
 
-`openRin/sdk` 内置了 9 个领域无关的平台核心插件（`@openrin/plugin-*`）。它们与社区插件和业务插件运行在同一套 `@openrin/plugin-kernel` 生命周期之上，通过 `rin.config.ts` 按需组合即可为任意边缘应用提供完整的后台控制台、身份认证、人机验证、JSX 服务端渲染、主题管理、通知中心、模块部署与 MCP 接口能力。
+`openRin/sdk` 内置了 9 个领域无关的平台核心插件（`@openrin/plugin-*`）。它们与社区插件和业务插件运行在同一套 `@openrin/plugin-kernel` 生命周期之上，通过 `rin.config.ts` 按需组合即可为任意边缘应用提供后台控制台、身份认证、人机验证、JSX 服务端渲染、主题管理、通知中心、模块部署与 MCP 接口能力。
 
 ## 插件总览
 
@@ -18,8 +18,10 @@
 
 ## 锁定插件 vs 可选插件
 
-- **锁定插件（`locked: true`）**：`admin-console`、`auth`、`renderer-jsx`、`modules` 在清单中声明了 `"locked": true`。它们在运行时始终保持启用，无法通过后台开关关闭或清理数据，确保站点始终具备基础认证、SSR 渲染与管理运维入口。应用也可以在 `rin.config.ts` 的 `lockedPlugins` 或环境变量 `RIN_FORCE_PLUGINS` 中追加锁定自己的核心业务插件（例如 Rin 博客额外锁定了 `entries`）。
-- **可选插件（`locked: false`）**：`oauth-oidc`、`turnstile`、`themes`、`notifications`、`mcp` 默认启用（`defaultEnabled: true`），开发者既可以在 `rin.config.ts` 中裁剪不打包，也可以在运行时通过 **管理后台 → 功能模块** 随时启停或清理其数据。
+| 类型 | 包含插件 | 运行时启停与清理 | 业务扩展方式 |
+| :--- | :--- | :--- | :--- |
+| **锁定插件（`locked: true`）** | `admin-console`、`auth`、`renderer-jsx`、`modules` | 始终启用，后台无法禁用或清理，保障基础认证、SSR 与运维入口 | 可在 `rin.config.ts` 的 `lockedPlugins` 或 `RIN_FORCE_PLUGINS` 中追加锁定自有核心插件（如 Rin 锁定了 `entries`） |
+| **可选插件（`locked: false`）** | `oauth-oidc`、`turnstile`、`themes`、`notifications`、`mcp` | 默认启用（`defaultEnabled: true`），可在 **管理后台 → 功能模块** 随时启停或清理数据 | 也可直接在 `rin.config.ts` 中移除，实现构建期零体积裁剪 |
 
 ## 插件如何协同工作
 
@@ -43,6 +45,11 @@ flowchart LR
   BIZ -. "addSlot(dashboard:widgets / settings:sections)" .-> SETTINGS
 ```
 
-- **后台扩展点**：`admin-console` 提供 `dashboard:widgets`、`settings:sections` 与 `shell:notices` 插槽；`themes`、`turnstile`、`oauth-oidc` 和业务插件直接挂载组件，禁用插件时由 `ctx.onDispose` 自动卸载。
-- **服务端配置聚合**：`@openrin/server` 在 `GET/PATCH /v1/admin/settings` 中通过 `admin:settings-sections` 瀑布事件收集各插件的配置段（`turnstile`、`oauth`、`webhook` 等），并自动处理密钥保留（`preserveSecrets`）。
-- **按需 AOT 激活**：除声明了 `serverCapabilities` 的常规路由/事件激活外，跨插件服务调用（例如业务插件消费 `turnstile`）通过 `providesServices` + `requiresServices` 在构建期计算依赖闭包，确保零冷启动浪费。
+- **后台扩展点**：`admin-console` 提供 `dashboard:widgets`、`settings:sections` 与 `shell:notices` 插槽；禁用插件时由 `ctx.onDispose` 自动卸载。
+- **服务端配置聚合**：`@openrin/server` 在 `GET/PATCH /v1/admin/settings` 中通过 `admin:settings-sections` 瀑布事件收集各插件配置段，并自动保留密钥（`preserveSecrets`）。
+- **按需 AOT 激活**：跨插件服务调用通过 `providesServices` + `requiresServices` 在构建期计算传递依赖闭包，保持冷启动零冗余开销。
+
+## 下一步
+
+- 编写自定义插件或了解 `rin.plugin.json` 清单规范：[插件架构与清单](/plugins/overview)
+- 配置 `rin.config.ts`、插件环境变量与部署流水线：[OpenRin CLI 指南](../cli.md)

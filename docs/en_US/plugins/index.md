@@ -18,8 +18,10 @@
 
 ## Locked vs Optional Plugins
 
-- **Locked plugins (`locked: true`)**: `admin-console`, `auth`, `renderer-jsx`, and `modules` declare `"locked": true` in their manifests. They remain enabled at runtime and cannot be disabled or purged from Admin, guaranteeing baseline authentication, SSR rendering, and system administration. Applications can lock additional domain plugins via `rin.config.ts` (`lockedPlugins`) or `RIN_FORCE_PLUGINS` (for example, Rin locks `entries`).
-- **Optional plugins (`locked: false`)**: `oauth-oidc`, `turnstile`, `themes`, `notifications`, and `mcp` default to enabled (`defaultEnabled: true`). You can omit them from `rin.config.ts` at build time or toggle/purge them at runtime under **Admin → Modules**.
+| Category | Plugins | Runtime Toggle & Purge | App Customization |
+| :--- | :--- | :--- | :--- |
+| **Locked (`locked: true`)** | `admin-console`, `auth`, `renderer-jsx`, `modules` | Always enabled; cannot be disabled or purged from Admin, guaranteeing auth, SSR, and ops access | Lock additional domain plugins via `lockedPlugins` in `rin.config.ts` or `RIN_FORCE_PLUGINS` (e.g., Rin locks `entries`) |
+| **Optional (`locked: false`)** | `oauth-oidc`, `turnstile`, `themes`, `notifications`, `mcp` | Enabled by default (`defaultEnabled: true`); toggle or purge anytime under **Admin → Modules** | Omit from `rin.config.ts` at build time for zero bundle footprint |
 
 ## How Platform Plugins Compose
 
@@ -43,6 +45,11 @@ flowchart LR
   BIZ -. "addSlot(dashboard:widgets / settings:sections)" .-> SETTINGS
 ```
 
-- **Admin UI Slots**: `admin-console` hosts `dashboard:widgets`, `settings:sections`, and `shell:notices`. Plugins like `themes`, `turnstile`, `oauth-oidc`, and your domain plugins mount components into these slots with automatic LIFO cleanup via `ctx.onDispose`.
-- **Unified Settings Aggregation**: `@openrin/server` gathers plugin settings sections through the `admin:settings-sections` waterfall event during `GET`/`PATCH /v1/admin/settings` and preserves masked secrets automatically.
-- **On-Demand AOT Activation**: Cross-plugin service dependencies (such as a form plugin consuming `turnstile`) are wired via `providesServices` + `requiresServices` so `@openrin/cli` computes transitive activation closures at build time with zero cold-start overhead.
+- **Admin UI Slots**: `admin-console` hosts `dashboard:widgets`, `settings:sections`, and `shell:notices`, with automatic LIFO cleanup via `ctx.onDispose`.
+- **Unified Settings Aggregation**: `@openrin/server` gathers plugin settings sections through `admin:settings-sections` during `GET`/`PATCH /v1/admin/settings` and preserves masked secrets automatically.
+- **On-Demand AOT Activation**: cross-plugin service dependencies use `providesServices` + `requiresServices` so `@openrin/cli` computes transitive closures at build time with zero cold-start overhead.
+
+## Next Steps
+
+- Build a custom plugin or inspect the `rin.plugin.json` manifest contract: [Architecture & Manifest](/en/plugins/overview)
+- Configure `rin.config.ts`, plugin env vars, and deployments: [OpenRin CLI Guide](../cli.md)

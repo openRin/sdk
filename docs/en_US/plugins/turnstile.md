@@ -47,35 +47,22 @@ export interface TurnstileService {
 }
 ```
 
-- `verify(...)`: reads `turnstile.public` and `turnstile.secret` from `site_settings`, short-circuiting when `bypassForAdmin === true` or Turnstile is not fully configured.
-- `verifyWithConfig(...)`: accepts pre-fetched settings (ideal when piggybacking on an existing `db.batch`), verifies against `https://challenges.cloudflare.com/turnstile/v0/siteverify`, and throws localized HTTP `400` `AppError`s (`turnstile.required`, `turnstile.unavailable`, `turnstile.failed`).
+- **`verify(...)`**: reads `turnstile.public` and `turnstile.secret` from `site_settings`, short-circuiting when `bypassForAdmin === true` or Turnstile is not fully configured.
+- **`verifyWithConfig(...)`**: accepts pre-fetched settings (ideal when piggybacking on an existing `db.batch`) to save a D1 round-trip.
+- **Endpoint & errors**: both call `https://challenges.cloudflare.com/turnstile/v0/siteverify` and throw localized HTTP `400` `AppError`s (`turnstile.required`, `turnstile.unavailable`, `turnstile.failed`).
 
 ### Settings Section (`admin:settings-sections`)
 
-- **Section ID**: `turnstile`
+- **Section ID**: `turnstile` (no dedicated table; stored in kernel `site_settings`)
 - **Storage Keys**:
-  - `SETTING_KEYS.TURNSTILE_PUBLIC` (`turnstile.public`, `isPublic: true`): `{ enabled: boolean, siteKey: string }`, automatically projected to `PublicSiteConfig.turnstileSiteKey`;
-  - `SETTING_KEYS.TURNSTILE_SECRET` (`turnstile.secret`, `isPublic: false`): secret key string (preserved when left blank; Admin reads `hasSecretKey: boolean`).
+  - `SETTING_KEYS.TURNSTILE_PUBLIC` (`turnstile.public`, `isPublic: true`): `{ enabled: boolean, siteKey: string }`, projected to `PublicSiteConfig.turnstileSiteKey`
+  - `SETTING_KEYS.TURNSTILE_SECRET` (`turnstile.secret`, `isPublic: false`): secret key string (preserved when left blank; Admin reads `hasSecretKey: boolean`)
 
-## Database Tables & Migrations
+## Admin UI & Hostname Checklist
 
-None. Stored inside the kernel `site_settings` table.
-
-## Admin UI, Settings & Slots
-
-- **Settings Slot**: Registers `TurnstileSettingsSection.vue` into `settings:sections` (ID: `turnstile-settings`, `order: 50`) for toggling Turnstile and saving Site Key / Secret Key.
-- **Scoped Messages**: Registers `adminModules.mod_turnstile` (`en`, `zh-CN`, `zh-TW`, `ja`).
-
-### Cloudflare Turnstile Hostname Checklist & Admin Configuration
-
-When creating a widget in the Cloudflare Dashboard (**Turnstile → Add Widget**), add your hostnames under **Hostname Management**:
-
-- **Production hostname**: `blog.example.com`
-- **Local development (optional)**: `localhost`
-
-After copying the **Site Key** and **Secret Key**, enable and save them in Admin Settings:
-
-- **Admin configuration URL**: `https://blog.example.com/admin/settings`
+- **Settings Slot**: registers `TurnstileSettingsSection.vue` into `settings:sections` (ID: `turnstile-settings`, `order: 50`), configured at `https://blog.example.com/admin/settings`.
+- **Scoped Messages**: registers `adminModules.mod_turnstile` (`en`, `zh-CN`, `zh-TW`, `ja`).
+- **Cloudflare Dashboard Checklist**: under **Turnstile → Add Widget → Hostname Management**, add your production hostname (e.g. `blog.example.com`) and optional local dev hostname (`localhost`).
 
 ## Extending or Integrating
 
@@ -146,7 +133,8 @@ if (props.turnstileSiteKey) {
 }
 ```
 
-## Source Layout
+<details>
+<summary>Expand source layout</summary>
 
 ```text
 packages/plugin-turnstile/
@@ -158,3 +146,5 @@ packages/plugin-turnstile/
     ├── admin.ts                       # Registers settings:sections slot & i18n labels
     └── TurnstileSettingsSection.vue   # Admin Settings Turnstile form card
 ```
+
+</details>

@@ -5,7 +5,7 @@
 ## Purpose & When to Enable
 
 - **When to enable**: Required for any OpenRin application that serves server-rendered HTML pages with themes.
-- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`. Ships only an `ssr` entrypoint (zero impact on API Worker or Admin SPA bundles).
+- **Lock status**: Declared with `"locked": true` and `"defaultEnabled": true` in `rin.plugin.json`. Ships only an `ssr` entrypoint (zero impact on API Worker or Admin SPA bundles, no DB tables or Admin UI).
 
 ## Manifest & Capabilities
 
@@ -34,42 +34,29 @@ export interface RendererJsxService {
 }
 ```
 
-- `renderDocument(node)`: calls `@openrin/jsx`'s `renderHtmlDocument(node)` to synchronously serialize a Micro-JSX tree into a full HTML document with `<!doctype html>` and zero async microtask overhead.
-- `wrapLayout(theme, { site, render, title, bodyHtml })`: wraps a pre-rendered HTML string (`raw(bodyHtml)`) inside `<theme.Layout>` and renders the full document.
-
-## Database Tables & Migrations
-
-None.
-
-## Admin UI, Settings & Slots
-
-None.
+- **`renderDocument(node)`**: calls `@openrin/jsx`'s `renderHtmlDocument(node)` to synchronously serialize a Micro-JSX tree into a full HTML document with `<!doctype html>` and zero async microtask overhead.
+- **`wrapLayout(theme, { site, render, title, bodyHtml })`**: wraps a pre-rendered HTML string (`raw(bodyHtml)`) inside `<theme.Layout>` and renders the full document.
 
 ## Extending or Integrating
 
-### Render Pages or Wrap Pre-Rendered HTML in an SSR Plugin
+SSR plugins use `defineSsrPlugin`, inject `ssr` (and optionally `renderer`), and add `/** @jsxImportSource @openrin/jsx */` when authoring JSX.
 
-SSR plugins use `defineSsrPlugin`, inject `ssr` (and optionally `renderer`), and author synchronous JSX with `/** @jsxImportSource @openrin/jsx */`:
+### Example 1: Render a Page Directly with JSX
 
 ```tsx
 /** @jsxImportSource @openrin/jsx */
 import { defineSsrPlugin } from "@openrin/plugin-kernel/ssr";
-import type { RendererJsxService } from "@openrin/plugin-renderer-jsx/ssr";
 import type { RinTheme, ThemeRenderContext, ThemeSiteViewModel } from "@openrin/theme-sdk";
 
 export default defineSsrPlugin({
   id: "status-pages",
-  inject: { required: ["ssr"], optional: ["renderer"] },
+  inject: { required: ["ssr"] },
   apply(ctx) {
-    const ssr = ctx.require("ssr");
-
     ctx.onDispose(
-      ssr.addPage({
+      ctx.require("ssr").addPage({
         id: "status-home",
         match: (path) => (path === "/status" ? {} : null),
-        async load() {
-          return { data: { status: "operational" } };
-        },
+        load: async () => ({ data: { status: "operational" } }),
         render({ data, theme, site, render }) {
           const activeTheme = theme as unknown as RinTheme;
           return (
@@ -86,26 +73,35 @@ export default defineSsrPlugin({
         },
       }),
     );
+  },
+});
+```
 
-    // Or wrap pre-rendered HTML through the renderer service:
+### Example 2: Wrap Pre-Rendered HTML with `renderer.wrapLayout`
+
+```tsx
+import { defineSsrPlugin } from "@openrin/plugin-kernel/ssr";
+import type { RendererJsxService } from "@openrin/plugin-renderer-jsx/ssr";
+import type { RinTheme, ThemeRenderContext, ThemeSiteViewModel } from "@openrin/theme-sdk";
+
+export default defineSsrPlugin({
+  id: "legacy-html-page",
+  inject: { required: ["ssr"], optional: ["renderer"] },
+  apply(ctx) {
     ctx.onDispose(
-      ssr.addPage({
+      ctx.require("ssr").addPage({
         id: "legacy-html",
         match: (path) => (path === "/legacy" ? {} : null),
-        async load() {
-          return { data: { html: "<section><p>Pre-rendered content</p></section>" } };
-        },
+        load: async () => ({ data: { html: "<section><p>Pre-rendered content</p></section>" } }),
         render({ data, theme, site, render }) {
           const renderer = ctx.service("renderer") as RendererJsxService | undefined;
-          if (renderer) {
-            return renderer.wrapLayout(theme as unknown as RinTheme, {
-              site: site as unknown as ThemeSiteViewModel,
-              render: render as unknown as ThemeRenderContext,
-              title: "Legacy Page",
-              bodyHtml: data.html,
-            });
-          }
-          return null;
+          if (!renderer) return null;
+          return renderer.wrapLayout(theme as unknown as RinTheme, {
+            site: site as unknown as ThemeSiteViewModel,
+            render: render as unknown as ThemeRenderContext,
+            title: "Legacy Page",
+            bodyHtml: data.html,
+          });
         },
       }),
     );
@@ -113,7 +109,8 @@ export default defineSsrPlugin({
 });
 ```
 
-## Source Layout
+<details>
+<summary>Expand source layout</summary>
 
 ```text
 packages/plugin-renderer-jsx/
@@ -122,3 +119,5 @@ packages/plugin-renderer-jsx/
 └── src/
     └── ssr.tsx     # Provides the synchronous renderer service (RendererJsxService)
 ```
+
+</details>

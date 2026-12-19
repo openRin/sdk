@@ -5,7 +5,7 @@
 ## 用途与启用时机
 
 - **何时启用**：任何需要向访客输出服务端渲染（SSR）HTML 页面与主题布局的 OpenRin 应用都应启用。
-- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含 `ssr` 目标入口（无 `server` / `admin` 负担）。
+- **锁定状态**：在 `rin.plugin.json` 中标记为 `"locked": true`、`"defaultEnabled": true`，仅包含 `ssr` 目标入口（无 `server` / `admin` 负担，无数据库表或后台界面）。
 
 ## 清单与能力
 
@@ -34,42 +34,29 @@ export interface RendererJsxService {
 }
 ```
 
-- `renderDocument(node)`：调用 `@openrin/jsx` 的 `renderHtmlDocument(node)` 将同步 JSX 节点树序列化为带 `<!doctype html>` 的完整 HTML 文档，零异步微任务开销。
-- `wrapLayout(theme, { site, render, title, bodyHtml })`：使用当前激活主题的 `<theme.Layout>` 包裹已有 HTML 字符串（`raw(bodyHtml)`）并渲染为完整 HTML 文档。
-
-## 数据库表与迁移
-
-无数据库表或迁移。
-
-## 后台界面、设置与插槽贡献
-
-无管理后台界面或路由。
+- **`renderDocument(node)`**：调用 `@openrin/jsx` 的 `renderHtmlDocument(node)` 将同步 JSX 节点树序列化为带 `<!doctype html>` 的完整 HTML 文档，零异步微任务开销。
+- **`wrapLayout(theme, { site, render, title, bodyHtml })`**：使用当前激活主题的 `<theme.Layout>` 包裹已有 HTML 字符串（`raw(bodyHtml)`）并渲染为完整 HTML 文档。
 
 ## 其他插件如何扩展或集成
 
-### 1. 在自定义 SSR 插件中使用 JSX 注册页面或局部动态片段
+SSR 插件通过 `defineSsrPlugin` 注入 `ssr` 服务（并可选消费 `renderer` 服务），文件顶部添加 `/** @jsxImportSource @openrin/jsx */` 即可编写同步 JSX 页面。
 
-SSR 插件通过 `defineSsrPlugin` 注入 `ssr` 服务（并可选消费 `renderer` 服务），用 `/** @jsxImportSource @openrin/jsx */` 编写高性能边缘页面：
+### 示例 1：直接用 JSX 渲染页面
 
 ```tsx
 /** @jsxImportSource @openrin/jsx */
 import { defineSsrPlugin } from "@openrin/plugin-kernel/ssr";
-import type { RendererJsxService } from "@openrin/plugin-renderer-jsx/ssr";
 import type { RinTheme, ThemeRenderContext, ThemeSiteViewModel } from "@openrin/theme-sdk";
 
 export default defineSsrPlugin({
   id: "status-pages",
-  inject: { required: ["ssr"], optional: ["renderer"] },
+  inject: { required: ["ssr"] },
   apply(ctx) {
-    const ssr = ctx.require("ssr");
-
     ctx.onDispose(
-      ssr.addPage({
+      ctx.require("ssr").addPage({
         id: "status-home",
         match: (path) => (path === "/status" ? {} : null),
-        async load() {
-          return { data: { status: "operational" } };
-        },
+        load: async () => ({ data: { status: "operational" } }),
         render({ data, theme, site, render }) {
           const activeTheme = theme as unknown as RinTheme;
           return (
@@ -86,26 +73,35 @@ export default defineSsrPlugin({
         },
       }),
     );
+  },
+});
+```
 
-    // 若需要手动将已有 HTML 包裹进主题布局并输出 rawResponse：
+### 示例 2：用 `renderer.wrapLayout` 包裹预渲染 HTML
+
+```tsx
+import { defineSsrPlugin } from "@openrin/plugin-kernel/ssr";
+import type { RendererJsxService } from "@openrin/plugin-renderer-jsx/ssr";
+import type { RinTheme, ThemeRenderContext, ThemeSiteViewModel } from "@openrin/theme-sdk";
+
+export default defineSsrPlugin({
+  id: "legacy-html-page",
+  inject: { required: ["ssr"], optional: ["renderer"] },
+  apply(ctx) {
     ctx.onDispose(
-      ssr.addPage({
+      ctx.require("ssr").addPage({
         id: "legacy-html",
         match: (path) => (path === "/legacy" ? {} : null),
-        async load() {
-          return { data: { html: "<section><p>Pre-rendered content</p></section>" } };
-        },
+        load: async () => ({ data: { html: "<section><p>Pre-rendered content</p></section>" } }),
         render({ data, theme, site, render }) {
           const renderer = ctx.service("renderer") as RendererJsxService | undefined;
-          if (renderer) {
-            return renderer.wrapLayout(theme as unknown as RinTheme, {
-              site: site as unknown as ThemeSiteViewModel,
-              render: render as unknown as ThemeRenderContext,
-              title: "Legacy Page",
-              bodyHtml: data.html,
-            });
-          }
-          return null;
+          if (!renderer) return null;
+          return renderer.wrapLayout(theme as unknown as RinTheme, {
+            site: site as unknown as ThemeSiteViewModel,
+            render: render as unknown as ThemeRenderContext,
+            title: "Legacy Page",
+            bodyHtml: data.html,
+          });
         },
       }),
     );
@@ -113,7 +109,8 @@ export default defineSsrPlugin({
 });
 ```
 
-## 源码目录结构
+<details>
+<summary>展开源码目录结构</summary>
 
 ```text
 packages/plugin-renderer-jsx/
@@ -122,3 +119,5 @@ packages/plugin-renderer-jsx/
 └── src/
     └── ssr.tsx     # 定义并向 SSR 内核提供 renderer 服务（RendererJsxService）
 ```
+
+</details>
