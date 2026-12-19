@@ -274,10 +274,16 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
   cursor: pointer;
   color: inherit;
   text-align: left;
+  border-radius: var(--rin-radius-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
 }
 
 .schema-group-chevron {
-  transition: transform 0.15s ease;
+  transition: transform var(--rin-motion-fast);
   color: var(--rin-text-muted);
 }
 
@@ -287,5 +293,11 @@ function selectOptions(field: Extract<LeafSchemaField, { type: "select" }>) {
 
 .schema-group-body {
   padding-top: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-group-chevron {
+    transition: none;
+  }
 }
 </style>

@@ -88,7 +88,7 @@ export function useFloatingPosition(options: UseFloatingPositionOptions) {
   function updatePosition() {
     if (typeof window === "undefined") return;
     const trigger = options.triggerRef.value;
-    if (!trigger || !trigger.isConnected) return;
+    if (!trigger?.isConnected) return;
 
     const content = options.contentRef.value;
     const rect = trigger.getBoundingClientRect();
