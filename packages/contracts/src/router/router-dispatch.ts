@@ -1,5 +1,27 @@
 import type { EnvSpec, Handler, RouterContext } from "./router-context.ts";
-import { mergeStagedHeaders, type ResolvedMatch } from "./router-layers.ts";
+import type { ResolvedMatch } from "./router-layers.ts";
+
+function mergeStagedHeaders<E extends EnvSpec>(c: RouterContext<E>, res: Response): Response {
+  if (!c._headers) return res;
+  let out = res;
+  const apply = (headers: Headers) => {
+    c._headers!.forEach((val, key) => {
+      if (key === "set-cookie") headers.append(key, val);
+      else if (!headers.has(key)) headers.set(key, val);
+    });
+  };
+  try {
+    apply(out.headers);
+  } catch {
+    out = new Response(out.body, {
+      status: out.status,
+      statusText: out.statusText,
+      headers: new Headers(out.headers),
+    });
+    apply(out.headers);
+  }
+  return out;
+}
 
 export async function runMiddlewareChain<E extends EnvSpec>(
   c: RouterContext<E>,

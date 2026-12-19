@@ -29,12 +29,35 @@ const VOID_TAGS = new Set([
 ]);
 
 export function escapeHtml(str: string): string {
-  return str
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  let out = "";
+  let lastIndex = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code > 62 || code < 34) continue;
+    let escaped: string | undefined;
+    switch (code) {
+      case 38:
+        escaped = "&amp;";
+        break;
+      case 60:
+        escaped = "&lt;";
+        break;
+      case 62:
+        escaped = "&gt;";
+        break;
+      case 34:
+        escaped = "&quot;";
+        break;
+      case 39:
+        escaped = "&#39;";
+        break;
+    }
+    if (escaped !== undefined) {
+      out += str.slice(lastIndex, i) + escaped;
+      lastIndex = i + 1;
+    }
+  }
+  return lastIndex === 0 ? str : out + str.slice(lastIndex);
 }
 
 function formatStyle(style: unknown): string {
@@ -71,9 +94,17 @@ function renderAttrs(props: Record<string, unknown>): string {
       out += key.startsWith("aria-") ? ` ${key}="true"` : ` ${key}`;
       continue;
     }
-    const str = key === "style" ? formatStyle(val) : String(val);
-    if (key === "style" && !str) continue;
-    out += ` ${key}="${escapeHtml(str)}"`;
+    if (key === "style") {
+      const str = formatStyle(val);
+      if (!str) continue;
+      out += ` style="${escapeHtml(str)}"`;
+      continue;
+    }
+    if (typeof val === "number") {
+      out += ` ${key}="${val}"`;
+      continue;
+    }
+    out += ` ${key}="${escapeHtml(String(val))}"`;
   }
   return out;
 }
@@ -88,6 +119,7 @@ export function renderNode(node: SsrNode): string {
     }
     return out;
   }
+  if (typeof node === "number") return String(node);
   return escapeHtml(String(node));
 }
 

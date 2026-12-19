@@ -5,7 +5,7 @@ import {
   resolveImageSource,
 } from "@openrin/contracts/lite";
 import { cx, type SsrNode } from "@openrin/jsx";
-import { jsx } from "@openrin/jsx/jsx-runtime";
+import { escapeHtml, jsx, raw, renderNode } from "@openrin/jsx/jsx-runtime";
 
 export type SpaceToken =
   0 | 1 | 2 | 3 | 4 | 5 | 6 | 8 | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "8";
@@ -32,43 +32,38 @@ export interface BasePrimitiveProps {
   [dataAttr: `data-${string}`]: string | number | boolean | undefined;
 }
 
-function buildPassthrough(
+function appendBaseAttrs(
   props: BasePrimitiveProps,
   baseClass: string,
-  extra?: Record<string, string | number | boolean | undefined>,
-  children: SsrNode = props.children,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {
-    class: cx(baseClass, props.class),
-    children,
-  };
-  if (props.id !== undefined) out.id = props.id;
-  if (props.role !== undefined) out.role = props.role;
-  if (props.title !== undefined) out.title = props.title;
-  if (props.style !== undefined) out.style = props.style;
-  if (props["aria-label"] !== undefined) out["aria-label"] = props["aria-label"];
-  if (props["aria-hidden"] !== undefined) out["aria-hidden"] = props["aria-hidden"];
-  if (props["aria-current"] !== undefined) out["aria-current"] = props["aria-current"];
-
+  skipAriaHidden = false,
+): string {
+  let attrs = props.class
+    ? ` class="${baseClass} ${escapeHtml(props.class)}"`
+    : ` class="${baseClass}"`;
+  if (props.id !== undefined) attrs += ` id="${escapeHtml(props.id)}"`;
+  if (props.role !== undefined) attrs += ` role="${escapeHtml(props.role)}"`;
+  if (props.title !== undefined) attrs += ` title="${escapeHtml(props.title)}"`;
+  if (props.style !== undefined) attrs += ` style="${escapeHtml(props.style)}"`;
+  if (props["aria-label"] !== undefined) {
+    attrs += ` aria-label="${escapeHtml(props["aria-label"])}"`;
+  }
+  if (!skipAriaHidden && props["aria-hidden"] !== undefined && props["aria-hidden"] !== false) {
+    attrs += ` aria-hidden="${props["aria-hidden"] === true ? "true" : escapeHtml(props["aria-hidden"])}"`;
+  }
+  if (props["aria-current"] !== undefined) {
+    attrs += ` aria-current="${escapeHtml(props["aria-current"])}"`;
+  }
   const rawProps = props as Record<string, unknown>;
   for (const key in rawProps) {
     if (!Object.hasOwn(rawProps, key)) continue;
-    const val = rawProps[key];
-    if (key.startsWith("data-") && val !== undefined && val !== false) {
-      out[key] = val === true ? "" : val;
-    }
-  }
-
-  if (extra) {
-    for (const key in extra) {
-      if (!Object.hasOwn(extra, key)) continue;
-      const val = extra[key];
+    if (key.charCodeAt(0) === 100 && key.startsWith("data-")) {
+      const val = rawProps[key];
       if (val !== undefined && val !== false) {
-        out[key] = val;
+        attrs += val === true ? ` ${key}=""` : ` ${key}="${escapeHtml(String(val))}"`;
       }
     }
   }
-  return out;
+  return attrs;
 }
 
 export interface RowProps extends BasePrimitiveProps {
@@ -79,17 +74,15 @@ export interface RowProps extends BasePrimitiveProps {
   inline?: boolean;
 }
 
-export function Row({ gap = 2, align, justify, wrap, inline, ...rest }: RowProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-row", {
-      "data-gap": String(gap),
-      "data-align": align,
-      "data-justify": justify,
-      "data-wrap": wrap ? "true" : undefined,
-      "data-inline": inline ? "true" : undefined,
-    }),
-  );
+export function Row(props: RowProps) {
+  const tag = props.as ?? "div";
+  let attrs = appendBaseAttrs(props, "rin-row");
+  attrs += ` data-gap="${props.gap ?? 2}"`;
+  if (props.align !== undefined) attrs += ` data-align="${props.align}"`;
+  if (props.justify !== undefined) attrs += ` data-justify="${props.justify}"`;
+  if (props.wrap) attrs += ' data-wrap="true"';
+  if (props.inline) attrs += ' data-inline="true"';
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface ColumnProps extends BasePrimitiveProps {
@@ -98,15 +91,13 @@ export interface ColumnProps extends BasePrimitiveProps {
   justify?: JustifyToken;
 }
 
-export function Column({ gap = 3, align, justify, ...rest }: ColumnProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-column", {
-      "data-gap": String(gap),
-      "data-align": align,
-      "data-justify": justify,
-    }),
-  );
+export function Column(props: ColumnProps) {
+  const tag = props.as ?? "div";
+  let attrs = appendBaseAttrs(props, "rin-column");
+  attrs += ` data-gap="${props.gap ?? 3}"`;
+  if (props.align !== undefined) attrs += ` data-align="${props.align}"`;
+  if (props.justify !== undefined) attrs += ` data-justify="${props.justify}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface GridProps extends BasePrimitiveProps {
@@ -114,40 +105,30 @@ export interface GridProps extends BasePrimitiveProps {
   gap?: SpaceToken;
 }
 
-export function Grid({ cols = 2, gap = 4, ...rest }: GridProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-grid", {
-      "data-cols": String(cols),
-      "data-gap": String(gap),
-    }),
-  );
+export function Grid(props: GridProps) {
+  const tag = props.as ?? "div";
+  const attrs = `${appendBaseAttrs(props, "rin-grid")} data-cols="${props.cols ?? 2}" data-gap="${props.gap ?? 4}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface MasonryProps extends BasePrimitiveProps {
   cols?: 1 | 2 | 3;
 }
 
-export function Masonry({ cols = 2, ...rest }: MasonryProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-masonry", {
-      "data-cols": String(cols),
-    }),
-  );
+export function Masonry(props: MasonryProps) {
+  const tag = props.as ?? "div";
+  const attrs = `${appendBaseAttrs(props, "rin-masonry")} data-cols="${props.cols ?? 2}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface ContainerProps extends BasePrimitiveProps {
   size?: "sm" | "md" | "lg" | "xl" | "full";
 }
 
-export function Container({ size = "lg", ...rest }: ContainerProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-container", {
-      "data-size": size,
-    }),
-  );
+export function Container(props: ContainerProps) {
+  const tag = props.as ?? "div";
+  const attrs = `${appendBaseAttrs(props, "rin-container")} data-size="${props.size ?? "lg"}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface SurfaceProps extends BasePrimitiveProps {
@@ -156,20 +137,11 @@ export interface SurfaceProps extends BasePrimitiveProps {
   interactive?: boolean;
 }
 
-export function Surface({
-  variant = "bordered",
-  padding = "md",
-  interactive,
-  ...rest
-}: SurfaceProps) {
-  return jsx(
-    rest.as ?? "div",
-    buildPassthrough(rest, "rin-surface", {
-      "data-variant": variant,
-      "data-padding": padding,
-      "data-interactive": interactive ? "true" : undefined,
-    }),
-  );
+export function Surface(props: SurfaceProps) {
+  const tag = props.as ?? "div";
+  let attrs = `${appendBaseAttrs(props, "rin-surface")} data-variant="${props.variant ?? "bordered"}" data-padding="${props.padding ?? "md"}"`;
+  if (props.interactive) attrs += ' data-interactive="true"';
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface TextProps extends BasePrimitiveProps {
@@ -180,24 +152,13 @@ export interface TextProps extends BasePrimitiveProps {
   clamp?: 2;
 }
 
-export function Text({
-  tone = "default",
-  size = "sm",
-  weight,
-  truncate,
-  clamp,
-  ...rest
-}: TextProps) {
-  return jsx(
-    rest.as ?? "span",
-    buildPassthrough(rest, "rin-text", {
-      "data-tone": tone,
-      "data-size": size,
-      "data-weight": weight,
-      "data-truncate": truncate ? "true" : undefined,
-      "data-clamp": clamp ? String(clamp) : undefined,
-    }),
-  );
+export function Text(props: TextProps) {
+  const tag = props.as ?? "span";
+  let attrs = `${appendBaseAttrs(props, "rin-text")} data-tone="${props.tone ?? "default"}" data-size="${props.size ?? "sm"}"`;
+  if (props.weight !== undefined) attrs += ` data-weight="${props.weight}"`;
+  if (props.truncate) attrs += ' data-truncate="true"';
+  if (props.clamp) attrs += ` data-clamp="${props.clamp}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export interface ImageProps extends BasePrimitiveProps {
@@ -247,33 +208,25 @@ export interface AvatarProps extends BasePrimitiveProps {
   size?: "sm" | "md" | "lg";
 }
 
-export function Avatar({ src, alt, name, size = "sm", ...rest }: AvatarProps) {
-  const initial = (name?.trim().slice(0, 1) || "?").toUpperCase();
-  return jsx(
-    rest.as ?? "span",
-    buildPassthrough(
-      rest,
-      "rin-avatar",
-      {
-        "data-size": size,
-        "aria-hidden": src ? undefined : "true",
-      },
-      src ? <RinImage src={src} alt={alt ?? name ?? ""} size="xs" /> : initial,
-    ),
-  );
+export function Avatar(props: AvatarProps) {
+  const tag = props.as ?? "span";
+  const hasSrc = Boolean(props.src);
+  let attrs = `${appendBaseAttrs(props, "rin-avatar", !hasSrc)} data-size="${props.size ?? "sm"}"`;
+  if (!hasSrc) attrs += ' aria-hidden="true"';
+  const inner = hasSrc
+    ? renderNode(<RinImage src={props.src!} alt={props.alt ?? props.name ?? ""} size="xs" />)
+    : escapeHtml((props.name?.trim().slice(0, 1) || "?").toUpperCase());
+  return raw(`<${tag}${attrs}>${inner}</${tag}>`);
 }
 
 export interface BadgeProps extends BasePrimitiveProps {
   tone?: BadgeTone;
 }
 
-export function Badge({ tone = "default", ...rest }: BadgeProps) {
-  return jsx(
-    rest.as ?? "span",
-    buildPassthrough(rest, "rin-badge", {
-      "data-tone": tone,
-    }),
-  );
+export function Badge(props: BadgeProps) {
+  const tag = props.as ?? "span";
+  const attrs = `${appendBaseAttrs(props, "rin-badge")} data-tone="${props.tone ?? "default"}"`;
+  return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 
 export function Spacer({ class: className }: { class?: string }) {

@@ -4,7 +4,14 @@ import { raw, renderNode, type SsrNode } from "./jsx-runtime.ts";
 export { raw };
 
 export function cx(...inputs: Array<string | false | null | undefined>): string {
-  return inputs.filter(Boolean).join(" ");
+  let out = "";
+  for (let i = 0; i < inputs.length; i++) {
+    const part = inputs[i];
+    if (part) {
+      out = out ? `${out} ${part}` : part;
+    }
+  }
+  return out;
 }
 
 /** Only pass trusted markup or editor HTML already processed by sanitizeRenderedHtml. */

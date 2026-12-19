@@ -3,6 +3,7 @@ import type { EnvSpec, Handler, MiddlewareHandler, RouterContext } from "./route
 import {
   classifyPattern,
   EMPTY_PARAMS,
+  getFirstSegment,
   matchPattern,
   matchPrefix,
   type PatternKind,
@@ -32,10 +33,15 @@ export async function matchWarmRoute<E extends EnvSpec>(
     path.length > 1 && path.charCodeAt(path.length - 1) === 47 ? stripTrailingSlashes(path) : path;
   const staticHandlers =
     warm.staticRoutes.get(`${method}\0${normPath}`) ?? warm.anyStaticRoutes.get(normPath);
-  const resolved: ResolvedMatch<E> | null = staticHandlers
-    ? { kind: "route", handlers: staticHandlers, params: EMPTY_PARAMS }
-    : await resolveLayerList(warm.fallbackLayers, path, method, c);
-  return { resolved, mws };
+  if (staticHandlers) {
+    return { resolved: { kind: "route", handlers: staticHandlers, params: EMPTY_PARAMS }, mws };
+  }
+  if (warm.fallbackLayers.length === 0) return { resolved: null, mws };
+  if (warm.pureMountFallback && warm.rootMounts.length === 0) {
+    const bucket = warm.mountsByFirstSeg.get(getFirstSegment(path));
+    return { resolved: bucket ? await resolveLayerList(bucket, path, method, c) : null, mws };
+  }
+  return { resolved: await resolveLayerList(warm.fallbackLayers, path, method, c), mws };
 }
 
 export interface MwLayer<E extends EnvSpec> {
@@ -57,6 +63,7 @@ export interface RouteLayer<E extends EnvSpec> {
 export interface MountLayer<E extends EnvSpec> {
   kind: "mount";
   prefix: string;
+  firstSeg?: string;
   sub?: Router<E>;
   loader?: () => Promise<Router<E>>;
   loaded?: Promise<Router<E>>;
@@ -68,6 +75,9 @@ export interface WarmIndex<E extends EnvSpec> {
   staticRoutes: Map<string, Handler<E>[]>;
   anyStaticRoutes: Map<string, Handler<E>[]>;
   fallbackLayers: Layer<E>[];
+  mountsByFirstSeg: Map<string, MountLayer<E>[]>;
+  rootMounts: MountLayer<E>[];
+  pureMountFallback: boolean;
   mws: MwLayer<E>[];
 }
 
@@ -85,31 +95,6 @@ export type ResolvedMatch<E extends EnvSpec> =
       childMatch: ResolvedMatch<E>;
       mws?: Handler<E>[];
     };
-
-export function mergeStagedHeaders<E extends EnvSpec>(
-  c: RouterContext<E>,
-  res: Response,
-): Response {
-  if (!c._headers) return res;
-  let out = res;
-  const apply = (headers: Headers) => {
-    c._headers!.forEach((val, key) => {
-      if (key === "set-cookie") headers.append(key, val);
-      else if (!headers.has(key)) headers.set(key, val);
-    });
-  };
-  try {
-    apply(out.headers);
-  } catch {
-    out = new Response(out.body, {
-      status: out.status,
-      statusText: out.statusText,
-      headers: new Headers(out.headers),
-    });
-    apply(out.headers);
-  }
-  return out;
-}
 
 export function matchesMethod<E extends EnvSpec>(layer: RouteLayer<E>, method: string): boolean {
   if (layer.method !== null) {
@@ -160,10 +145,12 @@ export function buildWarmIndexForLayers<E extends EnvSpec>(
   const staticRoutes = new Map<string, Handler<E>[]>();
   const anyStaticRoutes = new Map<string, Handler<E>[]>();
   const fallbackLayers: Layer<E>[] = [];
+  const mountsByFirstSeg = new Map<string, MountLayer<E>[]>();
+  const rootMounts: MountLayer<E>[] = [];
+  let pureMountFallback = true;
   const mws: MwLayer<E>[] = [];
   const earlierDynamicRoutes: RouteLayer<E>[] = [];
   const earlierMountPrefixes: string[] = [];
-
   for (let i = 0; i < layers.length; i++) {
     const layer = layers[i]!;
     if (layer.kind === "mw") {
@@ -171,6 +158,14 @@ export function buildWarmIndexForLayers<E extends EnvSpec>(
       continue;
     }
     if (layer.kind === "mount") {
+      const firstSeg = getFirstSegment(layer.prefix);
+      layer.firstSeg = firstSeg;
+      if (firstSeg === "") rootMounts.push(layer);
+      else {
+        const list = mountsByFirstSeg.get(firstSeg);
+        if (list) list.push(layer);
+        else mountsByFirstSeg.set(firstSeg, [layer]);
+      }
       earlierMountPrefixes.push(layer.prefix);
       fallbackLayers.push(layer);
       continue;
@@ -212,11 +207,20 @@ export function buildWarmIndexForLayers<E extends EnvSpec>(
       }
     } else {
       if (layer.patternKind !== "static") earlierDynamicRoutes.push(layer);
+      pureMountFallback = false;
       fallbackLayers.push(layer);
     }
   }
 
-  return { staticRoutes, anyStaticRoutes, fallbackLayers, mws };
+  return {
+    staticRoutes,
+    anyStaticRoutes,
+    fallbackLayers,
+    mountsByFirstSeg,
+    rootMounts,
+    pureMountFallback,
+    mws,
+  };
 }
 
 export function collectWarmMws<E extends EnvSpec>(warm: WarmIndex<E>, path: string): Handler<E>[] {
@@ -238,6 +242,7 @@ export async function resolveLayerList<E extends EnvSpec>(
   collectMws?: Handler<E>[],
 ): Promise<ResolvedMatch<E> | null> {
   let resolved: ResolvedMatch<E> | null = null;
+  let pathFirstSeg: string | undefined;
   for (let i = 0; i < layers.length; i++) {
     const layer = layers[i]!;
     if (layer.kind === "mw") {
@@ -256,6 +261,11 @@ export async function resolveLayerList<E extends EnvSpec>(
         }
       }
     } else if (layer.kind === "mount") {
+      const mountSeg = layer.firstSeg ?? getFirstSegment(layer.prefix);
+      if (mountSeg !== "") {
+        pathFirstSeg ??= getFirstSegment(path);
+        if (mountSeg !== pathFirstSeg) continue;
+      }
       const subPath = matchPrefix(path, layer.prefix);
       if (subPath !== null) {
         if (!layer.sub && layer.loader) {

@@ -10,7 +10,7 @@ import {
   resolveLocaleFromPath,
   tryTranslate,
 } from "../index.ts";
-import { loadPublicTranslator } from "../public.ts";
+import { getCachedPublicTranslator, loadPublicTranslator } from "../public.ts";
 
 describe("@openrin/i18n", () => {
   test("all dictionaries share identical top-level and nested keys", () => {
@@ -107,6 +107,9 @@ describe("@openrin/i18n", () => {
     expect(tJa("nav.home")).toBe("ホーム");
     expect(tJa("common.language")).toBe("言語");
     expect(tJa("blogCustom.label" as never, { tag: "Edge" })).toBe("博客 Edge");
+    expect(getCachedPublicTranslator("ja")).toBe(tJa);
+    expect(await loadPublicTranslator("ja")).toBe(tJa);
+    expect(getCachedPublicTranslator("en")).toBe(tEn);
   });
 
   test("loadTryTranslator and loadTranslator resolve full dictionaries lazily", async () => {

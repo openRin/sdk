@@ -1,4 +1,4 @@
-import type { RinD1Database, RinD1Result } from "@openrin/contracts/lite";
+import type { RinD1Database } from "@openrin/contracts/lite";
 import type { SsrNode } from "@openrin/jsx";
 import { createKernel, type Kernel, PluginReconciler } from "@openrin/plugin-kernel";
 import type {
@@ -14,12 +14,13 @@ import type {
 } from "@openrin/plugin-kernel/ssr";
 import type { ThemeSiteViewModel } from "@openrin/theme-sdk";
 import { getWorkerAppConfig } from "../runtime-config.ts";
-import type {
-  FastBatchContributor,
-  MatchedSsrPage,
-  OrderedNavItem,
-  OrderedSlotItem,
-  RegisteredSsrPluginEntry,
+import {
+  type FastBatchContributor,
+  type MatchedSsrPage,
+  type OrderedNavItem,
+  type OrderedSlotItem,
+  type RegisteredSsrPluginEntry,
+  wrapBatchContributor,
 } from "./ssr-kernel-types.ts";
 
 export type {
@@ -28,12 +29,19 @@ export type {
   RegisteredSsrPluginEntry,
 } from "./ssr-kernel-types.ts";
 
+const EMPTY_SLOT_RESULT: Readonly<{ nodes: SsrNode[]; needsEnhancer: boolean }> = Object.freeze({
+  nodes: Object.freeze([]) as unknown as SsrNode[],
+  needsEnhancer: false,
+});
+
 export class SsrPluginHost {
   readonly kernel: Kernel;
   readonly reconciler: PluginReconciler;
   private nextId = 1;
 
   private readonly pages = new Map<string, SsrPageDefinition<unknown>>();
+  private readonly orderedPagesCache = { dirty: false, pages: [] as SsrPageDefinition<unknown>[] };
+  private readonly pluginEntries = new Map<string, RegisteredSsrPluginEntry>();
   private readonly liveFragments = new Map<string, SsrLiveFragmentDefinition>();
   private readonly slots = new Map<string, OrderedSlotItem[]>();
   private readonly dirtySlots = new Set<string>();
@@ -49,13 +57,19 @@ export class SsrPluginHost {
     this.kernel = createKernel();
     this.reconciler = new PluginReconciler(this.kernel);
     this.reconciler.registerAll(entries);
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      this.pluginEntries.set(entry.id, entry);
+    }
 
     const registry: SsrRegistryService = {
       addPage: (def) => {
         this.pages.set(def.id, def as SsrPageDefinition<unknown>);
+        this.orderedPagesCache.dirty = true;
         return () => {
           if (this.pages.get(def.id) === def) {
             this.pages.delete(def.id);
+            this.orderedPagesCache.dirty = true;
           }
         };
       },
@@ -115,6 +129,12 @@ export class SsrPluginHost {
     this.kernel.provide("ssr", registry);
   }
 
+  isModuleEnabled(id: string, modules: Readonly<Record<string, boolean>>): boolean {
+    const entry = this.pluginEntries.get(id);
+    if (entry?.locked) return true;
+    return modules[id] ?? entry?.defaultEnabled ?? true;
+  }
+
   reconcile(
     modules: Readonly<Record<string, boolean>>,
     epoch?: number,
@@ -128,58 +148,7 @@ export class SsrPluginHost {
   getBatchContributors(kind: SsrPageBatchKind): FastBatchContributor[] {
     const list = this.batchContributors[kind];
     if (list.length === 0) return [];
-    return list.map((contributor) => {
-      let activeContrib: ReturnType<SsrPageBatchContributor> = null;
-      return {
-        buildFilter(session, ctx) {
-          const plan = contributor({
-            db: session as unknown as RinD1Database,
-            params: ctx as Record<string, unknown>,
-          })?.filter;
-          if (!plan) return null;
-          return {
-            whereSql: plan.whereSql,
-            whereArgs: plan.whereArgs,
-            rtt1Statements: plan.rtt1Statements as unknown as D1PreparedStatement[],
-            parseRtt1: plan.parseRtt1
-              ? (results, offset, state) => {
-                  const len = plan.rtt1Statements?.length ?? 0;
-                  plan.parseRtt1!(
-                    results.slice(offset, offset + len) as unknown as RinD1Result[],
-                    state as Record<string, unknown>,
-                  );
-                  return len;
-                }
-              : undefined,
-          };
-        },
-        buildStatements(session, ctx) {
-          activeContrib = contributor({
-            db: session as unknown as RinD1Database,
-            params: ctx as Record<string, unknown>,
-          });
-          return (activeContrib?.statements ?? []) as unknown as D1PreparedStatement[];
-        },
-        parseResults(results, offset, state) {
-          if (!activeContrib?.parse) return activeContrib?.statements?.length ?? 0;
-          const len = activeContrib.statements?.length ?? 0;
-          activeContrib.parse(
-            results.slice(offset, offset + len) as unknown as RinD1Result[],
-            state as Record<string, unknown>,
-          );
-          return len;
-        },
-        async afterBatch(session, ctx, state) {
-          if (activeContrib?.afterBatch) {
-            await activeContrib.afterBatch(
-              session as unknown as RinD1Database,
-              ctx,
-              state as Record<string, unknown>,
-            );
-          }
-        },
-      };
-    });
+    return list.map(wrapBatchContributor);
   }
 
   getLiveFragments(): ReadonlyMap<string, SsrLiveFragmentDefinition> {
@@ -190,17 +159,29 @@ export class SsrPluginHost {
     return this.pages.get(id);
   }
 
+  private getOrderedPages(): readonly SsrPageDefinition<unknown>[] {
+    if (this.orderedPagesCache.dirty) {
+      this.orderedPagesCache.pages = [...this.pages.values()].sort(
+        (a, b) => (b.priority ?? 0) - (a.priority ?? 0),
+      );
+      this.orderedPagesCache.dirty = false;
+    }
+    return this.orderedPagesCache.pages;
+  }
+
   async matchAndLoadPage(
     path: string,
     url: URL,
     db: D1Database,
-    site: Record<string, unknown>,
+    site: Record<string, unknown> | undefined,
     locale?: string,
+    options?: { siteHint?: Record<string, unknown> },
   ): Promise<MatchedSsrPage | null> {
-    const orderedPages = [...this.pages.values()].sort(
-      (a, b) => (b.priority ?? 0) - (a.priority ?? 0),
-    );
-    for (const def of orderedPages) {
+    const orderedPages = this.getOrderedPages();
+    const resolvedSite = site ?? options?.siteHint ?? {};
+    const siteHint = options?.siteHint ?? site;
+    for (let i = 0; i < orderedPages.length; i++) {
+      const def = orderedPages[i]!;
       const params = def.match(path);
       if (!params) continue;
       const loaded = await def.load(
@@ -208,8 +189,9 @@ export class SsrPluginHost {
           path,
           url,
           db: db as unknown as RinD1Database,
-          site,
+          site: resolvedSite,
           preloadedSite: site,
+          siteHint,
           locale,
           getBatchContributors: (kind) => this.getBatchContributors(kind),
         },
@@ -235,10 +217,13 @@ export class SsrPluginHost {
     return out;
   }
 
-  renderSlot(slot: SsrSlotName, ctx: SsrSlotContext): { nodes: SsrNode[]; needsEnhancer: boolean } {
+  renderSlot(
+    slot: SsrSlotName,
+    ctx: SsrSlotContext,
+  ): Readonly<{ nodes: SsrNode[]; needsEnhancer: boolean }> {
     const list = this.slots.get(slot);
     if (!list || list.length === 0) {
-      return { nodes: [], needsEnhancer: false };
+      return EMPTY_SLOT_RESULT;
     }
     if (this.dirtySlots.has(slot)) {
       list.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.id - b.id));

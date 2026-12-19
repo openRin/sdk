@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { PublicSiteConfig } from "@openrin/contracts";
 import type { RinEnv } from "@openrin/server";
 import { defineTheme } from "@openrin/theme-sdk";
@@ -44,6 +44,10 @@ const dummyDb = {
 } as unknown as D1Database;
 
 describe("loadRoute & handleSsrRequest preloadedSite option", () => {
+  afterEach(() => {
+    invalidateIsolateCaches();
+  });
+
   test("skips fetchSiteContextWithConfig when preloadedSite is passed even with d1Bookmark", async () => {
     invalidateIsolateCaches();
     let fetchCount = 0;
@@ -106,5 +110,246 @@ describe("loadRoute & handleSsrRequest preloadedSite option", () => {
     );
     expect(fetchCount).toBe(1);
     expect(loadedDefault.site.siteName).toBe("Fetched Site");
+  });
+
+  test("speculative 1-RTT cold & bookmarked load matches invariants in a single load call", async () => {
+    invalidateIsolateCaches();
+    let fetchCount = 0;
+    const loadCalls: Array<{
+      preloadedSite: unknown;
+      siteHint: unknown;
+      locale: string | undefined;
+      dbRef: unknown;
+    }> = [];
+    const sessionDb = { withSession: () => sessionDb } as unknown as D1Database;
+    const rootDb = {
+      withSession: (bm: string) => (bm === "bm-1" ? sessionDb : rootDb),
+    } as unknown as D1Database;
+    const freshSite: PublicSiteConfig = {
+      ...createTestSite("Fresh From Batch"),
+      i18n: {
+        defaultLocale: "zh-CN",
+        enabledLocales: ["zh-CN", "en"],
+        showUntranslatedInList: true,
+      },
+      modules: { home: true },
+      cacheEpoch: 7,
+      pageSize: 10,
+    };
+
+    setWorkerAppConfig({
+      themes: [dummyTheme],
+      themeMetadata: [
+        {
+          id: "test-theme",
+          name: "Test Theme",
+          version: "1.0.0",
+          description: "Test",
+          settingsSchema: [],
+        },
+      ],
+      serverPlugins: [],
+      ssrPlugins: [],
+      featureManifests: [],
+      forcedModuleIds: [],
+      aotDispatch: undefined,
+      siteContextFetcher: async () => {
+        fetchCount++;
+        return freshSite;
+      },
+    });
+
+    const ssrHost = new SsrPluginHost([
+      {
+        id: "home",
+        load: () => ({
+          id: "home",
+          inject: { required: ["ssr"] },
+          apply(ctx) {
+            const ssr = ctx.require("ssr");
+            ctx.onDispose(
+              ssr.addPage({
+                id: "home",
+                mode: "home",
+                match: (path) => (path === "/" ? {} : null),
+                async load(matchCtx) {
+                  loadCalls.push({
+                    preloadedSite: matchCtx.preloadedSite,
+                    siteHint: matchCtx.siteHint,
+                    locale: matchCtx.locale,
+                    dbRef: matchCtx.db,
+                  });
+                  return {
+                    data: { ok: true },
+                    site: freshSite as unknown as Record<string, unknown>,
+                  };
+                },
+                render: () => "ok",
+              }),
+            );
+          },
+        }),
+      },
+    ]);
+
+    const loaded = await loadRoute(
+      new URL("https://example.test/"),
+      { DB: rootDb },
+      "bm-1",
+      ssrHost,
+    );
+
+    expect(fetchCount).toBe(0);
+    expect(loadCalls).toHaveLength(1);
+    expect(loadCalls[0]!.preloadedSite).toBeUndefined();
+    expect(loadCalls[0]!.siteHint).toBeDefined();
+    expect(loadCalls[0]!.dbRef).toBe(sessionDb);
+    expect(loaded.site.siteName).toBe("Fresh From Batch");
+    expect(loaded.mode).toBe("plugin");
+
+    // Subsequent reconcile for same epoch returns sync false (no promise).
+    expect(ssrHost.reconcile(freshSite.modules, freshSite.cacheEpoch)).toBe(false);
+    // Empty slots share a single frozen result object.
+    const emptyA = ssrHost.renderSlot("page:banner", {
+      mode: "home",
+      url: new URL("https://example.test/"),
+      site: {},
+      model: {},
+      renderIsland: () => null,
+      config: {},
+    });
+    const emptyB = ssrHost.renderSlot("footer:extra", {
+      mode: "home",
+      url: new URL("https://example.test/"),
+      site: {},
+      model: {},
+      renderIsland: () => null,
+      config: {},
+    });
+    expect(emptyA).toBe(emptyB);
+    expect(Object.isFrozen(emptyA)).toBe(true);
+  });
+
+  test("speculative load falls back to 2-RTT reload on module, pageSize, or i18n invariant mismatch", async () => {
+    invalidateIsolateCaches();
+    const buildConfig = () => ({
+      themes: [dummyTheme],
+      themeMetadata: [
+        {
+          id: "test-theme",
+          name: "Test Theme",
+          version: "1.0.0",
+          description: "Test",
+          settingsSchema: [],
+        },
+      ],
+      serverPlugins: [],
+      ssrPlugins: [],
+      featureManifests: [],
+      forcedModuleIds: [],
+      aotDispatch: undefined,
+      siteContextFetcher: async () => {
+        throw new Error("siteContextFetcher must not be called when page returns batch.site");
+      },
+    });
+    setWorkerAppConfig(buildConfig());
+
+    const runCase = async (mode: "home" | "entry", freshOverrides: Partial<PublicSiteConfig>) => {
+      invalidateIsolateCaches();
+      const sessionDb = { withSession: () => sessionDb } as unknown as D1Database;
+      const rootDb = {
+        withSession: (bm: string) => (bm === "bm-2" ? sessionDb : rootDb),
+      } as unknown as D1Database;
+      const freshSite: PublicSiteConfig = {
+        ...createTestSite("Fresh"),
+        i18n: {
+          defaultLocale: "zh-CN",
+          enabledLocales: ["zh-CN", "en"],
+          showUntranslatedInList: true,
+        },
+        modules: { main: true, extra: false },
+        cacheEpoch: 2,
+        pageSize: 10,
+        ...freshOverrides,
+      };
+      const calls: Array<{ preloaded: PublicSiteConfig | undefined; dbRef: unknown }> = [];
+      const ssrHost = new SsrPluginHost([
+        {
+          id: "main",
+          load: () => ({
+            id: "main",
+            inject: { required: ["ssr"] },
+            apply(ctx) {
+              ctx.onDispose(
+                ctx.require("ssr").addPage({
+                  id: "main-page",
+                  mode,
+                  match: (path) => (path === "/item" || path === "/en/item" ? {} : null),
+                  async load(matchCtx) {
+                    calls.push({
+                      preloaded: matchCtx.preloadedSite as PublicSiteConfig | undefined,
+                      dbRef: matchCtx.db,
+                    });
+                    return {
+                      data: { call: calls.length },
+                      site: freshSite as unknown as Record<string, unknown>,
+                    };
+                  },
+                  render: () => "ok",
+                }),
+              );
+            },
+          }),
+        },
+        {
+          id: "extra",
+          defaultEnabled: false,
+          load: () => ({ id: "extra", inject: { required: ["ssr"] }, apply() {} }),
+        },
+      ]);
+      const loaded = await loadRoute(
+        new URL("https://example.test/item"),
+        { DB: rootDb },
+        "bm-2",
+        ssrHost,
+      );
+      return { calls, loaded, sessionDb };
+    };
+
+    // 1. Module toggle triggers 2-RTT fallback on same bookmarked session.
+    const modCase = await runCase("home", { modules: { main: true, extra: true } });
+    expect(modCase.calls).toHaveLength(2);
+    expect(modCase.calls[0]!.preloaded).toBeUndefined();
+    expect(modCase.calls[1]!.preloaded?.modules.extra).toBe(true);
+    expect(modCase.calls[1]!.dbRef).toBe(modCase.sessionDb);
+
+    // 2. pageSize mismatch triggers 2-RTT on list page, but NOT on entry detail page.
+    const listPageSize = await runCase("home", { pageSize: 25 });
+    expect(listPageSize.calls).toHaveLength(2);
+    expect(listPageSize.calls[1]!.preloaded?.pageSize).toBe(25);
+    const entryPageSize = await runCase("entry", { pageSize: 25 });
+    expect(entryPageSize.calls).toHaveLength(1);
+
+    // 3. i18n mismatches trigger 2-RTT fallback.
+    const defaultLocaleCase = await runCase("home", {
+      i18n: { defaultLocale: "en", enabledLocales: ["en"], showUntranslatedInList: true },
+    });
+    expect(defaultLocaleCase.calls).toHaveLength(2);
+    const showUntranslatedCase = await runCase("home", {
+      i18n: {
+        defaultLocale: "zh-CN",
+        enabledLocales: ["zh-CN", "en"],
+        showUntranslatedInList: false,
+      },
+    });
+    expect(showUntranslatedCase.calls).toHaveLength(2);
+    const enabledLocalesCase = await runCase("home", {
+      i18n: {
+        defaultLocale: "zh-CN",
+        enabledLocales: ["zh-CN"],
+        showUntranslatedInList: true,
+      },
+    });
+    expect(enabledLocalesCase.calls).toHaveLength(2);
   });
 });

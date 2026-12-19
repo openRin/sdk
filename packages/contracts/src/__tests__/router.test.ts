@@ -68,4 +68,68 @@ describe("Micro-Fetch Router", () => {
       expect(await res.text()).toBe("all");
     }
   });
+
+  test("indexes warm mounts by first segment without invoking unrelated lazy loaders", async () => {
+    const app = new Router();
+    let alphaLoads = 0;
+    let betaLoads = 0;
+
+    app.lazy("/alpha", async () => {
+      alphaLoads++;
+      const r = new Router();
+      r.get("/ping", (c) => c.text("alpha"));
+      return r;
+    });
+    app.lazy("/beta/v1", async () => {
+      betaLoads++;
+      const r = new Router();
+      r.get("/ping", (c) => c.text("beta-v1"));
+      return r;
+    });
+    app.lazy("/beta", async () => {
+      betaLoads++;
+      const r = new Router();
+      r.get("/other", (c) => c.text("beta-other"));
+      return r;
+    });
+
+    // Warm up router + verify segment isolation
+    expect((await app.fetch(new Request("http://localhost/missing"))).status).toBe(404);
+    expect((await app.fetch(new Request("http://localhost/missing"))).status).toBe(404);
+    expect(alphaLoads).toBe(0);
+    expect(betaLoads).toBe(0);
+
+    expect(await (await app.fetch(new Request("http://localhost/beta/v1/ping"))).text()).toBe(
+      "beta-v1",
+    );
+    expect(alphaLoads).toBe(0);
+    expect(betaLoads).toBe(1);
+
+    expect(await (await app.fetch(new Request("http://localhost/beta/other"))).text()).toBe(
+      "beta-other",
+    );
+    expect(alphaLoads).toBe(0);
+    expect(betaLoads).toBe(2);
+  });
+
+  test("preserves order when mounts are mixed with dynamic routes or root mount", async () => {
+    const app = new Router();
+    app.get("/api/:id", (c) => c.text(`dyn:${c.req.param("id")}`));
+    const sub = new Router();
+    sub.get("/hello", (c) => c.text("sub-hello"));
+    app.route("/sub", sub);
+    const rootSub = new Router();
+    rootSub.get("/root-only", (c) => c.text("root-only"));
+    app.route("/", rootSub);
+
+    for (let i = 0; i < 3; i++) {
+      expect(await (await app.fetch(new Request("http://localhost/api/42"))).text()).toBe("dyn:42");
+      expect(await (await app.fetch(new Request("http://localhost/sub/hello"))).text()).toBe(
+        "sub-hello",
+      );
+      expect(await (await app.fetch(new Request("http://localhost/root-only"))).text()).toBe(
+        "root-only",
+      );
+    }
+  });
 });

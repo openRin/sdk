@@ -9,6 +9,8 @@ interface TimingEntry {
 }
 
 const MAX_D1_DETAIL_SPANS = 12;
+const SQL_SUMMARY_CACHE_MAX = 256;
+const sqlSummaryCache = new Map<string, string>();
 
 function sanitizeToken(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9_-]/g, "_");
@@ -60,11 +62,19 @@ export function formatD1Meta(result: unknown): string {
 }
 
 export function summarizeSql(sql: string): string {
+  const cached = sqlSummaryCache.get(sql);
+  if (cached !== undefined) return cached;
   const trimmed = sql.trim().replace(/\s+/g, " ");
   const verbMatch = /^([A-Za-z]+)/.exec(trimmed);
   const verb = verbMatch ? verbMatch[1]!.toUpperCase() : "SQL";
   const tableMatch = /\b(?:FROM|INTO|UPDATE|JOIN)\s+["`[]?([A-Za-z0-9_]+)["`\]]?/i.exec(trimmed);
-  return tableMatch ? `${verb} ${tableMatch[1]}` : verb;
+  const result = tableMatch ? `${verb} ${tableMatch[1]}` : verb;
+  if (sqlSummaryCache.size >= SQL_SUMMARY_CACHE_MAX) {
+    const firstKey = sqlSummaryCache.keys().next().value;
+    if (firstKey !== undefined) sqlSummaryCache.delete(firstKey);
+  }
+  sqlSummaryCache.set(sql, result);
+  return result;
 }
 
 export class ServerTiming {
@@ -102,7 +112,7 @@ export class ServerTiming {
     }
   }
 
-  async timeD1<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  async timeD1<T>(label: string | (() => string), fn: () => Promise<T>): Promise<T> {
     const t0 = performance.now();
     let result: unknown;
     try {
@@ -113,7 +123,8 @@ export class ServerTiming {
       this.d1Count += 1;
       this.d1TotalMs += dur;
       if (this.d1Count <= MAX_D1_DETAIL_SPANS) {
-        this.record(`d1_${this.d1Count}`, dur, `${label}${formatD1Meta(result)}`);
+        const resolvedLabel = typeof label === "function" ? label() : label;
+        this.record(`d1_${this.d1Count}`, dur, `${resolvedLabel}${formatD1Meta(result)}`);
       }
     }
   }
@@ -142,29 +153,30 @@ export class ServerTiming {
 export function wrapD1WithTiming(rawDb: D1Database, timing: ServerTiming): D1Database {
   const rawStmtMap = new WeakMap<object, D1PreparedStatement>();
 
-  function wrapStatement(stmt: D1PreparedStatement, label: string): D1PreparedStatement {
+  function wrapStatement(stmt: D1PreparedStatement, query: string): D1PreparedStatement {
+    const lazyLabel = () => summarizeSql(query);
     const wrapped: D1PreparedStatement = {
       bind(...values: unknown[]) {
         const bound = stmt.bind(...values);
-        return wrapStatement(bound, label);
+        return wrapStatement(bound, query);
       },
       first<T = unknown>(colName?: string): Promise<T | null> {
-        return timing.timeD1(label, () =>
+        return timing.timeD1(lazyLabel, () =>
           colName !== undefined ? stmt.first<T>(colName) : stmt.first<T>(),
         );
       },
       all<T = Record<string, unknown>>() {
-        return timing.timeD1(label, () => stmt.all<T>());
+        return timing.timeD1(lazyLabel, () => stmt.all<T>());
       },
       raw<T = unknown[]>(options?: { columnNames?: boolean }) {
-        return timing.timeD1(label, () =>
+        return timing.timeD1(lazyLabel, () =>
           options !== undefined
             ? (stmt.raw as (opts: { columnNames?: boolean }) => Promise<T[]>)(options)
             : stmt.raw<T>(),
         ) as ReturnType<D1PreparedStatement["raw"]>;
       },
       run<T = Record<string, unknown>>() {
-        return timing.timeD1(label, () => stmt.run<T>());
+        return timing.timeD1(lazyLabel, () => stmt.run<T>());
       },
     } as D1PreparedStatement;
 
@@ -179,7 +191,7 @@ export function wrapD1WithTiming(rawDb: D1Database, timing: ServerTiming): D1Dat
   function wrapSession(session: D1DatabaseSession): D1DatabaseSession {
     return {
       prepare(query: string) {
-        return wrapStatement(session.prepare(query), summarizeSql(query));
+        return wrapStatement(session.prepare(query), query);
       },
       batch<T = unknown>(stmts: D1PreparedStatement[]) {
         return timing.timeD1(`BATCH ${stmts.length}`, () => session.batch<T>(unwrapBatch(stmts)));
@@ -192,7 +204,7 @@ export function wrapD1WithTiming(rawDb: D1Database, timing: ServerTiming): D1Dat
 
   return {
     prepare(query: string) {
-      return wrapStatement(rawDb.prepare(query), summarizeSql(query));
+      return wrapStatement(rawDb.prepare(query), query);
     },
     batch<T = unknown>(stmts: D1PreparedStatement[]) {
       return timing.timeD1(`BATCH ${stmts.length}`, () => rawDb.batch<T>(unwrapBatch(stmts)));

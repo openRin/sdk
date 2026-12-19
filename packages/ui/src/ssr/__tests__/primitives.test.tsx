@@ -1,7 +1,19 @@
 /** @jsxImportSource @openrin/jsx */
 import { describe, expect, test } from "bun:test";
 import { renderHtmlDocument } from "@openrin/jsx";
-import { Avatar, Badge, Column, Container, Grid, Masonry, Row, Surface, Text } from "../index.ts";
+import {
+  Avatar,
+  Badge,
+  Column,
+  Container,
+  Grid,
+  Icon,
+  type IconNode,
+  Masonry,
+  Row,
+  Surface,
+  Text,
+} from "../index.ts";
 
 describe("@openrin/ui/ssr layout and UI primitives", () => {
   test("renders semantic layout and surface primitives without utility bloat", async () => {
@@ -42,5 +54,29 @@ describe("@openrin/ui/ssr layout and UI primitives", () => {
       'class="rin-surface" data-variant="elevated" data-padding="md" data-interactive="true"',
     );
     expect(html).toContain('class="rin-masonry" data-cols="2"');
+  });
+
+  test("memoizes Icon inner markup and escapes primitive passthrough attributes", () => {
+    const sampleIcon: IconNode = [
+      ["path", { d: "M12 2L2 22h20L12 2z" }],
+      ["circle", { cx: 12, cy: 16, r: 1 }],
+    ];
+    const html1 = renderHtmlDocument(<Icon icon={sampleIcon} size={18} />);
+    const html2 = renderHtmlDocument(<Icon icon={sampleIcon} size={20} aria-label="Warning" />);
+    expect(html1).toContain('<path d="M12 2L2 22h20L12 2z"></path>');
+    expect(html1).toContain('<circle cx="12" cy="16" r="1"></circle>');
+    expect(html1).toContain('aria-hidden="true"');
+    expect(html2).toContain('aria-label="Warning"');
+    expect(html2).not.toContain('aria-hidden="true"');
+
+    const escaped = renderHtmlDocument(
+      <Row class='a"b' data-active data-id="x&y">
+        <Avatar name="<Alice>" />
+      </Row>,
+    );
+    expect(escaped).toContain('class="rin-row a&quot;b"');
+    expect(escaped).toContain('data-active=""');
+    expect(escaped).toContain('data-id="x&amp;y"');
+    expect(escaped).toContain("&lt;");
   });
 });

@@ -5,7 +5,7 @@ import {
   SUPPORTED_LOCALES,
 } from "@openrin/contracts/lite";
 import { parseLockedModuleIds } from "@openrin/core";
-import { loadPublicTranslator } from "@openrin/i18n/public";
+import { getCachedPublicTranslator, loadPublicTranslator } from "@openrin/i18n/public";
 import { normalizeLocaleTag, resolveLocaleFromPath } from "@openrin/i18n/routing";
 import {
   buildThemeLocaleLinks,
@@ -33,26 +33,56 @@ export function extractCandidatePath(pathname: string): string {
   return normalizedPath;
 }
 
+const LOCKED_IDS_CACHE_MAX = 32;
+const lockedIdsByConfig = new WeakMap<readonly string[], Map<string, Set<string>>>();
+
+function getCachedLockedIds(
+  rawForcePlugins: string | undefined,
+  configForced: readonly string[],
+): Set<string> {
+  let byRaw = lockedIdsByConfig.get(configForced);
+  if (!byRaw) {
+    byRaw = new Map();
+    lockedIdsByConfig.set(configForced, byRaw);
+  }
+  const key = rawForcePlugins ?? "";
+  let cached = byRaw.get(key);
+  if (!cached) {
+    cached = parseLockedModuleIds(rawForcePlugins);
+    for (let i = 0; i < configForced.length; i++) {
+      cached.add(configForced[i]!);
+    }
+    if (byRaw.size >= LOCKED_IDS_CACHE_MAX) {
+      const firstKey = byRaw.keys().next().value;
+      if (firstKey !== undefined) byRaw.delete(firstKey);
+    }
+    byRaw.set(key, cached);
+  }
+  return cached;
+}
+
 export async function resolveEffectiveSite(
   site: PublicSiteConfig,
   workerEnv: Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">,
   ssrHost: SsrPluginHost = getSsrPluginHost(),
+  reconcileEpoch: number | undefined = site.cacheEpoch,
 ): Promise<PublicSiteConfig> {
   const config = getWorkerAppConfig();
   const resolvedModules = { ...site.modules };
-  for (const mod of config.ssrPlugins) {
+  for (let i = 0; i < config.ssrPlugins.length; i++) {
+    const mod = config.ssrPlugins[i]!;
     if (resolvedModules[mod.id] === undefined) {
       resolvedModules[mod.id] = mod.defaultEnabled ?? true;
     }
   }
-  const lockedIds = parseLockedModuleIds(workerEnv.RIN_FORCE_PLUGINS);
-  for (const id of config.forcedModuleIds) {
-    lockedIds.add(id);
-  }
+  const lockedIds = getCachedLockedIds(workerEnv.RIN_FORCE_PLUGINS, config.forcedModuleIds);
   for (const id of lockedIds) {
     resolvedModules[id] = true;
   }
-  await ssrHost.reconcile(resolvedModules, site.cacheEpoch);
+  const reconcileResult = ssrHost.reconcile(resolvedModules, reconcileEpoch);
+  if (reconcileResult !== false) {
+    await reconcileResult;
+  }
   return { ...site, modules: resolvedModules };
 }
 
@@ -66,7 +96,10 @@ export async function resolveBuiltinNavItems(
   const config = getWorkerAppConfig();
   const appVersion = config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion;
   const translators = await Promise.all(
-    SUPPORTED_LOCALES.map(async (locale) => [locale, await loadPublicTranslator(locale)] as const),
+    SUPPORTED_LOCALES.map(async (locale) => {
+      const t = getCachedPublicTranslator(locale) ?? (await loadPublicTranslator(locale));
+      return [locale, t] as const;
+    }),
   );
 
   const orderedTargets: string[] = [];
@@ -129,11 +162,15 @@ export async function buildRenderContextFromSite(
     site.i18n.enabledLocales,
     site.i18n.defaultLocale,
   );
-  const [theme, t, effectiveSite] = await Promise.all([
-    Promise.resolve(loadActiveThemeFromConfig(site.activeThemeId)),
-    loadPublicTranslator(resolvedLocale.locale),
-    alreadyResolved ? Promise.resolve(site) : resolveEffectiveSite(site, workerEnv, ssrHost),
-  ]);
+  const theme = loadActiveThemeFromConfig(site.activeThemeId);
+  const cachedT = getCachedPublicTranslator(resolvedLocale.locale);
+  const [t, effectiveSite] =
+    cachedT && alreadyResolved
+      ? [cachedT, site]
+      : await Promise.all([
+          cachedT ?? loadPublicTranslator(resolvedLocale.locale),
+          alreadyResolved ? site : resolveEffectiveSite(site, workerEnv, ssrHost),
+        ]);
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
