@@ -6,6 +6,7 @@ export interface BuildInfoDTO {
   appVersion: string;
   releasePackage: string;
   releaseChannel?: string | null;
+  commitSha?: string | null;
   builtAt?: string;
 }
 

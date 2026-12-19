@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { generateApiDispatchSource } from "../lib/aot-dispatch-codegen.ts";
+import { resolveBuildInfo } from "../lib/plugin-resolve.ts";
 import { extractTarGz, parsePluginSpecs, syncPlugins } from "../lib/plugins.ts";
 import type { PluginCodegenEntry } from "../lib/plugins-codegen.ts";
 
@@ -1080,6 +1081,73 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(wrapperCss).not.toContain("fixtures/community-oidc");
     } finally {
       console.warn = origWarn;
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  test("resolveBuildInfo resolves commitSha from RIN_COMMIT_SHA, preset-blog rinCommitSha, and skips CI env SHA for external node_modules preset", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-build-info-sha-test-"));
+    const savedEnv = {
+      RIN_COMMIT_SHA: process.env.RIN_COMMIT_SHA,
+      GITHUB_SHA: process.env.GITHUB_SHA,
+      CF_PAGES_COMMIT_SHA: process.env.CF_PAGES_COMMIT_SHA,
+      WORKERS_CI_COMMIT_SHA: process.env.WORKERS_CI_COMMIT_SHA,
+    };
+    try {
+      delete process.env.RIN_COMMIT_SHA;
+      delete process.env.GITHUB_SHA;
+      delete process.env.CF_PAGES_COMMIT_SHA;
+      delete process.env.WORKERS_CI_COMMIT_SHA;
+
+      await Bun.write(
+        resolve(ws, "package.json"),
+        JSON.stringify({ name: "my-blog", version: "1.2.0-dev" }),
+      );
+
+      // 1) Explicit RIN_COMMIT_SHA wins and normalizes to 7 lowercase hex chars
+      process.env.RIN_COMMIT_SHA = "57CA06CBED1A6AB206DDFFC8C83B46FEC778DCEA";
+      process.env.GITHUB_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+      expect(resolveBuildInfo(ws).commitSha).toBe("57ca06c");
+
+      // 2) Without external preset-blog, falls back to GITHUB_SHA
+      delete process.env.RIN_COMMIT_SHA;
+      expect(resolveBuildInfo(ws).commitSha).toBe("aaaaaaa");
+
+      // 3) With external node_modules @openrin/preset-blog WITHOUT rinCommitSha, ignores unrelated GITHUB_SHA
+      const presetDir = resolve(ws, "node_modules/@openrin/preset-blog");
+      mkdirSync(presetDir, { recursive: true });
+      await Bun.write(
+        resolve(presetDir, "package.json"),
+        JSON.stringify({ name: "@openrin/preset-blog", version: "1.2.0-dev" }),
+      );
+      const externalNoSha = resolveBuildInfo(ws);
+      expect(externalNoSha.appVersion).toBe("1.2.0-dev");
+      expect(externalNoSha.commitSha).toBeUndefined();
+
+      // 4) With external node_modules @openrin/preset-blog WITH rinCommitSha, uses normalized rinCommitSha
+      await Bun.write(
+        resolve(presetDir, "package.json"),
+        JSON.stringify({
+          name: "@openrin/preset-blog",
+          version: "1.2.0-dev",
+          rinCommitSha: "DEADBEEF1234567",
+        }),
+      );
+      const externalWithSha = resolveBuildInfo(ws);
+      expect(externalWithSha.appVersion).toBe("1.2.0-dev");
+      expect(externalWithSha.commitSha).toBe("deadbee");
+
+      // 5) Explicit RIN_COMMIT_SHA still overrides preset-blog rinCommitSha
+      process.env.RIN_COMMIT_SHA = "1234567890abcdef";
+      expect(resolveBuildInfo(ws).commitSha).toBe("1234567");
+    } finally {
+      for (const [key, val] of Object.entries(savedEnv)) {
+        if (val === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = val;
+        }
+      }
       rmSync(ws, { recursive: true, force: true });
     }
   });

@@ -1,4 +1,5 @@
 import {
+  type BuildInfoDTO,
   type BuiltinNavItemDTO,
   normalizeNavPath,
   type PublicSiteConfig,
@@ -87,6 +88,27 @@ export async function resolveEffectiveSite(
   return { ...site, modules: resolvedModules };
 }
 
+const COMMIT_SHA_REGEX = /^[0-9a-f]{7,40}$/i;
+const DEV_VERSION_REGEX = /(?:^|[-.])dev(?:$|[.-])/i;
+
+export function formatPublicAppVersion(buildInfo?: BuildInfoDTO): string | undefined {
+  const base = (buildInfo?.appVersion ?? buildInfo?.sdkVersion)?.trim();
+  if (!base) return undefined;
+
+  const isDev =
+    DEV_VERSION_REGEX.test(base) || buildInfo?.releaseChannel?.trim().toLowerCase() === "dev";
+  const rawSha = buildInfo?.commitSha?.trim();
+  if (!isDev || !rawSha || !COMMIT_SHA_REGEX.test(rawSha)) {
+    return base;
+  }
+
+  const shortSha = rawSha.slice(0, 7).toLowerCase();
+  if (base.toLowerCase().includes(shortSha)) {
+    return base;
+  }
+  return `${base}+${shortSha}`;
+}
+
 export async function resolveBuiltinNavItems(
   site: PublicSiteConfig,
   workerEnv: Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS" | "RIN_DISABLE_EMBEDDED_ADMIN">,
@@ -95,7 +117,7 @@ export async function resolveBuiltinNavItems(
   const effectiveSite = await resolveEffectiveSite(site, workerEnv, ssrHost);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
-  const appVersion = config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion;
+  const appVersion = formatPublicAppVersion(config.buildInfo);
   const translators = await Promise.all(
     SUPPORTED_LOCALES.map(async (locale) => {
       const t = getCachedPublicTranslator(locale) ?? (await loadPublicTranslator(locale));
@@ -178,7 +200,7 @@ export async function buildRenderContextFromSite(
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
-  const appVersion = config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion;
+  const appVersion = formatPublicAppVersion(config.buildInfo);
 
   const baseViewModel: ThemeSiteViewModel = {
     siteName: effectiveSite.siteName,

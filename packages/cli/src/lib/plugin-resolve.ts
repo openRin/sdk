@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
@@ -131,6 +132,64 @@ function readCliPackageVersion(): string {
   return "0.0.0";
 }
 
+const COMMIT_SHA_REGEX = /^[0-9a-f]{7,40}$/i;
+
+export function normalizeShortCommitSha(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!COMMIT_SHA_REGEX.test(trimmed)) return null;
+  return trimmed.slice(0, 7).toLowerCase();
+}
+
+export function readPackageCommitSha(pkgJsonPath: string): string | null {
+  try {
+    if (!existsSync(pkgJsonPath)) return null;
+    const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { rinCommitSha?: unknown };
+    return normalizeShortCommitSha(parsed.rinCommitSha);
+  } catch {
+    return null;
+  }
+}
+
+export function resolveGitShortSha(cwd: string): string | null {
+  try {
+    const result = spawnSync("git", ["rev-parse", "--short=7", "HEAD"], {
+      cwd,
+      encoding: "utf8",
+      timeout: 2000,
+    });
+    if (result.status !== 0) return null;
+    return normalizeShortCommitSha(result.stdout);
+  } catch {
+    return null;
+  }
+}
+
+export function resolveBuildCommitSha(
+  workspaceRoot: string,
+  presetPkgJson: string | null,
+): string | null {
+  const explicitSha = normalizeShortCommitSha(process.env.RIN_COMMIT_SHA);
+  if (explicitSha) return explicitSha;
+
+  const presetSha = presetPkgJson ? readPackageCommitSha(presetPkgJson) : null;
+  if (presetSha) return presetSha;
+
+  const isExternalPreset = Boolean(presetPkgJson?.replaceAll("\\", "/").includes("/node_modules/"));
+  if (isExternalPreset) return null;
+
+  for (const candidate of [
+    process.env.GITHUB_SHA,
+    process.env.CF_PAGES_COMMIT_SHA,
+    process.env.WORKERS_CI_COMMIT_SHA,
+  ]) {
+    const envSha = normalizeShortCommitSha(candidate);
+    if (envSha) return envSha;
+  }
+
+  return resolveGitShortSha(workspaceRoot);
+}
+
 export function resolveBuildInfo(workspaceRoot: string): BuildInfoDTO {
   const sdkVersion = readCliPackageVersion();
   const presetPkgJson = resolveAnchorPackageJson(workspaceRoot, "@openrin/preset-blog");
@@ -139,11 +198,13 @@ export function resolveBuildInfo(workspaceRoot: string): BuildInfoDTO {
   const appVersion = presetVersion ?? rootVersion ?? sdkVersion;
   const releasePackage = presetVersion ? "@openrin/preset-blog" : "@openrin/cli";
   const releaseChannel = process.env.RIN_VERSION?.trim() || null;
+  const commitSha = resolveBuildCommitSha(workspaceRoot, presetPkgJson);
   return {
     sdkVersion,
     appVersion,
     releasePackage,
     releaseChannel,
+    ...(commitSha ? { commitSha } : {}),
     builtAt: new Date().toISOString(),
   };
 }
