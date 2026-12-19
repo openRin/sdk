@@ -239,6 +239,64 @@
     border-radius: 0.25rem;
     padding: 0.0625rem 0.25rem;
   }
+
+  .rin-footnote-ref {
+    font-size: 0.75em;
+    line-height: 0;
+    vertical-align: super;
+    scroll-margin-top: var(--header-scroll-offset, 5.5rem);
+
+    a {
+      text-decoration: none;
+      padding: 0 0.125rem;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .rin-footnotes {
+    margin-top: 2.5rem;
+    font-size: 0.875em;
+    color: var(--rin-text-muted);
+
+    hr {
+      margin: 0 0 1.25rem;
+    }
+
+    ol {
+      margin: 0;
+      padding-left: 1.5rem;
+    }
+
+    li[id^="fn-"] {
+      scroll-margin-top: var(--header-scroll-offset, 5.5rem);
+      line-height: 1.65;
+    }
+
+    li > p {
+      margin: 0.375em 0;
+    }
+
+    li > p:first-child {
+      margin-top: 0;
+    }
+
+    li > p:last-child {
+      margin-bottom: 0;
+    }
+
+    .rin-footnote-backref {
+      text-decoration: none;
+      font-family: system-ui, -apple-system, sans-serif;
+      margin-left: 0.25rem;
+    }
+
+    .rin-footnote-backref:hover {
+      text-decoration: underline;
+    }
+  }
 }
 
 /* Baseline styling for unstyled <button> elements inside Markdown prose.

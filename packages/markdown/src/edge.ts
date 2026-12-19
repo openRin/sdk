@@ -1,6 +1,7 @@
 import type { EntryFeatures, TocItem } from "@openrin/contracts";
 import { Marked } from "marked";
 import { transformCallouts } from "./render/callouts.ts";
+import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { highlightCodeEdge } from "./render/highlight.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
 import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./render/math.ts";
@@ -109,7 +110,14 @@ export function renderMarkdownRaw(markdown: string): string {
   if (!source.trim()) {
     return "";
   }
-  return getRawMarked().parse(source, { async: false }) as string;
+  const marked = getRawMarked();
+  const { source: bodySource, footnotes } = extractFootnotes(source);
+  const bodyHtml = marked.parse(bodySource, { async: false }) as string;
+  const footnotesHtml = renderFootnotesSection(
+    footnotes,
+    (md) => marked.parse(md, { async: false }) as string,
+  );
+  return footnotesHtml ? `${bodyHtml}${footnotesHtml}` : bodyHtml;
 }
 
 export async function renderMarkdownEdgeFallback(
@@ -122,11 +130,15 @@ export async function renderMarkdownEdgeFallback(
       source = fn(source);
     }
   }
-  const { source: preparedSource, mathSlots } = preprocessMathPlaceholders(source);
-  const parsedHtml = restoreMathPlaceholdersAsRaw(
-    getEdgeMarked().parse(preparedSource, { async: false }) as string,
-    mathSlots,
+  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(source);
+  const { source: preparedSource, footnotes } = extractFootnotes(mathPrepared);
+  const edgeMarked = getEdgeMarked();
+  const bodyHtml = edgeMarked.parse(preparedSource, { async: false }) as string;
+  const footnotesHtml = renderFootnotesSection(
+    footnotes,
+    (md) => edgeMarked.parse(md, { async: false }) as string,
   );
+  const parsedHtml = restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots);
   let htmlCandidate = transformCallouts(parsedHtml);
   if (hooks?.afterRender && hooks.afterRender.length > 0) {
     for (const fn of hooks.afterRender) {
