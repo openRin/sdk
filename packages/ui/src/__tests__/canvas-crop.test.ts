@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampCropOffsets,
+  DEFAULT_CROP_QUALITY,
+  exportCroppedImageBlob,
   getCropBaseScale,
+  normalizeCropQuality,
   normalizeRadiusRatio,
+  resolveCropVariantSpecs,
   traceRoundedRectPath,
 } from "../utils/canvas-crop.ts";
 
@@ -55,5 +59,101 @@ describe("canvas-crop helpers", () => {
     const zoomed = clampCropOffsets(600, 900, 320, 180, 2, 500, 0);
     expect(zoomed.x).toBe(160);
     expect(zoomed.y).toBe(0);
+  });
+
+  test("normalizeCropQuality defaults to 0.85 and clamps to [0.1, 1]", () => {
+    expect(normalizeCropQuality(undefined)).toBe(DEFAULT_CROP_QUALITY);
+    expect(DEFAULT_CROP_QUALITY).toBe(0.85);
+    expect(normalizeCropQuality(Number.NaN)).toBe(0.85);
+    expect(normalizeCropQuality(0.01)).toBe(0.1);
+    expect(normalizeCropQuality(0.82)).toBe(0.82);
+    expect(normalizeCropQuality(1.5)).toBe(1);
+  });
+
+  test("resolveCropVariantSpecs computes dimensions and flags matching primary upload for reuse", () => {
+    const resolved = resolveCropVariantSpecs(
+      [
+        { key: "sm", width: 32, format: "webp", quality: 0.82 },
+        { key: "md", width: 64, format: "webp", quality: 0.82 },
+        { key: "apple", width: 180, format: "webp", quality: 0.84 },
+        { key: "pngSame", width: 180, format: "png" },
+        { key: " ", width: 32 },
+        { key: "bad", width: 0 },
+      ],
+      { outputWidth: 180, outputHeight: 180, outputFormat: "webp" },
+    );
+
+    expect(resolved).toEqual([
+      { key: "sm", width: 32, height: 32, format: "webp", quality: 0.82, reusesPrimary: false },
+      { key: "md", width: 64, height: 64, format: "webp", quality: 0.82, reusesPrimary: false },
+      { key: "apple", width: 180, height: 180, format: "webp", quality: 0.84, reusesPrimary: true },
+      {
+        key: "pngSame",
+        width: 180,
+        height: 180,
+        format: "png",
+        quality: 0.85,
+        reusesPrimary: false,
+      },
+    ]);
+  });
+
+  test("exportCroppedImageBlob forwards default and custom webp quality to canvas.toBlob", async () => {
+    const calls: Array<{ type?: string; quality?: number }> = [];
+    const g = globalThis as Record<string, unknown>;
+    const prevDocument = g.document;
+    g.document = {
+      createElement() {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            clearRect() {},
+            save() {},
+            restore() {},
+            beginPath() {},
+            clip() {},
+            drawImage() {},
+            imageSmoothingEnabled: false,
+            imageSmoothingQuality: "low",
+          }),
+          toBlob(cb: (b: Blob | null) => void, type?: string, quality?: number) {
+            calls.push({ type, quality });
+            cb(new Blob(["ok"], { type: type ?? "image/webp" }));
+          },
+        };
+      },
+    };
+    try {
+      const fakeImg = { naturalWidth: 400, naturalHeight: 400 } as HTMLImageElement;
+      await exportCroppedImageBlob(fakeImg, {
+        stageWidth: 280,
+        stageHeight: 280,
+        outputWidth: 180,
+        outputHeight: 180,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        outputFormat: "webp",
+      });
+      await exportCroppedImageBlob(fakeImg, {
+        stageWidth: 280,
+        stageHeight: 280,
+        outputWidth: 32,
+        outputHeight: 32,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        outputFormat: "webp",
+        quality: 0.82,
+      });
+      expect(calls).toEqual([
+        { type: "image/webp", quality: 0.85 },
+        { type: "image/webp", quality: 0.82 },
+      ]);
+    } finally {
+      if (prevDocument === undefined) delete g.document;
+      else g.document = prevDocument;
+    }
   });
 });

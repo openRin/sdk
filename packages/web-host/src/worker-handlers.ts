@@ -57,11 +57,11 @@ async function serveAdminHtmlWithFavicon(
     return withNoCacheHeader(assetResponse);
   }
   try {
-    const [{ readCachedSiteFavicon }, { injectFaviconIntoAdminHtml }] = await Promise.all([
+    const [{ readCachedSiteFaviconBundle }, { injectFaviconIntoAdminHtml }] = await Promise.all([
       import("@openrin/server/meta"),
       import("./lib/admin-html.ts"),
     ]);
-    const favicon = await readCachedSiteFavicon(env.DB);
+    const { favicon, variants } = await readCachedSiteFaviconBundle(env.DB);
     if (!favicon) {
       return withNoCacheHeader(assetResponse);
     }
@@ -70,11 +70,14 @@ async function serveAdminHtmlWithFavicon(
     headers.set("Cache-Control", "no-cache, must-revalidate");
     headers.delete("Content-Length");
     const includeAppleTouchIcon = /iP(?:hone|ad|od)/i.test(userAgent ?? "");
-    return new Response(injectFaviconIntoAdminHtml(html, favicon, { includeAppleTouchIcon }), {
-      status: assetResponse.status,
-      statusText: assetResponse.statusText,
-      headers,
-    });
+    return new Response(
+      injectFaviconIntoAdminHtml(html, favicon, { includeAppleTouchIcon, variants }),
+      {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      },
+    );
   } catch {
     return withNoCacheHeader(assetResponse);
   }

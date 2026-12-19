@@ -33,6 +33,12 @@ const props = defineProps<{
 const { localeSelectOptions, t } = useAdminI18n();
 const { uploadAvatar, avatarLabels } = useAvatarUpload();
 
+const FAVICON_VARIANT_SPECS = [
+  { key: "sm", width: 32, format: "webp", quality: 0.82 },
+  { key: "md", width: 64, format: "webp", quality: 0.82 },
+  { key: "apple", width: 180, format: "webp", quality: 0.84 },
+] as const;
+
 const autoTimeZone = computed(() => DEFAULT_LOCALE_TIMEZONES[props.form.defaultLocale] ?? "UTC");
 
 function applyAdminAvatar(openUrl?: (url?: string) => Promise<void>) {
@@ -75,10 +81,12 @@ function toggleLocale(loc: SupportedLocale) {
       :label="t('adminSettings.siteFavicon')"
       :labels="avatarLabels"
       :aspect-ratio="1"
-      :output-width="256"
+      :output-width="180"
       :output-radius-ratio="0.22"
       output-format="webp"
+      :variant-specs="FAVICON_VARIANT_SPECS"
       shape="rounded"
+      @update:variants="props.form.siteFaviconVariants = $event"
     >
       <template #actions="{ busy, openUrl }">
         <RinButton

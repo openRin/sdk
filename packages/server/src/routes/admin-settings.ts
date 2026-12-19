@@ -41,7 +41,9 @@ export function resolveSettingsCacheScope(
     input.siteName !== undefined ||
     input.siteDescription !== undefined ||
     input.siteAvatar !== undefined ||
+    input.siteAvatarVariants !== undefined ||
     input.siteFavicon !== undefined ||
+    input.siteFaviconVariants !== undefined ||
     input.siteFooter !== undefined ||
     input.siteHead !== undefined ||
     input.pageSize !== undefined ||
@@ -197,7 +199,7 @@ export function createAdminSettingsRoutes(
       if (input.corsOrigins !== undefined) {
         invalidateCorsOriginsCache(c.env.DB);
       }
-      if (input.siteFavicon !== undefined) {
+      if (input.siteFavicon !== undefined || input.siteFaviconVariants !== undefined) {
         invalidateMetaSettingCaches(c.env.DB);
       }
       for (const sec of touchedSections) {

@@ -5,12 +5,25 @@ import type { Permission } from "./roles.ts";
 import type { SiteNavItemConfig } from "./site-nav.ts";
 import type { ThemeMetadata, ThemeSettingValues } from "./themes.ts";
 
+export interface SiteFaviconVariants {
+  sm?: string;
+  md?: string;
+  apple?: string;
+}
+
+export interface SiteAvatarVariants {
+  sm?: string;
+  md?: string;
+}
+
 export interface PublicSiteConfig {
   initialized: boolean;
   siteName: string;
   siteDescription: string;
   siteAvatar: string;
+  siteAvatarVariants?: SiteAvatarVariants;
   siteFavicon?: string;
+  siteFaviconVariants?: SiteFaviconVariants;
   footerHtml?: string;
   siteHead?: string;
   activeThemeId: string;
@@ -84,6 +97,7 @@ export interface HealthResponse {
 export interface AdminBootstrapSiteDTO {
   siteName: string;
   siteFavicon: string;
+  siteFaviconVariants?: SiteFaviconVariants;
   modules: ModuleStateMap;
   cacheEpoch: number;
   activeThemeId: string | null;

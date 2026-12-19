@@ -3,6 +3,8 @@ import {
   type I18nSettings,
   isValidTimeZone,
   type PublicSiteConfig,
+  type SiteAvatarVariants,
+  type SiteFaviconVariants,
   type SiteNavItemConfig,
   SUPPORTED_LOCALES,
   type SupportedLocale,
@@ -15,7 +17,9 @@ export const SETTING_KEYS = {
   SITE_NAME: "site.name",
   SITE_DESCRIPTION: "site.description",
   SITE_AVATAR: "site.avatar",
+  SITE_AVATAR_VARIANTS: "site.avatar_variants",
   SITE_FAVICON: "site.favicon",
+  SITE_FAVICON_VARIANTS: "site.favicon_variants",
   SITE_FOOTER: "site.footer",
   SITE_HEAD: "site.head",
   SITE_PAGE_SIZE: "site.page_size",
@@ -49,7 +53,9 @@ export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   siteName: "Rin",
   siteDescription: "A fast, modular edge site",
   siteAvatar: "",
+  siteAvatarVariants: {},
   siteFavicon: "",
+  siteFaviconVariants: {},
   footerHtml: "",
   siteHead: "",
   activeThemeId: "",
@@ -72,6 +78,37 @@ function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
+function normalizeVariantUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 512) return undefined;
+  return trimmed;
+}
+
+export function normalizeSiteFaviconVariants(raw: unknown): SiteFaviconVariants {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const rec = raw as Record<string, unknown>;
+  const out: SiteFaviconVariants = {};
+  const sm = normalizeVariantUrl(rec.sm);
+  const md = normalizeVariantUrl(rec.md);
+  const apple = normalizeVariantUrl(rec.apple);
+  if (sm) out.sm = sm;
+  if (md) out.md = md;
+  if (apple) out.apple = apple;
+  return out;
+}
+
+export function normalizeSiteAvatarVariants(raw: unknown): SiteAvatarVariants {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const rec = raw as Record<string, unknown>;
+  const out: SiteAvatarVariants = {};
+  const sm = normalizeVariantUrl(rec.sm);
+  const md = normalizeVariantUrl(rec.md);
+  if (sm) out.sm = sm;
+  if (md) out.md = md;
+  return out;
+}
+
 export function parseSiteSettingsRows(
   rows: ReadonlyArray<{ key: string; valueJson: string }>,
 ): PublicSiteConfig {
@@ -90,7 +127,17 @@ export function parseSiteSettingsRows(
     DEFAULT_PUBLIC_SITE_CONFIG.siteDescription,
   );
   const siteAvatar = safeJsonParse<string>(map.get(SETTING_KEYS.SITE_AVATAR), "");
+  const siteAvatarVariants = siteAvatar
+    ? normalizeSiteAvatarVariants(
+        safeJsonParse<unknown>(map.get(SETTING_KEYS.SITE_AVATAR_VARIANTS), {}),
+      )
+    : {};
   const siteFavicon = safeJsonParse<string>(map.get(SETTING_KEYS.SITE_FAVICON), "");
+  const siteFaviconVariants = siteFavicon
+    ? normalizeSiteFaviconVariants(
+        safeJsonParse<unknown>(map.get(SETTING_KEYS.SITE_FAVICON_VARIANTS), {}),
+      )
+    : {};
   const activeThemeId = safeJsonParse<string>(
     map.get(SETTING_KEYS.THEME_ACTIVE),
     DEFAULT_PUBLIC_SITE_CONFIG.activeThemeId,
@@ -169,7 +216,9 @@ export function parseSiteSettingsRows(
     siteName: siteName || DEFAULT_PUBLIC_SITE_CONFIG.siteName,
     siteDescription,
     siteAvatar,
+    siteAvatarVariants,
     siteFavicon,
+    siteFaviconVariants,
     footerHtml,
     siteHead,
     activeThemeId: activeThemeId || DEFAULT_PUBLIC_SITE_CONFIG.activeThemeId,

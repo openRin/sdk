@@ -47,3 +47,4 @@ export {
 export { confirmDialog, type RinConfirmOptions } from "./confirm.ts";
 export { configureImageResolver, type UiImageResolver } from "./image-resolver.ts";
 export { type RinToastItem, type RinToastTone, toast, useToasts } from "./toast.ts";
+export type { ImageCropVariantSpec } from "./utils/canvas-crop.ts";

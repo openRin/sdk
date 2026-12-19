@@ -1,5 +1,7 @@
 import type {
   ModuleStateMap,
+  SiteAvatarVariants,
+  SiteFaviconVariants,
   SupportedLocale,
   ThemeMetadata,
   ThemeSettingValues,
@@ -33,7 +35,9 @@ export interface ThemeSiteViewModel {
   siteName: string;
   siteDescription: string;
   siteAvatar: string;
+  siteAvatarVariants?: SiteAvatarVariants;
   siteFavicon?: string;
+  siteFaviconVariants?: SiteFaviconVariants;
   footerHtml?: string;
   turnstileSiteKey?: string;
   initialized: boolean;

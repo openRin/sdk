@@ -2,6 +2,7 @@
 import { Crop, Download, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-vue-next";
 import { computed } from "vue";
 import { useAvatarCropper } from "../composables/useAvatarCropper.ts";
+import type { ImageCropVariantSpec } from "../utils/canvas-crop.ts";
 import RinButton from "./RinButton.vue";
 import RinColumn from "./RinColumn.vue";
 import RinDialog from "./RinDialog.vue";
@@ -60,6 +61,8 @@ const props = withDefaults(
     outputWidth?: number;
     outputRadiusRatio?: number;
     outputFormat?: "webp" | "png";
+    variants?: Record<string, string>;
+    variantSpecs?: ReadonlyArray<ImageCropVariantSpec>;
     maxSizeBytes?: number;
     disabled?: boolean;
     labels?: Partial<RinAvatarUploadLabels>;
@@ -75,7 +78,22 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ "update:modelValue": [value: string] }>();
+const emit = defineEmits<{
+  "update:modelValue": [value: string];
+  "update:variants": [variants: Record<string, string>];
+}>();
+
+function handleUrlInput(value: string) {
+  emit("update:modelValue", value);
+  if (props.variantSpecs && props.variantSpecs.length > 0) {
+    emit("update:variants", {});
+  }
+}
+
+function handleClear() {
+  emit("update:modelValue", "");
+  emit("update:variants", {});
+}
 const mergedLabels = computed<RinAvatarUploadLabels>(() => ({
   ...DEFAULT_LABELS,
   ...props.labels,
@@ -113,11 +131,13 @@ const {
   modelValue: () => props.modelValue,
   uploadFn: props.uploadFn,
   onUploaded: (url) => emit("update:modelValue", url),
+  onVariantsUploaded: (variants) => emit("update:variants", variants),
   shape: () => props.shape,
   aspectRatio: () => props.aspectRatio,
   outputWidth: () => props.outputWidth,
   outputRadiusRatio: () => props.outputRadiusRatio,
   outputFormat: () => props.outputFormat,
+  variantSpecs: () => props.variantSpecs,
   maxSizeBytes: () => props.maxSizeBytes,
   disabled: () => props.disabled,
   labels: mergedLabels,
@@ -150,7 +170,7 @@ const {
       <input ref="fileInputRef" type="file" accept="image/*" class="sr-only" :disabled="disabled || busy" @change="handleFileSelect" />
 
       <RinColumn :gap="2" style="flex: 1 1 14rem; min-width: 0;">
-        <RinInput :model-value="modelValue" :placeholder="placeholder || 'https://...'" :disabled="disabled || busy" @update:model-value="emit('update:modelValue', $event)" />
+        <RinInput :model-value="modelValue" :placeholder="placeholder || 'https://...'" :disabled="disabled || busy" @update:model-value="handleUrlInput" />
         <RinRow :gap="2" wrap>
           <RinButton type="button" variant="secondary" size="sm" :disabled="disabled || busy" @click="triggerFilePicker">
             <Upload :size="14" />
@@ -162,7 +182,7 @@ const {
             <span>{{ downloading ? mergedLabels.downloading : isRelativeUrl ? mergedLabels.cropCurrent : mergedLabels.downloadFromUrl }}</span>
           </RinButton>
           <slot name="actions" :open-url="importFromUrl" :busy="busy" />
-          <RinButton v-if="modelValue" type="button" variant="ghost" size="sm" :disabled="disabled || busy" @click="emit('update:modelValue', '')">
+          <RinButton v-if="modelValue" type="button" variant="ghost" size="sm" :disabled="disabled || busy" @click="handleClear">
             <X :size="14" />
             <span>{{ mergedLabels.clear }}</span>
           </RinButton>

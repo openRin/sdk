@@ -143,6 +143,65 @@ export function drawCropStageCanvas(
   ctx.restore();
 }
 
+export const DEFAULT_CROP_QUALITY = 0.85;
+
+export interface ImageCropVariantSpec {
+  key: string;
+  width: number;
+  height?: number;
+  format?: "webp" | "png";
+  quality?: number;
+}
+
+export interface ResolvedCropVariantSpec {
+  key: string;
+  width: number;
+  height: number;
+  format: "webp" | "png";
+  quality: number;
+  reusesPrimary: boolean;
+}
+
+export function normalizeCropQuality(quality?: number): number {
+  if (quality === undefined || !Number.isFinite(quality)) {
+    return DEFAULT_CROP_QUALITY;
+  }
+  return Math.min(1, Math.max(0.1, quality));
+}
+
+export function resolveCropVariantSpecs(
+  specs: ReadonlyArray<ImageCropVariantSpec> | undefined,
+  primary: {
+    outputWidth: number;
+    outputHeight: number;
+    outputFormat: "webp" | "png";
+  },
+): ResolvedCropVariantSpec[] {
+  if (!specs || specs.length === 0) return [];
+  const aspectRatio =
+    primary.outputWidth > 0 && primary.outputHeight > 0
+      ? primary.outputWidth / primary.outputHeight
+      : 1;
+  const out: ResolvedCropVariantSpec[] = [];
+  for (const spec of specs) {
+    const key = spec.key.trim();
+    if (!key || !Number.isFinite(spec.width) || spec.width <= 0) continue;
+    const width = Math.round(spec.width);
+    const height =
+      spec.height !== undefined && Number.isFinite(spec.height) && spec.height > 0
+        ? Math.round(spec.height)
+        : Math.max(1, Math.round(width / aspectRatio));
+    const format = spec.format ?? primary.outputFormat;
+    const quality = normalizeCropQuality(spec.quality);
+    const reusesPrimary =
+      width === primary.outputWidth &&
+      height === primary.outputHeight &&
+      format === primary.outputFormat;
+    out.push({ key, width, height, format, quality, reusesPrimary });
+  }
+  return out;
+}
+
 export interface CropExportOptions {
   stageWidth: number;
   stageHeight: number;
@@ -153,6 +212,7 @@ export interface CropExportOptions {
   offsetY: number;
   outputRadiusRatio?: number;
   outputFormat?: "webp" | "png";
+  quality?: number;
 }
 
 export async function exportCroppedImageBlob(
@@ -167,7 +227,7 @@ export async function exportCroppedImageBlob(
   const ctx = out.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
 
-  const ratio = outputWidth / stageWidth;
+  const ratio = Math.max(outputWidth / stageWidth, outputHeight / stageHeight);
   const scale =
     getCropBaseScale(img.naturalWidth, img.naturalHeight, stageWidth, stageHeight) * zoom * ratio;
   const drawW = img.naturalWidth * scale;
@@ -195,11 +255,13 @@ export async function exportCroppedImageBlob(
   ctx.drawImage(img, dx, dy, drawW, drawH);
   ctx.restore();
 
+  const quality = normalizeCropQuality(options.quality);
   const blob =
     options.outputFormat === "png"
       ? await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"))
-      : ((await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/webp", 0.88))) ??
-        (await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"))));
+      : ((await new Promise<Blob | null>((resolve) =>
+          out.toBlob(resolve, "image/webp", quality),
+        )) ?? (await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"))));
   if (!blob) throw new Error("Failed to encode cropped image");
   return blob;
 }

@@ -1,6 +1,10 @@
 import { Buffer } from "node:buffer";
-import { buildR2CacheControl, normalizeR2CacheConfig } from "@openrin/contracts";
-import { getReadSession, SETTING_KEYS } from "@openrin/core";
+import {
+  buildR2CacheControl,
+  normalizeR2CacheConfig,
+  type SiteFaviconVariants,
+} from "@openrin/contracts";
+import { getReadSession, normalizeSiteFaviconVariants, SETTING_KEYS } from "@openrin/core";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { getIsolateCache, invalidateIsolateCache } from "../infra/isolate-cache.ts";
@@ -50,20 +54,28 @@ async function readCachedS3Config(d1: D1Database): Promise<StoredStorageConfig |
 export async function readCachedFaviconAndOptionalS3(
   d1: D1Database,
   needS3: boolean,
-): Promise<{ favicon: string; s3?: StoredStorageConfig | null }> {
+): Promise<{
+  favicon: string;
+  variants: SiteFaviconVariants;
+  s3?: StoredStorageConfig | null;
+}> {
   const now = Date.now();
   const bucket = getIsolateCache(d1);
   const entry = bucket.metaSettings;
   const favFresh = entry?.favicon && entry.favicon.expiresAt > now;
   const s3Fresh = !needS3 || (entry?.s3 && entry.s3.expiresAt > now);
   if (favFresh && s3Fresh) {
-    return { favicon: entry!.favicon!.value, s3: entry?.s3?.value };
+    return {
+      favicon: entry!.favicon!.value,
+      variants: entry!.favicon!.variants,
+      s3: entry?.s3?.value,
+    };
   }
 
   try {
     const keys = needS3
-      ? [SETTING_KEYS.SITE_FAVICON, SETTING_KEYS.STORAGE_S3]
-      : [SETTING_KEYS.SITE_FAVICON];
+      ? [SETTING_KEYS.SITE_FAVICON, SETTING_KEYS.SITE_FAVICON_VARIANTS, SETTING_KEYS.STORAGE_S3]
+      : [SETTING_KEYS.SITE_FAVICON, SETTING_KEYS.SITE_FAVICON_VARIANTS];
     const res = await getReadSession(d1)
       .prepare(
         `SELECT key, value_json FROM site_settings WHERE key IN (${keys.map(() => "?").join(", ")})`,
@@ -74,10 +86,15 @@ export async function readCachedFaviconAndOptionalS3(
     const rawFav = map.get(SETTING_KEYS.SITE_FAVICON);
     const parsedFav = rawFav ? safeJsonParse<unknown>(rawFav, "") : "";
     const favicon = typeof parsedFav === "string" ? parsedFav.trim() : "";
+    const rawVariants = map.get(SETTING_KEYS.SITE_FAVICON_VARIANTS);
+    const variants =
+      favicon && rawVariants
+        ? normalizeSiteFaviconVariants(safeJsonParse<unknown>(rawVariants, {}))
+        : {};
 
     const nextEntry = {
       ...entry,
-      favicon: { value: favicon, expiresAt: now + META_SETTING_TTL_MS },
+      favicon: { value: favicon, variants, expiresAt: now + META_SETTING_TTL_MS },
       ...(needS3
         ? {
             s3: {
@@ -90,15 +107,22 @@ export async function readCachedFaviconAndOptionalS3(
         : {}),
     };
     bucket.metaSettings = nextEntry;
-    return { favicon, s3: nextEntry.s3?.value };
+    return { favicon, variants, s3: nextEntry.s3?.value };
   } catch {
-    return { favicon: "", s3: null };
+    return { favicon: "", variants: {}, s3: null };
   }
 }
 
 export async function readCachedSiteFavicon(d1: D1Database): Promise<string> {
   const { favicon } = await readCachedFaviconAndOptionalS3(d1, false);
   return favicon;
+}
+
+export async function readCachedSiteFaviconBundle(
+  d1: D1Database,
+): Promise<{ favicon: string; variants: SiteFaviconVariants }> {
+  const { favicon, variants } = await readCachedFaviconAndOptionalS3(d1, false);
+  return { favicon, variants };
 }
 
 export async function readCachedMediaCacheControl(d1: D1Database): Promise<string> {

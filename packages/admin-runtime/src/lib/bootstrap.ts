@@ -22,9 +22,12 @@ let bootstrapInFlight: Promise<AdminBootstrapResponse> | null = null;
 
 function buildCurrentSnapshot(): AdminBootstrapResponse {
   const peekedSite = coreApi.peekSiteBootstrap()?.site;
+  const peekedFaviconVariants = peekedSite?.siteFaviconVariants;
+  const hasPeekedVariants = peekedFaviconVariants && Object.keys(peekedFaviconVariants).length > 0;
   const site: AdminBootstrapSiteDTO = adminBootstrapState.site ?? {
     siteName: peekedSite?.siteName ?? "Rin",
     siteFavicon: peekedSite?.siteFavicon ?? "",
+    ...(hasPeekedVariants ? { siteFaviconVariants: { ...peekedFaviconVariants } } : {}),
     modules: { ...moduleStates.value },
     cacheEpoch: peekedSite?.cacheEpoch ?? 1,
     activeThemeId: peekedSite?.activeThemeId ?? null,
@@ -65,7 +68,7 @@ async function applyBootstrapResponse(
 
   adminBootstrapState.site = res.site;
   await setModuleStates(res.site.modules).catch(() => {});
-  syncDocumentFavicon(res.site.siteFavicon);
+  syncDocumentFavicon(res.site.siteFavicon, false, res.site.siteFaviconVariants);
 
   if (Array.isArray(res.resourceManifests)) {
     const manifests = res.resourceManifests as ResourceUiManifest[];
@@ -113,9 +116,12 @@ async function loadLegacyBootstrapFallback(): Promise<AdminBootstrapResponse> {
 
   const user = meRes?.user ?? null;
   const permissions = meRes?.permissions ? [...meRes.permissions] : [];
+  const fallbackVariants = siteRes?.site.siteFaviconVariants;
+  const hasFallbackVariants = fallbackVariants && Object.keys(fallbackVariants).length > 0;
   const site: AdminBootstrapSiteDTO = {
     siteName: siteRes?.site.siteName ?? "Rin",
     siteFavicon: siteRes?.site.siteFavicon ?? "",
+    ...(hasFallbackVariants ? { siteFaviconVariants: { ...fallbackVariants } } : {}),
     modules: siteRes?.site.modules ?? { ...moduleStates.value },
     cacheEpoch: siteRes?.site.cacheEpoch ?? 1,
     activeThemeId: siteRes?.site.activeThemeId || null,

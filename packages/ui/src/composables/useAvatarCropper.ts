@@ -6,7 +6,9 @@ import {
   drawCropStageCanvas,
   exportCroppedImageBlob,
   fetchImageFileFromUrl,
+  type ImageCropVariantSpec,
   normalizeRadiusRatio,
+  resolveCropVariantSpecs,
 } from "../utils/canvas-crop.ts";
 
 export interface AvatarCropperLabels {
@@ -22,11 +24,13 @@ export function useAvatarCropper(opts: {
   modelValue: () => string;
   uploadFn: (file: File) => Promise<string>;
   onUploaded: (url: string) => void;
+  onVariantsUploaded?: (variants: Record<string, string>) => void;
   shape: () => "circle" | "rounded";
   aspectRatio: () => number;
   outputWidth: () => number;
   outputRadiusRatio: () => number;
   outputFormat: () => "webp" | "png";
+  variantSpecs?: () => ReadonlyArray<ImageCropVariantSpec> | undefined;
   maxSizeBytes: () => number;
   disabled: () => boolean;
   labels: ComputedRef<AvatarCropperLabels>;
@@ -124,6 +128,7 @@ export function useAvatarCropper(opts: {
       uploading.value = true;
       try {
         opts.onUploaded(await opts.uploadFn(file));
+        opts.onVariantsUploaded?.({});
         toast.success(labels.uploaded);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : labels.uploadFailed);
@@ -249,20 +254,68 @@ export function useAvatarCropper(opts: {
     uploading.value = true;
     const labels = opts.labels.value;
     try {
-      const blob = await exportCroppedImageBlob(sourceImg, {
-        stageWidth: stageWidth.value,
-        stageHeight: stageHeight.value,
+      const img = sourceImg;
+      const primaryFormat = opts.outputFormat();
+      const resolvedVariants = resolveCropVariantSpecs(opts.variantSpecs?.(), {
         outputWidth: finalOutWidth.value,
         outputHeight: finalOutHeight.value,
-        zoom: zoom.value,
-        offsetX: offsetX.value,
-        offsetY: offsetY.value,
-        outputRadiusRatio: effectiveRadiusRatio.value,
-        outputFormat: opts.outputFormat(),
+        outputFormat: primaryFormat,
       });
-      const ext = blob.type === "image/webp" ? "webp" : "png";
-      const file = new File([blob], `image-${Date.now()}.${ext}`, { type: blob.type });
-      opts.onUploaded(await opts.uploadFn(file));
+      const primaryQuality = resolvedVariants.find((v) => v.reusesPrimary)?.quality;
+      const stamp = Date.now();
+
+      const uploadCropped = async (
+        width: number,
+        height: number,
+        format: "webp" | "png",
+        quality: number | undefined,
+        nameSuffix: string,
+      ): Promise<string> => {
+        const blob = await exportCroppedImageBlob(img, {
+          stageWidth: stageWidth.value,
+          stageHeight: stageHeight.value,
+          outputWidth: width,
+          outputHeight: height,
+          zoom: zoom.value,
+          offsetX: offsetX.value,
+          offsetY: offsetY.value,
+          outputRadiusRatio: effectiveRadiusRatio.value,
+          outputFormat: format,
+          quality,
+        });
+        const ext = blob.type === "image/webp" ? "webp" : "png";
+        const file = new File([blob], `image-${stamp}${nameSuffix}.${ext}`, { type: blob.type });
+        return opts.uploadFn(file);
+      };
+
+      const nonReusedVariants = resolvedVariants.filter((v) => !v.reusesPrimary);
+      const [primaryUrl, ...variantResults] = await Promise.all([
+        uploadCropped(finalOutWidth.value, finalOutHeight.value, primaryFormat, primaryQuality, ""),
+        ...nonReusedVariants.map(async (spec) => ({
+          key: spec.key,
+          url: await uploadCropped(
+            spec.width,
+            spec.height,
+            spec.format,
+            spec.quality,
+            `-${spec.key}`,
+          ),
+        })),
+      ]);
+
+      opts.onUploaded(primaryUrl);
+      if (resolvedVariants.length > 0) {
+        const variantMap: Record<string, string> = {};
+        const uploadedByKey = new Map(variantResults.map((item) => [item.key, item.url]));
+        for (const spec of resolvedVariants) {
+          variantMap[spec.key] = spec.reusesPrimary
+            ? primaryUrl
+            : (uploadedByKey.get(spec.key) ?? primaryUrl);
+        }
+        opts.onVariantsUploaded?.(variantMap);
+      } else {
+        opts.onVariantsUploaded?.({});
+      }
       cropOpen.value = false;
       toast.success(labels.uploaded);
     } catch (err) {
