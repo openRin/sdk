@@ -175,6 +175,8 @@ export interface SsrRegistryService {
 
 export interface SsrMediaService {
   fetchVariants(db: unknown, urls: Iterable<string | null | undefined>): Promise<unknown>;
+  fetchBlurHashes?(db: unknown, urls: Iterable<string | null | undefined>): Promise<unknown>;
+  fetchMediaMetadata?(db: unknown, urls: Iterable<string | null | undefined>): Promise<unknown>;
 }
 
 declare module "./types.ts" {
