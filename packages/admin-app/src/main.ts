@@ -1,7 +1,10 @@
 import "./styles/main.less";
 import {
   attachAdminRouter,
+  coreApi,
   ensureAdminLocaleLoaded,
+  ensureCurrentUser,
+  ensureSetupStatus,
   initAdminPluginHost,
   moduleStates,
   reconcileAdminPlugins,
@@ -16,6 +19,7 @@ import {
   createAdminRouter,
   DEFAULT_ADMIN_BASE,
   normalizeAdminBase,
+  preloadAdminShell,
 } from "./router/index.ts";
 
 export interface RegisteredAdminPluginEntry extends ReconcilePluginEntry {
@@ -49,6 +53,17 @@ export function mountAdminApp(
 
   initAdminPluginHost(plugins);
   attachAdminRouter(router);
+
+  // Kick off independent boot requests immediately in parallel with plugin/locale loading.
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+  const isAuthPage = /\/(?:login|setup)\/?$/.test(pathname);
+  void ensureSetupStatus().catch(() => {});
+  void ensureCurrentUser().catch(() => {});
+  void coreApi.getSiteBootstrap().catch(() => {});
+  if (!isAuthPage) {
+    void preloadAdminShell().catch(() => {});
+  }
+
   void Promise.all([
     reconcileAdminPlugins(moduleStates.value).catch((err) => {
       console.error("[admin] initial plugin reconcile failed:", err);

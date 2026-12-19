@@ -1,9 +1,17 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { LayoutDashboard, Settings } from "lucide-vue-next";
+import { defineAsyncComponent } from "vue";
 import AdminSystemNotices from "./admin/AdminSystemNotices.vue";
-import AdvancedSettingsSection from "./admin/AdvancedSettingsSection.vue";
-import GeneralSettingsSection from "./admin/GeneralSettingsSection.vue";
-import NavigationSettingsSection from "./admin/NavigationSettingsSection.vue";
+
+const AdvancedSettingsSection = defineAsyncComponent(
+  () => import("./admin/AdvancedSettingsSection.vue"),
+);
+const GeneralSettingsSection = defineAsyncComponent(
+  () => import("./admin/GeneralSettingsSection.vue"),
+);
+const NavigationSettingsSection = defineAsyncComponent(
+  () => import("./admin/NavigationSettingsSection.vue"),
+);
 
 export const adminConsoleAdminPlugin = defineAdminPlugin({
   id: "admin-console",

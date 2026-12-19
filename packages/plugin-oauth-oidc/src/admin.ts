@@ -1,6 +1,10 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
-import OAuthOidcSettingsSection from "./admin/OAuthOidcSettingsSection.vue";
+import { defineAsyncComponent } from "vue";
 import { loadOAuthOidcAdminLocale } from "./i18n/admin-async.ts";
+
+const OAuthOidcSettingsSection = defineAsyncComponent(
+  () => import("./admin/OAuthOidcSettingsSection.vue"),
+);
 
 export const oauthOidcAdminPlugin = defineAdminPlugin({
   id: "oauth-oidc",

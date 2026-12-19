@@ -1,5 +1,9 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
-import TurnstileSettingsSection from "./TurnstileSettingsSection.vue";
+import { defineAsyncComponent } from "vue";
+
+const TurnstileSettingsSection = defineAsyncComponent(
+  () => import("./TurnstileSettingsSection.vue"),
+);
 
 export const turnstileAdminPlugin = defineAdminPlugin({
   id: "turnstile",

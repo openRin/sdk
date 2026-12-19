@@ -84,13 +84,19 @@ export function useAdminShell() {
   const user = computed(() => sessionState.user);
   const isAdminUser = computed(() => user.value?.role === "admin");
 
-  async function loadResourceManifests() {
-    if (!sessionState.user) return;
+  let lastModulesSig = "";
+  let resourceManifestInFlight = false;
+
+  async function loadResourceManifests(force = false) {
+    if (!sessionState.user || (resourceManifestInFlight && !force)) return;
+    resourceManifestInFlight = true;
     try {
-      const res = await coreApi.getAdminResourcesManifest();
+      const res = await coreApi.getAdminResourcesManifest(force);
       resourceManifests.value = res.resources ?? [];
     } catch {
       // Ignore transient resource manifest errors
+    } finally {
+      resourceManifestInFlight = false;
     }
   }
 
@@ -171,10 +177,14 @@ export function useAdminShell() {
   );
   watch(
     moduleStates,
-    () => {
-      if (sessionState.user) void loadResourceManifests();
+    (next) => {
+      const sig = JSON.stringify(next ?? {});
+      if (sig === lastModulesSig) return;
+      const hadPrev = lastModulesSig !== "";
+      lastModulesSig = sig;
+      if (hadPrev && sessionState.user) void loadResourceManifests(true);
     },
-    { deep: true },
+    { deep: true, immediate: true },
   );
 
   const isWideRoute = computed(() =>
