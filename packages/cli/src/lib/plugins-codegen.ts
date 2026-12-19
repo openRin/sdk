@@ -36,6 +36,7 @@ export interface PluginAssetsConfig {
   themes: Record<string, string>;
   modules: Record<string, string>;
   islands: Record<string, string>;
+  workerRoutes?: string[];
 }
 
 export async function writeGeneratedPluginFiles(
@@ -185,6 +186,15 @@ export interface BundledAdminPluginEntry extends ReconcilePluginEntry {
 export const BUNDLED_ADMIN_PLUGINS: readonly BundledAdminPluginEntry[] = [${adminEntriesCode.join(", ")}];
 `;
 
+  const workerRouteSet = new Set<string>();
+  for (const entry of pluginEntries) {
+    for (const route of entry.manifest.workerRoutes ?? []) {
+      const trimmed = route.trim();
+      if (trimmed) workerRouteSet.add(trimmed);
+    }
+  }
+  const workerRoutes = [...workerRouteSet];
+
   const assetsConfig: PluginAssetsConfig = {
     themes: Object.fromEntries(
       themeEntries.filter((e) => e.styleRel).map((e) => [e.manifest.id, e.styleRel!]),
@@ -193,6 +203,7 @@ export const BUNDLED_ADMIN_PLUGINS: readonly BundledAdminPluginEntry[] = [${admi
       pluginEntries.filter((e) => e.styleRel).map((e) => [e.manifest.id, e.styleRel!]),
     ),
     islands: Object.fromEntries(islandEntries.map((e) => [e.key, e.webRel])),
+    ...(workerRoutes.length > 0 ? { workerRoutes } : {}),
   };
 
   const apiDispatchTs = generateApiDispatchSource(pluginEntries);

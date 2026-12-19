@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   extractDeployedUrl,
   isD1PermissionError,
+  readPluginWorkerRoutes,
   resolveD1DatabaseIdFromBindings,
   resolveD1Location,
   resolveDeployTargetNames,
@@ -89,5 +93,31 @@ Deployed rin-next triggers (0.95 sec)
         { QUEUE_NAME: "override-q" },
       ),
     ).toBe("override-q");
+  });
+
+  test("readPluginWorkerRoutes reads, trims, deduplicates, and tolerates missing/invalid files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rin-deploy-routes-"));
+    try {
+      expect(readPluginWorkerRoutes(dir)).toEqual([]);
+
+      const genDir = resolve(dir, ".rin/generated");
+      mkdirSync(genDir, { recursive: true });
+      const assetsPath = resolve(genDir, "plugin-assets.json");
+
+      writeFileSync(assetsPath, "{not-json", "utf8");
+      expect(readPluginWorkerRoutes(dir)).toEqual([]);
+
+      writeFileSync(assetsPath, JSON.stringify({ workerRoutes: "bad" }), "utf8");
+      expect(readPluginWorkerRoutes(dir)).toEqual([]);
+
+      writeFileSync(
+        assetsPath,
+        JSON.stringify({ workerRoutes: [" /alpha ", "/beta", "/alpha", "", 123] }),
+        "utf8",
+      );
+      expect(readPluginWorkerRoutes(dir)).toEqual(["/alpha", "/beta"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

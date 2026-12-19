@@ -13,6 +13,7 @@ import {
   isD1PermissionError,
   type ParsedRootWranglerConfig,
   PLACEHOLDER_D1_ID,
+  readPluginWorkerRoutes,
   resolveD1DatabaseIdFromBindings,
   resolveD1Location,
   resolveDeployTargetNames,
@@ -23,6 +24,7 @@ import {
 export {
   extractDeployedUrl,
   isD1PermissionError,
+  readPluginWorkerRoutes,
   resolveD1DatabaseIdFromBindings,
   resolveD1Location,
   resolveDeployTargetNames,
@@ -38,6 +40,7 @@ export interface PostDeployHookContext {
   clientDistDir: string;
   distConfig: ParsedRootWranglerConfig;
   remoteBindings: readonly unknown[];
+  pluginWorkerRoutes?: readonly string[];
 }
 
 export async function deployCloudflareWorker(root = process.cwd()): Promise<void> {
@@ -162,6 +165,7 @@ export async function deployCloudflareWorker(root = process.cwd()): Promise<void
       })()
     : null;
 
+  const pluginWorkerRoutes = readPluginWorkerRoutes(root);
   const hookCtx: PostDeployHookContext = {
     root,
     workerName,
@@ -171,6 +175,7 @@ export async function deployCloudflareWorker(root = process.cwd()): Promise<void
     clientDistDir: resolve(root, ".rin/dist/web/client"),
     distConfig,
     remoteBindings,
+    ...(pluginWorkerRoutes.length > 0 ? { pluginWorkerRoutes } : {}),
   };
   if (postDeployMod?.prepareConfig) await postDeployMod.prepareConfig(hookCtx);
 

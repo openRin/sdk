@@ -1151,4 +1151,55 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  test("syncPlugins collects and deduplicates workerRoutes into plugin-assets.json", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-worker-routes-test-"));
+    try {
+      const writePlugin = async (id: string, workerRoutes?: string[]) => {
+        mkdirSync(resolve(ws, `plugins/${id}/src`), { recursive: true });
+        await Bun.write(
+          resolve(ws, `plugins/${id}/rin.plugin.json`),
+          JSON.stringify({
+            manifestVersion: 2,
+            id,
+            kind: "plugin",
+            name: id,
+            server: "./src/server.ts",
+            ...(workerRoutes ? { workerRoutes } : {}),
+          }),
+        );
+        await Bun.write(
+          resolve(ws, `plugins/${id}/src/server.ts`),
+          `export default { id: ${JSON.stringify(id)}, apply() {} };\n`,
+        );
+      };
+
+      await writePlugin("alpha", ["/alpha", "/shared/path"]);
+      await writePlugin("beta", ["/shared/path", "/beta/feed"]);
+      await writePlugin("gamma");
+
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/alpha", "plugins/beta", "plugins/gamma"] },
+      });
+
+      const withRoutes = JSON.parse(
+        readFileSync(resolve(ws, ".rin/generated/plugin-assets.json"), "utf8"),
+      ) as { workerRoutes?: string[] };
+      expect(withRoutes.workerRoutes).toEqual(["/alpha", "/shared/path", "/beta/feed"]);
+
+      await syncPlugins({
+        rawEnv: "",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/gamma"] },
+      });
+      const withoutRoutes = JSON.parse(
+        readFileSync(resolve(ws, ".rin/generated/plugin-assets.json"), "utf8"),
+      ) as { workerRoutes?: string[] };
+      expect(withoutRoutes.workerRoutes).toBeUndefined();
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

@@ -92,8 +92,16 @@ export interface SsrPageRenderContext<TData = unknown> {
   readonly url: URL;
 }
 
+export interface SsrMirrorPathsContext {
+  readonly db: RinD1Database;
+  readonly site: Record<string, unknown>;
+  readonly locales: readonly string[];
+  readonly defaultLocale: string;
+}
+
 export interface SsrPageDefinition<TData = unknown> {
   readonly id: string;
+  readonly pluginId?: string;
   readonly priority?: number;
   readonly mode?: string;
   readonly slots?: readonly SsrSlotName[];
@@ -110,6 +118,9 @@ export interface SsrPageDefinition<TData = unknown> {
     bodyEndNodes: unknown[],
   ) => boolean;
   readonly needsEnhancer?: (data: TData, site: Record<string, unknown>) => boolean;
+  readonly mirrorPaths?: (
+    ctx: SsrMirrorPathsContext,
+  ) => readonly string[] | Promise<readonly string[]>;
 }
 
 export interface SsrLiveFragmentContext {

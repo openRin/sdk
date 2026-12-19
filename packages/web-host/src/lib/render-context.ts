@@ -3,12 +3,14 @@ import {
   type BuiltinNavItemDTO,
   normalizeNavPath,
   type PublicSiteConfig,
+  type RinD1Database,
   resolveEffectiveTimeZone,
   SUPPORTED_LOCALES,
 } from "@openrin/contracts/lite";
 import { parseLockedModuleIds } from "@openrin/core";
 import { getCachedPublicTranslator, loadPublicTranslator } from "@openrin/i18n/public";
 import { normalizeLocaleTag, resolveLocaleFromPath } from "@openrin/i18n/routing";
+import type { RinEnv } from "@openrin/server";
 import {
   buildThemeLocaleLinks,
   buildThemeNavItems,
@@ -178,6 +180,29 @@ export async function resolveBuiltinNavItems(
   }
 
   return orderedTargets.map((target) => byTarget.get(target)!);
+}
+
+export async function collectPluginMirrorPaths(
+  env: RinEnv,
+  db: RinD1Database,
+  site: PublicSiteConfig,
+  options?: { pluginId?: string },
+): Promise<string[]> {
+  const ssrHost = getSsrPluginHost();
+  const effectiveSite = await resolveEffectiveSite(
+    site,
+    env as Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">,
+    ssrHost,
+  );
+  return ssrHost.collectMirrorPaths(
+    {
+      db,
+      site: effectiveSite as unknown as Record<string, unknown>,
+      locales: effectiveSite.i18n.enabledLocales,
+      defaultLocale: effectiveSite.i18n.defaultLocale,
+    },
+    options,
+  );
 }
 
 export async function buildRenderContextFromSite(

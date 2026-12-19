@@ -4,6 +4,7 @@ import { createKernel, type Kernel, PluginReconciler } from "@openrin/plugin-ker
 import type {
   SsrEnhancerPredicateContext,
   SsrLiveFragmentDefinition,
+  SsrMirrorPathsContext,
   SsrNavItemInput,
   SsrPageBatchContributor,
   SsrPageBatchKind,
@@ -202,6 +203,40 @@ export class SsrPluginHost {
       }
     }
     return null;
+  }
+
+  async collectMirrorPaths(
+    ctx: SsrMirrorPathsContext,
+    options?: { pluginId?: string },
+  ): Promise<string[]> {
+    const orderedPages = this.getOrderedPages();
+    const filterPluginId = options?.pluginId;
+    const uniquePaths = new Set<string>();
+    for (let i = 0; i < orderedPages.length; i++) {
+      const page = orderedPages[i]!;
+      if (
+        filterPluginId &&
+        page.pluginId !== filterPluginId &&
+        page.id !== filterPluginId &&
+        !page.id.startsWith(`${filterPluginId}:`)
+      ) {
+        continue;
+      }
+      if (typeof page.mirrorPaths !== "function") continue;
+      try {
+        const rawPaths = await page.mirrorPaths(ctx);
+        for (const raw of rawPaths) {
+          if (typeof raw !== "string") continue;
+          const trimmed = raw.trim();
+          if (!trimmed.startsWith("/")) continue;
+          const normalized = trimmed.length > 1 ? trimmed.replace(/\/+$/, "") || "/" : "/";
+          uniquePaths.add(normalized);
+        }
+      } catch (err) {
+        console.warn(`[ssr-host] Failed to collect mirrorPaths for page "${page.id}":`, err);
+      }
+    }
+    return [...uniquePaths];
   }
 
   getNavItems(site: ThemeSiteViewModel | Record<string, unknown>): SsrNavItemInput[] {
