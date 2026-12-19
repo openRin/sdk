@@ -48,7 +48,11 @@ function withNoCacheHeader(response: Response): Response {
   });
 }
 
-async function serveAdminHtmlWithFavicon(assetResponse: Response, env: RinEnv): Promise<Response> {
+async function serveAdminHtmlWithFavicon(
+  assetResponse: Response,
+  env: RinEnv,
+  userAgent?: string | null,
+): Promise<Response> {
   if (!env.DB) {
     return withNoCacheHeader(assetResponse);
   }
@@ -65,7 +69,8 @@ async function serveAdminHtmlWithFavicon(assetResponse: Response, env: RinEnv): 
     const headers = new Headers(assetResponse.headers);
     headers.set("Cache-Control", "no-cache, must-revalidate");
     headers.delete("Content-Length");
-    return new Response(injectFaviconIntoAdminHtml(html, favicon), {
+    const includeAppleTouchIcon = /iP(?:hone|ad|od)/i.test(userAgent ?? "");
+    return new Response(injectFaviconIntoAdminHtml(html, favicon, { includeAppleTouchIcon }), {
       status: assetResponse.status,
       statusText: assetResponse.statusText,
       headers,
@@ -90,7 +95,7 @@ export async function serveEmbeddedAdmin({ request, url, env }: WorkerContext): 
       return withImmutableHeader(directAsset);
     }
     if (directAsset.headers.get("content-type")?.includes("text/html")) {
-      return serveAdminHtmlWithFavicon(directAsset, env);
+      return serveAdminHtmlWithFavicon(directAsset, env, request.headers.get("User-Agent"));
     }
     return directAsset;
   }
@@ -98,7 +103,7 @@ export async function serveEmbeddedAdmin({ request, url, env }: WorkerContext): 
   if (!url.pathname.startsWith("/admin/assets/")) {
     const spaIndex = await env.ASSETS.fetch(new Request(new URL("/admin/", url.origin), request));
     if (spaIndex.status >= 200 && spaIndex.status < 300) {
-      return serveAdminHtmlWithFavicon(spaIndex, env);
+      return serveAdminHtmlWithFavicon(spaIndex, env, request.headers.get("User-Agent"));
     }
   }
 

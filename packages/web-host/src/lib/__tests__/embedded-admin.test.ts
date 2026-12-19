@@ -121,5 +121,13 @@ describe("Embedded Admin SPA fallback", () => {
     );
     expect(injected).toContain('<link rel="apple-touch-icon" href="/blob/uploads/fav.webp" />');
     expect(injected).not.toContain('href="data:,"');
+
+    const desktopInjected = injectFaviconIntoAdminHtml(baseHtml, "/blob/uploads/fav.webp", {
+      includeAppleTouchIcon: false,
+    });
+    expect(desktopInjected).toContain(
+      '<link rel="icon" href="/blob/uploads/fav.webp" type="image/webp" />',
+    );
+    expect(desktopInjected).not.toContain("apple-touch-icon");
   });
 });

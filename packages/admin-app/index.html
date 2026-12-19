@@ -36,13 +36,18 @@
             if (mime) link.type = mime;
             else link.removeAttribute("type");
 
-            let apple = document.querySelector('link[rel="apple-touch-icon"]');
-            if (!apple) {
-              apple = document.createElement("link");
-              apple.rel = "apple-touch-icon";
-              document.head.appendChild(apple);
+            const isIos =
+              /iP(?:hone|ad|od)/i.test(navigator.userAgent || "") ||
+              (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+            if (isIos) {
+              let apple = document.querySelector('link[rel="apple-touch-icon"]');
+              if (!apple) {
+                apple = document.createElement("link");
+                apple.rel = "apple-touch-icon";
+                document.head.appendChild(apple);
+              }
+              apple.href = savedFavicon;
             }
-            apple.href = savedFavicon;
           }
         } catch {}
       })();

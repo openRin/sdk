@@ -12,17 +12,11 @@ import {
 import type { Permission } from "@openrin/contracts";
 import { reactive } from "vue";
 import { createRouter, createWebHistory, type Router, type RouterHistory } from "vue-router";
+import AdminShell from "../components/AdminShell.vue";
 
-let adminShellPromise: Promise<typeof import("../components/AdminShell.vue")> | null = null;
-
-export function preloadAdminShell(): Promise<typeof import("../components/AdminShell.vue")> {
-  if (!adminShellPromise) {
-    adminShellPromise = import("../components/AdminShell.vue");
-  }
-  return adminShellPromise;
+export function preloadAdminShell(): Promise<{ default: typeof AdminShell }> {
+  return Promise.resolve({ default: AdminShell });
 }
-
-const AdminShell = () => preloadAdminShell();
 
 export type RouteSkeletonVariant = "list" | "grid" | "dashboard" | "form" | "editor" | "inline";
 
