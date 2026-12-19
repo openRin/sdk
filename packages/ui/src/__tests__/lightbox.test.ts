@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { openLightbox } from "../dom/lightbox.ts";
+import { collectLightboxGallery, openLightbox } from "../dom/lightbox.ts";
 import {
   clampScale,
   computeActualSizeScale,
+  computeSvgDisplaySize,
+  isSvgImageUrl,
   LIGHTBOX_MAX_SCALE,
   LIGHTBOX_MIN_SCALE,
   normalizeRotation,
@@ -209,6 +211,18 @@ describe("lightbox transform helpers", () => {
     expect(resolveLightboxLabels("ja").close).toContain("閉じる");
     expect(resolveLightboxLabels("en", { close: "Dismiss" }).close).toBe("Dismiss");
   });
+
+  test("detects SVG URLs and computes bounded aspect-preserving display size", () => {
+    expect(isSvgImageUrl("https://cdn.example/logo.svg")).toBe(true);
+    expect(isSvgImageUrl("https://cdn.example/logo.SVG?v=2#view")).toBe(true);
+    expect(isSvgImageUrl("data:image/svg+xml;utf8,<svg/>")).toBe(true);
+    expect(isSvgImageUrl("https://cdn.example/photo.png?format=svg")).toBe(false);
+    expect(isSvgImageUrl("")).toBe(false);
+
+    expect(computeSvgDisplaySize(1000, 800, 1)).toEqual({ width: 624, height: 624 });
+    expect(computeSvgDisplaySize(1000, 800, 4)).toEqual({ width: 780, height: 195 });
+    expect(computeSvgDisplaySize(1000, 800, 1 / 3)).toEqual({ width: 208, height: 624 });
+  });
 });
 
 describe("openLightbox DOM behavior", () => {
@@ -247,5 +261,50 @@ describe("openLightbox DOM behavior", () => {
 
     handle.close();
     expect(winListeners.get("keydown")).toHaveLength(0);
+  });
+
+  test("sizes SVG items with contrast canvas and clears SVG mode on raster slides", () => {
+    const { body } = setupDom("en");
+    const trigger = Object.assign(new FakeEl("img"), {
+      src: "https://img.example/logo.svg?v=1",
+      alt: "Logo SVG",
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+    }) as unknown as HTMLImageElement;
+    const collected = collectLightboxGallery(trigger);
+    expect(collected.items[0]?.isSvg).toBe(true);
+    expect(collected.items[0]?.aspectRatio).toBe(2);
+
+    const handle = openLightbox([
+      collected.items[0]!,
+      { src: "https://img.example/blob/no-ext-svg", alt: "Extensionless SVG" },
+      { src: "https://img.example/photo.png", alt: "Photo" },
+    ]);
+    const dialog = body.children[0] as FakeEl;
+    const stage = dialog.querySelectorAll("rin-lightbox-stage")[0]!;
+    const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
+
+    expect(img.dataset.svg).toBe("true");
+    expect(Number.parseInt(img.style.width ?? "0", 10)).toBeGreaterThan(0);
+    expect(Number.parseInt(img.style.height ?? "0", 10)).toBeGreaterThan(0);
+    expect(Number.parseInt(img.style.width ?? "0", 10)).toBeGreaterThan(
+      Number.parseInt(img.style.height ?? "0", 10),
+    );
+    img.onload?.();
+    expect(stage.dataset.state).toBe("ready");
+
+    handle.goTo(1);
+    expect(img.dataset.svg).toBeUndefined();
+    img.naturalWidth = 0;
+    img.naturalHeight = 0;
+    img.onload?.();
+    expect(img.dataset.svg).toBe("true");
+    expect(Number.parseInt(img.style.width ?? "0", 10)).toBeGreaterThan(0);
+    expect(stage.dataset.state).toBe("ready");
+
+    handle.goTo(2);
+    expect(img.dataset.svg).toBeUndefined();
+    expect(img.style.width).toBe("");
+    expect(img.style.height).toBe("");
+    handle.close();
   });
 });

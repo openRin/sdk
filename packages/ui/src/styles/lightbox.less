@@ -77,6 +77,16 @@
   &[data-zoomed="true"] {
     cursor: grab;
   }
+  &[data-svg="true"] {
+    width: min(72vw, 72dvh);
+    height: min(72vw, 72dvh);
+    max-width: 100%;
+    max-height: 100%;
+    padding: 1.25rem;
+    box-sizing: border-box;
+    background: var(--rin-lightbox-svg-bg, rgb(250 250 252 / 0.94));
+    border: 1px solid rgb(0 0 0 / 0.08);
+  }
 }
 
 .rin-lightbox-spinner {

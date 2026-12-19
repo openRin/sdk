@@ -11,12 +11,14 @@ import {
   ZoomOut,
 } from "lucide";
 import { el, lucideSvg } from "../dom.ts";
-import type { LightboxLabels } from "./lightbox-transform.ts";
+import { computeSvgDisplaySize, isSvgImageUrl, type LightboxLabels } from "./lightbox-transform.ts";
 
 export interface LightboxItem {
   src: string;
   alt?: string;
   caption?: string;
+  aspectRatio?: number;
+  isSvg?: boolean;
 }
 
 const DEFAULT_SELECTOR = ".rin-prose img, img[data-rin-lightbox-target]";
@@ -32,13 +34,51 @@ export function collectLightboxGallery(
     ? Array.from(container.querySelectorAll<HTMLImageElement>(selector))
     : [trigger];
   const list = candidates.length > 0 ? candidates : [trigger];
-  const items: LightboxItem[] = list.map((img) => ({
-    src: img.dataset.rinOriginalSrc || img.currentSrc || img.src,
-    alt: img.alt || undefined,
-    caption: img.dataset.rinCaption || img.alt || undefined,
-  }));
+  const items: LightboxItem[] = list.map((img) => {
+    const src = img.dataset.rinOriginalSrc || img.currentSrc || img.src;
+    const rect = img.getBoundingClientRect?.();
+    const aspectRatio =
+      rect && rect.width > 0 && rect.height > 0
+        ? rect.width / rect.height
+        : img.naturalWidth > 0 && img.naturalHeight > 0
+          ? img.naturalWidth / img.naturalHeight
+          : undefined;
+    const isSvg = isSvgImageUrl(src) || img.dataset.rinMediaType === "image/svg+xml" || undefined;
+    return {
+      src,
+      alt: img.alt || undefined,
+      caption: img.dataset.rinCaption || img.alt || undefined,
+      aspectRatio,
+      isSvg,
+    };
+  });
   const found = list.indexOf(trigger);
   return { items, index: Math.max(found, 0) };
+}
+
+export function applyLightboxSvgSizing(
+  img: HTMLImageElement,
+  stage: HTMLElement,
+  item: LightboxItem,
+  force = false,
+): void {
+  const isSvg = force || Boolean(item.isSvg || isSvgImageUrl(item.src));
+  if (!isSvg) {
+    delete img.dataset.svg;
+    img.style.width = "";
+    img.style.height = "";
+    return;
+  }
+  const ar =
+    img.naturalWidth > 0 && img.naturalHeight > 0
+      ? img.naturalWidth / img.naturalHeight
+      : (item.aspectRatio ?? 1);
+  const stageW = stage.clientWidth || (window.innerWidth || 1024) * 0.8;
+  const stageH = stage.clientHeight || (window.innerHeight || 768) * 0.75;
+  const { width, height } = computeSvgDisplaySize(stageW, stageH, ar);
+  img.dataset.svg = "true";
+  img.style.width = `${width}px`;
+  img.style.height = `${height}px`;
 }
 
 export interface LightboxElements {
