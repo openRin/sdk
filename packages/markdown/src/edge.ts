@@ -2,6 +2,7 @@ import type { EntryFeatures, TocItem } from "@openrin/contracts";
 import { Marked } from "marked";
 import { transformCallouts } from "./render/callouts.ts";
 import { highlightCodeEdge } from "./render/highlight.ts";
+import { renderMarkdownImage } from "./render/image-dimensions.ts";
 import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./render/math.ts";
 import { sanitizeRenderedHtmlRewriter } from "./sanitize/sanitize-rewriter.ts";
 import { type CompiledMarkdownResult, RENDER_VERSION, type SanitizeHtmlOptions } from "./types.ts";
@@ -23,6 +24,7 @@ function getEdgeMarked(): Marked {
           }
           return `${highlightCodeEdge(text, language)}\n`;
         },
+        image: renderMarkdownImage,
       },
     });
   }
@@ -163,6 +165,11 @@ function getRawMarked(): Marked {
       gfm: true,
       breaks: true,
     });
+    rawMarkedInstance.use({
+      renderer: {
+        image: renderMarkdownImage,
+      },
+    });
   }
   return rawMarkedInstance;
 }
@@ -218,6 +225,10 @@ export {
 } from "./render/blocks.ts";
 export { transformCallouts } from "./render/callouts.ts";
 export { highlightCodeEdge } from "./render/highlight.ts";
+export {
+  type ImageFragmentDimensions,
+  parseImageFragmentDimensions,
+} from "./render/image-dimensions.ts";
 export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize/sanitize-rewriter.ts";
 export {
   type CompiledMarkdownResult,

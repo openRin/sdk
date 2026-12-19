@@ -173,7 +173,7 @@ export function sanitizeTagAttributes(
     if (!hasVal) {
       result.push(emitName);
     } else {
-      result.push(`${emitName}="${escapeAttrValue(rawVal)}"`);
+      result.push(`${emitName}="${escapeAttrValue(decodeHtmlEntities(rawVal))}"`);
     }
   }
 

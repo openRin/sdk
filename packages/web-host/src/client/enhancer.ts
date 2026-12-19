@@ -1,5 +1,6 @@
 import { copyToClipboard } from "@openrin/ui/clipboard";
 import "./enhancer-core.ts";
+import { applyImageFragmentDimensions } from "./image-fragment-dimensions.ts";
 import { observeFirstViewportHit, observeViewportBatch } from "./viewport-lazy.ts";
 
 export interface ProseEnhancerLoaders {
@@ -98,6 +99,8 @@ function addLightbox(): void {
 }
 
 export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
+  applyImageFragmentDimensions(document.querySelectorAll<HTMLImageElement>('img[src*="#"]'));
+
   const blurhashImgs = document.querySelectorAll<HTMLImageElement>('img[src*="#blurhash="]');
   if (blurhashImgs.length > 0) {
     const loadBlurhash = loaders.loadBlurhash ?? (() => import("./prose-blurhash.ts"));

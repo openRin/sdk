@@ -1,4 +1,5 @@
 import { decodeBlurHash, parseBlurHashFragment } from "@openrin/ui/blurhash";
+import { applyImageFragmentDimensionsToElement } from "./image-fragment-dimensions.ts";
 
 const DECODE_WIDTH = 32;
 const MIN_DECODE_HEIGHT = 8;
@@ -18,6 +19,7 @@ function computeDecodeSize(width?: number, height?: number): { w: number; h: num
 }
 
 function hydrateSingleImage(img: HTMLImageElement): void {
+  applyImageFragmentDimensionsToElement(img);
   if (img.dataset.rinBlurhash === "1") return;
   if (img.complete && img.naturalWidth > 0) {
     img.dataset.rinBlurhash = "1";
@@ -53,11 +55,13 @@ function hydrateSingleImage(img: HTMLImageElement): void {
 
   const prevAspectRatio = img.style.aspectRatio;
   const prevWidthStyle = img.style.width;
+  let appliedTempAspectRatio = false;
   let appliedTempWidth = false;
 
   if (meta.width && meta.height) {
     if (!img.style.aspectRatio) {
       img.style.aspectRatio = `${meta.width} / ${meta.height}`;
+      appliedTempAspectRatio = true;
     }
     if (!img.style.width && !img.getAttribute("width")) {
       img.style.width = `${meta.width}px`;
@@ -98,6 +102,9 @@ function hydrateSingleImage(img: HTMLImageElement): void {
       img.style.width = prevWidthStyle;
     }
     const finish = () => {
+      if (appliedTempAspectRatio) {
+        img.style.aspectRatio = prevAspectRatio ?? "";
+      }
       canvas.remove();
       if (wrapper.parentNode && img.parentNode === wrapper) {
         wrapper.parentNode.insertBefore(img, wrapper);
@@ -105,9 +112,6 @@ function hydrateSingleImage(img: HTMLImageElement): void {
       }
     };
     if (immediate) {
-      if (!prevAspectRatio && img.naturalWidth === 0) {
-        img.style.aspectRatio = prevAspectRatio;
-      }
       finish();
     } else {
       canvas.style.opacity = "0";

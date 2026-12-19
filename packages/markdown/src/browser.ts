@@ -6,6 +6,7 @@ import {
   injectHeadingIdsAndExtractToc,
 } from "./edge.ts";
 import { transformCallouts } from "./render/callouts.ts";
+import { renderMarkdownImage } from "./render/image-dimensions.ts";
 import {
   escapeMathHtml,
   preprocessMathPlaceholders,
@@ -47,6 +48,7 @@ export async function renderMarkdownBrowser(
         codeSlots.push({ id, lang: language, code: text });
         return `<div data-rin-code="${id}"></div>\n`;
       },
+      image: renderMarkdownImage,
     },
   });
 
@@ -121,6 +123,7 @@ export function renderMarkdownEdgeSync(
         }
         return `${highlightCodeEdge(text, language)}\n`;
       },
+      image: renderMarkdownImage,
     },
   });
   const rawHtml = restoreMathPlaceholdersAsRaw(
@@ -140,5 +143,9 @@ export function renderMarkdownEdgeSync(
 }
 
 export { extractPlainText } from "./edge.ts";
+export {
+  type ImageFragmentDimensions,
+  parseImageFragmentDimensions,
+} from "./render/image-dimensions.ts";
 export { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
 export * from "./types.ts";

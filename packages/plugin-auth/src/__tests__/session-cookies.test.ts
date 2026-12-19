@@ -297,4 +297,102 @@ describe("auth session cookies (rin_session + non-HttpOnly rin_logged_in hint)",
     expect(hintHeader).not.toContain("HttpOnly");
     expect(hintHeader).toContain("Secure");
   });
+
+  test("backfills missing rin_logged_in=1 cookie for existing rin_session without duplicating when already present (#634)", async () => {
+    const { sqlite, d1 } = createTestD1();
+    const now = "2026-12-18T00:00:00.000Z";
+    const passHash = await hashPassword("secret-pass-123");
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, username, email, password_hash, role, display_name, status, created_at, updated_at) VALUES (1, 'alice', 'alice@example.com', ?, 'admin', 'Alice', 'active', ?, ?)",
+      )
+      .run(passHash, now, now);
+
+    const app = createAuthApp();
+    const env = { DB: d1, JWT_SECRET: "test-secret-0123456789" };
+
+    const loginRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "alice", password: "secret-pass-123", mode: "cookie" }),
+      }),
+      env as never,
+    );
+    expect(loginRes.status).toBe(200);
+    const sessionHeader = loginRes.headers
+      .getSetCookie()
+      .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`))!;
+    const sessionCookiePair = sessionHeader.split(";")[0]!;
+
+    // 1. Existing pre-v1.0.1 session (rin_session only, missing rin_logged_in) over HTTPS -> backfills hint cookie
+    const backfillRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/me", {
+        headers: { Cookie: sessionCookiePair },
+      }),
+      env as never,
+    );
+    expect(backfillRes.status).toBe(200);
+    const backfillCookies = backfillRes.headers.getSetCookie();
+    const backfilledHint = backfillCookies.find((c) =>
+      c.startsWith(`${LOGGED_IN_HINT_COOKIE_NAME}=`),
+    );
+    expect(backfilledHint).toBeDefined();
+    expect(backfilledHint).toStartWith(`${LOGGED_IN_HINT_COOKIE_NAME}=1;`);
+    expect(backfilledHint).not.toContain("HttpOnly");
+    expect(backfilledHint).toContain("Secure");
+    expect(backfilledHint).toContain("Path=/");
+    expect(backfilledHint).toContain("SameSite=Lax");
+    expect(backfilledHint).toContain(`Max-Age=${SESSION_TTL_SECONDS}`);
+
+    // 2. Subsequent isolate-cached request still missing rin_logged_in over HTTP -> backfills without Secure
+    const cachedHttpBackfillRes = await app.fetch(
+      new Request("http://localhost:8787/v1/auth/me", {
+        headers: { Cookie: sessionCookiePair },
+      }),
+      env as never,
+    );
+    expect(cachedHttpBackfillRes.status).toBe(200);
+    const httpHint = cachedHttpBackfillRes.headers
+      .getSetCookie()
+      .find((c) => c.startsWith(`${LOGGED_IN_HINT_COOKIE_NAME}=`));
+    expect(httpHint).toBeDefined();
+    expect(httpHint).toStartWith(`${LOGGED_IN_HINT_COOKIE_NAME}=1;`);
+    expect(httpHint).not.toContain("HttpOnly");
+    expect(httpHint).not.toContain("Secure");
+    expect(httpHint).toContain("Path=/");
+    expect(httpHint).toContain("SameSite=Lax");
+    expect(httpHint).toContain(`Max-Age=${SESSION_TTL_SECONDS}`);
+
+    // 3. When rin_logged_in=1 is already present -> no duplicate Set-Cookie emitted
+    const alreadyPresentRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/me", {
+        headers: { Cookie: `${sessionCookiePair}; ${LOGGED_IN_HINT_COOKIE_NAME}=1` },
+      }),
+      env as never,
+    );
+    expect(alreadyPresentRes.status).toBe(200);
+    expect(
+      alreadyPresentRes.headers
+        .getSetCookie()
+        .some((c) => c.startsWith(`${LOGGED_IN_HINT_COOKIE_NAME}=`)),
+    ).toBe(false);
+
+    // 4. Logout with rin_session only clears both cookies and does NOT emit rin_logged_in=1
+    const logoutRes = await app.fetch(
+      new Request("https://blog.example/v1/auth/logout", {
+        method: "POST",
+        headers: { Cookie: sessionCookiePair },
+      }),
+      env as never,
+    );
+    expect(logoutRes.status).toBe(200);
+    const logoutCookies = logoutRes.headers.getSetCookie();
+    expect(logoutCookies.some((c) => c.startsWith(`${LOGGED_IN_HINT_COOKIE_NAME}=1;`))).toBe(false);
+    expect(
+      logoutCookies.some(
+        (c) => c.startsWith(`${LOGGED_IN_HINT_COOKIE_NAME}=;`) && c.includes("Max-Age=0"),
+      ),
+    ).toBe(true);
+  });
 });

@@ -32,7 +32,7 @@ export function parseBlurHashFragment(url: string): BlurHashMeta | null {
   const hashIdx = url.indexOf("#");
   if (hashIdx === -1) return null;
 
-  const fragment = url.slice(hashIdx + 1);
+  const fragment = url.slice(hashIdx + 1).replace(/&amp;/gi, "&");
   if (!fragment) return null;
 
   let hash: string | undefined;

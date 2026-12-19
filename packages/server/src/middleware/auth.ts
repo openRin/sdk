@@ -4,6 +4,7 @@ import {
   clearSessionCookies,
   LOGGED_IN_HINT_COOKIE_NAME,
   SESSION_COOKIE_NAME,
+  setLoggedInHintCookie,
 } from "../auth/session-cookies.ts";
 import type { ServerEnv } from "../env.ts";
 import { getCookie, type MiddlewareHandler } from "../host/router.ts";
@@ -268,6 +269,15 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
       } else if (!missingAuthTable) {
         clearSessionCookies(c);
       }
+    }
+
+    if (
+      c.get("authMode") === "cookie" &&
+      c.get("user") &&
+      getCookie(c, LOGGED_IN_HINT_COOKIE_NAME) !== "1" &&
+      !c.req.path.endsWith("/auth/logout")
+    ) {
+      setLoggedInHintCookie(c);
     }
   }
 

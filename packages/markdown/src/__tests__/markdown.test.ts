@@ -8,6 +8,7 @@ import {
   extractImagesFromMarkdown,
   extractPlainText,
   joinMarkdownBlocks,
+  parseImageFragmentDimensions,
   RENDER_VERSION,
   renderMarkdownEdgeFallback,
   sanitizeRenderedHtml,
@@ -114,6 +115,12 @@ describe("@openrin/markdown", () => {
     expect(compiled.renderedHtml).toContain('data-callout="tip"');
     expect(compiled.renderedHtml).toContain("<span>Pro Tip</span>");
     expect(compiled.renderedHtml).toContain('data-callout="important"');
+    expect(compiled.renderedHtml).toContain('class="rin-callout-icon"');
+    expect(compiled.renderedHtml).toContain('viewBox="0 0 16 16"');
+    expect(compiled.renderedHtml).toContain('fill="currentColor"');
+    expect(compiled.renderedHtml).toContain(
+      "M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Z",
+    );
     expect(compiled.renderedHtml).toContain('data-callout="warning"');
     expect(compiled.renderedHtml).toContain('data-callout="caution"');
     expect(compiled.renderedHtml).toContain('viewBox="0 0 24 24"');
@@ -554,6 +561,74 @@ describe("@openrin/markdown", () => {
       expect(out).not.toContain("behavior:");
       expect(out).not.toContain("-moz-binding");
       expect(out).not.toContain("position:");
+    }
+  });
+
+  test("parses and renders image hash fragment dimensions safely across edge, browser, and sync renderers (#635)", async () => {
+    expect(parseImageFragmentDimensions("https://cdn.example/a.svg#&width=48&height=48")).toEqual({
+      width: 48,
+      height: 48,
+    });
+    expect(parseImageFragmentDimensions("https://cdn.example/b.png#width=200")).toEqual({
+      width: 200,
+    });
+    expect(
+      parseImageFragmentDimensions(
+        "/blob/pic.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=150&height=150",
+      ),
+    ).toEqual({
+      width: 150,
+      height: 150,
+    });
+    expect(parseImageFragmentDimensions("https://cdn.example/max.png#width=1&height=8192")).toEqual(
+      { width: 1, height: 8192 },
+    );
+    expect(parseImageFragmentDimensions("https://cdn.example/bad.png#width=0&height=-10")).toEqual(
+      {},
+    );
+    expect(
+      parseImageFragmentDimensions("https://cdn.example/bad.png#width=8193&height=48.5"),
+    ).toEqual({});
+    expect(
+      parseImageFragmentDimensions(
+        'https://cdn.example/xss.png#width=48" onerror="alert(1)&height=48px',
+      ),
+    ).toEqual({});
+    expect(
+      parseImageFragmentDimensions("https://cdn.example/xss.png#width=48%22%20onload%3Dalert(1)"),
+    ).toEqual({});
+
+    const md = [
+      "![logo](https://img.example/logo.svg#&width=48&height=48)",
+      "",
+      "![banner](https://img.example/banner.png#width=200)",
+      "",
+      "![blur](/blob/pic.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=150&height=150)",
+      "",
+      '![bad](https://img.example/bad.png#width=0&height=99999&width=48"onerror=alert(1))',
+      "",
+      "![xss](javascript:alert(1)#width=48&height=48)",
+    ].join("\n");
+
+    const edgeOut = (await renderMarkdownEdgeFallback(md)).renderedHtml;
+    const browserOut = (await renderMarkdownBrowser(md)).renderedHtml;
+    const syncOut = renderMarkdownEdgeSync(md).renderedHtml;
+
+    for (const html of [edgeOut, browserOut, syncOut]) {
+      expect(html).toMatch(
+        /<img src="https:\/\/img\.example\/logo\.svg#&(?:amp;)?width=48&(?:amp;)?height=48" alt="logo" width="48" height="48"\s*\/?>/,
+      );
+      expect(html).toMatch(
+        /<img src="https:\/\/img\.example\/banner\.png#width=200" alt="banner" width="200"\s*\/?>/,
+      );
+      expect(html).toMatch(
+        /<img src="\/blob\/pic\.webp#blurhash=LEHV6nWB2yk8pyo0adR\*\.7kCMdnj&(?:amp;)?width=150&(?:amp;)?height=150" alt="blur" width="150" height="150"\s*\/?>/,
+      );
+      expect(html).toMatch(/<img src="https:\/\/img\.example\/bad\.png#[^"]*" alt="bad"\s*\/?>/);
+      expect(html).not.toContain('width="0"');
+      expect(html).not.toContain('height="99999"');
+      expect(html).not.toMatch(/\sonerror=/i);
+      expect(html).not.toContain("javascript:");
     }
   });
 });

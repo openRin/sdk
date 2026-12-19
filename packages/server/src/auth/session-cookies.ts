@@ -17,6 +17,20 @@ function isHttpsRequest(url: string): boolean {
   }
 }
 
+export function setLoggedInHintCookie(
+  c: SessionCookieContext,
+  maxAge: number = SESSION_TTL_SECONDS,
+): void {
+  const isHttps = isHttpsRequest(c.req.url);
+  const ctx = c as Parameters<typeof setCookie>[0];
+  setCookie(ctx, LOGGED_IN_HINT_COOKIE_NAME, "1", {
+    path: "/",
+    secure: isHttps,
+    sameSite: "Lax",
+    maxAge,
+  });
+}
+
 export function setSessionCookies(
   c: SessionCookieContext,
   sessionToken: string,
@@ -31,12 +45,7 @@ export function setSessionCookies(
     sameSite: "Lax",
     maxAge,
   });
-  setCookie(ctx, LOGGED_IN_HINT_COOKIE_NAME, "1", {
-    path: "/",
-    secure: isHttps,
-    sameSite: "Lax",
-    maxAge,
-  });
+  setLoggedInHintCookie(c, maxAge);
 }
 
 export function clearSessionCookies(c: SessionCookieContext): void {

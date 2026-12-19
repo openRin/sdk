@@ -175,6 +175,9 @@ export class MockElement {
     if (leaf === 'pre[data-language="mermaid"]') {
       return this.tagName === "pre" && this.dataset.language === "mermaid";
     }
+    if (leaf === 'img[src*="#"]') {
+      return this.tagName === "img" && (this.src || this.attributes.get("src") || "").includes("#");
+    }
     if (leaf === 'img[src*="#blurhash="]') {
       return (
         this.tagName === "img" &&

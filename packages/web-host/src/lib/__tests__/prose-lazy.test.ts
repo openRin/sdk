@@ -338,5 +338,108 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     bhImg.dispatchEvent("error");
     expect(bhImg.parentElement).toBe(env.body);
     expect(env.body.children.some((c) => c.className === "rin-blurhash-wrap")).toBe(false);
+    // Explicit fragment dimensions remain preserved on the img element after teardown
+    expect(bhImg.getAttribute("width")).toBe("1200");
+    expect(bhImg.getAttribute("height")).toBe("600");
+    expect(bhImg.style.aspectRatio).toBe("");
+  });
+
+  test("backfills pre-rendered image hash dimensions, marks inline small icons, ignores invalid/XSS fragments, and preserves BlurHash dimensions on load (#635)", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const prose = env.createElement("div");
+    prose.className = "rin-prose";
+
+    // Pre-rendered standalone SVG with #&width=48&height=48
+    const soloP = env.createElement("p");
+    const soloSvg = env.createElement("img");
+    soloSvg.setAttribute("src", "https://img.example/icon.svg#&width=48&height=48");
+    soloP.append(soloSvg);
+
+    // Pre-rendered legacy double-escaped fragment (#&amp;width=48&amp;height=48)
+    const legacyEscapedImg = env.createElement("img");
+    legacyEscapedImg.setAttribute(
+      "src",
+      "https://img.example/legacy.svg#&amp;width=64&amp;height=64",
+    );
+
+    // Inline small image inside a paragraph alongside text
+    const inlineP = env.createElement("p");
+    inlineP.textContent = "Powered by ";
+    const inlineIcon = env.createElement("img");
+    inlineIcon.setAttribute("src", "https://img.example/badge.svg#&width=48&height=48");
+    inlineP.append(inlineIcon);
+
+    // Width-only image
+    const widthOnly = env.createElement("img");
+    widthOnly.setAttribute("src", "https://img.example/banner.png#width=200");
+
+    // Invalid / XSS fragment values must be ignored
+    const invalidImg = env.createElement("img");
+    invalidImg.setAttribute(
+      "src",
+      'https://img.example/bad.png#width=0&height=99999&width=48"onerror=alert(1)',
+    );
+
+    // BlurHash image with explicit 150x150 dimensions
+    const bhImg = env.createElement("img");
+    bhImg.setAttribute(
+      "src",
+      "/blob/avatar.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=150&height=150",
+    );
+
+    // Already-complete BlurHash image still gets explicit dimensions applied
+    const loadedBhImg = env.createElement("img");
+    loadedBhImg.setAttribute(
+      "src",
+      "/blob/cached.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=120&height=80",
+    );
+    loadedBhImg.complete = true;
+    loadedBhImg.naturalWidth = 120;
+
+    prose.append(soloP, legacyEscapedImg, inlineP, widthOnly, invalidImg, bhImg, loadedBhImg);
+    env.body.append(prose);
+
+    enhanceProse({
+      loadBlurhash: async () => ({ hydrateBlurHashImages }),
+    });
+    await flushMicrotasks();
+
+    expect(soloSvg.getAttribute("width")).toBe("48");
+    expect(soloSvg.getAttribute("height")).toBe("48");
+    expect(soloSvg.dataset.rinInline).toBeUndefined();
+
+    expect(legacyEscapedImg.getAttribute("width")).toBe("64");
+    expect(legacyEscapedImg.getAttribute("height")).toBe("64");
+
+    expect(inlineIcon.getAttribute("width")).toBe("48");
+    expect(inlineIcon.getAttribute("height")).toBe("48");
+    expect(inlineIcon.dataset.rinInline).toBe("1");
+
+    expect(widthOnly.getAttribute("width")).toBe("200");
+    expect(widthOnly.getAttribute("height")).toBeNull();
+
+    expect(invalidImg.getAttribute("width")).toBeNull();
+    expect(invalidImg.getAttribute("height")).toBeNull();
+
+    expect(loadedBhImg.getAttribute("width")).toBe("120");
+    expect(loadedBhImg.getAttribute("height")).toBe("80");
+
+    // BlurHash image has explicit width/height attrs before and after load fade-out teardown
+    expect(bhImg.getAttribute("width")).toBe("150");
+    expect(bhImg.getAttribute("height")).toBe("150");
+    expect(bhImg.style.aspectRatio).toBe("150 / 150");
+    expect(bhImg.parentElement?.className).toBe("rin-blurhash-wrap");
+
+    bhImg.naturalWidth = 600;
+    bhImg.dispatchEvent("load");
+    await new Promise((resolve) => setTimeout(resolve, 320));
+
+    expect(bhImg.parentElement).toBe(prose);
+    expect(bhImg.getAttribute("width")).toBe("150");
+    expect(bhImg.getAttribute("height")).toBe("150");
+    expect(bhImg.style.aspectRatio).toBe("");
+    expect(bhImg.style.width).toBeUndefined();
   });
 });
