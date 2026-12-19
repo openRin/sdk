@@ -117,4 +117,40 @@ describe("settings-form navigation handling", () => {
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).siteHead).toBe(`${snippet}\n<style>body{}</style>`);
   });
+
+  test("round-trips siteFaviconVariants and siteAvatarVariants through apply, snapshot, and update payload", () => {
+    const form = createDefaultSettingsForm();
+    expect(form.siteFaviconVariants).toEqual({});
+    expect(form.siteAvatarVariants).toEqual({});
+
+    const favVariants = {
+      sm: "/blob/fav-32.webp",
+      md: "/blob/fav-64.webp",
+      apple: "/blob/fav-180.webp",
+    };
+    const avatarVariants = {
+      sm: "/blob/avatar-64.webp",
+      md: "/blob/avatar-128.webp",
+    };
+    applySettingsToForm(
+      form,
+      makeResponse({
+        siteFavicon: "/blob/fav-180.webp",
+        siteFaviconVariants: favVariants,
+        siteAvatar: "/blob/avatar-128.webp",
+        siteAvatarVariants: avatarVariants,
+      }),
+    );
+
+    expect(form.siteFaviconVariants).toEqual(favVariants);
+    expect(form.siteAvatarVariants).toEqual(avatarVariants);
+    const before = snapshotSettingsForm(form);
+    const payload = buildSettingsUpdatePayload(form);
+    expect(payload.siteFaviconVariants).toEqual(favVariants);
+    expect(payload.siteAvatarVariants).toEqual(avatarVariants);
+
+    form.siteFaviconVariants = {};
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).siteFaviconVariants).toEqual({});
+  });
 });

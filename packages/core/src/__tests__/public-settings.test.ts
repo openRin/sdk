@@ -27,4 +27,46 @@ describe("parseSiteSettingsRows publicSettings", () => {
     ]);
     expect(site.publicSettings).toBeUndefined();
   });
+
+  test("normalizes siteFaviconVariants and siteAvatarVariants safely and excludes them from publicSettings", () => {
+    const oversized = `https://example.com/${"a".repeat(520)}.webp`;
+    const site = parseSiteSettingsRows([
+      { key: SETTING_KEYS.SITE_FAVICON, valueJson: JSON.stringify("/blob/fav-180.webp") },
+      {
+        key: SETTING_KEYS.SITE_FAVICON_VARIANTS,
+        valueJson: JSON.stringify({
+          sm: " /blob/fav-32.webp ",
+          md: "/blob/fav-64.webp",
+          apple: oversized,
+        }),
+      },
+      { key: SETTING_KEYS.SITE_AVATAR, valueJson: JSON.stringify("/blob/avatar-128.webp") },
+      {
+        key: SETTING_KEYS.SITE_AVATAR_VARIANTS,
+        valueJson: JSON.stringify({ sm: "/blob/avatar-64.webp", md: 42 }),
+      },
+    ]);
+
+    expect(site.siteFaviconVariants).toEqual({
+      sm: "/blob/fav-32.webp",
+      md: "/blob/fav-64.webp",
+    });
+    expect(site.siteAvatarVariants).toEqual({ sm: "/blob/avatar-64.webp" });
+    expect(site.publicSettings).toBeUndefined();
+
+    const cleared = parseSiteSettingsRows([
+      { key: SETTING_KEYS.SITE_FAVICON, valueJson: JSON.stringify("") },
+      {
+        key: SETTING_KEYS.SITE_FAVICON_VARIANTS,
+        valueJson: JSON.stringify({ sm: "/blob/stale-32.webp" }),
+      },
+      { key: SETTING_KEYS.SITE_AVATAR, valueJson: JSON.stringify("") },
+      {
+        key: SETTING_KEYS.SITE_AVATAR_VARIANTS,
+        valueJson: JSON.stringify({ sm: "/blob/stale-avatar.webp" }),
+      },
+    ]);
+    expect(cleared.siteFaviconVariants).toEqual({});
+    expect(cleared.siteAvatarVariants).toEqual({});
+  });
 });

@@ -1,3 +1,5 @@
+import type { SiteFaviconVariants } from "@openrin/contracts";
+
 export const FAVICON_STORAGE_KEY = "rin-site-favicon";
 export const EMPTY_FAVICON_HREF = "data:,";
 
@@ -34,7 +36,17 @@ function ensureHeadLink(rel: string): HTMLLinkElement {
   return link;
 }
 
-export function syncDocumentFavicon(siteFavicon?: string | null, bustCache = false): void {
+function withCacheBust(url: string, bustCache: boolean): string {
+  if (!bustCache) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}v=${Date.now()}`;
+}
+
+export function syncDocumentFavicon(
+  siteFavicon?: string | null,
+  bustCache = false,
+  variants?: SiteFaviconVariants | null,
+): void {
   const trimmed = siteFavicon?.trim() ?? "";
 
   try {
@@ -59,30 +71,46 @@ export function syncDocumentFavicon(siteFavicon?: string | null, bustCache = fal
       iconLink.setAttribute("href", EMPTY_FAVICON_HREF);
     }
     iconLink.removeAttribute("type");
+    iconLink.removeAttribute("sizes");
     document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.remove();
     return;
   }
 
-  let href = trimmed;
-  if (bustCache) {
-    const sep = href.includes("?") ? "&" : "?";
-    href = `${href}${sep}v=${Date.now()}`;
-  }
+  const isSvg = inferFaviconMimeType(trimmed) === "image/svg+xml";
+  const md = !isSvg ? variants?.md?.trim() || "" : "";
+  const sm = !isSvg ? variants?.sm?.trim() || "" : "";
+  const apple = !isSvg ? variants?.apple?.trim() || "" : "";
+  const iconRawHref = md || sm || trimmed;
+  const iconHref = withCacheBust(iconRawHref, bustCache);
 
-  if (iconLink.getAttribute("href") !== href) {
-    iconLink.setAttribute("href", href);
+  if (iconLink.getAttribute("href") !== iconHref) {
+    iconLink.setAttribute("href", iconHref);
   }
-  const mimeType = inferFaviconMimeType(trimmed);
+  const mimeType = inferFaviconMimeType(iconRawHref);
   if (mimeType) {
     iconLink.setAttribute("type", mimeType);
   } else {
     iconLink.removeAttribute("type");
   }
+  const iconSizes = md ? "64x64" : sm ? "32x32" : null;
+  if (iconSizes) {
+    iconLink.setAttribute("sizes", iconSizes);
+  } else {
+    iconLink.removeAttribute("sizes");
+  }
 
   if (isIosOrIpadOs()) {
+    const appleHref = withCacheBust(apple || trimmed, bustCache);
     const appleLink = ensureHeadLink("apple-touch-icon");
-    if (appleLink.getAttribute("href") !== href) {
-      appleLink.setAttribute("href", href);
+    if (appleLink.getAttribute("href") !== appleHref) {
+      appleLink.setAttribute("href", appleHref);
+    }
+    if (!isSvg && apple) {
+      appleLink.setAttribute("sizes", "180x180");
+    } else if (isSvg) {
+      appleLink.removeAttribute("sizes");
+    } else {
+      appleLink.setAttribute("sizes", "180x180");
     }
   }
 }

@@ -1,6 +1,8 @@
 import type {
   AdminSettingsResponse,
   BuiltinNavItemDTO,
+  SiteAvatarVariants,
+  SiteFaviconVariants,
   SiteNavItemConfig,
   SupportedLocale,
   UpdateSiteSettingsInput,
@@ -10,7 +12,9 @@ export interface SettingsFormState {
   siteName: string;
   siteDescription: string;
   siteAvatar: string;
+  siteAvatarVariants: SiteAvatarVariants;
   siteFavicon: string;
+  siteFaviconVariants: SiteFaviconVariants;
   siteFooter: string;
   siteHead: string;
   pageSize: number;
@@ -97,7 +101,9 @@ export function createDefaultSettingsForm(): SettingsFormState {
     siteName: "",
     siteDescription: "",
     siteAvatar: "",
+    siteAvatarVariants: {},
     siteFavicon: "",
+    siteFaviconVariants: {},
     siteFooter: "",
     siteHead: "",
     pageSize: 10,
@@ -117,7 +123,9 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     siteName: form.siteName,
     siteDescription: form.siteDescription,
     siteAvatar: form.siteAvatar,
+    siteAvatarVariants: form.siteAvatarVariants,
     siteFavicon: form.siteFavicon,
+    siteFaviconVariants: form.siteFaviconVariants,
     siteFooter: form.siteFooter,
     siteHead: form.siteHead,
     pageSize: form.pageSize,
@@ -135,7 +143,9 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.siteName = s.siteName;
   form.siteDescription = s.siteDescription;
   form.siteAvatar = s.siteAvatar;
+  form.siteAvatarVariants = { ...(s.siteAvatarVariants ?? {}) };
   form.siteFavicon = s.siteFavicon ?? "";
+  form.siteFaviconVariants = { ...(s.siteFaviconVariants ?? {}) };
   form.siteFooter = s.siteFooter ?? "";
   form.siteHead = s.siteHead ?? "";
   form.pageSize = s.pageSize;
@@ -159,7 +169,9 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
     siteName: form.siteName,
     siteDescription: form.siteDescription,
     siteAvatar: form.siteAvatar,
+    siteAvatarVariants: { ...form.siteAvatarVariants },
     siteFavicon: form.siteFavicon,
+    siteFaviconVariants: { ...form.siteFaviconVariants },
     siteFooter: form.siteFooter,
     siteHead: form.siteHead,
     pageSize: form.pageSize,

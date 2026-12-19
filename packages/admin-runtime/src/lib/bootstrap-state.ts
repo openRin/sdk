@@ -16,6 +16,7 @@ export function patchAdminBootstrapSite(patch: Partial<AdminBootstrapSiteDTO>): 
   adminBootstrapState.site = {
     ...adminBootstrapState.site,
     ...patch,
+    ...(patch.siteFaviconVariants ? { siteFaviconVariants: { ...patch.siteFaviconVariants } } : {}),
     ...(patch.modules
       ? { modules: { ...adminBootstrapState.site.modules, ...patch.modules } }
       : {}),

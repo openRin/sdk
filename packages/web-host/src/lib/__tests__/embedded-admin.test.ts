@@ -129,5 +129,45 @@ describe("Embedded Admin SPA fallback", () => {
       '<link rel="icon" href="/blob/uploads/fav.webp" type="image/webp" />',
     );
     expect(desktopInjected).not.toContain("apple-touch-icon");
+
+    const variants = {
+      sm: "/blob/uploads/fav-32.webp",
+      md: "/blob/uploads/fav-64.webp",
+      apple: "/blob/uploads/fav-180.webp",
+    };
+    const multiDesktop = injectFaviconIntoAdminHtml(baseHtml, "/blob/uploads/fav-180.webp", {
+      includeAppleTouchIcon: false,
+      variants,
+    });
+    expect(multiDesktop).toContain(
+      '<link rel="icon" href="/blob/uploads/fav-32.webp" sizes="32x32" type="image/webp" />',
+    );
+    expect(multiDesktop).toContain(
+      '<link rel="icon" href="/blob/uploads/fav-64.webp" sizes="64x64" type="image/webp" />',
+    );
+    expect(multiDesktop).not.toContain("apple-touch-icon");
+
+    const multiIos = injectFaviconIntoAdminHtml(baseHtml, "/blob/uploads/fav-180.webp", {
+      includeAppleTouchIcon: true,
+      variants,
+    });
+    expect(multiIos).toContain(
+      '<link rel="icon" href="/blob/uploads/fav-32.webp" sizes="32x32" type="image/webp" />',
+    );
+    expect(multiIos).toContain(
+      '<link rel="icon" href="/blob/uploads/fav-64.webp" sizes="64x64" type="image/webp" />',
+    );
+    expect(multiIos).toContain(
+      '<link rel="apple-touch-icon" href="/blob/uploads/fav-180.webp" sizes="180x180" />',
+    );
+
+    const svgIgnored = injectFaviconIntoAdminHtml(baseHtml, "/blob/uploads/fav.svg", {
+      includeAppleTouchIcon: true,
+      variants,
+    });
+    expect(svgIgnored).toContain(
+      '<link rel="icon" href="/blob/uploads/fav.svg" type="image/svg+xml" />',
+    );
+    expect(svgIgnored).not.toContain("fav-32.webp");
   });
 });

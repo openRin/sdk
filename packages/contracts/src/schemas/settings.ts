@@ -7,6 +7,7 @@ import {
 import * as v from "../validate.ts";
 import type { FeatureManifest, ModuleStateMap } from "./features.ts";
 import { PLUGIN_ID_REGEX } from "./plugins.ts";
+import type { SiteAvatarVariants, SiteFaviconVariants } from "./site.ts";
 import {
   type BuiltinNavItemDTO,
   MAX_NAV_ICON_LENGTH,
@@ -55,7 +56,9 @@ export interface AdminSettingsResponse {
   siteName: string;
   siteDescription: string;
   siteAvatar: string;
+  siteAvatarVariants?: SiteAvatarVariants;
   siteFavicon: string;
+  siteFaviconVariants?: SiteFaviconVariants;
   siteFooter: string;
   siteHead: string;
   pageSize: number;
@@ -91,11 +94,26 @@ export const SiteNavItemConfigSchema = v.object({
   tooltip: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_TOOLTIP_LENGTH))),
 });
 
+const VariantUrlSchema = v.pipe(v.string(), v.trim(), v.maxLength(512));
+
+export const SiteFaviconVariantsSchema = v.object({
+  sm: v.optional(VariantUrlSchema),
+  md: v.optional(VariantUrlSchema),
+  apple: v.optional(VariantUrlSchema),
+});
+
+export const SiteAvatarVariantsSchema = v.object({
+  sm: v.optional(VariantUrlSchema),
+  md: v.optional(VariantUrlSchema),
+});
+
 export const UpdateSiteSettingsSchema = v.object({
   siteName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
   siteDescription: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(240))),
   siteAvatar: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(512))),
+  siteAvatarVariants: v.optional(SiteAvatarVariantsSchema),
   siteFavicon: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(512))),
+  siteFaviconVariants: v.optional(SiteFaviconVariantsSchema),
   siteFooter: v.optional(v.pipe(v.string(), v.maxLength(131072))),
   siteHead: v.optional(v.pipe(v.string(), v.maxLength(65536))),
   pageSize: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50))),

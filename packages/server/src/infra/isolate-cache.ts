@@ -1,4 +1,4 @@
-import type { UserDTO } from "@openrin/contracts";
+import type { SiteFaviconVariants, UserDTO } from "@openrin/contracts";
 import type { StoredStorageConfig } from "./settings-store.ts";
 
 export interface CachedReconcileSnapshot {
@@ -28,7 +28,7 @@ export interface IsolateCacheBucket {
   patLastUsed: Map<number, number>;
   corsOrigins?: { origins: string[]; expiresAt: number };
   metaSettings?: {
-    favicon?: { value: string; expiresAt: number };
+    favicon?: { value: string; variants: SiteFaviconVariants; expiresAt: number };
     s3?: { value: StoredStorageConfig | null; expiresAt: number };
     mediaCacheControl?: { value: string; expiresAt: number };
   };

@@ -38,9 +38,12 @@ export function createAdminBootstrapHandler(
       themes.find((t) => t.id === rawSite.activeThemeId)?.id ??
       themes[0]?.id ??
       (rawSite.activeThemeId || null);
+    const hasFaviconVariants =
+      rawSite.siteFaviconVariants && Object.keys(rawSite.siteFaviconVariants).length > 0;
     const site: AdminBootstrapSiteDTO = {
       siteName: rawSite.siteName,
       siteFavicon: rawSite.siteFavicon ?? "",
+      ...(hasFaviconVariants ? { siteFaviconVariants: rawSite.siteFaviconVariants } : {}),
       modules: resolveBundledModuleStates(rawSite.modules, moduleManifests, lockedIds),
       cacheEpoch: rawSite.cacheEpoch,
       activeThemeId: effectiveThemeId,

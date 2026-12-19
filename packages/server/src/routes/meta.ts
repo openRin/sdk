@@ -12,10 +12,11 @@ import {
   readCachedFaviconAndOptionalS3,
   readCachedMediaCacheControl,
   readCachedSiteFavicon,
+  readCachedSiteFaviconBundle,
   serveBlobKey,
 } from "./meta-blob.ts";
 
-export { invalidateMetaSettingCaches, readCachedSiteFavicon };
+export { invalidateMetaSettingCaches, readCachedSiteFavicon, readCachedSiteFaviconBundle };
 
 export type MetaExtraRouteRegistrar = (app: Router<ServerEnv>) => void | Promise<void>;
 

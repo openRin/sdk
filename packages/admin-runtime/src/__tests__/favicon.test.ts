@@ -194,6 +194,44 @@ describe("favicon sync and apple-touch-icon gating", () => {
     syncDocumentFavicon("");
     expect(env.store.has(FAVICON_STORAGE_KEY)).toBe(false);
     expect(env.links.find((l) => l.rel === "icon")?.getAttribute("href")).toBe(EMPTY_FAVICON_HREF);
+    expect(env.links.find((l) => l.rel === "icon")?.getAttribute("sizes")).toBeNull();
     expect(env.links.find((l) => l.rel === "apple-touch-icon")).toBeUndefined();
+  });
+
+  test("prefers md/sm variant for rel=icon and apple variant for apple-touch-icon on iOS, ignoring variants for SVG", () => {
+    const variants = {
+      sm: "/blob/fav-32.webp",
+      md: "/blob/fav-64.webp",
+      apple: "/blob/fav-180.webp",
+    };
+
+    const env = installDomEnv({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
+      platform: "iPhone",
+      maxTouchPoints: 5,
+    });
+    cleanup = env.restore;
+
+    syncDocumentFavicon("/blob/fav-180.webp", false, variants);
+    const icon = env.links.find((l) => l.rel === "icon");
+    expect(icon?.getAttribute("href")).toBe("/blob/fav-64.webp");
+    expect(icon?.getAttribute("sizes")).toBe("64x64");
+    const apple = env.links.find((l) => l.rel === "apple-touch-icon");
+    expect(apple?.getAttribute("href")).toBe("/blob/fav-180.webp");
+    expect(apple?.getAttribute("sizes")).toBe("180x180");
+
+    // Fallback to sm when md is omitted
+    syncDocumentFavicon("/blob/fav-180.webp", false, { sm: "/blob/fav-32.webp" });
+    expect(icon?.getAttribute("href")).toBe("/blob/fav-32.webp");
+    expect(icon?.getAttribute("sizes")).toBe("32x32");
+    expect(apple?.getAttribute("href")).toBe("/blob/fav-180.webp");
+
+    // SVG keeps vector href and ignores stale raster variants
+    syncDocumentFavicon("/blob/fav.svg", false, variants);
+    expect(icon?.getAttribute("href")).toBe("/blob/fav.svg");
+    expect(icon?.getAttribute("type")).toBe("image/svg+xml");
+    expect(icon?.getAttribute("sizes")).toBeNull();
+    expect(apple?.getAttribute("href")).toBe("/blob/fav.svg");
   });
 });

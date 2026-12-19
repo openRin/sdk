@@ -8,6 +8,8 @@ import type {
   UpdateSiteSettingsSchema,
 } from "@openrin/contracts";
 import {
+  normalizeSiteAvatarVariants,
+  normalizeSiteFaviconVariants,
   parseLockedModuleIds,
   parseSiteSettingsRows,
   renderSiteFooterHtml,
@@ -104,7 +106,9 @@ export function buildAdminSettingsResponse(params: {
       siteName: site.siteName,
       siteDescription: site.siteDescription,
       siteAvatar: site.siteAvatar,
+      siteAvatarVariants: site.siteAvatarVariants ?? {},
       siteFavicon: site.siteFavicon ?? "",
+      siteFaviconVariants: site.siteFaviconVariants ?? {},
       siteFooter: siteFooter.footerMd ?? "",
       siteHead: site.siteHead ?? "",
       pageSize: site.pageSize,
@@ -120,6 +124,34 @@ export function buildAdminSettingsResponse(params: {
       sections,
     },
   };
+}
+
+function pushAssetVariantsPatch<T extends object>(params: {
+  updates: SiteSettingBatchEntry[];
+  key: string;
+  variantsKey: string;
+  nextUrl: string | undefined;
+  nextVariants: unknown;
+  prevByKey: ReadonlyMap<string, string> | undefined;
+  normalize: (raw: unknown) => T;
+}): void {
+  const { updates, key, variantsKey, nextUrl, nextVariants, prevByKey, normalize } = params;
+  const prevUrl = prevByKey ? safeJsonParse<string>(prevByKey.get(key), "").trim() : undefined;
+
+  if (nextUrl !== undefined) {
+    updates.push({ key, value: nextUrl, isPublic: true });
+    if (!nextUrl) {
+      updates.push({ key: variantsKey, value: {}, isPublic: true });
+      return;
+    }
+  }
+
+  if (nextVariants !== undefined) {
+    const resolved = nextUrl === undefined && prevByKey && !prevUrl ? {} : normalize(nextVariants);
+    updates.push({ key: variantsKey, value: resolved, isPublic: true });
+  } else if (nextUrl !== undefined && prevByKey && nextUrl !== prevUrl) {
+    updates.push({ key: variantsKey, value: {}, isPublic: true });
+  }
 }
 
 export async function collectSiteSettingsPatch(params: {
@@ -148,12 +180,24 @@ export async function collectSiteSettingsPatch(params: {
       isPublic: true,
     });
   }
-  if (input.siteAvatar !== undefined) {
-    updates.push({ key: SETTING_KEYS.SITE_AVATAR, value: input.siteAvatar, isPublic: true });
-  }
-  if (input.siteFavicon !== undefined) {
-    updates.push({ key: SETTING_KEYS.SITE_FAVICON, value: input.siteFavicon, isPublic: true });
-  }
+  pushAssetVariantsPatch({
+    updates,
+    key: SETTING_KEYS.SITE_AVATAR,
+    variantsKey: SETTING_KEYS.SITE_AVATAR_VARIANTS,
+    nextUrl: input.siteAvatar,
+    nextVariants: input.siteAvatarVariants,
+    prevByKey,
+    normalize: normalizeSiteAvatarVariants,
+  });
+  pushAssetVariantsPatch({
+    updates,
+    key: SETTING_KEYS.SITE_FAVICON,
+    variantsKey: SETTING_KEYS.SITE_FAVICON_VARIANTS,
+    nextUrl: input.siteFavicon,
+    nextVariants: input.siteFaviconVariants,
+    prevByKey,
+    normalize: normalizeSiteFaviconVariants,
+  });
   if (input.siteFooter !== undefined) {
     const footerMd = input.siteFooter;
     const footerHtml = renderSiteFooterHtml(footerMd);

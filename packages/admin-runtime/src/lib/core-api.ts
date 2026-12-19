@@ -29,7 +29,21 @@ import { resetAdminPluginMeta, setAdminPluginRuntimeList } from "./plugin-meta.t
 import { adminResourceApi } from "./resource-api.ts";
 import { clearSecretsInObject, cloneNavigation, mergeSectionRecords } from "./settings-form.ts";
 
+function resolveNextVariantsPatch<T extends object>(
+  prevUrl: string | undefined,
+  prevVariants: T | undefined,
+  nextUrl: string | undefined,
+  nextVariants: T | undefined,
+): T | undefined {
+  if (nextUrl === "") return {} as T;
+  if (nextVariants !== undefined) return { ...nextVariants };
+  if (nextUrl !== undefined && nextUrl !== prevUrl) return {} as T;
+  return prevVariants;
+}
+
 function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
+  let nextBootstrapFaviconVariants: UpdateSiteSettingsInput["siteFaviconVariants"];
+
   patchCache<AdminSettingsResponse>("/api/v1/admin/settings", (prev) => {
     const nextSections = { ...prev.sections };
     if (input.sections) {
@@ -38,12 +52,27 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
       }
       clearSecretsInObject(nextSections);
     }
+    const nextAvatarVariants = resolveNextVariantsPatch(
+      prev.siteAvatar,
+      prev.siteAvatarVariants,
+      input.siteAvatar,
+      input.siteAvatarVariants,
+    );
+    const nextFaviconVariants = resolveNextVariantsPatch(
+      prev.siteFavicon,
+      prev.siteFaviconVariants,
+      input.siteFavicon,
+      input.siteFaviconVariants,
+    );
+    nextBootstrapFaviconVariants = nextFaviconVariants;
     return {
       ...prev,
       ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
       ...(input.siteDescription !== undefined ? { siteDescription: input.siteDescription } : {}),
       ...(input.siteAvatar !== undefined ? { siteAvatar: input.siteAvatar } : {}),
+      ...(nextAvatarVariants !== undefined ? { siteAvatarVariants: nextAvatarVariants } : {}),
       ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
+      ...(nextFaviconVariants !== undefined ? { siteFaviconVariants: nextFaviconVariants } : {}),
       ...(input.siteFooter !== undefined ? { siteFooter: input.siteFooter } : {}),
       ...(input.siteHead !== undefined ? { siteHead: input.siteHead } : {}),
       ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
@@ -54,26 +83,59 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
     };
   });
 
-  patchCache<SiteBootstrapResponse>("/api/v1/site", (prev) => ({
-    ...prev,
-    site: {
-      ...prev.site,
-      ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
-      ...(input.siteDescription !== undefined ? { siteDescription: input.siteDescription } : {}),
-      ...(input.siteAvatar !== undefined ? { siteAvatar: input.siteAvatar } : {}),
-      ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
-      ...(input.siteHead !== undefined ? { siteHead: input.siteHead } : {}),
-      ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
-      ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
-      ...(input.navigation !== undefined
-        ? { navigation: cloneNavigation(input.navigation) ?? undefined }
-        : {}),
-    },
-  }));
+  patchCache<SiteBootstrapResponse>("/api/v1/site", (prev) => {
+    const nextAvatarVariants = resolveNextVariantsPatch(
+      prev.site.siteAvatar,
+      prev.site.siteAvatarVariants,
+      input.siteAvatar,
+      input.siteAvatarVariants,
+    );
+    const nextFaviconVariants = resolveNextVariantsPatch(
+      prev.site.siteFavicon,
+      prev.site.siteFaviconVariants,
+      input.siteFavicon,
+      input.siteFaviconVariants,
+    );
+    if (nextBootstrapFaviconVariants === undefined) {
+      nextBootstrapFaviconVariants = nextFaviconVariants;
+    }
+    return {
+      ...prev,
+      site: {
+        ...prev.site,
+        ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
+        ...(input.siteDescription !== undefined ? { siteDescription: input.siteDescription } : {}),
+        ...(input.siteAvatar !== undefined ? { siteAvatar: input.siteAvatar } : {}),
+        ...(nextAvatarVariants !== undefined ? { siteAvatarVariants: nextAvatarVariants } : {}),
+        ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
+        ...(nextFaviconVariants !== undefined ? { siteFaviconVariants: nextFaviconVariants } : {}),
+        ...(input.siteHead !== undefined ? { siteHead: input.siteHead } : {}),
+        ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
+        ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
+        ...(input.navigation !== undefined
+          ? { navigation: cloneNavigation(input.navigation) ?? undefined }
+          : {}),
+      },
+    };
+  });
+
+  if (nextBootstrapFaviconVariants === undefined) {
+    nextBootstrapFaviconVariants =
+      input.siteFavicon === ""
+        ? {}
+        : input.siteFaviconVariants !== undefined
+          ? { ...input.siteFaviconVariants }
+          : input.siteFavicon !== undefined
+            ? {}
+            : undefined;
+  }
 
   patchAdminBootstrapSite({
     ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
     ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
+    ...(nextBootstrapFaviconVariants !== undefined
+      ? { siteFaviconVariants: nextBootstrapFaviconVariants }
+      : {}),
     ...(input.i18n !== undefined
       ? {
           timezone: resolveEffectiveTimeZone(input.i18n.timezone, input.i18n.defaultLocale),
@@ -135,7 +197,7 @@ export const coreApi = {
   async getSiteBootstrap(force = false): Promise<SiteBootstrapResponse> {
     const res = await cachedGet<SiteBootstrapResponse>("/api/v1/site", force, CONFIG_TTL_MS, true);
     await setModuleStates(res.site.modules).catch(() => {});
-    syncDocumentFavicon(res.site.siteFavicon);
+    syncDocumentFavicon(res.site.siteFavicon, false, res.site.siteFaviconVariants);
     return res;
   },
 
@@ -166,7 +228,7 @@ export const coreApi = {
     if (!res.siteFavicon.trim()) {
       syncDocumentFavicon("");
     } else if (!this.peekSiteBootstrap()?.site.siteFavicon?.trim()) {
-      syncDocumentFavicon(res.siteFavicon);
+      syncDocumentFavicon(res.siteFavicon, false, res.siteFaviconVariants);
     }
     return res;
   },
@@ -181,10 +243,27 @@ export const coreApi = {
       ["/api/v1/admin/media"],
     );
     patchSettingsAndSiteAfterUpdate(input);
-    if (input.siteFavicon !== undefined) {
-      syncDocumentFavicon(input.siteFavicon, true);
+    if (input.siteFavicon !== undefined || input.siteFaviconVariants !== undefined) {
+      const latestFavicon =
+        input.siteFavicon ??
+        this.peekAdminSettings()?.siteFavicon ??
+        this.peekSiteBootstrap()?.site.siteFavicon ??
+        "";
+      const latestVariants =
+        input.siteFavicon === ""
+          ? {}
+          : (input.siteFaviconVariants ??
+            this.peekAdminSettings()?.siteFaviconVariants ??
+            this.peekSiteBootstrap()?.site.siteFaviconVariants);
+      syncDocumentFavicon(latestFavicon, true, latestVariants);
     }
-    if (input.siteFavicon !== undefined || input.sections !== undefined) {
+    if (
+      input.siteFavicon !== undefined ||
+      input.siteFaviconVariants !== undefined ||
+      input.siteAvatar !== undefined ||
+      input.siteAvatarVariants !== undefined ||
+      input.sections !== undefined
+    ) {
       invalidateCache("/api/v1/site");
     }
     return res;
