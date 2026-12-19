@@ -3,7 +3,6 @@ import type {
   EdgeD1PreparedStatement,
   EdgeD1Result,
   EdgeD1Session,
-  PluginKvStore,
 } from "./types.ts";
 
 /**

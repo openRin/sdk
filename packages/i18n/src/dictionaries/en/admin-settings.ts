@@ -19,9 +19,6 @@ export const en_admin_settings = {
     blurhashEnabled: "Enable BlurHash image placeholders",
     blurhashEnabledHint:
       "Show blurred color previews while images load on public pages. Disable to render images directly without placeholders.",
-    siteFooter: "Custom Footer (Markdown / Safe HTML)",
-    siteFooterPlaceholder:
-      "Supports Markdown and safe HTML, statically pre-rendered on save, e.g. [Privacy](/privacy)",
     siteFooterPreview: "Footer Preview",
     siteHeadSection: "Custom <head> HTML",
     siteHeadSummary:

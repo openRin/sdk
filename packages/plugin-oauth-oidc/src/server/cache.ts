@@ -22,37 +22,7 @@ export function invalidateOAuthOidcConfigCache(db?: unknown): void {
   }
 }
 
-export async function loadOAuthOidcConfigWithLegacyFallback(
-  db: D1Database,
-): Promise<StoredGenericOAuthConfig> {
-  const stmt = db
-    .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?)")
-    .bind(OAUTH_OIDC_SETTING_KEY, SETTING_KEYS.OAUTH_GITHUB);
-
-  let rows: Array<{ key: string; value_json: string }> = [];
-  if (typeof stmt.all === "function") {
-    const res = await stmt.all<{ key: string; value_json: string }>();
-    rows = res.results ?? [];
-  } else {
-    // Fallback for minimal single-row test stubs implementing only .first()
-    const primary = await db
-      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-      .bind(OAUTH_OIDC_SETTING_KEY)
-      .first<{ value_json: string }>();
-    if (primary) {
-      rows.push({ key: OAUTH_OIDC_SETTING_KEY, value_json: primary.value_json });
-    } else {
-      const legacy = await db
-        .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-        .bind(SETTING_KEYS.OAUTH_GITHUB)
-        .first<{ value_json: string }>();
-      if (legacy) {
-        rows.push({ key: SETTING_KEYS.OAUTH_GITHUB, value_json: legacy.value_json });
-      }
-    }
-  }
-
-  const byKey = new Map(rows.map((r) => [r.key, r.value_json]));
+function parseStoredFromMap(byKey: ReadonlyMap<string, string>): StoredGenericOAuthConfig {
   const primaryJson = byKey.get(OAUTH_OIDC_SETTING_KEY);
   if (primaryJson !== undefined) {
     try {
@@ -72,6 +42,17 @@ export async function loadOAuthOidcConfigWithLegacyFallback(
   }
 
   return DEFAULT_OAUTH_OIDC_CONFIG;
+}
+
+export async function loadOAuthOidcConfigWithLegacyFallback(
+  db: D1Database,
+): Promise<StoredGenericOAuthConfig> {
+  const res = await db
+    .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?)")
+    .bind(OAUTH_OIDC_SETTING_KEY, SETTING_KEYS.OAUTH_GITHUB)
+    .all<{ key: string; value_json: string }>();
+  const byKey = new Map((res.results ?? []).map((r) => [r.key, r.value_json]));
+  return parseStoredFromMap(byKey);
 }
 
 export async function readCachedOAuthOidcConfig(

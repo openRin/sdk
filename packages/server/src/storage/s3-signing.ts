@@ -1,6 +1,11 @@
 import { Buffer } from "node:buffer";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
+import { readResponseBytesLimited } from "../infra/utils.ts";
 import { encodeStorageKey, normalizeHttpUrl } from "./headers.ts";
+
+const MAX_S3_ERROR_BYTES = 16 * 1024;
+const S3_TIMEOUT_MS = 15_000;
+const decoder = new TextDecoder();
 
 const encoder = new TextEncoder();
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -48,7 +53,8 @@ async function getSigningKey(
   dateStamp: string,
   region: string,
 ): Promise<ArrayBuffer> {
-  const cacheKey = `${dateStamp}|${region}|${secretKey}`;
+  const secretHash = await sha256Bytes(secretKey);
+  const cacheKey = `${dateStamp}|${region}|${secretHash}`;
   const cached = signingKeyCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -178,6 +184,8 @@ export async function executeSignedS3(
     method,
     headers: fetchHeaders,
     body: body ? toOwnedArrayBuffer(body) : undefined,
+    redirect: "error",
+    signal: AbortSignal.timeout(S3_TIMEOUT_MS),
   });
 
   return { response, publicUrl };
@@ -192,9 +200,11 @@ export async function signAndFetchS3(
 ): Promise<{ publicUrl: string }> {
   const { response, publicUrl } = await executeSignedS3(cfg, method, objectKey, body, contentType);
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
+    const errBytes = await readResponseBytesLimited(response, MAX_S3_ERROR_BYTES);
+    const text = errBytes ? decoder.decode(errBytes) : "";
     throw new Error(`S3 ${method} failed (${response.status}): ${text.slice(0, 200)}`);
   }
+  await response.body?.cancel().catch(() => {});
   return { publicUrl };
 }
 
@@ -205,9 +215,11 @@ export async function fetchS3Object(
 ): Promise<Response | null> {
   const { response } = await executeSignedS3(cfg, method, objectKey);
   if (response.status === 404) {
+    await response.body?.cancel().catch(() => {});
     return null;
   }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     throw new Error(`S3 ${method} failed (${response.status})`);
   }
   return response;

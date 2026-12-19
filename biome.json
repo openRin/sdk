@@ -17,9 +17,7 @@
       "!!**/packages/db/migrations",
       "!!**/worker-configuration.d.ts",
       "!!**/*.less",
-      "!!**/.rin-plugins",
-      "!!**/apps/web/src/generated",
-      "!!**/apps/admin/src/generated"
+      "!!**/.rin-plugins"
     ]
   },
   "formatter": {

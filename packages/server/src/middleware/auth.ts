@@ -196,6 +196,7 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
           if (hit && hit.status === "active") {
             const userDto = toUserDto(hit);
             const jwtExpIso = new Date(payload.exp * 1000).toISOString();
+            // biome-ignore lint/complexity/useMathMinMax: ISO-8601 string comparison
             const validUntilIso = hit.expires_at < jwtExpIso ? hit.expires_at : jwtExpIso;
             c.set("user", userDto);
             c.set("authMode", "bearer");

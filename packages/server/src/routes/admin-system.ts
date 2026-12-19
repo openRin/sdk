@@ -30,7 +30,6 @@ export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
   "r2-mirror",
   "ai-summary",
   "importer",
-  "analytics-insights",
   "notifications",
   "oauth-oidc",
   "mcp",

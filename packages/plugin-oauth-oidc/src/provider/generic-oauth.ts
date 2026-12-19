@@ -7,7 +7,12 @@ import type {
   StoredGenericOAuthProvider,
 } from "../lib/types.ts";
 import { assertSafeHttpsUrl } from "../lib/url-safety.ts";
-import { decodeJwtPayload, mapClaimsToProfile, mergeClaimsObjects } from "./claims.ts";
+import {
+  decodeJwtPayload,
+  mapClaimsToProfile,
+  mergeClaimsObjects,
+  validateIdTokenClaims,
+} from "./claims.ts";
 import { discoverOidcEndpoints } from "./discovery.ts";
 import { cancelResponseBody, DEFAULT_MAX_JSON_BYTES, readBoundedJson } from "./http.ts";
 
@@ -173,6 +178,12 @@ export class GenericOAuthProvider implements DynamicOAuthProvider {
     const accessToken = asNonEmptyString(tokenData.access_token);
     const idToken = asNonEmptyString(tokenData.id_token);
     const idTokenClaims = idToken ? decodeJwtPayload(idToken) : null;
+    if (idTokenClaims) {
+      validateIdTokenClaims(idTokenClaims, {
+        clientId: this.config.clientId,
+        issuerUrl: this.config.issuerUrl,
+      });
+    }
 
     if (!accessToken && !idTokenClaims) {
       throw new Error(

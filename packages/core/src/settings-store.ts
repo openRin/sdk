@@ -1,4 +1,5 @@
 import { SETTING_KEYS } from "./settings.ts";
+import { isMissingTableError } from "./site-context.ts";
 
 export async function upsertSiteSetting(
   db: D1Database,
@@ -18,17 +19,28 @@ export async function upsertSiteSetting(
 }
 
 export async function readSetting<T>(db: D1Database, key: string, fallback: T): Promise<T> {
+  let row: { value_json?: string } | null;
   try {
-    const row = await db
+    row = await db
       .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
       .bind(key)
       .first<{ value_json?: string }>();
-    if (!row?.value_json) {
+  } catch (err) {
+    if (isMissingTableError(err)) {
       return fallback;
     }
-    return JSON.parse(row.value_json) as T;
-  } catch {
+    throw err;
+  }
+  if (!row?.value_json) {
     return fallback;
+  }
+  try {
+    return JSON.parse(row.value_json) as T;
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      return fallback;
+    }
+    throw err;
   }
 }
 

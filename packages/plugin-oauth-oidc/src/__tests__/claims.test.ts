@@ -5,6 +5,7 @@ import {
   isSafeClaimPath,
   mapClaimsToProfile,
   mergeClaimsObjects,
+  validateIdTokenClaims,
 } from "../provider/claims.ts";
 
 describe("claims mapping, JWT decoding & prototype-pollution defense", () => {
@@ -77,5 +78,46 @@ describe("claims mapping, JWT decoding & prototype-pollution defense", () => {
     expect(decodeJwtPayload("eyJhbGciOiJub25lIn0.invalid+base64/.sig")).toBeNull();
     expect(decodeJwtPayload("eyJhbGciOiJub25lIn0.a.sig")).toBeNull();
     expect(decodeJwtPayload(`eyJhbGciOiJub25lIn0.${"a".repeat(70_000)}.sig`)).toBeNull();
+  });
+
+  test("validates id_token exp (60s skew), aud, and iss claims", () => {
+    const nowMs = 1_700_000_000_000;
+    const nowSec = Math.floor(nowMs / 1000);
+
+    expect(() =>
+      validateIdTokenClaims(
+        { exp: nowSec - 55, aud: "client-1", iss: "https://idp.example.com/" },
+        { clientId: "client-1", issuerUrl: "https://idp.example.com", nowMs },
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      validateIdTokenClaims(
+        { exp: nowSec + 100, aud: ["other", "client-1"], iss: "https://idp.example.com" },
+        { clientId: "client-1", issuerUrl: "https://idp.example.com/", nowMs },
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      validateIdTokenClaims({ exp: nowSec - 65, aud: "client-1" }, { clientId: "client-1", nowMs }),
+    ).toThrow(/expired/i);
+
+    expect(() =>
+      validateIdTokenClaims({ aud: "client-1" }, { clientId: "client-1", nowMs }),
+    ).toThrow(/exp/i);
+
+    expect(() =>
+      validateIdTokenClaims(
+        { exp: nowSec + 100, aud: "wrong-client" },
+        { clientId: "client-1", nowMs },
+      ),
+    ).toThrow(/audience/i);
+
+    expect(() =>
+      validateIdTokenClaims(
+        { exp: nowSec + 100, aud: "client-1", iss: "https://evil.example.com" },
+        { clientId: "client-1", issuerUrl: "https://idp.example.com", nowMs },
+      ),
+    ).toThrow(/issuer/i);
   });
 });

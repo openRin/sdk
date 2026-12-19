@@ -1,9 +1,7 @@
 import {
   CORE_HOST_TABLES,
   escapeLikePrefix,
-  listAllOwnedPluginTables,
   listOwnedPluginTables,
-  normalizePluginTablePrefix,
   SAFE_TABLE_IDENT_RE,
 } from "./plugin-storage.ts";
 

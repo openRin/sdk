@@ -63,6 +63,7 @@ export interface AdminSlotDefinition {
 
 export type AdminLocaleLoader = (
   locale: string,
+  // biome-ignore lint/suspicious/noConfusingVoidType: allow void-returning async loaders
 ) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
 
 export interface AdminRegistryService {

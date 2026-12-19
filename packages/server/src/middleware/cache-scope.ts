@@ -6,8 +6,6 @@ export const CACHE_DEFER_SYNC_HEADER = "X-Rin-Cache-Defer-Sync";
 export const D1_SKIP_BOOKMARK_HEADER = "X-Rin-Skip-D1-Bookmark";
 export const MUTATED_HEADER = "X-Rin-Mutated";
 
-const LEGACY_MIRROR_DEFERRED_HEADER = "X-Rin-Mirror-Deferred";
-
 export type CacheInvalidationScope = "none" | "full" | (string & {});
 
 export interface CacheScopeOptions {
@@ -53,10 +51,7 @@ export function getCacheScope(headers: Headers): string | null {
 }
 
 export function isStaticSyncDeferred(headers: Headers): boolean {
-  return (
-    headers.get(CACHE_DEFER_SYNC_HEADER)?.trim() === "1" ||
-    headers.get(LEGACY_MIRROR_DEFERRED_HEADER)?.trim() === "1"
-  );
+  return headers.get(CACHE_DEFER_SYNC_HEADER)?.trim() === "1";
 }
 
 export function skipD1Bookmark(c: HeaderWriterContext): void {

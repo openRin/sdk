@@ -6,6 +6,7 @@ import type { FeatureManifest } from "@openrin/contracts";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
+import { ADMIN_ONLY_MODULE_IDS } from "../routes/admin-system.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -119,5 +120,6 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     const mixedToggle = await patchModules({ mcp: false, comments: false });
     expect(mixedToggle.status).toBe(200);
     expect(mixedToggle.headers.get("X-Rin-Cache-Scope")).toBe("full");
+    expect(ADMIN_ONLY_MODULE_IDS.has("analytics-insights")).toBe(false);
   });
 });

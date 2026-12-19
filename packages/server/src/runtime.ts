@@ -118,7 +118,9 @@ export async function handleQueue(
       message.ack();
     } catch (err) {
       console.error("[queue] Task processing failed, scheduling retry:", err);
-      message.retry();
+      const attempts = typeof message.attempts === "number" ? message.attempts : 1;
+      const delaySeconds = Math.min(300, 10 * 2 ** Math.max(0, attempts - 1));
+      message.retry({ delaySeconds });
     }
   }
 

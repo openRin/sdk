@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { CreateGitHubAppManifestSchema, type InferOutput } from "@openrin/contracts";
 import { deleteCookie, getCookie, type Router, setCookie } from "@openrin/contracts/router";
 import { readSetting, SETTING_KEYS } from "@openrin/core";
@@ -21,6 +22,14 @@ import {
 } from "./github-app.ts";
 
 const GITHUB_APP_STATE_COOKIE = "rin_gh_app_state";
+const stateEncoder = new TextEncoder();
+
+function constantTimeEqualState(a: string, b: string): boolean {
+  const bytesA = stateEncoder.encode(a);
+  const bytesB = stateEncoder.encode(b);
+  if (bytesA.byteLength !== bytesB.byteLength) return false;
+  return timingSafeEqual(bytesA, bytesB);
+}
 
 export function registerManifestRoutes(app: Router<ServerEnv>): void {
   app.post(
@@ -65,7 +74,7 @@ export function registerManifestRoutes(app: Router<ServerEnv>): void {
     const expectedState = getCookie(c, GITHUB_APP_STATE_COOKIE);
     deleteCookie(c, GITHUB_APP_STATE_COOKIE, { path: "/" });
 
-    if (!code || !state || !expectedState || state !== expectedState) {
+    if (!code || !state || !expectedState || !constantTimeEqualState(state, expectedState)) {
       throw new AppError("BAD_REQUEST", 400, "plugins.invalidCallbackState");
     }
 
@@ -101,11 +110,9 @@ export function registerManifestRoutes(app: Router<ServerEnv>): void {
 
     const state = c.req.query("state")?.trim();
     const expectedState = getCookie(c, GITHUB_APP_STATE_COOKIE);
-    if (expectedState) {
-      deleteCookie(c, GITHUB_APP_STATE_COOKIE, { path: "/" });
-      if (!state || state !== expectedState) {
-        throw new AppError("BAD_REQUEST", 400, "plugins.invalidCallbackState");
-      }
+    deleteCookie(c, GITHUB_APP_STATE_COOKIE, { path: "/" });
+    if (!state || !expectedState || !constantTimeEqualState(state, expectedState)) {
+      throw new AppError("BAD_REQUEST", 400, "plugins.invalidCallbackState");
     }
 
     const db = c.get("db");

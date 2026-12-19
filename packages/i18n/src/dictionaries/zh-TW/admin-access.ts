@@ -158,7 +158,6 @@ const _zh_TW_admin_access = {
     cropTitle: "裁切圖片",
     zoom: "縮放",
     confirmUpload: "裁切並上傳",
-    confirmCrop: "確認裁切",
     uploading: "上傳中...",
     invalidType: "請選擇有效的圖片檔案",
     fileTooLarge: "圖片大小超出限制",

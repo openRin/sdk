@@ -2,7 +2,8 @@ import type { BuildInfoDTO, ReleaseChannel, ReleaseChannelsDTO } from "@openrin/
 import { isReleaseChannel, normalizeRinVersionSpec } from "./github-app-api.ts";
 
 const TTL_MS = 5 * 60 * 1000;
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 10_000;
+const MAX_CACHE_ENTRIES = 16;
 const DEFAULT_PKG = "@openrin/cli";
 
 export interface FetchDistTagsResult {
@@ -53,8 +54,15 @@ export async function fetchNpmDistTags(
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return fail(`npm registry returned HTTP ${res.status}`);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return fail(`npm registry returned HTTP ${res.status}`);
+    }
     const channels = mapNpmDistTags((await res.json()) as Record<string, unknown>);
+    if (cache.size >= MAX_CACHE_ENTRIES && !cache.has(pkg)) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
     cache.set(pkg, { channels, checkedAt, expiresAt: now + TTL_MS });
     return { channels, checkedAt, fetchError: null };
   } catch (err) {

@@ -50,7 +50,8 @@ export const dynamicCorsMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
   }
   endTiming?.(corsDesc);
 
-  if (c.req.method === "OPTIONS") {
+  const method = c.req.method.toUpperCase();
+  if (method === "OPTIONS") {
     if (!allowed) {
       return c.body(null, 403);
     }
@@ -67,6 +68,16 @@ export const dynamicCorsMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
         Vary: "Origin",
       },
     });
+  }
+
+  if (
+    !allowed &&
+    (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE")
+  ) {
+    const authHeader = c.req.header("Authorization") ?? "";
+    if (!/^Bearer\s+/i.test(authHeader.trim())) {
+      return c.body(null, 403);
+    }
   }
 
   await next();

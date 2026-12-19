@@ -128,9 +128,20 @@ export function resolveRoleIdDescription(
   ).description;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: reject control chars in redirect targets
+const REDIRECT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
+export function isSafeRelativeRedirect(raw: string): boolean {
+  return (
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.includes("\\") &&
+    !REDIRECT_CONTROL_CHAR_RE.test(raw)
+  );
+}
+
 export function appendRedirectParam(url: string, redirectPath: string): string {
-  const safeTarget =
-    redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/admin/";
+  const safeTarget = isSafeRelativeRedirect(redirectPath) ? redirectPath : "/admin/";
   const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}redirect=${encodeURIComponent(safeTarget)}`;
 }

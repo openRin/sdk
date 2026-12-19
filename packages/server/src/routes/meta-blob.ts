@@ -21,6 +21,16 @@ import { fetchS3Object } from "../storage/s3-signing.ts";
 const META_SETTING_TTL_MS = 30_000;
 export const FAVICON_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=86400";
 
+export function matchesIfNoneMatch(headerVal: string | null | undefined, etag: string): boolean {
+  if (!headerVal) return false;
+  if (headerVal.trim() === "*") return true;
+  const bare = etag.replace(/^W\//, "");
+  return headerVal.split(",").some((part) => {
+    const token = part.trim();
+    return token === etag || token.replace(/^W\//, "") === bare;
+  });
+}
+
 export function invalidateMetaSettingCaches(d1?: D1Database): void {
   if (d1) {
     delete getIsolateCache(d1).metaSettings;
@@ -226,12 +236,32 @@ async function serveSiteAssetFromD1(
   }
   let row: { content_type: string; data_base64?: string; size_bytes: number } | null = null;
   try {
-    const sql =
-      method === "HEAD"
-        ? "SELECT content_type, size_bytes FROM site_assets WHERE key = ? LIMIT 1"
-        : "SELECT content_type, data_base64, size_bytes FROM site_assets WHERE key = ? LIMIT 1";
+    if (method === "HEAD" || ifNoneMatch) {
+      const metaRow = await getReadSession(env.DB)
+        .prepare("SELECT content_type, size_bytes FROM site_assets WHERE key = ? LIMIT 1")
+        .bind(key)
+        .first<{ content_type: string; size_bytes: number }>();
+      if (!metaRow) {
+        return null;
+      }
+      const etag = `"${key}-${metaRow.size_bytes}"`;
+      const sourceHeaders = new Headers({
+        "Content-Type": metaRow.content_type,
+        ETag: etag,
+        "Cache-Control": DEFAULT_MEDIA_CACHE_CONTROL,
+        "Content-Length": String(metaRow.size_bytes),
+      });
+      if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+        return new Response(null, { status: 304, headers: applyHeaders(sourceHeaders) });
+      }
+      if (method === "HEAD") {
+        return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
+      }
+    }
     row = await getReadSession(env.DB)
-      .prepare(sql)
+      .prepare(
+        "SELECT content_type, data_base64, size_bytes FROM site_assets WHERE key = ? LIMIT 1",
+      )
       .bind(key)
       .first<{ content_type: string; data_base64?: string; size_bytes: number }>();
   } catch {
@@ -248,11 +278,8 @@ async function serveSiteAssetFromD1(
     "Cache-Control": DEFAULT_MEDIA_CACHE_CONTROL,
     "Content-Length": String(row.size_bytes),
   });
-  if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+  if (matchesIfNoneMatch(ifNoneMatch, etag)) {
     return new Response(null, { status: 304, headers: applyHeaders(sourceHeaders) });
-  }
-  if (method === "HEAD") {
-    return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
   }
 
   const decoded = Buffer.from(row.data_base64 ?? "", "base64");
@@ -306,7 +333,8 @@ export async function serveBlobKey(
       }
       return serveSiteAssetFromD1(key, method, env, applyHeaders, ifNoneMatch);
     }
-    const obj = await r2.bucket.get(key);
+    const getOpts = ifNoneMatch ? { onlyIf: { etagDoesNotMatch: ifNoneMatch } } : undefined;
+    const obj = getOpts ? await r2.bucket.get(key, getOpts) : await r2.bucket.get(key);
     if (obj) {
       const sourceHeaders = new Headers();
       if (typeof obj.writeHttpMetadata === "function") {
@@ -316,9 +344,18 @@ export async function serveBlobKey(
       }
       if (obj.httpEtag) sourceHeaders.set("ETag", obj.httpEtag);
       if (typeof obj.size === "number") sourceHeaders.set("Content-Length", String(obj.size));
-      let responseBody: ReadableStream<Uint8Array> | Uint8Array | null = obj.body;
+      if (!("body" in obj) || (obj.httpEtag && matchesIfNoneMatch(ifNoneMatch, obj.httpEtag))) {
+        if ("body" in obj) {
+          void (obj as R2ObjectBody).body?.cancel?.().catch(() => {});
+        }
+        return new Response(null, {
+          status: 304,
+          headers: applyHeaders(sourceHeaders),
+        });
+      }
+      let responseBody: ReadableStream<Uint8Array> | Uint8Array | null = (obj as R2ObjectBody).body;
       if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
-        const sniffed = await sniffBlobBodyMime(obj.body);
+        const sniffed = await sniffBlobBodyMime((obj as R2ObjectBody).body);
         responseBody = sniffed.body;
         if (sniffed.detected) {
           sourceHeaders.set("Content-Type", sniffed.detected.mimeType);

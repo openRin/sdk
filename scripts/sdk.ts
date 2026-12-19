@@ -205,7 +205,7 @@ function injectChunkCssImports(): Plugin {
 
       for (const [fileName, cssSet] of chunkCss) {
         const item = bundle[fileName];
-        if (!item || item.type !== "chunk") continue;
+        if (item?.type !== "chunk") continue;
         const imports = [...cssSet]
           .sort()
           .map((cssFile) => `import ${JSON.stringify(toPosixRelative(fileName, cssFile))};`);
@@ -612,7 +612,7 @@ function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson
     const src = readFileSync(jsFile, "utf8");
     for (const match of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
       const spec = match[1];
-      if (!spec || !spec.startsWith(".")) continue;
+      if (!spec?.startsWith(".")) continue;
       importedCss.add(resolve(dirname(jsFile), spec));
     }
   }

@@ -185,6 +185,8 @@ describe("GenericOAuthProvider", () => {
     let capturedAuthHeader: string | null = null as string | null;
     const idToken = createFakeJwt({
       sub: "oidc-user-42",
+      aud: "client-id-1",
+      exp: Math.floor(Date.now() / 1000) + 300,
       preferred_username: "hanako",
       name: "山田花子",
       email: "hanako@example.jp",

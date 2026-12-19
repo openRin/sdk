@@ -1,4 +1,4 @@
-import type { Disposer, PluginRuntimeContext, ServiceKey, ServiceValue } from "../types.ts";
+import type { Disposer, ServiceKey, ServiceValue } from "../types.ts";
 
 export interface ServiceRecord {
   readonly name: string;

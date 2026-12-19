@@ -2,8 +2,11 @@ import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import { AppError } from "../infra/errors.ts";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
+import { readResponseBytesLimited } from "../infra/utils.ts";
 import { buildPublicBlobUrl, buildSafeR2MediaHttpMetadata } from "./headers.ts";
 import { fetchS3Object, signAndFetchS3 } from "./s3-signing.ts";
+
+export { readResponseBytesLimited };
 
 const MAX_STORAGE_READ_BYTES = 10 * 1024 * 1024;
 
@@ -102,47 +105,6 @@ export async function deleteStorageObject(
   if ((!backend || backend === "s3") && hasS3Config(s3Cfg)) {
     await signAndFetchS3(s3Cfg, "DELETE", key).catch(() => {});
   }
-}
-
-export async function readResponseBytesLimited(
-  res: Response,
-  maxBytes = MAX_STORAGE_READ_BYTES,
-): Promise<Uint8Array | null> {
-  const contentLength = Number(res.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    await res.body?.cancel().catch(() => {});
-    return null;
-  }
-  if (!res.body) {
-    const buf = new Uint8Array(await res.arrayBuffer());
-    return buf.byteLength <= maxBytes ? buf : null;
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        total += value.byteLength;
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => {});
-          return null;
-        }
-        chunks.push(value);
-      }
-    }
-  } catch {
-    return null;
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    merged.set(c, offset);
-    offset += c.byteLength;
-  }
-  return merged;
 }
 
 export async function getStorageObject(

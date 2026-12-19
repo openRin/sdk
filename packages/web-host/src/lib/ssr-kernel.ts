@@ -137,12 +137,12 @@ export class SsrPluginHost {
 
   reconcile(
     modules: Readonly<Record<string, boolean>>,
-    epoch?: number,
+    epoch?: number | null,
   ): Promise<boolean> | boolean {
-    if (epoch !== undefined && this.reconciler.isUpToDate(epoch)) {
+    if (epoch !== undefined && epoch !== null && this.reconciler.isUpToDate(epoch)) {
       return false;
     }
-    return this.reconciler.reconcile(modules, undefined, epoch);
+    return this.reconciler.reconcile(modules, undefined, epoch ?? undefined);
   }
 
   getBatchContributors(kind: SsrPageBatchKind): FastBatchContributor[] {

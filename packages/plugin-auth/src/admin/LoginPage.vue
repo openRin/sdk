@@ -15,6 +15,7 @@ import { useRoute, useRouter } from "vue-router";
 import { fetchAuthMethods } from "./api.ts";
 import {
   appendRedirectParam,
+  isSafeRelativeRedirect,
   resolveAuthMethodIcon,
   resolveAuthMethodLabel,
 } from "./auth-helpers.ts";
@@ -42,11 +43,7 @@ const hasExtraMethods = computed(() => redirectMethods.value.length > 0 || hasSl
 
 const loginRedirectTarget = computed(() => {
   const queryRedirect = route.query.redirect;
-  if (
-    typeof queryRedirect === "string" &&
-    queryRedirect.startsWith("/") &&
-    !queryRedirect.startsWith("//")
-  ) {
+  if (typeof queryRedirect === "string" && isSafeRelativeRedirect(queryRedirect)) {
     return queryRedirect;
   }
   return router.resolve("/").href || "/admin/";

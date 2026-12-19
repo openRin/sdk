@@ -158,6 +158,7 @@ export async function renderMermaidBlocks(
       }
       installThemeObserver(mermaid);
 
+      pruneDisconnectedTargets();
       for (const pre of pending) {
         if (isDetached(pre) || pre.dataset.rinMermaidRendered === "1") continue;
         const source = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";
@@ -170,7 +171,6 @@ export async function renderMermaidBlocks(
         pre.dataset.rinMermaidRendered = "1";
         delete pre.dataset.rinMermaidPending;
         pre.replaceWith(container);
-        pruneDisconnectedTargets();
         renderedMermaidTargets.push({ container, source });
       }
     } finally {

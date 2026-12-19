@@ -160,7 +160,6 @@ export const en_admin_access = {
     cropTitle: "Crop Image",
     zoom: "Zoom",
     confirmUpload: "Crop & Upload",
-    confirmCrop: "Apply Crop",
     uploading: "Uploading...",
     invalidType: "Please select a valid image file",
     fileTooLarge: "Image file is too large",

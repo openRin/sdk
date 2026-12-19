@@ -7,7 +7,6 @@ import {
   highlightDiff,
   highlightMarkup,
   highlightShell,
-  span,
   tokenizeByPattern,
 } from "./highlight-langs.ts";
 

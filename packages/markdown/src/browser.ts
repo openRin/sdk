@@ -27,6 +27,36 @@ interface CodeBlockSlot {
   code: string;
 }
 
+const syncMarked = new Marked({ gfm: true, breaks: true });
+syncMarked.use({
+  renderer: {
+    code({ text, lang }) {
+      const language = (lang || "").trim().toLowerCase();
+      if (language === "mermaid") {
+        const escaped = escapeMathHtml(text);
+        return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
+      }
+      return `${highlightCodeEdge(text, language)}\n`;
+    },
+    image: renderMarkdownImage,
+  },
+});
+
+const hookedMarked = new Marked({ gfm: true, breaks: true });
+hookedMarked.use({
+  renderer: {
+    code({ text, lang }) {
+      const language = (lang || "").trim().toLowerCase();
+      const encoded = encodeURIComponent(text);
+      return `<div data-rin-code-lang="${escapeMathHtml(language)}" data-rin-code-body="${encoded}"></div>\n`;
+    },
+    image: renderMarkdownImage,
+  },
+});
+
+const HOOKED_CODE_SLOT_RE =
+  /<div data-rin-code-lang="([^"]*)" data-rin-code-body="([^"]*)"><\/div>/g;
+
 export async function renderMarkdownWithHooks(
   markdown: string,
   options: HookedMarkdownOptions = {},
@@ -37,28 +67,20 @@ export async function renderMarkdownWithHooks(
   const { source, footnotes } = extractFootnotes(mathPrepared);
   const codeSlots: CodeBlockSlot[] = [];
 
-  const marked = new Marked({
-    gfm: true,
-    breaks: true,
-  });
-
-  marked.use({
-    renderer: {
-      code({ text, lang }) {
-        const language = (lang || "").trim().toLowerCase();
-        const id = `RIN_CODE_SLOT_${codeSlots.length}`;
-        codeSlots.push({ id, lang: language, code: text });
-        return `<div data-rin-code="${id}"></div>\n`;
-      },
-      image: renderMarkdownImage,
-    },
-  });
-
-  let rawHtml = (await marked.parse(source, { async: true })) as string;
+  let rawHtml = (await hookedMarked.parse(source, { async: true })) as string;
   rawHtml += renderFootnotesSection(
     footnotes,
-    (md) => marked.parse(md, { async: false }) as string,
+    (md) => hookedMarked.parse(md, { async: false }) as string,
   );
+  rawHtml = rawHtml.replace(HOOKED_CODE_SLOT_RE, (_match, rawLang: string, rawBody: string) => {
+    const id = `RIN_CODE_SLOT_${codeSlots.length}`;
+    codeSlots.push({
+      id,
+      lang: rawLang,
+      code: decodeURIComponent(rawBody),
+    });
+    return `<div data-rin-code="${id}"></div>`;
+  });
 
   if (options.renderMath) {
     for (const slot of mathSlots) {
@@ -119,24 +141,10 @@ export function renderMarkdownEdgeSync(
   const raw = markdown || "";
   const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(raw);
   const { source, footnotes } = extractFootnotes(mathPrepared);
-  const marked = new Marked({ gfm: true, breaks: true });
-  marked.use({
-    renderer: {
-      code({ text, lang }) {
-        const language = (lang || "").trim().toLowerCase();
-        if (language === "mermaid") {
-          const escaped = escapeMathHtml(text);
-          return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
-        }
-        return `${highlightCodeEdge(text, language)}\n`;
-      },
-      image: renderMarkdownImage,
-    },
-  });
-  const bodyHtml = marked.parse(source, { async: false }) as string;
+  const bodyHtml = syncMarked.parse(source, { async: false }) as string;
   const footnotesHtml = renderFootnotesSection(
     footnotes,
-    (md) => marked.parse(md, { async: false }) as string,
+    (md) => syncMarked.parse(md, { async: false }) as string,
   );
   const rawHtml = restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots);
   const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), options);

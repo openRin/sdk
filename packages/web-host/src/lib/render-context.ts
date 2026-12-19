@@ -67,7 +67,7 @@ export async function resolveEffectiveSite(
   site: PublicSiteConfig,
   workerEnv: Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">,
   ssrHost: SsrPluginHost = getSsrPluginHost(),
-  reconcileEpoch: number | undefined = site.cacheEpoch,
+  reconcileEpoch: number | null = site.cacheEpoch,
 ): Promise<PublicSiteConfig> {
   const config = getWorkerAppConfig();
   const resolvedModules = { ...site.modules };

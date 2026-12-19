@@ -137,7 +137,7 @@ export async function loadRoute(
     speculativeSite,
     workerEnv,
     ssrHost,
-    undefined,
+    null,
   );
   const speculativeLocale = resolveLocaleFromPath(
     url.pathname,

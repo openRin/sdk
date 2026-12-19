@@ -9,6 +9,7 @@ import {
   decodeBlobKey,
   FAVICON_CACHE_CONTROL,
   invalidateMetaSettingCaches,
+  matchesIfNoneMatch,
   readCachedFaviconAndOptionalS3,
   readCachedMediaAndOptionalS3,
   readCachedSiteFavicon,
@@ -24,6 +25,14 @@ export interface PublicMetaAppOptions {
   extraRoutes?: ReadonlyArray<MetaExtraRouteRegistrar>;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: reject control chars in redirect targets
+const REDIRECT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
+function isSafeRedirectLocation(raw: string): boolean {
+  if (!raw || raw.includes("\\") || REDIRECT_CONTROL_CHAR_RE.test(raw)) return false;
+  return /^https?:\/\//i.test(raw);
+}
+
 function getDefaultEdgeCache(): Cache | null {
   if (typeof caches !== "undefined" && "default" in caches) {
     const cache = (caches as unknown as { default?: Cache }).default;
@@ -32,16 +41,6 @@ function getDefaultEdgeCache(): Cache | null {
     }
   }
   return null;
-}
-
-function matchesIfNoneMatch(headerVal: string | null | undefined, etag: string): boolean {
-  if (!headerVal) return false;
-  if (headerVal.trim() === "*") return true;
-  const bare = etag.replace(/^W\//, "");
-  return headerVal.split(",").some((part) => {
-    const token = part.trim();
-    return token === etag || token.replace(/^W\//, "") === bare;
-  });
 }
 
 function isCacheablePublicBlobResponse(res: Response): boolean {
@@ -87,7 +86,7 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
           // Degrade gracefully on transient storage failures
         }
       }
-    } else if (/^https?:\/\//i.test(siteFavicon)) {
+    } else if (isSafeRedirectLocation(siteFavicon)) {
       return new Response(null, {
         status: 302,
         headers: {
@@ -147,7 +146,14 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
         if (Number.isFinite(w) && w >= 16 && w <= 4096) {
           for (const preset of getFallbackPresetsForWidth(w)) {
             const variantKey = buildVariantStorageKey(key, preset);
-            const variantRes = await serveBlobKey(variantKey, "GET", c.env, mediaCacheControl, s3);
+            const variantRes = await serveBlobKey(
+              variantKey,
+              "GET",
+              c.env,
+              mediaCacheControl,
+              s3,
+              ifNoneMatch,
+            );
             if (variantRes) {
               const headers = new Headers(variantRes.headers);
               headers.set("X-Rin-Image-Transform", `pregenerated-${preset}`);

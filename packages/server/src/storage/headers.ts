@@ -5,6 +5,10 @@ const ACTIVE_CONTENT_TYPES = new Set([
   "application/xhtml+xml",
   "text/xml",
   "application/xml",
+  "text/javascript",
+  "application/javascript",
+  "text/xsl",
+  "application/xslt+xml",
 ]);
 
 export const DEFAULT_MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
