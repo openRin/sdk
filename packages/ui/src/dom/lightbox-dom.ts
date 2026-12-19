@@ -15,6 +15,7 @@ import { computeSvgDisplaySize, isSvgImageUrl, type LightboxLabels } from "./lig
 
 export interface LightboxItem {
   src: string;
+  previewSrc?: string;
   alt?: string;
   caption?: string;
   aspectRatio?: number;
@@ -35,7 +36,9 @@ export function collectLightboxGallery(
     : [trigger];
   const list = candidates.length > 0 ? candidates : [trigger];
   const items: LightboxItem[] = list.map((img) => {
-    const src = img.dataset.rinOriginalSrc || img.currentSrc || img.src;
+    const displayedSrc = img.currentSrc || img.src;
+    const src = img.dataset.rinOriginalSrc || displayedSrc;
+    const previewSrc = displayedSrc && displayedSrc !== src ? displayedSrc : undefined;
     const rect = img.getBoundingClientRect?.();
     const aspectRatio =
       rect && rect.width > 0 && rect.height > 0
@@ -43,9 +46,14 @@ export function collectLightboxGallery(
         : img.naturalWidth > 0 && img.naturalHeight > 0
           ? img.naturalWidth / img.naturalHeight
           : undefined;
-    const isSvg = isSvgImageUrl(src) || img.dataset.rinMediaType === "image/svg+xml" || undefined;
+    const isSvg =
+      isSvgImageUrl(src) ||
+      (previewSrc ? isSvgImageUrl(previewSrc) : false) ||
+      img.dataset.rinMediaType === "image/svg+xml" ||
+      undefined;
     return {
       src,
+      previewSrc,
       alt: img.alt || undefined,
       caption: img.dataset.rinCaption || img.alt || undefined,
       aspectRatio,
@@ -193,7 +201,15 @@ export function buildLightboxDom(
     fullscreenIconSlot,
     handlers.onToggleFullscreen,
   );
-  const canFullscreen = typeof dialog.requestFullscreen === "function";
+  const docEl = document.documentElement as
+    | (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+    | null;
+  const canFullscreen =
+    document.fullscreenEnabled !== false &&
+    Boolean(
+      typeof docEl?.requestFullscreen === "function" ||
+        typeof docEl?.webkitRequestFullscreen === "function",
+    );
   if (!canFullscreen) fullscreenBtn.hidden = true;
 
   const toolbar = el(

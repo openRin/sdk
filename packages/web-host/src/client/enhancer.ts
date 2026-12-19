@@ -19,9 +19,12 @@ export interface ProseEnhancerLoaders {
     collectLightboxGallery: (
       trigger: HTMLImageElement,
       selector?: string,
-    ) => { items: Array<{ src: string; alt?: string; caption?: string }>; index: number };
+    ) => {
+      items: Array<{ src: string; previewSrc?: string; alt?: string; caption?: string }>;
+      index: number;
+    };
     openLightbox: (
-      items: ReadonlyArray<{ src: string; alt?: string; caption?: string }>,
+      items: ReadonlyArray<{ src: string; previewSrc?: string; alt?: string; caption?: string }>,
       initialIndex?: number,
     ) => unknown;
   }>;
@@ -83,11 +86,16 @@ function addLightbox(loaders: ProseEnhancerLoaders): void {
       const groupImgs = container
         ? Array.from(container.querySelectorAll<HTMLImageElement>(LIGHTBOX_SELECTOR))
         : [img];
-      const items = (groupImgs.length > 0 ? groupImgs : [img]).map((node) => ({
-        src: node.dataset.rinOriginalSrc || node.currentSrc || node.src,
-        alt: node.alt || undefined,
-        caption: node.dataset.rinCaption || node.alt || undefined,
-      }));
+      const items = (groupImgs.length > 0 ? groupImgs : [img]).map((node) => {
+        const src = node.dataset.rinOriginalSrc || node.currentSrc || node.src;
+        const displayedSrc = node.currentSrc || node.src || "";
+        return {
+          src,
+          previewSrc: displayedSrc && displayedSrc !== src ? displayedSrc : undefined,
+          alt: node.alt || undefined,
+          caption: node.dataset.rinCaption || node.alt || undefined,
+        };
+      });
       const found = groupImgs.indexOf(img);
       const index = Math.max(found, 0);
       const openEvent = new CustomEvent("rin:lightbox:open", {

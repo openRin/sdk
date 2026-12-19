@@ -198,4 +198,35 @@ describe("enhancer shared lightbox delegation", () => {
     expect(optedOut.dispatched).toHaveLength(0);
     expect(loads).toBe(0);
   });
+
+  test("passes previewSrc when data-rin-original-src differs from displayed src", async () => {
+    const { img1, img2 } = setupEnhancerDoc();
+    img1.src = "https://img.example/thumb.webp";
+    img1.dataset.rinOriginalSrc = "https://img.example/full.webp";
+
+    const opened: Array<{
+      items: Array<{ src: string; previewSrc?: string }>;
+      index: number;
+    }> = [];
+
+    enhanceProse({
+      loadLightbox: async () => ({
+        collectLightboxGallery: () => ({ items: [], index: 0 }),
+        openLightbox: (items, index = 0) => {
+          opened.push({ items: [...items], index });
+        },
+      }),
+    });
+
+    img1.click();
+    await Promise.resolve();
+    expect(opened[0]?.items[0]?.src).toBe("https://img.example/full.webp");
+    expect(opened[0]?.items[0]?.previewSrc).toBe("https://img.example/thumb.webp");
+    expect(opened[0]?.items[1]?.src).toBe("https://img.example/2.webp");
+    expect(opened[0]?.items[1]?.previewSrc).toBeUndefined();
+
+    img2.click();
+    await Promise.resolve();
+    expect(opened[1]?.index).toBe(1);
+  });
 });
