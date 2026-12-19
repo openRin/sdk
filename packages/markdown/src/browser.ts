@@ -148,4 +148,5 @@ export {
   parseImageFragmentDimensions,
 } from "./render/image-dimensions.ts";
 export { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
+export { sanitizeSvg } from "./sanitize/sanitize-svg.ts";
 export * from "./types.ts";
