@@ -21,18 +21,44 @@
   outline: none;
   color: var(--rin-lightbox-control-text);
   opacity: 0;
-  transition: opacity var(--rin-motion-fast, 160ms) ease;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 
-  &[data-open="true"] { opacity: 1; }
-  &[data-closing="true"] { opacity: 0; pointer-events: none; }
+  &[data-open="true"] {
+    opacity: 1;
+  }
+  &[data-closing="true"] {
+    pointer-events: none;
+
+    .rin-lightbox-topbar,
+    .rin-lightbox-toolbar,
+    .rin-lightbox-nav {
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+  }
+  &[data-closing="true"][data-closing-mode="hero"] {
+    opacity: 1;
+
+    .rin-lightbox-img {
+      box-shadow: 0 0 0 rgb(0 0 0 / 0);
+    }
+  }
+  &[data-closing="true"]:not([data-closing-mode="hero"]) {
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
   &::backdrop {
     background: var(--rin-lightbox-backdrop);
     backdrop-filter: blur(8px);
     opacity: 0;
     transition: opacity 220ms ease;
   }
-  &[data-open="true"]::backdrop { opacity: 1; }
-  &[data-closing="true"]::backdrop { opacity: 0; }
+  &[data-open="true"]::backdrop {
+    opacity: 1;
+  }
+  &[data-closing="true"]::backdrop {
+    opacity: 0;
+  }
 }
 
 .rin-lightbox-stage {
@@ -78,7 +104,7 @@
   cursor: default;
   user-select: none;
   -webkit-user-drag: none;
-  transition: opacity 150ms ease;
+  transition: opacity 150ms ease, box-shadow 220ms ease;
   &.is-animating {
     transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
   }
@@ -293,4 +319,22 @@
   .rin-lightbox-nav--prev { left: 0.5rem; }
   .rin-lightbox-nav--next { right: 0.5rem; }
   .rin-lightbox-btn { min-width: 1.875rem; height: 1.875rem; padding-inline: 0.375rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rin-lightbox-dialog,
+  .rin-lightbox-dialog::backdrop,
+  .rin-lightbox-topbar,
+  .rin-lightbox-toolbar,
+  .rin-lightbox-img,
+  .rin-lightbox-img.is-animating,
+  .rin-lightbox-close,
+  .rin-lightbox-nav,
+  .rin-lightbox-btn {
+    transition: none;
+  }
+
+  .rin-lightbox-spinner {
+    animation-duration: 1.5s;
+  }
 }

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { collectLightboxGallery, openLightbox } from "../dom/lightbox.ts";
 import { computeFlipTransform } from "../dom/lightbox-hero.ts";
 import {
@@ -530,6 +532,7 @@ describe("openLightbox DOM behavior", () => {
     expect(cancelPrevented).toBe(true);
     expect(dialog.open).toBe(true);
     expect(dialog.dataset.closing).toBe("true");
+    expect(dialog.dataset.closingMode).toBe("hero");
     expect(dialog.dataset.open).toBeUndefined();
     expect(img.style.transition).toContain("220ms");
     expect(img.style.transform).toContain("scale(0.2500)");
@@ -629,8 +632,15 @@ describe("openLightbox DOM behavior", () => {
     // Fade-only close completes on opacity transitionend with no dangling timer.
     handle.close();
     expect(dialog.dataset.closing).toBe("true");
+    expect(dialog.dataset.closingMode).toBeUndefined();
     dialog.dispatchEvent({ type: "transitionend", propertyName: "opacity" });
     expect(dialog.open).toBe(false);
+  });
+
+  test("lightbox.less never pairs --rin-motion-fast with an extra timing function", () => {
+    const css = readFileSync(resolve(import.meta.dir, "../styles/lightbox.less"), "utf8");
+    expect(css).not.toMatch(/var\(--rin-motion-fast[^;]*\)\s+(?:ease|linear|cubic-bezier)/);
+    expect(css).toContain('data-closing-mode="hero"');
   });
 
   test("shows previewSrc immediately and swaps to original src in-place after background preload", () => {

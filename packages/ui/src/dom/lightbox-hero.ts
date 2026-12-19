@@ -167,24 +167,27 @@ export function runHeroClose(
     return finish;
   }
 
-  delete dialog.dataset.open;
-  dialog.dataset.closing = "true";
-
   const canFlip = stage.dataset.state === "ready" && isVisibleInViewport(sourceEl);
-  if (canFlip) {
-    const targetRect = measureUntransformedRect(img);
-    const flip = computeFlipTransform(sourceEl.getBoundingClientRect(), targetRect);
-    if (flip) {
-      targetEl = img;
-      forceReflow(img);
-      img.style.transition = `transform ${HERO_CLOSE_MS}ms ${HERO_EASING}, opacity ${HERO_CLOSE_MS}ms ease`;
-      img.style.transform = flip;
-      img.addEventListener("transitionend", onEnd);
-      timer = setTimeout(finish, HERO_CLOSE_FALLBACK_MS);
-      return finish;
-    }
+  const flip = canFlip
+    ? computeFlipTransform(sourceEl.getBoundingClientRect(), measureUntransformedRect(img))
+    : null;
+
+  if (flip) {
+    dialog.dataset.closingMode = "hero";
+    delete dialog.dataset.open;
+    dialog.dataset.closing = "true";
+    targetEl = img;
+    forceReflow(img);
+    img.style.transition = `transform ${HERO_CLOSE_MS}ms ${HERO_EASING}, box-shadow ${HERO_CLOSE_MS}ms ease`;
+    img.style.transform = flip;
+    img.addEventListener("transitionend", onEnd);
+    timer = setTimeout(finish, HERO_CLOSE_FALLBACK_MS);
+    return finish;
   }
 
+  delete dialog.dataset.closingMode;
+  delete dialog.dataset.open;
+  dialog.dataset.closing = "true";
   dialog.addEventListener("transitionend", onEnd);
   timer = setTimeout(finish, FADE_CLOSE_FALLBACK_MS);
   return finish;
