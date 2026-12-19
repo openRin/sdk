@@ -5,7 +5,6 @@ import {
   RinBadge,
   RinButton,
   RinCallout,
-  RinCard,
   RinCheckbox,
   RinCode,
   RinColumn,
@@ -14,9 +13,9 @@ import {
   RinInput,
   RinPopover,
   RinRow,
-  RinSegmented,
 } from "@openrin/ui";
 import { KeyRound, Plug, Trash2 } from "lucide-vue-next";
+import TokensGuidePopover from "./TokensGuidePopover.vue";
 import { useTokensPage } from "./use-tokens-page.ts";
 
 const {
@@ -58,39 +57,48 @@ const {
           @toggle-all="batch.toggleAll"
         />
       </RinRow>
-      <RinPopover v-model:open="popoverOpen" align="end">
-        <template #trigger>
-          <RinButton size="sm">
-            <KeyRound :size="14" />
-            <span>{{ t("adminTokens.generateHeading") }}</span>
-          </RinButton>
-        </template>
-        <form @submit.prevent="handleCreate">
-          <RinColumn :gap="3">
-            <RinInput
-              id="pat-name"
-              v-model="newName"
-              :label="t('adminTokens.tokenName')"
-              :placeholder="t('adminTokens.tokenPlaceholder')"
-              required
-            />
-            <RinRow :gap="2" justify="end">
-              <RinButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                :disabled="creating"
-                @click="popoverOpen = false"
-              >
-                {{ t("common.cancel") }}
-              </RinButton>
-              <RinButton type="submit" size="sm" :disabled="creating">
-                {{ creating ? t("common.loading") : t("adminTokens.generateButton") }}
-              </RinButton>
-            </RinRow>
-          </RinColumn>
-        </form>
-      </RinPopover>
+      <RinRow :gap="2" align="center" wrap>
+        <TokensGuidePopover
+          v-model:usage-tab="usageTab"
+          :mcp-endpoint="mcpEndpoint"
+          :mcp-config-snippet="mcpConfigSnippet"
+          :rest-curl-snippet="restCurlSnippet"
+          @copy="copyText"
+        />
+        <RinPopover v-model:open="popoverOpen" align="end">
+          <template #trigger>
+            <RinButton size="sm">
+              <KeyRound :size="14" />
+              <span>{{ t("adminTokens.generateHeading") }}</span>
+            </RinButton>
+          </template>
+          <form @submit.prevent="handleCreate">
+            <RinColumn :gap="3">
+              <RinInput
+                id="pat-name"
+                v-model="newName"
+                :label="t('adminTokens.tokenName')"
+                :placeholder="t('adminTokens.tokenPlaceholder')"
+                required
+              />
+              <RinRow :gap="2" justify="end">
+                <RinButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  :disabled="creating"
+                  @click="popoverOpen = false"
+                >
+                  {{ t("common.cancel") }}
+                </RinButton>
+                <RinButton type="submit" size="sm" :disabled="creating">
+                  {{ creating ? t("common.loading") : t("adminTokens.generateButton") }}
+                </RinButton>
+              </RinRow>
+            </RinColumn>
+          </form>
+        </RinPopover>
+      </RinRow>
     </RinRow>
 
     <RinDialog v-model:open="secretDialogOpen" :title="t('adminTokens.generateHeading')" size="md">
@@ -161,64 +169,6 @@ const {
         <RinDropdownMenu :items="getTokenMenuItems(item)" :aria-label="t('common.moreActions')" />
       </div>
     </AdminListState>
-
-    <RinCard variant="elevated" padding="md">
-      <RinColumn :gap="4">
-        <RinRow align="center" justify="between" wrap :gap="3">
-          <span class="rin-text" data-size="sm" data-weight="semibold">
-            {{ t("adminTokens.usageHeading") }}
-          </span>
-          <RinSegmented
-            :model-value="usageTab"
-            :options="[
-              { value: 'mcp', label: t('adminTokens.usageMcpTab') },
-              { value: 'rest', label: t('adminTokens.usageRestTab') },
-            ]"
-            @update:model-value="usageTab = $event as 'mcp' | 'rest'"
-          />
-        </RinRow>
-
-        <template v-if="usageTab === 'mcp'">
-          <span class="rin-text" data-size="xs" data-tone="muted">{{ t("adminTokens.mcpHint") }}</span>
-          <RinColumn :gap="2">
-            <span class="rin-text" data-size="xs" data-weight="medium">
-              {{ t("adminTokens.mcpEndpointLabel") }}
-            </span>
-            <RinCode
-              :code="mcpEndpoint"
-              variant="row"
-              copyable
-              :copy-label="t('common.copy')"
-              :copied-label="t('common.copied')"
-            />
-          </RinColumn>
-          <RinColumn :gap="2">
-            <span class="rin-text" data-size="xs" data-weight="medium">
-              {{ t("adminTokens.mcpConfigLabel") }}
-            </span>
-            <RinCode
-              :code="mcpConfigSnippet"
-              variant="block"
-              copyable
-              :copy-label="t('common.copy')"
-              :copied-label="t('common.copied')"
-              @copied="copyText(mcpConfigSnippet, t('adminTokens.mcpConfigCopied'))"
-            />
-          </RinColumn>
-        </template>
-
-        <template v-else>
-          <span class="rin-text" data-size="xs" data-tone="muted">{{ t("adminTokens.restHint") }}</span>
-          <RinCode
-            :code="restCurlSnippet"
-            variant="block"
-            copyable
-            :copy-label="t('common.copy')"
-            :copied-label="t('common.copied')"
-          />
-        </template>
-      </RinColumn>
-    </RinCard>
 
     <AdminBatchBar
       :open="batch.hasSelection.value"
