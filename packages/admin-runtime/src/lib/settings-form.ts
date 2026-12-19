@@ -7,6 +7,7 @@ import type {
   SupportedLocale,
   UpdateSiteSettingsInput,
 } from "@openrin/contracts";
+import { toRaw } from "vue";
 
 export interface SettingsFormState {
   siteName: string;
@@ -48,16 +49,28 @@ function cloneBuiltinNavItems(
   }));
 }
 
+const settingsBaselines = new WeakMap<object, SettingsFormState>();
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+function cloneValue(v: unknown): unknown {
+  const raw = v && typeof v === "object" ? toRaw(v) : v;
+  if (Array.isArray(raw)) {
+    return raw.map((item) => cloneValue(item));
+  }
+  if (isPlainRecord(raw)) {
+    return cloneRecord(raw);
+  }
+  return raw;
+}
+
 function cloneRecord(obj: Record<string, unknown>): Record<string, unknown> {
+  const raw = toRaw(obj);
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v && typeof v === "object" && !Array.isArray(v)) {
-      out[k] = cloneRecord(v as Record<string, unknown>);
-    } else if (Array.isArray(v)) {
-      out[k] = [...v];
-    } else {
-      out[k] = v;
-    }
+  for (const [k, v] of Object.entries(raw)) {
+    out[k] = cloneValue(v);
   }
   return out;
 }
@@ -67,29 +80,34 @@ export function ensureSettingsSection<T extends Record<string, unknown>>(
   id: string,
   defaults: T,
 ): T {
+  const baseline = settingsBaselines.get(toRaw(form));
   const existing = form.sections[id];
   if (!existing) {
     const created = cloneRecord(defaults) as T;
     form.sections[id] = created;
-    return created;
+    if (baseline && !baseline.sections[id]) {
+      baseline.sections[id] = cloneRecord(defaults);
+    }
+    return form.sections[id] as T;
   }
+  const baselineExisting = baseline?.sections[id];
   for (const [k, v] of Object.entries(defaults)) {
     if (existing[k] === undefined) {
-      existing[k] =
-        v && typeof v === "object" && !Array.isArray(v)
-          ? cloneRecord(v as Record<string, unknown>)
-          : v;
-    } else if (
-      v &&
-      typeof v === "object" &&
-      !Array.isArray(v) &&
-      existing[k] &&
-      typeof existing[k] === "object" &&
-      !Array.isArray(existing[k])
-    ) {
-      const targetSub = existing[k] as Record<string, unknown>;
-      for (const [sk, sv] of Object.entries(v as Record<string, unknown>)) {
-        if (targetSub[sk] === undefined) targetSub[sk] = sv;
+      existing[k] = cloneValue(v);
+      if (baselineExisting && baselineExisting[k] === undefined) {
+        baselineExisting[k] = cloneValue(v);
+      }
+    } else if (isPlainRecord(v) && isPlainRecord(existing[k])) {
+      const targetSub = existing[k];
+      const baselineSub =
+        baselineExisting && isPlainRecord(baselineExisting[k]) ? baselineExisting[k] : undefined;
+      for (const [sk, sv] of Object.entries(v)) {
+        if (targetSub[sk] === undefined) {
+          targetSub[sk] = cloneValue(sv);
+          if (baselineSub && baselineSub[sk] === undefined) {
+            baselineSub[sk] = cloneValue(sv);
+          }
+        }
       }
     }
   }
@@ -137,6 +155,37 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     navigation: form.navigation,
     sections: form.sections,
   });
+}
+
+export function recordSettingsBaseline(form: SettingsFormState): string {
+  const raw = toRaw(form);
+  const baseline: SettingsFormState = {
+    siteName: raw.siteName,
+    siteDescription: raw.siteDescription,
+    siteAvatar: raw.siteAvatar,
+    siteAvatarVariants: { ...toRaw(raw.siteAvatarVariants) },
+    siteFavicon: raw.siteFavicon,
+    siteFaviconVariants: { ...toRaw(raw.siteFaviconVariants) },
+    siteFooter: raw.siteFooter,
+    siteHead: raw.siteHead,
+    pageSize: raw.pageSize,
+    defaultLocale: raw.defaultLocale,
+    enabledLocales: [...toRaw(raw.enabledLocales)],
+    showUntranslatedInList: raw.showUntranslatedInList,
+    timezone: raw.timezone,
+    corsOriginsText: raw.corsOriginsText,
+    navigation: cloneNavigation(toRaw(raw.navigation)),
+    builtinNavItems: [],
+    sections: cloneRecord(toRaw(raw.sections)) as Record<string, Record<string, unknown>>,
+  };
+  settingsBaselines.set(raw, baseline);
+  return snapshotSettingsForm(baseline);
+}
+
+export function hasSettingsFormChanges(form: SettingsFormState): boolean {
+  const baseline = settingsBaselines.get(toRaw(form));
+  if (!baseline) return false;
+  return snapshotSettingsForm(form) !== snapshotSettingsForm(baseline);
 }
 
 export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsResponse): void {
