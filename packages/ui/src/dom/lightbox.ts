@@ -1,6 +1,12 @@
-import { buildLightboxDom, collectLightboxGallery, type LightboxItem } from "./lightbox-dom.ts";
+import {
+  applyLightboxSvgSizing,
+  buildLightboxDom,
+  collectLightboxGallery,
+  type LightboxItem,
+} from "./lightbox-dom.ts";
 import {
   computeActualSizeScale,
+  isSvgImageUrl,
   type LightboxTransform,
   resolveLightboxLabels,
   stepZoom,
@@ -130,6 +136,7 @@ export function openLightbox(
     index = ((nextIdx % items.length) + items.length) % items.length;
     const item = items[index]!;
     const seq = ++loadSeq;
+    const likelySvg = Boolean(item.isSvg || isSvgImageUrl(item.src));
     resetTransform();
     dom.counterEl.textContent = hasMultiple ? `${index + 1} / ${items.length}` : "";
     dom.counterEl.hidden = !hasMultiple;
@@ -138,15 +145,26 @@ export function openLightbox(
     dom.errorAltEl.textContent = item.alt || "";
     dom.errorAltEl.hidden = !item.alt;
     img.alt = item.alt ?? "";
+    applyLightboxSvgSizing(img, stage, item);
     stage.dataset.state = "loading";
     img.onload = () => {
-      if (!closed && seq === loadSeq) stage.dataset.state = "ready";
+      if (closed || seq !== loadSeq) return;
+      const rect = img.getBoundingClientRect?.();
+      const collapsed =
+        img.naturalWidth === 0 ||
+        img.naturalHeight === 0 ||
+        Boolean(rect && (rect.width < 2 || rect.height < 2));
+      if (likelySvg || collapsed) applyLightboxSvgSizing(img, stage, item, true);
+      stage.dataset.state = "ready";
     };
     img.onerror = () => {
       if (!closed && seq === loadSeq) stage.dataset.state = "error";
     };
     img.src = item.src;
-    if (img.complete && img.naturalWidth > 0) stage.dataset.state = "ready";
+    if (img.complete && img.naturalWidth > 0) {
+      if (likelySvg) applyLightboxSvgSizing(img, stage, item, true);
+      stage.dataset.state = "ready";
+    }
   }
 
   const onWheel = (ev: WheelEvent) => {

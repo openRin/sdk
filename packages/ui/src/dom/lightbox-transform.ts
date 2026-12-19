@@ -159,3 +159,32 @@ export function normalizeRotation(deg: number): number {
   const mod = deg % 360;
   return mod < 0 ? mod + 360 : mod;
 }
+
+export function isSvgImageUrl(src: string): boolean {
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  if (/^data:image\/svg\+xml\b/i.test(trimmed)) return true;
+  const withoutHash = trimmed.split("#", 1)[0] ?? trimmed;
+  const pathname = withoutHash.split("?", 1)[0] ?? withoutHash;
+  return /\.svg$/i.test(pathname);
+}
+
+export function computeSvgDisplaySize(
+  stageWidth: number,
+  stageHeight: number,
+  aspectRatio: number,
+): { width: number; height: number } {
+  const ar = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
+  const maxW = Math.max(160, stageWidth * 0.78);
+  const maxH = Math.max(160, stageHeight * 0.78);
+  let width = maxW;
+  let height = width / ar;
+  if (height > maxH) {
+    height = maxH;
+    width = height * ar;
+  }
+  return {
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+}
