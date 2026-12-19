@@ -19,6 +19,7 @@ export interface PublicSiteConfig {
   pageSize: number;
   turnstileSiteKey?: string;
   navigation?: SiteNavItemConfig[];
+  publicSettings?: Record<string, unknown>;
 }
 
 export interface SiteBootstrapResponse {

@@ -40,6 +40,12 @@ function checkSpeculativeInvariants(
   if (!areLocalesEqual(speculative.i18n.enabledLocales, fresh.i18n.enabledLocales)) {
     return false;
   }
+  if (
+    JSON.stringify(speculative.publicSettings ?? null) !==
+    JSON.stringify(fresh.publicSettings ?? null)
+  ) {
+    return false;
+  }
   if (matchedPageMode !== "entry" && (speculative.pageSize ?? 10) !== (fresh.pageSize ?? 10)) {
     return false;
   }
