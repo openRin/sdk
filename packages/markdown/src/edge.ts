@@ -160,6 +160,7 @@ export {
   parseImageFragmentDimensions,
 } from "./render/image-dimensions.ts";
 export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize/sanitize-rewriter.ts";
+export { sanitizeSvg } from "./sanitize/sanitize-svg.ts";
 export { extractPlainText, slugifyHeading } from "./text.ts";
 export {
   type CompiledMarkdownResult,
