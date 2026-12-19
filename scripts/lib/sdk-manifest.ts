@@ -19,7 +19,7 @@ export const SDK_PACKAGE_DIRS = [
   "web-host",
   "plugin-admin-console",
   "plugin-auth",
-  "plugin-oauth-github",
+  "plugin-oauth-oidc",
   "plugin-turnstile",
   "plugin-renderer-jsx",
   "plugin-themes",

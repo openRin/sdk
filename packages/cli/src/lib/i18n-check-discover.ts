@@ -115,6 +115,21 @@ export function discoverStaticLayers(
       "ui",
       true,
     );
+    const packagesDir = join(root, "packages");
+    if (existsSync(packagesDir) && statSync(packagesDir).isDirectory()) {
+      for (const entry of readdirSync(packagesDir).sort()) {
+        if (entry === "i18n") continue;
+        const sub = join(packagesDir, entry);
+        if (!statSync(sub).isDirectory()) continue;
+        push(
+          loadDictionaryDirLayer,
+          join(sub, "src/i18n/dictionaries"),
+          `packages/${entry}`,
+          "ui",
+          true,
+        );
+      }
+    }
   } else {
     push(
       loadDictionaryDirLayer,

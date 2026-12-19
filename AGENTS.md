@@ -12,7 +12,7 @@ App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versi
 2. **Edge Shell**: `edge-core` — zero-business-logic Cloudflare kernel (`drivers`, `static`, `live`, `resources`, `worker`); depends only on `contracts` and `plugin-kernel`.
 3. **App Runtime & UI Kits**: `core`, `theme-sdk`, `server`, `admin-runtime`, `admin-ui`.
 4. **Hosts**: `web-host`, `admin-app` — dynamic runtime shells consumed by `@openrin/cli` codegen.
-5. **Platform Plugins (9)**: `plugin-admin-console`, `plugin-auth`, `plugin-oauth-github`, `plugin-turnstile`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`).
+5. **Platform Plugins (9)**: `plugin-admin-console`, `plugin-auth`, `plugin-oauth-oidc`, `plugin-turnstile`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`).
 6. **Tooling**: `cli` (`openrin sync|build|dev|start|deploy|check-i18n|check-styles`). `openrin start` lazy-loads CLI subcommands and provides the Bun self-hosted runtime (`SqliteD1Adapter`, `LocalR2Bucket`, `LocalTaskQueue`, `LocalAssetsFetcher`, `CronScheduler`) with zero extra runtime dependencies.
 
 > **Hard boundary**: Never add blog/CMS domain logic (entries, comments, moments, friends, tags) into `@openrin/*`. Domain code lives in `openRin/Rin` or external plugins.

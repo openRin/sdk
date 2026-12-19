@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 2,
+  "id": "oauth-oidc",
+  "kind": "plugin",
+  "name": "Generic OAuth2 / OIDC",
+  "version": "1.0.2-dev",
+  "author": "openRin",
+  "description": "Multi-provider OAuth2 and OpenID Connect (OIDC) login with presets, discovery, and PKCE S256",
+  "i18n": {
+    "en": {
+      "name": "Generic OAuth2 / OIDC",
+      "description": "Multi-provider OAuth2 and OpenID Connect (OIDC) login with presets, discovery, and PKCE S256"
+    },
+    "zh-CN": {
+      "name": "通用 OAuth2 / OIDC 登录",
+      "description": "支持多提供商 OAuth2 与 OpenID Connect (OIDC) 登录，内置主流预设、自动发现与 PKCE S256"
+    },
+    "zh-TW": {
+      "name": "通用 OAuth2 / OIDC 登入",
+      "description": "支援多提供者 OAuth2 與 OpenID Connect (OIDC) 登入，內建主流預設、自動探索與 PKCE S256"
+    },
+    "ja": {
+      "name": "汎用 OAuth2 / OIDC ログイン",
+      "description": "複数プロバイダー対応の OAuth2 / OpenID Connect (OIDC) ログイン（プリセット・自動ディスカバリー・PKCE S256 対応）"
+    }
+  },
+  "defaultEnabled": true,
+  "server": "./src/server.ts",
+  "admin": "./src/admin.ts",
+  "serverCapabilities": {
+    "routes": ["/v1/admin/oauth-oidc"],
+    "events": ["admin:settings-sections"],
+    "services": ["auth", "router"]
+  }
+}

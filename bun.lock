@@ -333,15 +333,15 @@
         "vue-router": "^5.0.0",
       },
     },
-    "packages/plugin-oauth-github": {
-      "name": "@openrin/plugin-oauth-github",
+    "packages/plugin-oauth-oidc": {
+      "name": "@openrin/plugin-oauth-oidc",
       "version": "1.0.2-dev",
       "dependencies": {
         "@openrin/admin-runtime": "workspace:*",
         "@openrin/admin-ui": "workspace:*",
         "@openrin/contracts": "workspace:*",
         "@openrin/core": "workspace:*",
-        "@openrin/db": "workspace:*",
+        "@openrin/i18n": "workspace:*",
         "@openrin/plugin-kernel": "workspace:*",
         "@openrin/server": "workspace:*",
         "@openrin/ui": "workspace:*",
@@ -737,7 +737,7 @@
 
     "@openrin/plugin-notifications": ["@openrin/plugin-notifications@workspace:packages/plugin-notifications"],
 
-    "@openrin/plugin-oauth-github": ["@openrin/plugin-oauth-github@workspace:packages/plugin-oauth-github"],
+    "@openrin/plugin-oauth-oidc": ["@openrin/plugin-oauth-oidc@workspace:packages/plugin-oauth-oidc"],
 
     "@openrin/plugin-renderer-jsx": ["@openrin/plugin-renderer-jsx@workspace:packages/plugin-renderer-jsx"],
 
@@ -1457,6 +1457,10 @@
 
     "@openrin/cli/@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261217.1", "", {}, "sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg=="],
 
+    "@openrin/plugin-oauth-oidc/@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261217.1", "", {}, "sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg=="],
+
+    "@openrin/plugin-oauth-oidc/@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
+
     "@vue-macros/common/local-pkg": ["local-pkg@1.2.1", "", { "dependencies": { "mlly": "^1.7.4", "pkg-types": "^2.3.0", "quansync": "^0.2.11" } }, "sha512-++gUqRDEvcnN6Zhqrr+y/CkVEHhlrR96vZn3nZZPYzMcBUyBtTKzB9NadClFIsIVSsu+3i9tfk/erqy9kAmt7Q=="],
 
     "@vue/compiler-sfc/magic-string": ["magic-string@0.30.21", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
@@ -1492,6 +1496,8 @@
     "@babel/parser/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.20", "", {}, "sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew=="],
 
     "@babel/parser/@babel/types/@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@7.29.20", "", {}, "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA=="],
+
+    "@openrin/plugin-oauth-oidc/@types/bun/bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "@vue-macros/common/local-pkg/quansync": ["quansync@0.2.11", "", {}, "sha512-AifT7QEbW9Nri4tAwR5M/uzpBuqfZf+zwaEM/QkzEjj7NBuFD2rBuy0K3dE+8wltbezDV7JMA0WfnCPYRSYbXA=="],
 

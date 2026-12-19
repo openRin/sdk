@@ -10,7 +10,7 @@
 | `auth` | `@openrin/plugin-auth` | `server`, `admin` | **Locked** | Session auth (Cookie/JWT), PAT tokens, user management, initial setup, and Cron session pruning | [Auth & Users](./auth.md) |
 | `renderer-jsx` | `@openrin/plugin-renderer-jsx` | `ssr` | **Locked** | Synchronous Micro-JSX SSR document renderer service (`renderer`) | [JSX SSR Renderer](./renderer-jsx.md) |
 | `modules` | `@openrin/plugin-modules` | `server`, `admin` | **Locked** | Module toggles, plugin configs, orphan data purge, and GitHub App deployment | [Modules & Deploy](./modules.md) |
-| `oauth-github` | `@openrin/plugin-oauth-github` | `server`, `admin` | Optional (default on) | GitHub OAuth sign-in, account creation/linking, and settings section | [GitHub OAuth](./oauth-github.md) |
+| `oauth-oidc` | `@openrin/plugin-oauth-oidc` | `server`, `admin` | Optional (default on) | Generic OAuth2 / OIDC multi-provider sign-in (with GitHub preset & discovery) | [Generic OAuth2 / OIDC Login](./oauth-oidc.md) |
 | `turnstile` | `@openrin/plugin-turnstile` | `server`, `admin` | Optional (default on) | Cloudflare Turnstile human verification service (`turnstile`) and settings section | [Cloudflare Turnstile](./turnstile.md) |
 | `themes` | `@openrin/plugin-themes` | `server`, `admin` | Optional (default on) | Theme switcher API, appearance editor, and active theme dashboard widget | [Themes Manager](./themes.md) |
 | `notifications` | `@openrin/plugin-notifications` | `server`, `admin`, `migrations` | Optional (default on) | Unified notification hub (Webhook, Resend, Cloudflare Email, and custom providers) | [Notifications](./notifications.md) |
@@ -19,7 +19,7 @@
 ## Locked vs Optional Plugins
 
 - **Locked plugins (`locked: true`)**: `admin-console`, `auth`, `renderer-jsx`, and `modules` declare `"locked": true` in their manifests. They remain enabled at runtime and cannot be disabled or purged from Admin, guaranteeing baseline authentication, SSR rendering, and system administration. Applications can lock additional domain plugins via `rin.config.ts` (`lockedPlugins`) or `RIN_FORCE_PLUGINS` (for example, Rin locks `entries`).
-- **Optional plugins (`locked: false`)**: `oauth-github`, `turnstile`, `themes`, `notifications`, and `mcp` default to enabled (`defaultEnabled: true`). You can omit them from `rin.config.ts` at build time or toggle/purge them at runtime under **Admin → Modules**.
+- **Optional plugins (`locked: false`)**: `oauth-oidc`, `turnstile`, `themes`, `notifications`, and `mcp` default to enabled (`defaultEnabled: true`). You can omit them from `rin.config.ts` at build time or toggle/purge them at runtime under **Admin → Modules**.
 
 ## How Platform Plugins Compose
 
@@ -28,7 +28,7 @@ Platform plugins never hardcode dependencies on each other's internals; instead 
 ```mermaid
 flowchart LR
   SETTINGS["admin-console<br/>settings:sections slot"]
-  OAUTH["oauth-github<br/>admin:settings-sections"]
+  OAUTH["oauth-oidc<br/>admin:settings-sections"]
   TURN["turnstile<br/>providesServices: turnstile"]
   NOTIF["notifications<br/>notifier + queue"]
   MCP["mcp<br/>provides: mcp"]
@@ -43,6 +43,6 @@ flowchart LR
   BIZ -. "addSlot(dashboard:widgets / settings:sections)" .-> SETTINGS
 ```
 
-- **Admin UI Slots**: `admin-console` hosts `dashboard:widgets`, `settings:sections`, and `shell:notices`. Plugins like `themes`, `turnstile`, `oauth-github`, and your domain plugins mount components into these slots with automatic LIFO cleanup via `ctx.onDispose`.
+- **Admin UI Slots**: `admin-console` hosts `dashboard:widgets`, `settings:sections`, and `shell:notices`. Plugins like `themes`, `turnstile`, `oauth-oidc`, and your domain plugins mount components into these slots with automatic LIFO cleanup via `ctx.onDispose`.
 - **Unified Settings Aggregation**: `@openrin/server` gathers plugin settings sections through the `admin:settings-sections` waterfall event during `GET`/`PATCH /v1/admin/settings` and preserves masked secrets automatically.
 - **On-Demand AOT Activation**: Cross-plugin service dependencies (such as a form plugin consuming `turnstile`) are wired via `providesServices` + `requiresServices` so `@openrin/cli` computes transitive activation closures at build time with zero cold-start overhead.

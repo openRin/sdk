@@ -16,7 +16,7 @@ import {
   type ServerPluginDefinition,
 } from "@openrin/plugin-kernel/server";
 import { authServerPlugin } from "../../../plugin-auth/src/server.ts";
-import { oauthGithubServerPlugin } from "../../../plugin-oauth-github/src/server.ts";
+import { oauthOidcServerPlugin } from "../../../plugin-oauth-oidc/src/server.ts";
 import type { RinEnv } from "../env.ts";
 import { createJsonSettingsSection } from "../host/host-settings-sections.ts";
 import type { RegisteredServerPluginEntry } from "../host/plugin-host.ts";
@@ -93,7 +93,7 @@ async function setupEnv(extraPlugins: RegisteredServerPluginEntry[] = []) {
   const api = createApiApp({
     plugins: [
       makePluginEntry("auth", authServerPlugin),
-      makePluginEntry("oauth-github", oauthGithubServerPlugin),
+      makePluginEntry("oauth-oidc", oauthOidcServerPlugin),
       ...extraPlugins,
     ],
   });
@@ -302,9 +302,18 @@ describe("extensible auth methods, generic OAuth2 engine, and custom roles", () 
         env,
       )
     ).json()) as {
-      sections: { oauth?: { github?: { enabled: boolean }; acme?: { clientId: string } } };
+      sections: {
+        oauth?: { acme?: { clientId: string } };
+        oauthOidc?: {
+          providers?: Array<{ id: string; enabled: boolean; hasClientSecret: boolean }>;
+        };
+      };
     };
-    expect(settingsJson.sections.oauth?.github?.enabled).toBe(true);
+    expect(settingsJson.sections.oauthOidc?.providers?.[0]).toMatchObject({
+      id: "github",
+      enabled: true,
+      hasClientSecret: true,
+    });
     expect(settingsJson.sections.oauth?.acme?.clientId).toBe("acme-id");
   });
 

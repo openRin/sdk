@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test";
+import {
+  decodeJwtPayload,
+  getClaimByPath,
+  isSafeClaimPath,
+  mapClaimsToProfile,
+  mergeClaimsObjects,
+} from "../provider/claims.ts";
+
+describe("claims mapping, JWT decoding & prototype-pollution defense", () => {
+  test("derives Discord CDN avatar URLs and rejects credentialed avatar URLs", () => {
+    const staticDiscord = mapClaimsToProfile(
+      {
+        id: "123456789012345678",
+        username: "wumpus",
+        global_name: "Wumpus",
+        email: "wumpus@discord.test",
+        avatar: "abcdef1234567890",
+      },
+      { preset: "discord" },
+      "discord-tok",
+    );
+    expect(staticDiscord.avatarUrl).toBe(
+      "https://cdn.discordapp.com/avatars/123456789012345678/abcdef1234567890.png",
+    );
+
+    const animatedDiscord = mapClaimsToProfile(
+      {
+        id: "123456789012345678",
+        username: "wumpus",
+        avatar: "a_abcdef1234567890",
+      },
+      { preset: "discord" },
+      "discord-tok",
+    );
+    expect(animatedDiscord.avatarUrl).toBe(
+      "https://cdn.discordapp.com/avatars/123456789012345678/a_abcdef1234567890.gif",
+    );
+
+    const credAvatar = mapClaimsToProfile(
+      { sub: "u-cred", picture: "https://user:pass@cdn.example.com/a.png" },
+      { preset: "oidc" },
+      "tok",
+    );
+    expect(credAvatar.avatarUrl).toBeNull();
+  });
+
+  test("blocks prototype-pollution claim paths including own JSON keys", () => {
+    expect(isSafeClaimPath("data.profile.handle")).toBe(true);
+    expect(isSafeClaimPath("__proto__")).toBe(false);
+    expect(isSafeClaimPath("a.__proto__.b")).toBe(false);
+    expect(isSafeClaimPath("constructor.prototype")).toBe(false);
+
+    expect(getClaimByPath({ a: 1 }, "__proto__.polluted")).toBeUndefined();
+    expect(getClaimByPath({ a: 1 }, "constructor.prototype")).toBeUndefined();
+
+    const jsonWithOwnProto = JSON.parse(
+      '{"__proto__":"evil","constructor":"bad","prototype":"nope","sub":"u1"}',
+    ) as Record<string, unknown>;
+    expect(getClaimByPath(jsonWithOwnProto, "__proto__")).toBeUndefined();
+    expect(getClaimByPath(jsonWithOwnProto, "constructor")).toBeUndefined();
+    expect(getClaimByPath(jsonWithOwnProto, "prototype")).toBeUndefined();
+    expect(getClaimByPath(jsonWithOwnProto, "sub")).toBe("u1");
+
+    const merged = mergeClaimsObjects(jsonWithOwnProto, { email: "u1@example.com" });
+    expect(Object.getPrototypeOf(merged)).toBeNull();
+    expect(Object.hasOwn(merged, "__proto__")).toBe(false);
+    expect(Object.hasOwn(merged, "constructor")).toBe(false);
+    expect(Object.hasOwn(merged, "prototype")).toBe(false);
+    expect(merged.sub).toBe("u1");
+    expect(merged.email).toBe("u1@example.com");
+  });
+
+  test("strictly validates JWT base64url structure and payload size", () => {
+    expect(decodeJwtPayload("not-a-jwt")).toBeNull();
+    expect(decodeJwtPayload(".e30.sig")).toBeNull();
+    expect(decodeJwtPayload("eyJhbGciOiJub25lIn0.invalid+base64/.sig")).toBeNull();
+    expect(decodeJwtPayload("eyJhbGciOiJub25lIn0.a.sig")).toBeNull();
+    expect(decodeJwtPayload(`eyJhbGciOiJub25lIn0.${"a".repeat(70_000)}.sig`)).toBeNull();
+  });
+});

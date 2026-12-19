@@ -15,7 +15,7 @@ flowchart TD
   L1["Layer 1 · Foundation Capabilities<br/>i18n / markdown / plugin-kernel / ui"]
   L2["Layer 2 · Kernel & Runtime Core<br/>edge-core / core / theme-sdk / admin-runtime"]
   L3["Layer 3 · Admin UI & Empty-Shell Server<br/>admin-ui / server"]
-  L4A["Layer 4 · 9 Platform Core Plugins<br/>plugin-admin-console / plugin-auth / plugin-oauth-github /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
+  L4A["Layer 4 · 9 Platform Core Plugins<br/>plugin-admin-console / plugin-auth / plugin-oauth-oidc /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
   L4B["Layer 4 · Shared Runtime Hosts<br/>web-host / admin-app"]
   L5["Layer 5 · Sync, Build & Deploy Toolchain<br/>cli"]
 
@@ -44,7 +44,7 @@ flowchart TD
 | **Layer 3** | `@openrin/server` | Empty-shell Worker API and background runtime kernel (`createApiApp`, D1 sessions, dynamic CORS, auth middleware, Queue/Cron/Email dispatch) |
 | **Layer 4** | `@openrin/plugin-admin-console` | Admin dashboard, general site settings, and pending-migration system notices |
 | **Layer 4** | `@openrin/plugin-auth` | Session auth (Cookie/JWT), Personal Access Tokens (PAT), user management, initial setup wizard, and session pruning |
-| **Layer 4** | `@openrin/plugin-oauth-github` | GitHub OAuth sign-in, automatic account provisioning/linking, and admin settings section |
+| **Layer 4** | `@openrin/plugin-oauth-oidc` | Generic OAuth2 / OIDC multi-provider sign-in (with GitHub/Google/Microsoft/Discord/GitLab presets and legacy auto-migration) |
 | **Layer 4** | `@openrin/plugin-turnstile` | Cloudflare Turnstile verification service (`turnstile`) and admin settings section |
 | **Layer 4** | `@openrin/plugin-renderer-jsx` | Synchronous Micro-JSX SSR document renderer service (`renderer`) |
 | **Layer 4** | `@openrin/plugin-themes` | Theme switching API, appearance editor page, and active theme dashboard widget |
