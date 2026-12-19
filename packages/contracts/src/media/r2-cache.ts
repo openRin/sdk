@@ -100,11 +100,11 @@ export function normalizeR2CacheConfig(raw: unknown): R2CacheConfig {
 export function buildR2CacheControl(rule: R2ResourceCacheRule, fallback: string): string {
   switch (rule.policy) {
     case "no-cache":
-      return "no-cache";
+      return "no-cache, max-age=0, must-revalidate";
     case "no-store":
       return "no-store";
     case "revalidate": {
-      const parts = ["public", "no-cache"];
+      const parts = ["public", "no-cache", "max-age=0", "must-revalidate"];
       if (rule.sMaxAge !== undefined) parts.push(`s-maxage=${rule.sMaxAge}`);
       if (rule.staleWhileRevalidate !== undefined) {
         parts.push(`stale-while-revalidate=${rule.staleWhileRevalidate}`);
