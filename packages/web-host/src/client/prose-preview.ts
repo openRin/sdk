@@ -13,6 +13,9 @@ function bindPreviewLightbox(root: HTMLElement, options: ProsePreviewOptions): v
   if (document.documentElement?.hasAttribute?.("data-rin-custom-lightbox")) return;
 
   const loadLightbox = options.loadLightbox ?? (() => import("@openrin/ui/lightbox"));
+  const loadLightboxCss =
+    options.loadLightboxCss ??
+    (options.loadLightbox ? undefined : () => import("./prose-lightbox-css.ts"));
   const imgs = root.querySelectorAll<HTMLImageElement>("img");
   for (const img of imgs) {
     if (img.dataset.rinLightbox === "1") continue;
@@ -38,7 +41,13 @@ function bindPreviewLightbox(root: HTMLElement, options: ProsePreviewOptions): v
         detail: { items, index, trigger: img },
       });
       if (!document.dispatchEvent(openEvent)) return;
-      void loadLightbox().then((mod) => mod.openLightbox(items, index));
+      if (loadLightboxCss) {
+        void Promise.all([loadLightboxCss(), loadLightbox()]).then(([, mod]) =>
+          mod.openLightbox(items, index),
+        );
+      } else {
+        void loadLightbox().then((mod) => mod.openLightbox(items, index));
+      }
     });
   }
 }

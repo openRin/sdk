@@ -1,0 +1,27 @@
+export const ADMIN_EXT_ZH_TW = {
+  "adminModules.mod_admin_console": "管理控制台",
+  "adminModules.mod_renderer_jsx": "JSX 伺服端算繪",
+  "adminModules.mod_themes": "佈景主題與外觀",
+  "adminModules.mod_modules": "外掛模組",
+  "adminSettings.advancedSection": "進階與安全",
+  "adminSettings.advancedToggleHint": "跨來源存取等低頻安全設定",
+  "adminResource.searchPlaceholder": "搜尋…",
+  "adminResource.allFilter": "全部{label}",
+  "adminResource.createTitle": "新增{label}",
+  "adminResource.editTitle": "編輯{label}",
+  "adminResource.deleteButton": "刪除",
+  "adminResource.deleteConfirm": "確定要刪除「{name}」嗎？此操作無法復原。",
+  "adminResource.deleteSuccess": "已刪除",
+  "adminResource.createSuccess": "已建立",
+  "adminResource.updateSuccess": "已更新",
+  "adminResource.actionDone": "操作完成",
+  "adminResource.emptyState": "暫無記錄",
+  "adminResource.pageInfo": "第 {page} / {total} 頁",
+  "adminResource.prevPage": "上一頁",
+  "adminResource.nextPage": "下一頁",
+  "adminResource.yes": "是",
+  "adminResource.no": "否",
+  "adminResource.advancedOptions": "進階選項",
+} as const;
+
+export default ADMIN_EXT_ZH_TW;

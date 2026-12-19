@@ -22,17 +22,20 @@ describe("admin-runtime lazy i18n", () => {
     expect(t("admin.dashboard")).toBe("Dashboard");
     expect(t("common.language")).toBe("Language");
     expect(t("common.save")).toBe("Save");
+    expect(t("adminResource.advancedOptions")).toBe("Advanced options");
     expect(tryT("adminThemes.nonexistent_xyz")).toBeUndefined();
 
     await setAdminLocale("ja");
     expect(getAdminLocale()).toBe("ja");
     expect(t("admin.dashboard")).toBe("ダッシュボード");
     expect(t("common.language")).toBe("言語");
+    expect(t("adminResource.advancedOptions")).toBe("詳細オプション");
 
     await ensureAdminLocaleLoaded("zh-CN");
     await setAdminLocale("zh-CN");
     expect(getAdminLocale()).toBe("zh-CN");
     expect(t("admin.dashboard")).toBe("概览");
+    expect(t("adminResource.advancedOptions")).toBe("高级选项");
   });
 
   test("apiRequest lazily translates fallback server errors only on failed responses without message", async () => {

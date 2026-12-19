@@ -15,6 +15,7 @@ export interface ProseEnhancerLoaders {
   loadBlurhash?: () => Promise<{
     hydrateBlurHashImages: (images?: Iterable<HTMLImageElement>) => void;
   }>;
+  loadLightboxCss?: () => Promise<unknown>;
   loadLightbox?: () => Promise<{
     collectLightboxGallery: (
       trigger: HTMLImageElement,
@@ -72,6 +73,9 @@ const LIGHTBOX_SELECTOR = ".rin-prose img, img[data-rin-lightbox-target]";
 function addLightbox(loaders: ProseEnhancerLoaders): void {
   if (document.documentElement?.hasAttribute?.("data-rin-custom-lightbox")) return;
   const loadLightbox = loaders.loadLightbox ?? (() => import("@openrin/ui/lightbox"));
+  const loadLightboxCss =
+    loaders.loadLightboxCss ??
+    (loaders.loadLightbox ? undefined : () => import("./prose-lightbox-css.ts"));
   for (const img of document.querySelectorAll<HTMLImageElement>(LIGHTBOX_SELECTOR)) {
     if (img.dataset.rinLightbox === "1") continue;
     img.dataset.rinLightbox = "1";
@@ -103,7 +107,13 @@ function addLightbox(loaders: ProseEnhancerLoaders): void {
         detail: { items, index, trigger: img },
       });
       if (!document.dispatchEvent(openEvent)) return;
-      void loadLightbox().then((mod) => mod.openLightbox(items, index));
+      if (loadLightboxCss) {
+        void Promise.all([loadLightboxCss(), loadLightbox()]).then(([, mod]) =>
+          mod.openLightbox(items, index),
+        );
+      } else {
+        void loadLightbox().then((mod) => mod.openLightbox(items, index));
+      }
     });
   }
 }

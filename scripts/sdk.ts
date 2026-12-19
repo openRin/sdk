@@ -13,9 +13,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
-import { build as viteBuild } from "vite";
+import { type Plugin, build as viteBuild } from "vite";
 import {
   buildPublishManifest,
   type PublishPackageJson,
@@ -69,6 +69,7 @@ function normalizeDtsExtensions(dir: string) {
 }
 
 async function buildUiPackage(pkgDir: string) {
+  const srcRoot = resolve(pkgDir, "src");
   await viteBuild({
     root: pkgDir,
     mode: "production",
@@ -82,12 +83,12 @@ async function buildUiPackage(pkgDir: string) {
       sourcemap: false,
       lib: {
         entry: {
-          index: resolve(pkgDir, "src/index.ts"),
-          dom: resolve(pkgDir, "src/dom.ts"),
-          "dom/lightbox": resolve(pkgDir, "src/dom/lightbox.ts"),
-          "dom/blurhash": resolve(pkgDir, "src/dom/blurhash.ts"),
-          clipboard: resolve(pkgDir, "src/clipboard.ts"),
-          "utils/canvas-crop": resolve(pkgDir, "src/utils/canvas-crop.ts"),
+          index: resolve(srcRoot, "index.ts"),
+          dom: resolve(srcRoot, "dom.ts"),
+          "dom/lightbox": resolve(srcRoot, "dom/lightbox.ts"),
+          "dom/blurhash": resolve(srcRoot, "dom/blurhash.ts"),
+          clipboard: resolve(srcRoot, "clipboard.ts"),
+          "utils/canvas-crop": resolve(srcRoot, "utils/canvas-crop.ts"),
         },
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
@@ -103,6 +104,9 @@ async function buildUiPackage(pkgDir: string) {
           "@openrin/jsx/jsx-runtime",
         ],
         output: {
+          preserveModules: true,
+          preserveModulesRoot: srcRoot,
+          entryFileNames: "[name].js",
           minify: true,
           comments: { annotation: true },
         },
@@ -143,7 +147,76 @@ async function buildUiPackage(pkgDir: string) {
   cpSync(resolve(pkgDir, "src/styles"), resolve(pkgDir, "dist/styles"), { recursive: true });
 }
 
+function toPosixRelative(fromFile: string, toFile: string): string {
+  const rel = relative(dirname(fromFile), toFile).replace(/\\/g, "/");
+  return rel.startsWith(".") ? rel : `./${rel}`;
+}
+
+function isStyleOnlyChunk(chunk: {
+  code: string;
+  exports: string[];
+  moduleIds: string[];
+}): boolean {
+  if (chunk.exports.length > 0) return false;
+  if (chunk.code.trim() === "") return true;
+  return (
+    chunk.moduleIds.length > 0 &&
+    chunk.moduleIds.every((id) => id.includes("type=style") || /\.(?:less|css)(?:\?|$)/.test(id))
+  );
+}
+
+function injectChunkCssImports(): Plugin {
+  return {
+    name: "openrin-inject-chunk-css-imports",
+    generateBundle(_options, bundle) {
+      const styleOnlyCss = new Map<string, string[]>();
+      const chunkCss = new Map<string, Set<string>>();
+
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "chunk") continue;
+        const cssSet = (item as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata
+          ?.importedCss;
+        if (!cssSet || cssSet.size === 0) continue;
+        const valid = [...cssSet].filter((cssFile) => cssFile in bundle);
+        if (valid.length === 0) continue;
+        if (isStyleOnlyChunk(item)) {
+          styleOnlyCss.set(item.fileName, valid);
+        } else {
+          chunkCss.set(item.fileName, new Set(valid));
+        }
+      }
+
+      if (styleOnlyCss.size > 0) {
+        for (const item of Object.values(bundle)) {
+          if (item.type !== "chunk" || styleOnlyCss.has(item.fileName)) continue;
+          for (const dep of item.imports) {
+            const inherited = styleOnlyCss.get(dep);
+            if (!inherited) continue;
+            let target = chunkCss.get(item.fileName);
+            if (!target) {
+              target = new Set();
+              chunkCss.set(item.fileName, target);
+            }
+            for (const cssFile of inherited) target.add(cssFile);
+          }
+        }
+      }
+
+      for (const [fileName, cssSet] of chunkCss) {
+        const item = bundle[fileName];
+        if (!item || item.type !== "chunk") continue;
+        const imports = [...cssSet]
+          .sort()
+          .map((cssFile) => `import ${JSON.stringify(toPosixRelative(fileName, cssFile))};`);
+        if (imports.length === 0) continue;
+        item.code = `${imports.join("\n")}\n${item.code}`;
+      }
+    },
+  };
+}
+
 async function buildAdminUiPackage(pkgDir: string) {
+  const srcRoot = resolve(pkgDir, "src");
   const distDir = resolve(pkgDir, "dist");
   await viteBuild({
     root: pkgDir,
@@ -151,7 +224,7 @@ async function buildAdminUiPackage(pkgDir: string) {
     configFile: false,
     logLevel: "warn",
     oxc: { jsx: { development: false } },
-    plugins: [vue({ isProduction: true })],
+    plugins: [vue({ isProduction: true }), injectChunkCssImports()],
     css: {
       preprocessorMaxWorkers: 0,
       preprocessorOptions: { less: { math: "parens-division" } },
@@ -160,9 +233,10 @@ async function buildAdminUiPackage(pkgDir: string) {
       outDir: distDir,
       emptyOutDir: true,
       sourcemap: false,
+      cssCodeSplit: true,
       lib: {
         entry: {
-          index: resolve(pkgDir, "src/index.ts"),
+          index: resolve(srcRoot, "index.ts"),
         },
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
@@ -182,20 +256,15 @@ async function buildAdminUiPackage(pkgDir: string) {
           "@openrin/ui",
         ],
         output: {
+          preserveModules: true,
+          preserveModulesRoot: srcRoot,
+          entryFileNames: "[name].js",
           minify: true,
           comments: { annotation: true },
         },
       },
     },
   });
-
-  const cssFiles = readdirSync(distDir).filter((f) => f.endsWith(".css"));
-  const indexEntry = resolve(distDir, "index.js");
-  if (cssFiles.length > 0 && existsSync(indexEntry)) {
-    const imports = cssFiles.map((f) => `import "./${f}";`).join("\n");
-    const prev = readFileSync(indexEntry, "utf8");
-    writeFileSync(indexEntry, `${imports}\n${prev}`);
-  }
 
   runOrThrow(
     [
@@ -301,7 +370,9 @@ async function buildVueEntriesPackage(
     configFile: false,
     logLevel: "warn",
     oxc: { jsx: { development: false, runtime: "automatic", importSource: "@openrin/jsx" } },
-    plugins: hasVue ? [vue({ isProduction: true })] : [],
+    plugins: hasVue
+      ? [vue({ isProduction: true }), injectChunkCssImports()]
+      : [injectChunkCssImports()],
     css: {
       preprocessorMaxWorkers: 0,
       preprocessorOptions: { less: { math: "parens-division" } },
@@ -310,6 +381,7 @@ async function buildVueEntriesPackage(
       outDir: distDir,
       emptyOutDir: true,
       sourcemap: false,
+      cssCodeSplit: true,
       lib: {
         entry: entries,
         formats: ["es"],
@@ -324,14 +396,6 @@ async function buildVueEntriesPackage(
       },
     },
   });
-
-  const cssFiles = readdirSync(distDir).filter((f) => f.endsWith(".css"));
-  const primaryEntry = entries.admin ? "admin.js" : entries.main ? "main.js" : null;
-  if (cssFiles.length > 0 && primaryEntry && existsSync(resolve(distDir, primaryEntry))) {
-    const imports = cssFiles.map((f) => `import "./${f}";`).join("\n");
-    const prev = readFileSync(resolve(distDir, primaryEntry), "utf8");
-    writeFileSync(resolve(distDir, primaryEntry), `${imports}\n${prev}`);
-  }
 
   const tscArgs = ["bun", "x", "tsc"];
   if (hasVue) tscArgs.push("--runExternalCode");
@@ -519,35 +583,43 @@ function assertExportsResolve(pkgRoot: string, pkg: PublishPackageJson) {
   }
 }
 
+function collectFilesByExt(dir: string, ext: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      out.push(...collectFilesByExt(full, ext));
+    } else if (name.endsWith(ext)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
 function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson) {
-  const cssFiles = readdirSync(pkgRoot).filter((f) => f.endsWith(".css"));
+  const cssFiles = collectFilesByExt(pkgRoot, ".css");
   if (cssFiles.length === 0) return;
 
   if (pkg.sideEffects === false) {
     throw new Error(
-      `${pkg.name} emits CSS (${cssFiles.join(", ")}) but dist/package.json has sideEffects: false`,
+      `${pkg.name} emits CSS (${cssFiles.map((f) => relative(pkgRoot, f)).join(", ")}) but dist/package.json has sideEffects: false`,
     );
   }
 
-  const jsEntries = new Set<string>();
-  for (const target of Object.values(pkg.exports)) {
-    const rel = typeof target === "string" ? target : target.default;
-    if (rel.endsWith(".js")) jsEntries.add(rel);
+  const importedCss = new Set<string>();
+  for (const jsFile of collectFilesByExt(pkgRoot, ".js")) {
+    const src = readFileSync(jsFile, "utf8");
+    for (const match of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
+      const spec = match[1];
+      if (!spec || !spec.startsWith(".")) continue;
+      importedCss.add(resolve(dirname(jsFile), spec));
+    }
   }
-  if (pkg.main?.endsWith(".js")) jsEntries.add(pkg.main);
-
-  const entrySources = [...jsEntries]
-    .map((rel) => resolve(pkgRoot, rel))
-    .filter((full) => existsSync(full))
-    .map((full) => readFileSync(full, "utf8"));
 
   for (const cssFile of cssFiles) {
-    const imported = entrySources.some(
-      (src) => src.includes(`import "./${cssFile}"`) || src.includes(`import './${cssFile}'`),
-    );
-    if (!imported) {
+    if (!importedCss.has(cssFile)) {
       throw new Error(
-        `${pkg.name} emits ${cssFile} in dist/ but no JS entry imports "./${cssFile}"`,
+        `${pkg.name} emits ${relative(pkgRoot, cssFile)} in dist/ but no JS module imports it`,
       );
     }
   }

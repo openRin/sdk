@@ -11,7 +11,12 @@ import { normalizeLocaleTag } from "@openrin/i18n/routing";
 import type { RinLocaleMenuItem, RinSelectOption } from "@openrin/ui";
 import { computed, ref } from "vue";
 import { ensureAdminPluginLocalesLoaded, lookupAdminPluginMessage } from "./admin-kernel.ts";
-import { type AdminExtKey, lookupAdminExtMessage } from "./i18n-ext.ts";
+import {
+  type AdminExtKey,
+  ensureAdminExtLocaleLoaded,
+  isAdminExtLocaleLoaded,
+  lookupAdminExtMessage,
+} from "./i18n-ext.ts";
 
 type AdminExtKeyMap = { readonly [K in AdminExtKey]: true };
 
@@ -83,7 +88,13 @@ export async function ensureAdminLocaleLoaded(
     await pending;
   };
 
-  await Promise.all([loadBase(), ensureAdminPluginLocalesLoaded(locale)]);
+  const loadExt = async (): Promise<void> => {
+    if (await ensureAdminExtLocaleLoaded(locale)) {
+      loadedLocaleRevision.value += 1;
+    }
+  };
+
+  await Promise.all([loadBase(), loadExt(), ensureAdminPluginLocalesLoaded(locale)]);
 }
 
 export async function setAdminLocale(next: SupportedLocale | string): Promise<void> {
@@ -136,6 +147,10 @@ export function useAdminI18n() {
     }
     const translator = loadedTranslators.get(locale);
     if (translator) {
+      if (!isAdminExtLocaleLoaded(locale)) {
+        void loadedLocaleRevision.value;
+        void ensureAdminLocaleLoaded(locale);
+      }
       return translator(key, params);
     }
     // Subscribe reactive callers and kick off on-demand loading if called before mount.
