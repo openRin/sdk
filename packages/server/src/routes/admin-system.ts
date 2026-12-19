@@ -31,7 +31,7 @@ export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
   "importer",
   "analytics-insights",
   "notifications",
-  "oauth-github",
+  "oauth-oidc",
   "mcp",
   "mailbox",
   "db-migrator",

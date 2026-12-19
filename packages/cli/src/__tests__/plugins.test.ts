@@ -979,4 +979,81 @@ describe("RIN_PLUGINS parser and sync", () => {
       rmSync(ws, { recursive: true, force: true });
     }
   });
+
+  test("syncPlugins warns and skips community plugin whose ID collides with a built-in plugin", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "rin-dup-community-plugin-test-"));
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    };
+    try {
+      mkdirSync(resolve(ws, "plugins/oauth-oidc/src"), { recursive: true });
+      await Bun.write(
+        resolve(ws, "plugins/oauth-oidc/rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "oauth-oidc",
+          kind: "plugin",
+          name: "Built-in OAuth OIDC",
+          server: "./src/server.ts",
+          styles: "./src/style.css",
+        }),
+      );
+      await Bun.write(
+        resolve(ws, "plugins/oauth-oidc/src/server.ts"),
+        "export default { id: 'oauth-oidc', builtin: true };\n",
+      );
+      await Bun.write(
+        resolve(ws, "plugins/oauth-oidc/src/style.css"),
+        ".builtin-oauth { color: inherit; }\n",
+      );
+
+      mkdirSync(resolve(ws, "fixtures/community-oidc/src"), { recursive: true });
+      await Bun.write(
+        resolve(ws, "fixtures/community-oidc/rin.plugin.json"),
+        JSON.stringify({
+          manifestVersion: 2,
+          id: "oauth-oidc",
+          kind: "plugin",
+          name: "Community OAuth OIDC",
+          server: "./src/server.ts",
+          styles: "./src/style.css",
+        }),
+      );
+      await Bun.write(
+        resolve(ws, "fixtures/community-oidc/src/server.ts"),
+        "export default { id: 'oauth-oidc', community: true };\n",
+      );
+      await Bun.write(
+        resolve(ws, "fixtures/community-oidc/src/style.css"),
+        ".community-oauth { color: red; }\n",
+      );
+
+      const res = await syncPlugins({
+        rawEnv: "local:./fixtures/community-oidc",
+        workspaceRoot: ws,
+        appConfig: { plugins: ["plugins/oauth-oidc"] },
+      });
+
+      expect(res.modules).toEqual(["oauth-oidc"]);
+      expect(
+        warnings.some((w) =>
+          w.includes('Skipping community plugin "local:./fixtures/community-oidc"'),
+        ),
+      ).toBe(true);
+      const serverTs = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
+      expect(serverTs).toContain("plugins/oauth-oidc/src/server.ts");
+      expect(serverTs).not.toContain("fixtures/community-oidc");
+      const wrapperCss = readFileSync(
+        resolve(ws, ".rin/generated/styles/plugin-oauth-oidc.css"),
+        "utf8",
+      );
+      expect(wrapperCss).toContain("plugins/oauth-oidc/src/style.css");
+      expect(wrapperCss).not.toContain("fixtures/community-oidc");
+    } finally {
+      console.warn = origWarn;
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
 });

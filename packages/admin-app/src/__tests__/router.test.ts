@@ -124,7 +124,7 @@ describe("createAdminRouter", () => {
       status: "active",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    await setModuleStates({ modules: true, "oauth-github": true });
+    await setModuleStates({ modules: true, "oauth-oidc": true });
 
     const router = createAdminRouter({ history: createMemoryHistory("/admin/") });
     router.addRoute("admin-shell", {

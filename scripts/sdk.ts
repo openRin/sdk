@@ -218,7 +218,7 @@ const VUE_PLUGIN_DIRS = new Set<SdkPackageDir>([
   "admin-app",
   "plugin-admin-console",
   "plugin-auth",
-  "plugin-oauth-github",
+  "plugin-oauth-oidc",
   "plugin-turnstile",
   "plugin-themes",
   "plugin-notifications",

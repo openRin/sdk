@@ -49,10 +49,10 @@ const KNOWN_SLOT_FALLBACKS: Readonly<Record<string, KnownSlotFallback>> = {
     group: "security",
     keywords: ["turnstile", "captcha", "bot", "spam"],
   },
-  "oauth-github-settings": {
-    i18nKey: "adminSettings.oauthSection",
+  "oauth-oidc-settings": {
+    i18nKey: "oauthOidc.sectionTitle",
     group: "security",
-    keywords: ["oauth", "github", "login", "auth"],
+    keywords: ["oauth", "oauth2", "oidc", "sso", "github", "login", "auth"],
   },
   "media-storage": {
     i18nKey: "adminSettings.s3Section",

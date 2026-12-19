@@ -15,7 +15,7 @@ flowchart TD
   L1["Layer 1 · 基础能力层<br/>i18n / markdown / plugin-kernel / ui"]
   L2["Layer 2 · 内核与运行时层<br/>edge-core / core / theme-sdk / admin-runtime"]
   L3["Layer 3 · 组件与空壳服务端<br/>admin-ui / server"]
-  L4A["Layer 4 · 9 个平台核心插件<br/>plugin-admin-console / plugin-auth / plugin-oauth-github /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
+  L4A["Layer 4 · 9 个平台核心插件<br/>plugin-admin-console / plugin-auth / plugin-oauth-oidc /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
   L4B["Layer 4 · 共享宿主壳<br/>web-host / admin-app"]
   L5["Layer 5 · 同步与部署工具链<br/>cli"]
 
@@ -44,7 +44,7 @@ flowchart TD
 | **Layer 3** | `@openrin/server` | 纯空壳 API 与后台任务运行内核（`createApiApp`、D1 Session、动态 CORS、认证中间件、Queue/Cron/Email 调度） |
 | **Layer 4** | `@openrin/plugin-admin-console` | 后台仪表盘、通用站点设置与待执行迁移系统通知 |
 | **Layer 4** | `@openrin/plugin-auth` | 会话登录（Cookie/JWT）、PAT 令牌、用户管理、初始化引导与过期会话清理 |
-| **Layer 4** | `@openrin/plugin-oauth-github` | GitHub OAuth 登录、账号自动创建/绑定与后台设置区 |
+| **Layer 4** | `@openrin/plugin-oauth-oidc` | 通用 OAuth2 / OIDC 多提供商登录（内置 GitHub/Google/Microsoft/Discord/GitLab 预设与旧配置自动迁移） |
 | **Layer 4** | `@openrin/plugin-turnstile` | Cloudflare Turnstile 人机验证服务（`turnstile`）与设置区 |
 | **Layer 4** | `@openrin/plugin-renderer-jsx` | 同步 Micro-JSX 服务端文档渲染服务（`renderer`） |
 | **Layer 4** | `@openrin/plugin-themes` | 主题切换 API、外观参数配置页与仪表盘主题卡片 |

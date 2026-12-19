@@ -100,6 +100,24 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
     const pkgVersion = readPackageVersion(resolve(pluginRoot, "package.json"));
     const manifest = pkgVersion ? { ...parsed.output, version: pkgVersion } : parsed.output;
 
+    if (manifest.kind === "theme") {
+      if (BUILTIN_THEME_IDS.has(manifest.id) || seenThemeIds.has(manifest.id)) {
+        throw new Error(`Duplicate or reserved theme id "${manifest.id}" in "${spec.raw}"`);
+      }
+      seenThemeIds.add(manifest.id);
+    } else {
+      if (seenModuleIds.has(manifest.id)) {
+        if (!community) {
+          throw new Error(`Duplicate plugin id "${manifest.id}" in "${spec.raw}"`);
+        }
+        console.warn(
+          `[openrin] Skipping community plugin "${spec.raw}" because built-in plugin "${manifest.id}" already provides this ID.`,
+        );
+        continue;
+      }
+      seenModuleIds.add(manifest.id);
+    }
+
     let styleRel: string | undefined;
     if (manifest.styles) {
       const styleFile = resolveOptionalPluginFile(
@@ -121,10 +139,6 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
     }
 
     if (manifest.kind === "theme") {
-      if (BUILTIN_THEME_IDS.has(manifest.id) || seenThemeIds.has(manifest.id)) {
-        throw new Error(`Duplicate or reserved theme id "${manifest.id}" in "${spec.raw}"`);
-      }
-      seenThemeIds.add(manifest.id);
       const entryFile = resolveOptionalPluginFile(pluginRoot, manifest.entry, "entry", manifest.id);
       if (!entryFile) {
         throw new Error(`Theme "${manifest.id}" must declare "entry" in rin.plugin.json`);
@@ -148,10 +162,6 @@ export async function syncPlugins(options: SyncPluginsOptions): Promise<{
         styleRel,
       });
     } else {
-      if (seenModuleIds.has(manifest.id)) {
-        throw new Error(`Duplicate plugin id "${manifest.id}" in "${spec.raw}"`);
-      }
-      seenModuleIds.add(manifest.id);
       if (forced) forcedModuleIds.add(manifest.id);
 
       const serverFile = resolveOptionalPluginFile(

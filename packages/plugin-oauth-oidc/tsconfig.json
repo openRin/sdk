@@ -4,7 +4,7 @@
     "composite": false,
     "jsx": "preserve",
     "jsxImportSource": "vue",
-    "types": ["node", "@cloudflare/workers-types", "vite/client"]
+    "types": ["node", "bun", "@cloudflare/workers-types", "vite/client"]
   },
   "contentMappers": [
     {
