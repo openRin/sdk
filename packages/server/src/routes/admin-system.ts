@@ -74,12 +74,18 @@ export function createAdminSystemRoutes(
         }
       }
 
-      const prevRow = await rawDb
-        .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-        .bind(SETTING_KEYS.MODULES_STATES)
-        .first<{ value_json?: string }>();
+      const prevRes = await rawDb
+        .prepare("SELECT key, value_json FROM site_settings WHERE key IN (?, ?)")
+        .bind(SETTING_KEYS.MODULES_STATES, SETTING_KEYS.PLUGIN_CONFIGS)
+        .all<{ key: string; value_json: string }>();
+      let rawPrevStates: string | undefined;
+      let rawPrevConfigs: string | undefined;
+      for (const row of prevRes.results ?? []) {
+        if (row.key === SETTING_KEYS.MODULES_STATES) rawPrevStates = row.value_json;
+        else if (row.key === SETTING_KEYS.PLUGIN_CONFIGS) rawPrevConfigs = row.value_json;
+      }
       const prevResolved = resolveBundledModuleStates(
-        safeJsonParse<Record<string, boolean>>(prevRow?.value_json, {}),
+        safeJsonParse<Record<string, boolean>>(rawPrevStates, {}),
         moduleManifests,
         lockedIds,
       );
@@ -110,13 +116,29 @@ export function createAdminSystemRoutes(
         lockedIds,
       );
       const cacheEpoch = parseCacheEpochFromBatchResult(batchResults[1]);
+      const newlyEnabledIds = Object.keys(merged).filter((id) => merged[id] && !prevResolved[id]);
       invalidateServerPluginSnapshot(c.env.DB);
       if (host) {
-        const enabledMigrations = await host.getEnabledMigrationsForStatesAsync(merged);
-        if (enabledMigrations.length > 0) {
-          const { applyPendingMigrations } = await import("@openrin/db/migrations");
-          await applyPendingMigrations(rawDb, enabledMigrations);
+        if (newlyEnabledIds.length > 0) {
+          const newlyEnabledSet = new Set(newlyEnabledIds);
+          const enabledMigrations = await host.getEnabledMigrationsForStatesAsync(
+            Object.fromEntries(newlyEnabledIds.map((id) => [id, true])),
+          );
+          const targetedMigrations = enabledMigrations.filter(
+            (m) => m.pluginId && newlyEnabledSet.has(m.pluginId),
+          );
+          if (targetedMigrations.length > 0) {
+            const { applyPendingMigrations } = await import("@openrin/db/migrations");
+            await applyPendingMigrations(rawDb, targetedMigrations);
+          }
         }
+        const nextSettings = new Map<string, string>();
+        nextSettings.set(SETTING_KEYS.MODULES_STATES, JSON.stringify(merged));
+        if (rawPrevConfigs !== undefined) {
+          nextSettings.set(SETTING_KEYS.PLUGIN_CONFIGS, rawPrevConfigs);
+        }
+        nextSettings.set(SETTING_KEYS.CACHE_EPOCH, JSON.stringify(cacheEpoch));
+        host.primeSnapshotFromSettingsMap(c.env, c.get("db"), nextSettings);
         await host.reconcile(c.env, c.get("db"));
       }
       const changedIds = Object.keys(merged).filter((id) => merged[id] !== prevResolved[id]);

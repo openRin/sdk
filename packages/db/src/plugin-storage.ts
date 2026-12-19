@@ -98,16 +98,25 @@ export function createPluginKvStore(db: D1Database, pluginId: string): PluginKvS
   };
 }
 
-export async function recordPluginOwnedTables(
+export async function recordPluginOwnedTablesBatch(
   db: D1Database,
-  pluginId: string,
-  tables: readonly string[],
+  entries: ReadonlyArray<{ pluginId: string; tables: readonly string[] }>,
 ): Promise<void> {
-  const valid = tables.filter((t) => SAFE_TABLE_IDENT_RE.test(t) && !CORE_HOST_TABLES.has(t));
-  if (valid.length === 0) return;
+  const seen = new Set<string>();
+  const rows: Array<{ pluginId: string; tableName: string }> = [];
+  for (const entry of entries) {
+    for (const tableName of entry.tables) {
+      if (!SAFE_TABLE_IDENT_RE.test(tableName) || CORE_HOST_TABLES.has(tableName)) continue;
+      const key = `${entry.pluginId}\0${tableName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ pluginId: entry.pluginId, tableName });
+    }
+  }
+  if (rows.length === 0) return;
   const now = new Date().toISOString();
   await db.batch(
-    valid.map((tableName) =>
+    rows.map(({ pluginId, tableName }) =>
       db
         .prepare(
           "INSERT OR IGNORE INTO plugin_tables (plugin_id, table_name, created_at) VALUES (?, ?, ?)",
@@ -115,6 +124,14 @@ export async function recordPluginOwnedTables(
         .bind(pluginId, tableName, now),
     ),
   );
+}
+
+export async function recordPluginOwnedTables(
+  db: D1Database,
+  pluginId: string,
+  tables: readonly string[],
+): Promise<void> {
+  return recordPluginOwnedTablesBatch(db, [{ pluginId, tables }]);
 }
 
 export interface PreloadedPluginTablesData {
