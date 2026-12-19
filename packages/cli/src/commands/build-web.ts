@@ -183,7 +183,10 @@ export async function buildWeb(root: string): Promise<void> {
         // Lazy-loaded prose vendor grammars/parsers (elk, Shiki cpp, mermaid parser)
         // exceed 500 kB while eager entry chunks stay tiny.
         chunkSizeWarningLimit: 1600,
-        rollupOptions: { input: inputs },
+        rollupOptions: {
+          input: inputs,
+          preserveEntrySignatures: "exports-only",
+        },
       },
     }),
   );
