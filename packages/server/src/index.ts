@@ -100,23 +100,25 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   app.use("*", async (c, next) => {
     await next();
     const resHeaders = c.res.headers;
+    const isAdmin = c.req.path === "/admin" || c.req.path.startsWith("/admin/");
     if (!resHeaders.has("X-Content-Type-Options")) {
       c.header("X-Content-Type-Options", "nosniff");
     }
     if (!resHeaders.has("Referrer-Policy")) {
       c.header("Referrer-Policy", "strict-origin-when-cross-origin");
     }
-    if (!resHeaders.has("Permissions-Policy")) {
-      c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    }
-    const ct = (resHeaders.get("content-type") ?? "").toLowerCase();
-    if (ct.includes("text/html")) {
-      const isAdmin = c.req.path === "/admin" || c.req.path.startsWith("/admin/");
-      if (!resHeaders.has("X-Frame-Options")) {
-        c.header("X-Frame-Options", isAdmin ? "DENY" : "SAMEORIGIN");
+    if (isAdmin) {
+      if (!resHeaders.has("Permissions-Policy")) {
+        c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
       }
-      if (isAdmin && !resHeaders.has("Content-Security-Policy")) {
-        c.header("Content-Security-Policy", "frame-ancestors 'none'");
+      const ct = (resHeaders.get("content-type") ?? "").toLowerCase();
+      if (ct.includes("text/html")) {
+        if (!resHeaders.has("X-Frame-Options")) {
+          c.header("X-Frame-Options", "DENY");
+        }
+        if (!resHeaders.has("Content-Security-Policy")) {
+          c.header("Content-Security-Policy", "frame-ancestors 'none'");
+        }
       }
     }
   });

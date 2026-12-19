@@ -5,7 +5,7 @@ import { translateServerError } from "@openrin/i18n/errors";
 import { resolveWorkersAi } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import type { StoredAiConfig } from "./settings-store.ts";
-import { isBlockedRemoteHost, readResponseBytesLimited } from "./utils.ts";
+import { readResponseBytesLimited } from "./utils.ts";
 
 const MAX_AI_JSON_BYTES = 256 * 1024;
 const textDecoder = new TextDecoder();
@@ -122,8 +122,7 @@ async function callExternalOpenAi(
     if (
       (parsedEndpoint.protocol !== "https:" && parsedEndpoint.protocol !== "http:") ||
       parsedEndpoint.username ||
-      parsedEndpoint.password ||
-      isBlockedRemoteHost(parsedEndpoint.hostname)
+      parsedEndpoint.password
     ) {
       return { ok: false, reason: translateServerError(uiLocale, "ai.summaryFailed") };
     }
@@ -143,7 +142,6 @@ async function callExternalOpenAi(
         Authorization: `Bearer ${aiConfig.apiKey}`,
       },
       body: JSON.stringify(body),
-      redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
     });
 

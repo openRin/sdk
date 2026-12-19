@@ -23,7 +23,7 @@ import { requirePermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
 import { normalizeHttpUrl } from "../storage/headers.ts";
-import { buildChangedSettingsInput } from "./admin-settings-diff.ts";
+import { buildChangedSettingsDiff } from "./admin-settings-diff.ts";
 import {
   buildAdminSettingsResponse,
   collectSettingsSections,
@@ -32,7 +32,7 @@ import {
 } from "./admin-settings-helpers.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
-const SITE_WIDE_SETTINGS_SECTIONS = new Set(["r2Cache", "turnstile"]);
+const SITE_WIDE_SETTINGS_SECTIONS = new Set(["r2Cache", "turnstile", "entries"]);
 
 export function resolveSettingsCacheScope(
   input: InferOutput<typeof UpdateSiteSettingsSchema>,
@@ -167,14 +167,16 @@ export function createAdminSettingsRoutes(
         prevAccessHost = normalizeHttpUrl(prevCfg.s3AccessHost ?? "");
       }
 
-      const changedInput = buildChangedSettingsInput({
+      const { changedInput, hasPublicChanges } = buildChangedSettingsDiff({
         input,
         updates,
         preserveSecrets,
         sectionKeys,
         prevByKey,
       });
-      const cacheScope = resolveSettingsCacheScope(changedInput);
+      const resolvedScope = resolveSettingsCacheScope(changedInput);
+      const cacheScope: "full" | "friends" | "none" =
+        resolvedScope === "none" && hasPublicChanges ? "full" : resolvedScope;
       const hasAnyChanges = Object.keys(changedInput).length > 0;
       const prevEpochRaw = prevByKey.get(SETTING_KEYS.CACHE_EPOCH);
       const prevEpochParsed =

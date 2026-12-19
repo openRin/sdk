@@ -6,6 +6,7 @@ import { readSetting } from "@openrin/core";
 import type { RinEnv } from "../env.ts";
 import { readServerPluginSnapshot } from "../host/plugin-host-snapshot.ts";
 import { createApiApp } from "../index.ts";
+import { runAiChatCompletion } from "../infra/ai-provider.ts";
 import { getOrCreateSigningSecret } from "../infra/crypto.ts";
 import {
   isBlockedRemoteHost,
@@ -217,7 +218,33 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     const healthRes = await app.fetch(new Request("https://blog.example/v1/health"), env);
     expect(healthRes.headers.get("x-content-type-options")).toBe("nosniff");
     expect(healthRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-    expect(healthRes.headers.get("permissions-policy")).toBe(
+    expect(healthRes.headers.get("permissions-policy")).toBeNull();
+    expect(healthRes.headers.get("x-frame-options")).toBeNull();
+    expect(healthRes.headers.get("content-security-policy")).toBeNull();
+
+    // Admin HTML route gets strict framing & permissions headers; public HTML does not
+    app.get(
+      "/public-page",
+      () => new Response("<h1>Public</h1>", { headers: { "Content-Type": "text/html" } }),
+    );
+    app.get(
+      "/admin/dashboard",
+      () => new Response("<h1>Admin</h1>", { headers: { "Content-Type": "text/html" } }),
+    );
+
+    const publicHtmlRes = await app.fetch(new Request("https://blog.example/public-page"), env);
+    expect(publicHtmlRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(publicHtmlRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(publicHtmlRes.headers.get("x-frame-options")).toBeNull();
+    expect(publicHtmlRes.headers.get("content-security-policy")).toBeNull();
+    expect(publicHtmlRes.headers.get("permissions-policy")).toBeNull();
+
+    const adminHtmlRes = await app.fetch(new Request("https://blog.example/admin/dashboard"), env);
+    expect(adminHtmlRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(adminHtmlRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(adminHtmlRes.headers.get("x-frame-options")).toBe("DENY");
+    expect(adminHtmlRes.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(adminHtmlRes.headers.get("permissions-policy")).toBe(
       "camera=(), microphone=(), geolocation=()",
     );
 
@@ -230,6 +257,52 @@ describe("HTTP security headers & CORS CSRF guard", () => {
       env,
     );
     expect(blockedCsrf.status).toBe(403);
+
+    // Reverse proxy with X-Forwarded-Proto: https matches Origin: https://blog.example
+    const forwardedAllowed = await app.fetch(
+      new Request("http://blog.example/v1/admin/settings", {
+        method: "PATCH",
+        headers: {
+          Origin: "https://blog.example",
+          "X-Forwarded-Proto": "https",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(forwardedAllowed.status).toBe(401);
+
+    // Reverse proxy with multi-value X-Forwarded-Proto / X-Forwarded-Host
+    const forwardedHostAllowed = await app.fetch(
+      new Request("http://127.0.0.1:3000/v1/admin/settings", {
+        method: "PATCH",
+        headers: {
+          Origin: "https://blog.example",
+          "X-Forwarded-Proto": "https, http",
+          "X-Forwarded-Host": "blog.example, 127.0.0.1:3000",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(forwardedHostAllowed.status).toBe(401);
+
+    // SITE_ORIGIN env matches Origin: https://blog.example
+    const envWithSiteOrigin = { DB: db, SITE_ORIGIN: "https://blog.example" } as unknown as RinEnv;
+    const siteOriginAllowed = await app.fetch(
+      new Request("http://internal.local:8787/v1/admin/settings", {
+        method: "PATCH",
+        headers: {
+          Origin: "https://blog.example",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+      envWithSiteOrigin,
+    );
+    expect(siteOriginAllowed.status).toBe(401);
 
     const allowedWithBearer = await app.fetch(
       new Request("https://blog.example/v1/admin/settings", {
@@ -245,6 +318,37 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     );
     // Reaches auth middleware instead of CSRF 403
     expect(allowedWithBearer.status).toBe(401);
+  });
+
+  test("runAiChatCompletion allows self-hosted/LAN endpoints and does not set redirect: error", async () => {
+    const originalFetch = globalThis.fetch;
+    let seenUrl = "";
+    let seenRedirect: RequestRedirect | undefined;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seenUrl = String(input);
+      seenRedirect = init?.redirect;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const result = await runAiChatCompletion(createFailingDb("unused"), undefined, {
+        messages: [{ role: "user", content: "ping" }],
+        preloadedAiConfig: {
+          apiUrl: "http://127.0.0.1:11434/v1",
+          apiKey: "ollama",
+          model: "llama3",
+          prompt: "test",
+        },
+      });
+      expect(result).toEqual({ ok: true, text: "hi", provider: "external-api" });
+      expect(seenUrl).toBe("http://127.0.0.1:11434/v1/chat/completions");
+      expect(seenRedirect).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

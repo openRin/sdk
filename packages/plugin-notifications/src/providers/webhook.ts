@@ -1,5 +1,5 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
-import { isBlockedRemoteHost, readResponseBytesLimited } from "@openrin/server/utils";
+import { readResponseBytesLimited } from "@openrin/server/utils";
 
 const MAX_WEBHOOK_ERROR_BYTES = 16 * 1024;
 const textDecoder = new TextDecoder();
@@ -88,9 +88,6 @@ export const webhookProvider: NotificationProviderDefinition = {
       if (parsed.username || parsed.password) {
         return { ok: false, error: "Webhook URL must not contain credentials" };
       }
-      if (isBlockedRemoteHost(parsed.hostname)) {
-        return { ok: false, error: `Blocked webhook host: ${parsed.hostname}` };
-      }
     } catch {
       return { ok: false, error: "Invalid Webhook URL" };
     }
@@ -139,7 +136,6 @@ export const webhookProvider: NotificationProviderDefinition = {
         method: "POST",
         headers,
         body,
-        redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
       const ok = response.ok;

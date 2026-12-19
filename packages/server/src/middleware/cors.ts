@@ -31,6 +31,49 @@ async function getAllowedOrigins(
   return { origins, cacheHit: false };
 }
 
+function isSameOriginRequest(
+  origin: string,
+  requestUrl: URL,
+  getHeader: (name: string) => string | undefined,
+  siteOriginEnv?: string,
+): boolean {
+  if (origin === requestUrl.origin) return true;
+
+  const rawFwdProto = getHeader("X-Forwarded-Proto")?.split(",")[0]?.trim().toLowerCase();
+  if (rawFwdProto === "http" || rawFwdProto === "https") {
+    const rawHost =
+      getHeader("X-Forwarded-Host")?.split(",")[0]?.trim() ||
+      getHeader("Host")?.trim() ||
+      requestUrl.host;
+    if (rawHost) {
+      try {
+        if (new URL(`${rawFwdProto}://${rawHost}`).origin === origin) {
+          return true;
+        }
+      } catch {
+        // ignore malformed forwarded headers
+      }
+    }
+  }
+
+  const rawSiteOrigin = siteOriginEnv?.trim();
+  if (rawSiteOrigin) {
+    try {
+      const parsed = new URL(rawSiteOrigin);
+      if (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        parsed.origin === origin
+      ) {
+        return true;
+      }
+    } catch {
+      // ignore malformed SITE_ORIGIN
+    }
+  }
+
+  return false;
+}
+
 export const dynamicCorsMiddleware: MiddlewareHandler<ServerEnv> = async (c, next) => {
   const endTiming = c.get("timing")?.start("cors");
   const origin = c.req.header("Origin");
@@ -40,8 +83,13 @@ export const dynamicCorsMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
     return;
   }
 
-  const requestOrigin = new URL(c.req.url).origin;
-  let allowed = origin === requestOrigin;
+  const requestUrl = new URL(c.req.url);
+  let allowed = isSameOriginRequest(
+    origin,
+    requestUrl,
+    (name) => c.req.header(name),
+    c.env?.SITE_ORIGIN,
+  );
   let corsDesc = "same-origin";
   if (!allowed) {
     const { origins, cacheHit } = await getAllowedOrigins(c);

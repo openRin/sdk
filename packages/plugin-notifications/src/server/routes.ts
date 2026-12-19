@@ -238,7 +238,7 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         id,
         event,
         payload,
-        { allowDisabled: true, siteOrigin },
+        { allowDisabled: true, siteOrigin, skipIdempotency: true },
       );
       return c.json({ result });
     },

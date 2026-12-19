@@ -62,17 +62,24 @@ const TOP_LEVEL_SETTING_KEYS = [
   ["navigation", SETTING_KEYS.SITE_NAVIGATION],
 ] as const;
 
-export function buildChangedSettingsInput(params: {
+export function buildChangedSettingsDiff(params: {
   input: InferOutput<typeof UpdateSiteSettingsSchema>;
   updates: readonly SiteSettingBatchEntry[];
   preserveSecrets: readonly PreserveSecretEntry[];
   sectionKeys: ReadonlyMap<string, readonly string[]>;
   prevByKey: ReadonlyMap<string, string>;
-}): InferOutput<typeof UpdateSiteSettingsSchema> {
+}): {
+  changedInput: InferOutput<typeof UpdateSiteSettingsSchema>;
+  hasPublicChanges: boolean;
+} {
   const { input, updates, preserveSecrets, sectionKeys, prevByKey } = params;
   const changedKeys = new Set<string>();
+  let hasPublicChanges = false;
   for (const entry of updates) {
-    if (!isStoredJsonUnchanged(prevByKey.get(entry.key), entry.value)) changedKeys.add(entry.key);
+    if (!isStoredJsonUnchanged(prevByKey.get(entry.key), entry.value)) {
+      changedKeys.add(entry.key);
+      if (entry.isPublic) hasPublicChanges = true;
+    }
   }
   for (const entry of preserveSecrets) {
     if (!isPreserveSecretUnchanged(prevByKey.get(entry.key), entry)) changedKeys.add(entry.key);
@@ -92,5 +99,18 @@ export function buildChangedSettingsInput(params: {
     }
     if (Object.keys(changedSections).length > 0) changed.sections = changedSections;
   }
-  return changed as InferOutput<typeof UpdateSiteSettingsSchema>;
+  return {
+    changedInput: changed as InferOutput<typeof UpdateSiteSettingsSchema>,
+    hasPublicChanges,
+  };
+}
+
+export function buildChangedSettingsInput(params: {
+  input: InferOutput<typeof UpdateSiteSettingsSchema>;
+  updates: readonly SiteSettingBatchEntry[];
+  preserveSecrets: readonly PreserveSecretEntry[];
+  sectionKeys: ReadonlyMap<string, readonly string[]>;
+  prevByKey: ReadonlyMap<string, string>;
+}): InferOutput<typeof UpdateSiteSettingsSchema> {
+  return buildChangedSettingsDiff(params).changedInput;
 }

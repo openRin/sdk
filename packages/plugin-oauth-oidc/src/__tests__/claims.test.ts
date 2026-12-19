@@ -120,4 +120,68 @@ describe("claims mapping, JWT decoding & prototype-pollution defense", () => {
       ),
     ).toThrow(/issuer/i);
   });
+
+  test("accepts Microsoft Entra ID multi-tenant issuers and checks tid when present", () => {
+    const nowMs = 1_700_000_000_000;
+    const nowSec = Math.floor(nowMs / 1000);
+    const tenantId = "11111111-2222-3333-4444-555555555555";
+
+    for (const configured of [
+      "https://login.microsoftonline.com/common/v2.0",
+      "https://login.microsoftonline.com/organizations/v2.0",
+      "https://login.microsoftonline.com/consumers/v2.0",
+      "https://login.microsoftonline.com/{tenantid}/v2.0",
+    ]) {
+      // Matching tid
+      expect(() =>
+        validateIdTokenClaims(
+          {
+            exp: nowSec + 100,
+            aud: "ms-client",
+            iss: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+            tid: tenantId,
+          },
+          { clientId: "ms-client", issuerUrl: configured, nowMs },
+        ),
+      ).not.toThrow();
+
+      // Absent tid
+      expect(() =>
+        validateIdTokenClaims(
+          {
+            exp: nowSec + 100,
+            aud: "ms-client",
+            iss: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+          },
+          { clientId: "ms-client", issuerUrl: configured, nowMs },
+        ),
+      ).not.toThrow();
+
+      // Mismatched tid must fail
+      expect(() =>
+        validateIdTokenClaims(
+          {
+            exp: nowSec + 100,
+            aud: "ms-client",
+            iss: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+            tid: "99999999-8888-7777-6666-555555555555",
+          },
+          { clientId: "ms-client", issuerUrl: configured, nowMs },
+        ),
+      ).toThrow(/issuer/i);
+
+      // Non-Microsoft host must fail
+      expect(() =>
+        validateIdTokenClaims(
+          {
+            exp: nowSec + 100,
+            aud: "ms-client",
+            iss: `https://evil.example.com/${tenantId}/v2.0`,
+            tid: tenantId,
+          },
+          { clientId: "ms-client", issuerUrl: configured, nowMs },
+        ),
+      ).toThrow(/issuer/i);
+    }
+  });
 });
