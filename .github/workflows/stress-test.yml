@@ -1,0 +1,32 @@
+name: Stress Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  stress:
+    name: Large-Scale SQL & Runtime Stress Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run test:stress --summary=.stress-summary.md
+      - name: Append stress summary
+        if: always()
+        run: |
+          if [ -f .stress-summary.md ]; then
+            cat .stress-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
