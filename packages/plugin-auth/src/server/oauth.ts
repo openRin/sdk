@@ -93,6 +93,16 @@ async function requireRegisteredProvider(
   return def;
 }
 
+function sanitizeUpstreamError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const cleaned = raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "Upstream provider error";
+  return cleaned.length > 300 ? `${cleaned.slice(0, 297)}...` : cleaned;
+}
+
 export function createOAuthRoutes(providedAuthService?: AuthService) {
   const app = new Router<ServerEnv>();
 
@@ -173,7 +183,18 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     }
 
     const callbackUrl = `${origin}/api/v1/auth/oauth/${encodeURIComponent(def.id)}/callback`;
-    const authUrl = await provider.getAuthorizationUrl(callbackUrl, state, pkce);
+    let authUrl: string;
+    try {
+      authUrl = await provider.getAuthorizationUrl(callbackUrl, state, pkce);
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      console.error(`[oauth:${def.id}] Failed to build authorization URL:`, err);
+      throw AppError.raw(
+        "BAD_GATEWAY",
+        502,
+        `OAuth provider "${def.id}" failed to start authorization: ${sanitizeUpstreamError(err)}`,
+      );
+    }
     return c.redirect(authUrl, 302);
   });
 
@@ -237,11 +258,22 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
 
     const origin = new URL(c.req.url).origin;
     const callbackUrl = `${origin}/api/v1/auth/oauth/${encodeURIComponent(def.id)}/callback`;
-    const profile = await provider.exchangeCodeForProfile(
-      code,
-      callbackUrl,
-      provider.usePkce && codeVerifier ? { codeVerifier } : undefined,
-    );
+    let profile: Awaited<ReturnType<typeof provider.exchangeCodeForProfile>>;
+    try {
+      profile = await provider.exchangeCodeForProfile(
+        code,
+        callbackUrl,
+        provider.usePkce && codeVerifier ? { codeVerifier } : undefined,
+      );
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      console.error(`[oauth:${def.id}] Failed to exchange authorization code:`, err);
+      throw AppError.raw(
+        "BAD_GATEWAY",
+        502,
+        `OAuth provider "${def.id}" failed to exchange code: ${sanitizeUpstreamError(err)}`,
+      );
+    }
 
     const resolved = await resolveOrCreateExternalAccount(db, {
       provider: def.id,

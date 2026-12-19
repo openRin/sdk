@@ -690,6 +690,111 @@ describe("dynamic OAuth2/OIDC provider resolver & PKCE S256", () => {
     expect(cancelBody.error?.message).toContain("User cancelled");
   });
 
+  test("surfaces failing getAuthorizationUrl and exchangeCodeForProfile as 502 BAD_GATEWAY instead of 500", async () => {
+    const { d1 } = createTestD1();
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const failingPlugin = defineServerPlugin({
+        id: "oidc-failing-test",
+        inject: ["auth"],
+        apply(ctx) {
+          const auth = ctx.require("auth");
+          ctx.onDispose(
+            auth.registerOAuthProvider({
+              id: "bad-discovery",
+              name: "Bad Discovery",
+              kind: "oidc",
+              isEnabled: () => true,
+              createProvider: () => ({
+                id: "bad-discovery",
+                async getAuthorizationUrl() {
+                  throw new Error(
+                    "OIDC discovery failed (404) for https://idp.example/.well-known/openid-configuration",
+                  );
+                },
+                async exchangeCodeForProfile() {
+                  throw new Error("unexpected");
+                },
+              }),
+            }),
+          );
+          ctx.onDispose(
+            auth.registerOAuthProvider({
+              id: "bad-exchange",
+              name: "Bad Exchange",
+              kind: "oidc",
+              isEnabled: () => true,
+              createProvider: () => ({
+                id: "bad-exchange",
+                getAuthorizationUrl: (redirectUri, state) =>
+                  `https://idp.example/auth?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+                async exchangeCodeForProfile() {
+                  throw new Error(`Token endpoint failed\nwith multiline ${"x".repeat(400)}`);
+                },
+              }),
+            }),
+          );
+        },
+      });
+
+      const app = createAuthApp([
+        {
+          id: "oidc-failing-test",
+          defaultEnabled: true,
+          manifest: {
+            id: "oidc-failing-test",
+            name: "Failing Test",
+            description: "",
+            defaultEnabled: true,
+            slots: [],
+          },
+          load: () => failingPlugin,
+        },
+      ]);
+      const env = { DB: d1, JWT_SECRET: "test-secret-0123456789" };
+
+      const startFailRes = await app.fetch(
+        new Request("https://blog.example/v1/auth/oauth/bad-discovery"),
+        env as never,
+      );
+      expect(startFailRes.status).toBe(502);
+      const startFailBody = (await startFailRes.json()) as {
+        error?: { code?: string; message?: string };
+      };
+      expect(startFailBody.error?.code).toBe("BAD_GATEWAY");
+      expect(startFailBody.error?.message).toContain("bad-discovery");
+      expect(startFailBody.error?.message).toContain("OIDC discovery failed (404)");
+
+      const exchangeStartRes = await app.fetch(
+        new Request("https://blog.example/v1/auth/oauth/bad-exchange"),
+        env as never,
+      );
+      expect(exchangeStartRes.status).toBe(302);
+      const cookies = parseCookieMap(exchangeStartRes);
+      const state = new URL(exchangeStartRes.headers.get("location")!).searchParams.get("state")!;
+      const exchangeFailRes = await app.fetch(
+        new Request(
+          `https://blog.example/v1/auth/oauth/bad-exchange/callback?code=abc&state=${encodeURIComponent(state)}`,
+          { headers: { Cookie: `rin_oauth_state=${cookies.get("rin_oauth_state")}` } },
+        ),
+        env as never,
+      );
+      expect(exchangeFailRes.status).toBe(502);
+      const exchangeFailBody = (await exchangeFailRes.json()) as {
+        error?: { code?: string; message?: string };
+      };
+      expect(exchangeFailBody.error?.code).toBe("BAD_GATEWAY");
+      expect(exchangeFailBody.error?.message).toContain("bad-exchange");
+      expect(exchangeFailBody.error?.message).toContain("Token endpoint failed with multiline");
+      expect(exchangeFailBody.error?.message).not.toContain("\n");
+      expect(exchangeFailBody.error?.message?.endsWith("...")).toBe(true);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   test("maps common OAuth/OIDC provider icons in resolveAuthMethodIcon", () => {
     expect(resolveAuthMethodIcon({ id: "google", kind: "oidc" })).toBe(Globe);
     expect(resolveAuthMethodIcon({ id: "microsoft", kind: "oidc" })).toBe(LayoutGrid);

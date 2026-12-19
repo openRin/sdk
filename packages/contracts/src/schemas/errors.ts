@@ -7,6 +7,7 @@ export type ApiErrorCode =
   | "CONFLICT"
   | "MODULE_DISABLED"
   | "RATE_LIMITED"
+  | "BAD_GATEWAY"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorResponse {
