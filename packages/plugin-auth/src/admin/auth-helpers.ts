@@ -108,6 +108,26 @@ export function resolveRoleIdLabel(
   return roleId;
 }
 
+export function resolveRoleIdDescription(
+  roleId: string,
+  roles: readonly RoleDTO[],
+  locale: string,
+  tryT: TryTranslate,
+): string {
+  const translated = tryT(`adminUsers.roleDesc_${roleId}`);
+  if (translated !== undefined) return translated;
+  const matched = roles.find((r) => r.id === roleId);
+  if (!matched) return "";
+  return resolveLocalizedMetadata(
+    {
+      name: matched.name || matched.id,
+      description: matched.description ?? "",
+      i18n: matched.i18n,
+    },
+    locale,
+  ).description;
+}
+
 export function appendRedirectParam(url: string, redirectPath: string): string {
   const safeTarget =
     redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/admin/";

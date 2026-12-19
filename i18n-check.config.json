@@ -1,6 +1,6 @@
 {
   "mode": "sdk",
-  "dynamicPatterns": ["^adminModules\\.mod_", "^adminUsers\\.role_"],
+  "dynamicPatterns": ["^adminModules\\.mod_", "^adminUsers\\.role_", "^adminUsers\\.roleDesc_"],
   "exportedKeys": [
     "adminAvatar.confirmCrop",
     "adminSettings.aiApiKey",

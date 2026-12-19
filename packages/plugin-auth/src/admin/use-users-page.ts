@@ -11,7 +11,12 @@ import { confirmDialog, type RinDropdownMenuItem, type RinSelectOption, toast } 
 import { Ban, Pencil, Trash2 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
 import { authPluginApi } from "./api.ts";
-import { FALLBACK_ROLES, resolveRoleDtoLabel, resolveRoleIdLabel } from "./auth-helpers.ts";
+import {
+  FALLBACK_ROLES,
+  resolveRoleDtoLabel,
+  resolveRoleIdDescription,
+  resolveRoleIdLabel,
+} from "./auth-helpers.ts";
 
 export const USERS_PAGE_SIZE = 20;
 
@@ -101,6 +106,10 @@ export function useUsersPage() {
         label: resolveRoleIdLabel(roleId, roles.value, locale.value, tryT),
       },
     ];
+  }
+
+  function getRoleDescription(roleId: string): string {
+    return resolveRoleIdDescription(roleId, roles.value, locale.value, tryT);
   }
 
   function openEditUser(user: UserDTO) {
@@ -271,6 +280,7 @@ export function useUsersPage() {
     creating,
     roleOptions,
     getRoleOptionsFor,
+    getRoleDescription,
     openEditUser,
     handleSaveEdit,
     handleCreateUser,

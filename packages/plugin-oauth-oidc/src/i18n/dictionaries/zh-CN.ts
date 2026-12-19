@@ -60,7 +60,7 @@ export const oauthOidcAdmin = {
     usePkceLabel: "启用 PKCE（S256）",
     allowSignUpLabel: "允许新用户注册",
     defaultRoleLabel: "新用户默认角色",
-    roleMember: "成员（Member）",
+    roleMember: "普通用户",
     roleAuthor: "作者（Author）",
     roleEditor: "编辑（Editor）",
     roleAdmin: "管理员（Admin）",
