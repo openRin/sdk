@@ -19,34 +19,49 @@ import {
 } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
 
-function createTestD1(sqlite: Database): D1Database {
+function createTestD1(sqlite: Database, log?: string[]): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
     ({
       bind: (...values: unknown[]) => wrapStmt(query, values),
-      first: async <T = unknown>() =>
-        (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null,
+      first: async <T = unknown>() => {
+        log?.push(`FIRST ${query}`);
+        return (
+          (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null
+        );
+      },
       run: async () => {
+        log?.push(`RUN ${query}`);
         sqlite.prepare(query).run(...(bound as SQLQueryBindings[]));
         return { success: true, results: [], meta: {} };
       },
-      all: async <T = unknown>() => ({
-        success: true,
-        results: sqlite.prepare(query).all(...(bound as SQLQueryBindings[])) as T[],
-        meta: {},
-      }),
+      all: async <T = unknown>() => {
+        log?.push(`ALL ${query}`);
+        return {
+          success: true,
+          results: sqlite.prepare(query).all(...(bound as SQLQueryBindings[])) as T[],
+          meta: {},
+        };
+      },
       raw: async () => [],
     }) as unknown as D1PreparedStatement;
 
   return {
     prepare: (query: string) => wrapStmt(query),
     dump: async () => new ArrayBuffer(0),
-    batch: async <T = unknown>(stmts: D1PreparedStatement[]) =>
-      Promise.all(stmts.map((s) => s.all<T>())),
+    batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+      const start = log?.length ?? 0;
+      const results = await Promise.all(stmts.map((s) => s.all<T>()));
+      if (log) {
+        const inner = log.splice(start);
+        log.push(`BATCH [${inner.join(" | ")}]`);
+      }
+      return results;
+    },
     exec: async (query: string) => {
       sqlite.exec(query);
       return { count: 0, duration: 0 };
     },
-    withSession: () => createTestD1(sqlite),
+    withSession: () => createTestD1(sqlite, log),
   } as unknown as D1Database;
 }
 
@@ -106,6 +121,7 @@ async function setupTestEnv(
     moduleOverrides?: Record<string, boolean>;
     appliedMigrations?: string[];
     forcePlugins?: string;
+    queryLog?: string[];
   } = {},
 ): Promise<{ sqlite: Database; env: RinEnv; authHeader: string }> {
   const sqlite = new Database(":memory:");
@@ -159,7 +175,7 @@ async function setupTestEnv(
     .run(patHash);
 
   const env = {
-    DB: createTestD1(sqlite),
+    DB: createTestD1(sqlite, options.queryLog),
     ...(options.forcePlugins ? { RIN_FORCE_PLUGINS: options.forcePlugins } : {}),
   } as unknown as RinEnv;
 
@@ -483,5 +499,133 @@ describe("admin migrations filtering for disabled plugins", () => {
     expect(commentsInfo?.description).toBe("Rich localized description");
     expect(commentsInfo?.pendingMigrations).toEqual(["plugin:comments:0001_lazy_comments.sql"]);
     expect(optionalLoads).toBe(0);
+  });
+
+  test("PATCH /v1/admin/modules skips migration and redundant snapshot D1 queries on disable and applies only newly enabled migrations", async () => {
+    const queryLog: string[] = [];
+    const { sqlite, env, authHeader } = await setupTestEnv({
+      moduleOverrides: { comments: true, "optional-mod": false, "no-mig-mod": false },
+      appliedMigrations: ["plugin:comments:0001_init_comments.sql"],
+      queryLog,
+    });
+    sqlite
+      .prepare(
+        "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?)",
+      )
+      .run(
+        SETTING_KEYS.PLUGIN_CONFIGS,
+        JSON.stringify({ comments: { pageSize: 25 } }),
+        new Date().toISOString(),
+      );
+
+    let commentsLoads = 0;
+    let optionalLoads = 0;
+    let seenCommentsConfig: Record<string, unknown> | undefined;
+    const togglePlugins: readonly RegisteredServerPluginEntry[] = [
+      {
+        ...TEST_PLUGINS[0]!,
+        migrations: undefined,
+        load: () => ({
+          id: "comments",
+          name: "Comments",
+          apply: async (ctx) => {
+            seenCommentsConfig = await ctx.service("settings")?.getPluginConfig("comments");
+          },
+        }),
+        loadMigrations: async () => {
+          commentsLoads++;
+          return TEST_PLUGINS[0]!.migrations ?? [];
+        },
+      },
+      {
+        ...TEST_PLUGINS[1]!,
+        migrations: undefined,
+        loadMigrations: async () => {
+          optionalLoads++;
+          return TEST_PLUGINS[1]!.migrations ?? [];
+        },
+      },
+      {
+        id: "no-mig-mod",
+        defaultEnabled: false,
+        manifest: {
+          id: "no-mig-mod",
+          name: "No Migration Module",
+          description: "Has no migrations",
+          defaultEnabled: false,
+          locked: false,
+          slots: [],
+        },
+        load: () => ({ id: "no-mig-mod", name: "No Migration Module", apply: () => {} }),
+      },
+    ];
+    const api = createApiApp({ plugins: togglePlugins });
+
+    const patchModules = (modules: Record<string, boolean>) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/modules", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ modules }),
+        }),
+        env,
+      );
+
+    // Warm auth/reconcile once so we measure steady-state module toggles
+    await api.fetch(
+      new Request("https://example.test/v1/admin/migrations", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    commentsLoads = 0;
+    optionalLoads = 0;
+
+    // 1. Disabling a module performs 0 d1_migrations / plugin_tables / loadMigrations / redundant site_settings reads
+    queryLog.length = 0;
+    const disableRes = await patchModules({ comments: false });
+    expect(disableRes.status).toBe(200);
+    expect(commentsLoads).toBe(0);
+    expect(optionalLoads).toBe(0);
+    expect(queryLog.some((q) => /d1_migrations/i.test(q))).toBe(false);
+    expect(queryLog.some((q) => /plugin_tables/i.test(q))).toBe(false);
+    expect(queryLog.filter((q) => /SELECT.*site_settings/i.test(q))).toHaveLength(1);
+
+    // 2. Enabling a migration-free module performs 0 d1_migrations / plugin_tables queries
+    queryLog.length = 0;
+    const enableNoMigRes = await patchModules({ "no-mig-mod": true });
+    expect(enableNoMigRes.status).toBe(200);
+    expect(commentsLoads).toBe(0);
+    expect(optionalLoads).toBe(0);
+    expect(queryLog.some((q) => /d1_migrations/i.test(q))).toBe(false);
+    expect(queryLog.some((q) => /plugin_tables/i.test(q))).toBe(false);
+    expect(queryLog.filter((q) => /SELECT.*site_settings/i.test(q))).toHaveLength(1);
+
+    // 3. Enabling optional-mod applies only its migration and records ownedTables
+    queryLog.length = 0;
+    const enableOptionalRes = await patchModules({ "optional-mod": true });
+    expect(enableOptionalRes.status).toBe(200);
+    expect(commentsLoads).toBe(0);
+    expect(optionalLoads).toBe(1);
+    expect(listTableNames(sqlite)).toContain("optional_items");
+    const ownedRows = sqlite
+      .prepare("SELECT plugin_id, table_name FROM plugin_tables WHERE plugin_id = 'optional-mod'")
+      .all() as Array<{ plugin_id: string; table_name: string }>;
+    expect(ownedRows).toEqual([{ plugin_id: "optional-mod", table_name: "optional_items" }]);
+    expect(queryLog.some((q) => /CREATE TABLE IF NOT EXISTS d1_migrations/i.test(q))).toBe(false);
+    expect(queryLog.filter((q) => /SELECT.*site_settings/i.test(q))).toHaveLength(1);
+
+    // 4. Re-enabling comments (already applied migration) performs only 1 SELECT on d1_migrations and 0 writes to plugin_tables
+    queryLog.length = 0;
+    const reenableCommentsRes = await patchModules({ comments: true });
+    expect(reenableCommentsRes.status).toBe(200);
+    expect(commentsLoads).toBe(1);
+    expect(optionalLoads).toBe(1);
+    expect(queryLog.filter((q) => /d1_migrations/i.test(q))).toEqual([
+      "ALL SELECT name FROM d1_migrations ORDER BY id ASC",
+    ]);
+    expect(queryLog.some((q) => /plugin_tables/i.test(q))).toBe(false);
+    expect(queryLog.filter((q) => /SELECT.*site_settings/i.test(q))).toHaveLength(1);
+    expect(seenCommentsConfig).toEqual({ pageSize: 25 });
   });
 });

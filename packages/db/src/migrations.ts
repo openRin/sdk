@@ -2,7 +2,7 @@ import { BUNDLED_MIGRATIONS, type BundledMigration } from "./migrations-manifest
 
 export { BUNDLED_MIGRATIONS, type BundledMigration };
 
-import { recordPluginOwnedTables } from "./plugin-storage.ts";
+import { recordPluginOwnedTablesBatch } from "./plugin-storage.ts";
 
 export interface MigrationStatus {
   applied: string[];
@@ -90,15 +90,20 @@ export function splitSqlStatements(sqlText: string): string[] {
   return statements;
 }
 
-async function readAppliedMigrationNames(db: D1Database): Promise<string[]> {
+async function readAppliedMigrations(
+  db: D1Database,
+): Promise<{ applied: string[]; tableExists: boolean }> {
   try {
     const res = await db
       .prepare("SELECT name FROM d1_migrations ORDER BY id ASC")
       .all<{ name: string }>();
-    return (res.results ?? []).map((row) => row.name);
+    return {
+      applied: (res.results ?? []).map((row) => row.name),
+      tableExists: true,
+    };
   } catch (err) {
     if (isMissingSchemaError(err)) {
-      return [];
+      return { applied: [], tableExists: false };
     }
     throw err;
   }
@@ -109,7 +114,7 @@ export async function getMigrationStatus(
   extraMigrations: readonly BundledMigration[] = [],
 ): Promise<MigrationStatus> {
   const allMigrations = [...BUNDLED_MIGRATIONS, ...extraMigrations];
-  const applied = await readAppliedMigrationNames(db);
+  const { applied } = await readAppliedMigrations(db);
   const appliedSet = new Set(applied);
   const pending = allMigrations.filter((m) => !appliedSet.has(m.name)).map((m) => m.name);
   return {
@@ -123,56 +128,73 @@ export async function applyPendingMigrations(
   db: D1Database,
   extraMigrations: readonly BundledMigration[] = [],
 ): Promise<ApplyMigrationsResult> {
-  await db
-    .prepare(
-      "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
-    )
-    .run();
-
   const allMigrations = [...BUNDLED_MIGRATIONS, ...extraMigrations];
-  const alreadyApplied = await readAppliedMigrationNames(db);
+  const { applied: alreadyApplied, tableExists } = await readAppliedMigrations(db);
   const appliedSet = new Set(alreadyApplied);
+  const pending = allMigrations.filter((m) => !appliedSet.has(m.name));
+
+  if (pending.length === 0) {
+    return {
+      applied: [],
+      alreadyApplied,
+      pending: [],
+    };
+  }
+
+  if (!tableExists) {
+    await db
+      .prepare(
+        "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+      )
+      .run();
+  }
+
   const newlyApplied: string[] = [];
+  const pendingOwnedTables: Array<{ pluginId: string; tables: readonly string[] }> = [];
 
-  for (const migration of allMigrations) {
-    if (appliedSet.has(migration.name)) {
-      if (migration.pluginId && migration.ownedTables?.length) {
-        await recordPluginOwnedTables(db, migration.pluginId, migration.ownedTables).catch(
-          () => {},
-        );
+  try {
+    for (const migration of pending) {
+      if (appliedSet.has(migration.name)) {
+        continue;
       }
-      continue;
-    }
 
-    const stmts = splitSqlStatements(migration.sql);
-    const insertRecord = db
-      .prepare("INSERT OR IGNORE INTO d1_migrations (name) VALUES (?)")
-      .bind(migration.name);
+      const stmts = splitSqlStatements(migration.sql);
+      const insertRecord = db
+        .prepare("INSERT OR IGNORE INTO d1_migrations (name) VALUES (?)")
+        .bind(migration.name);
 
-    try {
-      await db.batch([...stmts.map((s) => db.prepare(s)), insertRecord]);
-    } catch (err) {
-      if (!isDuplicateColumnError(err)) {
-        throw err;
-      }
-      for (const s of stmts) {
-        try {
-          await db.prepare(s).run();
-        } catch (stmtErr) {
-          if (!isDuplicateColumnError(stmtErr)) {
-            throw stmtErr;
+      try {
+        await db.batch([...stmts.map((s) => db.prepare(s)), insertRecord]);
+      } catch (err) {
+        if (!isDuplicateColumnError(err)) {
+          throw err;
+        }
+        for (const s of stmts) {
+          try {
+            await db.prepare(s).run();
+          } catch (stmtErr) {
+            if (!isDuplicateColumnError(stmtErr)) {
+              throw stmtErr;
+            }
           }
         }
+        await insertRecord.run();
       }
-      await insertRecord.run();
-    }
 
-    if (migration.pluginId && migration.ownedTables?.length) {
-      await recordPluginOwnedTables(db, migration.pluginId, migration.ownedTables).catch(() => {});
-    }
+      if (migration.pluginId && migration.ownedTables?.length) {
+        pendingOwnedTables.push({
+          pluginId: migration.pluginId,
+          tables: migration.ownedTables,
+        });
+      }
 
-    appliedSet.add(migration.name);
-    newlyApplied.push(migration.name);
+      appliedSet.add(migration.name);
+      newlyApplied.push(migration.name);
+    }
+  } finally {
+    if (pendingOwnedTables.length > 0) {
+      await recordPluginOwnedTablesBatch(db, pendingOwnedTables).catch(() => {});
+    }
   }
 
   return {
