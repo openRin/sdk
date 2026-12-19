@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { resolveAdminPluginMeta, useAdminI18n } from "@openrin/admin-runtime";
+import {
+  ensureAdminPluginMetaLoaded,
+  resolveAdminPluginMeta,
+  sessionState,
+  useAdminI18n,
+} from "@openrin/admin-runtime";
 import { RinBadge, RinButton, RinColumn, RinPopover, RinRow } from "@openrin/ui";
 import { ArrowRight, Puzzle } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 const props = withDefaults(
@@ -27,6 +32,16 @@ const open = ref(false);
 
 const meta = computed(() => resolveAdminPluginMeta(props.pluginId, locale.value, tryT));
 
+function maybeLoadPluginMeta() {
+  if (sessionState.user?.role === "admin") {
+    void ensureAdminPluginMetaLoaded();
+  }
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) maybeLoadPluginMeta();
+});
+
 function openInModules() {
   open.value = false;
   void router.push({ path: "/modules", query: { highlight: props.pluginId } });
@@ -34,7 +49,13 @@ function openInModules() {
 </script>
 
 <template>
-  <span class="rin-provenance-wrap" :data-open="open ? 'true' : undefined" @click.stop>
+  <span
+    class="rin-provenance-wrap"
+    :data-open="open ? 'true' : undefined"
+    @click.stop
+    @mouseenter="maybeLoadPluginMeta"
+    @focusin="maybeLoadPluginMeta"
+  >
     <RinPopover v-model:open="open" :align="props.align" :side-offset="6">
       <template #trigger>
         <button

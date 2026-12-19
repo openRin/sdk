@@ -1,11 +1,12 @@
 import {
+  adminBootstrapState,
   adminNavItems,
   coreApi,
-  ensureAdminPluginMetaLoaded,
   hasAdminPermission,
   hasAnyAdminPermission,
   hasLoadedModuleStates,
   isModuleEnabled,
+  loadAdminBootstrap,
   moduleStates,
   refreshSystemNotices,
   sessionState,
@@ -78,8 +79,10 @@ export function useAdminShell() {
   const { t, tryT, tDynamic, locale, localeMenuItems, setLocale } = useAdminI18n();
   const isDark = ref(false);
   const mobileNavOpen = ref(false);
-  const resourceManifests = ref<ResourceUiManifest[]>([]);
-  const siteBrandName = ref(coreApi.peekSiteBootstrap()?.site.siteName || "Rin");
+  const resourceManifests = ref<ResourceUiManifest[]>(adminBootstrapState.resourceManifests ?? []);
+  const siteBrandName = ref(
+    adminBootstrapState.site?.siteName || coreApi.peekSiteBootstrap()?.site.siteName || "Rin",
+  );
 
   const user = computed(() => sessionState.user);
   const isAdminUser = computed(() => user.value?.role === "admin");
@@ -89,6 +92,10 @@ export function useAdminShell() {
 
   async function loadResourceManifests(force = false) {
     if (!sessionState.user || (resourceManifestInFlight && !force)) return;
+    if (!force && adminBootstrapState.resourceManifests !== null) {
+      resourceManifests.value = adminBootstrapState.resourceManifests;
+      return;
+    }
     resourceManifestInFlight = true;
     try {
       const res = await coreApi.getAdminResourcesManifest(force);
@@ -133,20 +140,31 @@ export function useAdminShell() {
 
   onMounted(() => {
     isDark.value = document.documentElement.classList.contains("dark");
-    void coreApi.ensureModuleStates();
-    void coreApi
-      .getSiteBootstrap()
-      .then((res) => {
-        if (res.site.siteName) siteBrandName.value = res.site.siteName;
-      })
-      .catch(() => {});
+    if (adminBootstrapState.site?.siteName) {
+      siteBrandName.value = adminBootstrapState.site.siteName;
+    } else if (!adminBootstrapState.loaded) {
+      void loadAdminBootstrap()
+        .then((res) => {
+          if (res.site.siteName) siteBrandName.value = res.site.siteName;
+        })
+        .catch(() => {});
+    }
+    if (!hasLoadedModuleStates.value) {
+      void coreApi.ensureModuleStates();
+    }
     void loadResourceManifests();
     void refreshSystemNotices(isAdminUser.value);
-    if (isAdminUser.value) void ensureAdminPluginMetaLoaded();
     window.addEventListener("keydown", handleEscapeKey);
     desktopMediaQuery = window.matchMedia("(min-width: 768px)");
     desktopMediaQuery.addEventListener("change", handleMediaChange);
   });
+
+  watch(
+    () => adminBootstrapState.site?.siteName,
+    (nextName) => {
+      if (nextName) siteBrandName.value = nextName;
+    },
+  );
 
   onBeforeUnmount(() => {
     window.removeEventListener("keydown", handleEscapeKey);
@@ -166,7 +184,6 @@ export function useAdminShell() {
   watch(isAdminUser, (next, prev) => {
     if (next && !prev) {
       void refreshSystemNotices(true);
-      void ensureAdminPluginMetaLoaded();
     }
   });
   watch(

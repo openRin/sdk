@@ -6,6 +6,8 @@ import {
   hasAnyAdminPermission,
   hasLoadedModuleStates,
   isModuleEnabled,
+  loadAdminBootstrap,
+  sessionState,
 } from "@openrin/admin-runtime";
 import type { Permission } from "@openrin/contracts";
 import { reactive } from "vue";
@@ -138,6 +140,9 @@ export function createAdminRouter(options?: CreateAdminRouterOptions): Router {
     let user: Awaited<ReturnType<typeof ensureCurrentUser>> | null = null;
 
     if (needsAuth) {
+      if (sessionState.initialized === null || !sessionState.userChecked) {
+        await loadAdminBootstrap().catch(() => {});
+      }
       const [setupResult, userResult] = await Promise.allSettled([
         ensureSetupStatus(),
         ensureCurrentUser(),
@@ -156,6 +161,9 @@ export function createAdminRouter(options?: CreateAdminRouterOptions): Router {
       }
     } else {
       try {
+        if (sessionState.initialized === null) {
+          await loadAdminBootstrap().catch(() => {});
+        }
         const initialized = await ensureSetupStatus();
         if (!initialized) {
           return to.path === "/setup" ? true : "/setup";

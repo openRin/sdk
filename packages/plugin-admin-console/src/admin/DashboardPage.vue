@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { coreApi, sessionState, useAdminI18n } from "@openrin/admin-runtime";
-import { AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
 import {
-  type FeatureManifest,
-  type HealthResponse,
-  resolveLocalizedMetadata,
-  type SiteBootstrapResponse,
-} from "@openrin/contracts";
+  adminBootstrapState,
+  coreApi,
+  hasLoadedModuleStates,
+  loadAdminBootstrap,
+  moduleStates,
+  sessionState,
+  useAdminI18n,
+} from "@openrin/admin-runtime";
+import { AdminSkeleton, PluginSlot } from "@openrin/admin-ui";
+import type { HealthResponse } from "@openrin/contracts";
 import { RENDER_VERSION } from "@openrin/markdown/types";
 import { RinBadge, RinCard, RinColumn, RinGrid, RinRow } from "@openrin/ui";
 import { computed, onMounted, ref } from "vue";
@@ -34,21 +37,23 @@ const DEFAULT_VISIBLE_BINDINGS = [
   "email",
 ] as const;
 
-const { t, tryT, locale } = useAdminI18n();
+const { t, tryT } = useAdminI18n();
 const health = ref<HealthResponse | null>(null);
-const bootstrap = ref<SiteBootstrapResponse | null>(null);
-const moduleManifests = ref<FeatureManifest[]>(coreApi.peekAdminSettings()?.moduleManifests ?? []);
 const loading = ref(true);
 
-const manifestById = computed(() => new Map(moduleManifests.value.map((m) => [m.id, m])));
+const enabledModules = computed(
+  () =>
+    adminBootstrapState.site?.modules ??
+    coreApi.peekSiteBootstrap()?.site.modules ??
+    (hasLoadedModuleStates.value ? moduleStates.value : null),
+);
 
 function getModuleLabel(id: string): string {
-  const manifest = manifestById.value.get(id);
-  if (manifest) {
-    const resolved = resolveLocalizedMetadata(manifest, locale.value);
-    if (resolved.name !== manifest.name) return resolved.name;
-  }
-  return tryT(`adminModules.mod_${id.replaceAll("-", "_")}`) ?? (manifest?.name || id);
+  return (
+    tryT(`adminModules.mod_${id.replaceAll("-", "_")}`) ??
+    adminBootstrapState.moduleLabels[id] ??
+    id
+  );
 }
 
 interface BindingStatusRow {
@@ -140,27 +145,21 @@ const bindingRows = computed<BindingStatusRow[]>(() => {
 });
 
 const cachedHealth = coreApi.peekHealth();
-const cachedBootstrap = coreApi.peekSiteBootstrap();
 
-if (cachedHealth) health.value = cachedHealth;
-if (cachedBootstrap) bootstrap.value = cachedBootstrap;
-if (cachedHealth && cachedBootstrap) {
+if (cachedHealth) {
+  health.value = cachedHealth;
   loading.value = false;
 }
 
 onMounted(async () => {
   try {
-    const isAdmin = sessionState.user?.role === "admin";
-    const [healthRes, siteRes, settingsRes] = await Promise.all([
+    const [healthRes] = await Promise.all([
       coreApi.getHealth(),
-      coreApi.getSiteBootstrap(),
-      isAdmin ? coreApi.getAdminSettings().catch(() => null) : Promise.resolve(null),
+      adminBootstrapState.site || hasLoadedModuleStates.value
+        ? Promise.resolve(null)
+        : loadAdminBootstrap().catch(() => null),
     ]);
     health.value = healthRes;
-    bootstrap.value = siteRes;
-    if (settingsRes?.moduleManifests) {
-      moduleManifests.value = settingsRes.moduleManifests;
-    }
   } finally {
     loading.value = false;
   }
@@ -168,60 +167,62 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AdminSkeleton v-if="loading" variant="dashboard" />
-
-  <RinColumn v-else :gap="6">
+  <RinColumn :gap="6">
     <PluginSlot v-if="sessionState.user?.role === 'admin'" name="dashboard:widgets" />
 
-    <RinCard variant="elevated" padding="md">
-      <RinColumn :gap="2">
-        <span class="rin-text" data-size="xs" data-tone="muted">{{ t("admin.systemHealth") }}</span>
-        <RinRow :gap="2" align="center">
-          <RinBadge :tone="health?.ok ? 'success' : 'warning'">
-            {{ health?.ok ? t("adminDashboard.healthy") : t("adminDashboard.degraded") }}
-          </RinBadge>
-          <span class="rin-text" data-size="xs" data-tone="muted">
-            v{{ health?.version }} · {{ t("adminDashboard.renderEngineVersion", { version: RENDER_VERSION }) }}
-          </span>
-        </RinRow>
-      </RinColumn>
-    </RinCard>
+    <AdminSkeleton v-if="loading" variant="dashboard" />
 
-    <RinGrid :cols="2" :gap="4">
+    <template v-else>
       <RinCard variant="elevated" padding="md">
-        <RinColumn :gap="3">
-          <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.bindings") }}</h2>
-          <RinColumn :gap="2" class="rin-text" data-size="xs">
-            <RinRow
-              v-for="item in bindingRows"
-              :key="item.id"
-              align="center"
-              justify="between"
-              :gap="2"
-            >
-              <span class="rin-text" data-truncate="true">{{ item.label }}</span>
-              <RinBadge :tone="item.tone" style="flex-shrink: 0;">
-                {{ item.statusText }}
-              </RinBadge>
-            </RinRow>
-          </RinColumn>
-        </RinColumn>
-      </RinCard>
-
-      <RinCard variant="elevated" padding="md">
-        <RinColumn :gap="3">
-          <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.enabledModules") }}</h2>
-          <RinRow :gap="2" wrap>
-            <RinBadge
-              v-for="(enabled, id) in bootstrap?.site.modules"
-              :key="id"
-              :tone="enabled ? 'accent' : 'muted'"
-            >
-              {{ getModuleLabel(String(id)) }} · {{ enabled ? t("adminDashboard.on") : t("adminDashboard.off") }}
+        <RinColumn :gap="2">
+          <span class="rin-text" data-size="xs" data-tone="muted">{{ t("admin.systemHealth") }}</span>
+          <RinRow :gap="2" align="center">
+            <RinBadge :tone="health?.ok ? 'success' : 'warning'">
+              {{ health?.ok ? t("adminDashboard.healthy") : t("adminDashboard.degraded") }}
             </RinBadge>
+            <span class="rin-text" data-size="xs" data-tone="muted">
+              v{{ health?.version }} · {{ t("adminDashboard.renderEngineVersion", { version: RENDER_VERSION }) }}
+            </span>
           </RinRow>
         </RinColumn>
       </RinCard>
-    </RinGrid>
+
+      <RinGrid :cols="2" :gap="4">
+        <RinCard variant="elevated" padding="md">
+          <RinColumn :gap="3">
+            <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.bindings") }}</h2>
+            <RinColumn :gap="2" class="rin-text" data-size="xs">
+              <RinRow
+                v-for="item in bindingRows"
+                :key="item.id"
+                align="center"
+                justify="between"
+                :gap="2"
+              >
+                <span class="rin-text" data-truncate="true">{{ item.label }}</span>
+                <RinBadge :tone="item.tone" style="flex-shrink: 0;">
+                  {{ item.statusText }}
+                </RinBadge>
+              </RinRow>
+            </RinColumn>
+          </RinColumn>
+        </RinCard>
+
+        <RinCard variant="elevated" padding="md">
+          <RinColumn :gap="3">
+            <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.enabledModules") }}</h2>
+            <RinRow :gap="2" wrap>
+              <RinBadge
+                v-for="(enabled, id) in enabledModules"
+                :key="id"
+                :tone="enabled ? 'accent' : 'muted'"
+              >
+                {{ getModuleLabel(String(id)) }} · {{ enabled ? t("adminDashboard.on") : t("adminDashboard.off") }}
+              </RinBadge>
+            </RinRow>
+          </RinColumn>
+        </RinCard>
+      </RinGrid>
+    </template>
   </RinColumn>
 </template>

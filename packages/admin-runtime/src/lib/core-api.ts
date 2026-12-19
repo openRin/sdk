@@ -19,6 +19,7 @@ import type {
   UpdateThemeInput,
   UserDTO,
 } from "@openrin/contracts";
+import { patchAdminBootstrapSite, resetAdminBootstrapState } from "./bootstrap-state.ts";
 import { clearCache, invalidateCache, patchCache, peekCache } from "./cache.ts";
 import { syncDocumentFavicon } from "./favicon.ts";
 import { apiRequest, CONFIG_TTL_MS, cachedGet, mutateJson } from "./http.ts";
@@ -68,6 +69,11 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
         : {}),
     },
   }));
+
+  patchAdminBootstrapSite({
+    ...(input.siteName !== undefined ? { siteName: input.siteName } : {}),
+    ...(input.siteFavicon !== undefined ? { siteFavicon: input.siteFavicon } : {}),
+  });
 }
 
 export const coreApi = {
@@ -77,6 +83,7 @@ export const coreApi = {
 
   async setupSite(input: Omit<SetupInitialAdminInput, "mode">): Promise<AuthTokenResponse> {
     clearCache();
+    resetAdminBootstrapState();
     return apiRequest<AuthTokenResponse>("/api/v1/setup", {
       method: "POST",
       body: JSON.stringify({ ...input, mode: "cookie" }),
@@ -85,6 +92,7 @@ export const coreApi = {
 
   async login(input: Omit<LoginInput, "mode">): Promise<AuthTokenResponse> {
     clearCache();
+    resetAdminBootstrapState();
     return apiRequest<AuthTokenResponse>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ ...input, mode: "cookie" }),
@@ -93,6 +101,7 @@ export const coreApi = {
 
   async logout(): Promise<void> {
     clearCache();
+    resetAdminBootstrapState();
     resetAdminPluginMeta();
     await apiRequest<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
   },
@@ -193,6 +202,7 @@ export const coreApi = {
         modules: { ...prev.site.modules, ...input.modules },
       },
     }));
+    patchAdminBootstrapSite({ modules: input.modules, cacheEpoch: res.cacheEpoch });
     return res;
   },
 
@@ -215,6 +225,7 @@ export const coreApi = {
         ...(input.themeSettings ? { themeSettings: input.themeSettings } : {}),
       },
     }));
+    patchAdminBootstrapSite({ activeThemeId: res.activeThemeId });
     return res;
   },
 
