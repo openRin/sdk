@@ -110,8 +110,13 @@ export function registerManifestRoutes(app: Router<ServerEnv>): void {
 
     const state = c.req.query("state")?.trim();
     const expectedState = getCookie(c, GITHUB_APP_STATE_COOKIE);
-    deleteCookie(c, GITHUB_APP_STATE_COOKIE, { path: "/" });
-    if (!state || !expectedState || !constantTimeEqualState(state, expectedState)) {
+    if (expectedState) {
+      deleteCookie(c, GITHUB_APP_STATE_COOKIE, { path: "/" });
+    }
+    if (
+      (expectedState || state) &&
+      (!expectedState || !state || !constantTimeEqualState(state, expectedState))
+    ) {
       throw new AppError("BAD_REQUEST", 400, "plugins.invalidCallbackState");
     }
 

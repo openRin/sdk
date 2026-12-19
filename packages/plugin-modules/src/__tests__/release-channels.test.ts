@@ -649,17 +649,58 @@ describe("release-channels & version routes", () => {
       "https://blog.example/admin/modules?tab=deploy&gh_app=created",
     );
 
-    const missingStateInstallCb = await app.fetch(
+    // Stateless GitHub setup_url redirect (neither state nor cookie) succeeds.
+    const statelessInstallCb = await app.fetch(
       new Request(
-        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88",
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88&setup_action=install",
         {
           headers: { Authorization: authHeader },
         },
       ),
       env,
     );
-    expect(missingStateInstallCb.status).toBe(400);
+    expect(statelessInstallCb.status).toBe(302);
+    expect(statelessInstallCb.headers.get("Location")).toBe(
+      "https://blog.example/admin/modules?tab=deploy&gh_app=installed",
+    );
 
+    // Mismatched state vs cookie rejects.
+    const mismatchedStateInstallCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88&state=wrong-state",
+        {
+          headers: { Authorization: authHeader, Cookie: "rin_gh_app_state=install-state-1" },
+        },
+      ),
+      env,
+    );
+    expect(mismatchedStateInstallCb.status).toBe(400);
+
+    // State without cookie rejects.
+    const stateWithoutCookieInstallCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88&state=forged-state",
+        {
+          headers: { Authorization: authHeader },
+        },
+      ),
+      env,
+    );
+    expect(stateWithoutCookieInstallCb.status).toBe(400);
+
+    // Cookie without state rejects.
+    const cookieWithoutStateInstallCb = await app.fetch(
+      new Request(
+        "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88",
+        {
+          headers: { Authorization: authHeader, Cookie: "rin_gh_app_state=install-state-1" },
+        },
+      ),
+      env,
+    );
+    expect(cookieWithoutStateInstallCb.status).toBe(400);
+
+    // Valid matching state + cookie passes.
     const installCb = await app.fetch(
       new Request(
         "https://blog.example/v1/admin/plugins/github-app/install-callback?installation_id=88&state=install-state-1",
