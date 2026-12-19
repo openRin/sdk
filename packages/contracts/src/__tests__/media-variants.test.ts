@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  appendWidthParam,
+  buildMediaBlurHashLookup,
   buildMediaVariantsLookup,
   buildVariantStorageKey,
   getFallbackPresetsForWidth,
   isCompressibleImageMime,
   isTransformableBlobUrl,
+  lookupBlurHashForUrl,
   lookupVariantsForUrl,
   needsThumbnailGeneration,
   pickPresetForWidth,
@@ -226,5 +229,90 @@ describe("media-variants helpers", () => {
       ),
     ).toBe(false);
     expect(needsThumbnailGeneration({ mimeType: "image/svg+xml", width: 800 })).toBe(false);
+  });
+
+  test("appendWidthParam and resolveImageSource preserve #fragment metadata", () => {
+    const hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    const blobWithHash = `/blob/uploads/photo.png#blurhash=${hash}&width=1200&height=800`;
+    expect(appendWidthParam(blobWithHash, 768)).toBe(
+      `/blob/uploads/photo.png?w=768#blurhash=${hash}&width=1200&height=800`,
+    );
+    expect(appendWidthParam(`/blob/uploads/photo.png?v=2#blurhash=${hash}`, 320)).toBe(
+      `/blob/uploads/photo.png?v=2&w=320#blurhash=${hash}`,
+    );
+
+    expect(isTransformableBlobUrl(blobWithHash)).toBe(true);
+    const fallbackResolved = resolveImageSource(blobWithHash, { size: "md" });
+    expect(fallbackResolved.src).toBe(
+      `/blob/uploads/photo.png?w=768#blurhash=${hash}&width=1200&height=800`,
+    );
+    expect(fallbackResolved.srcset).toContain(
+      `/blob/uploads/photo.png?w=320#blurhash=${hash}&width=1200&height=800 320w`,
+    );
+    expect(fallbackResolved.originalSrc).toBe(blobWithHash);
+
+    const variantResolved = resolveImageSource(blobWithHash, {
+      size: "sm",
+      variants: [
+        {
+          id: 1,
+          assetId: 1,
+          preset: "sm",
+          width: 320,
+          height: 213,
+          key: "_variants/uploads/photo.png/sm.webp",
+          url: "/blob/_variants/uploads/photo.png/sm.webp",
+          mimeType: "image/webp",
+          sizeBytes: 5000,
+          createdAt: "2026-12-19T00:00:00Z",
+        },
+      ],
+    });
+    expect(variantResolved.src).toBe(
+      `/blob/_variants/uploads/photo.png/sm.webp#blurhash=${hash}&width=1200&height=800`,
+    );
+    expect(variantResolved.srcset).toBe(
+      `/blob/_variants/uploads/photo.png/sm.webp#blurhash=${hash}&width=1200&height=800 320w`,
+    );
+  });
+
+  test("rewriteResponsiveImagesInHtml injects data-rin-blurhash and dimensions, and strips when disabled", () => {
+    const hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    const s3Url = "https://cdn.example.com/uploads/pic.webp";
+    const blobUrl = "/blob/uploads/hero.png";
+    const fragmentOnlyUrl = `https://external.example.com/pic.jpg#blurhash=${hash}&width=640&height=480`;
+
+    const blurhashLookup = buildMediaBlurHashLookup([
+      { url: s3Url, blurhash: hash, width: 1024, height: 768 },
+      { url: `https://blog.example${blobUrl}`, blurhash: hash, width: 1600, height: 900 },
+    ]);
+    expect(lookupBlurHashForUrl(blobUrl, blurhashLookup)?.blurhash).toBe(hash);
+
+    const html = `<p><img src="${s3Url}" alt="s3"></p><p><img src="${blobUrl}" alt="blob"></p><p><img src="${fragmentOnlyUrl}" alt="ext"></p>`;
+    const rewritten = rewriteResponsiveImagesInHtml(html, "lg", undefined, { blurhashLookup });
+    expect(rewritten).toContain(
+      `<img src="${s3Url}" alt="s3" data-rin-blurhash="${hash}" width="1024" height="768">`,
+    );
+    expect(rewritten).toContain(`data-rin-blurhash="${hash}" width="1600" height="900"`);
+    expect(rewritten).toContain(`src="${blobUrl}?w=1440"`);
+    expect(rewritten).toContain(
+      `<img src="${fragmentOnlyUrl}" alt="ext" data-rin-blurhash="${hash}" width="640" height="480">`,
+    );
+    // Idempotent on second run
+    expect(rewriteResponsiveImagesInHtml(rewritten, "lg", undefined, { blurhashLookup })).toBe(
+      rewritten,
+    );
+
+    // When blurhashEnabled is false, omit and strip existing data-rin-blurhash attributes
+    const disabledFresh = rewriteResponsiveImagesInHtml(html, "lg", undefined, {
+      blurhashLookup,
+      blurhashEnabled: false,
+    });
+    expect(disabledFresh).not.toContain("data-rin-blurhash");
+    const stripped = rewriteResponsiveImagesInHtml(rewritten, "lg", undefined, {
+      blurhashLookup,
+      blurhashEnabled: false,
+    });
+    expect(stripped).not.toContain("data-rin-blurhash");
   });
 });

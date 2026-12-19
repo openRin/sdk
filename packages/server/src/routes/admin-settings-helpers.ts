@@ -112,6 +112,7 @@ export function buildAdminSettingsResponse(params: {
       siteFooter: siteFooter.footerMd ?? "",
       siteHead: site.siteHead ?? "",
       pageSize: site.pageSize,
+      blurhashEnabled: site.blurhashEnabled ?? true,
       i18n: site.i18n,
       activeThemeId: activeTheme?.id ?? site.activeThemeId,
       themeSettings: resolvedThemeSettings,
@@ -212,6 +213,13 @@ export async function collectSiteSettingsPatch(params: {
   }
   if (input.pageSize !== undefined) {
     updates.push({ key: SETTING_KEYS.SITE_PAGE_SIZE, value: input.pageSize, isPublic: true });
+  }
+  if (input.blurhashEnabled !== undefined) {
+    updates.push({
+      key: SETTING_KEYS.SITE_BLURHASH_ENABLED,
+      value: input.blurhashEnabled,
+      isPublic: true,
+    });
   }
   if (input.i18n !== undefined) {
     const enabled = input.i18n.enabledLocales.includes(input.i18n.defaultLocale)

@@ -152,7 +152,8 @@ export function isTransformableBlobUrl(url: string): boolean {
   if (!(trimmed.startsWith("/blob/") || /^https?:\/\/[^/]+\/blob\//i.test(trimmed))) {
     return false;
   }
-  const [pathPart, queryPart = ""] = trimmed.split("?");
+  const withoutHash = trimmed.split("#")[0] ?? "";
+  const [pathPart, queryPart = ""] = withoutHash.split("?");
   if (!pathPart) return false;
   const lowerPath = pathPart.toLowerCase();
   if (

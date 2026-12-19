@@ -157,6 +157,20 @@ describe("settings-form navigation handling", () => {
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).siteFaviconVariants).toEqual({});
   });
+
+  test("defaults blurhashEnabled to true and round-trips false override", () => {
+    const form = createDefaultSettingsForm();
+    expect(form.blurhashEnabled).toBe(true);
+
+    applySettingsToForm(form, makeResponse({ blurhashEnabled: false }));
+    expect(form.blurhashEnabled).toBe(false);
+    const before = snapshotSettingsForm(form);
+    expect(buildSettingsUpdatePayload(form).blurhashEnabled).toBe(false);
+
+    form.blurhashEnabled = true;
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).blurhashEnabled).toBe(true);
+  });
 });
 
 describe("settings-form baseline and ensureSettingsSection", () => {

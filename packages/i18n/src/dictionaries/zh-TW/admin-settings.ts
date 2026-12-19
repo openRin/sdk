@@ -19,6 +19,9 @@ const _zh_TW_admin_settings = {
     siteDescription: "站點簡介",
     useAdminAvatar: "使用管理員頭像",
     noAdminAvatar: "目前管理員尚未設定頭像，請先在左下角個人資料中上傳",
+    blurhashEnabled: "啟用 BlurHash 圖片模糊佔位",
+    blurhashEnabledHint:
+      "公開頁面圖片載入時先顯示模糊色塊預覽。關閉後直接載入原圖，不注入佔位屬性。",
     siteFooter: "自訂頁尾（Markdown / 安全 HTML）",
     siteFooterPlaceholder:
       "支援 Markdown 與安全 HTML，儲存時靜態預渲染，例如：[京ICP備00000000號](https://beian.miit.gov.cn/)",

@@ -76,6 +76,7 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
       ...(input.siteFooter !== undefined ? { siteFooter: input.siteFooter } : {}),
       ...(input.siteHead !== undefined ? { siteHead: input.siteHead } : {}),
       ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
+      ...(input.blurhashEnabled !== undefined ? { blurhashEnabled: input.blurhashEnabled } : {}),
       ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
       ...(input.corsOrigins !== undefined ? { corsOrigins: input.corsOrigins } : {}),
       ...(input.navigation !== undefined ? { navigation: cloneNavigation(input.navigation) } : {}),
@@ -111,6 +112,7 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
         ...(nextFaviconVariants !== undefined ? { siteFaviconVariants: nextFaviconVariants } : {}),
         ...(input.siteHead !== undefined ? { siteHead: input.siteHead } : {}),
         ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
+        ...(input.blurhashEnabled !== undefined ? { blurhashEnabled: input.blurhashEnabled } : {}),
         ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
         ...(input.navigation !== undefined
           ? { navigation: cloneNavigation(input.navigation) ?? undefined }

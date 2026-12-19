@@ -19,6 +19,9 @@ const _ja_admin_settings = {
     siteDescription: "サイト説明",
     useAdminAvatar: "管理者アバターを使用",
     noAdminAvatar: "管理者アバターが未設定です。左下のプロフィールからアップロードしてください",
+    blurhashEnabled: "BlurHash 画像プレースホルダーを有効化",
+    blurhashEnabledHint:
+      "公開ページで画像の読み込み中にぼかしプレビューを表示します。オフにするとプレースホルダーなしで直接表示します。",
     siteFooter: "カスタムフッター（Markdown / 安全な HTML）",
     siteFooterPlaceholder:
       "Markdown と安全な HTML に対応（保存時に静的レンダリング）。例：[プライバシー](/privacy)",

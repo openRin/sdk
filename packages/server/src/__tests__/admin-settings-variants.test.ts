@@ -187,4 +187,47 @@ describe("admin settings favicon & avatar variants", () => {
     const err = (await res.json()) as ApiErrorResponse;
     expect(err.error.code).toBe("VALIDATION_ERROR");
   });
+
+  test("persists site.blurhash_enabled as public setting and defaults to true", async () => {
+    const { sqlite, env, authHeader } = await setupTestEnv();
+    const api = createApiApp();
+
+    const initialSite = (await (
+      await api.fetch(new Request("https://example.test/v1/site"), env)
+    ).json()) as SiteBootstrapResponse;
+    expect(initialSite.site.blurhashEnabled).toBe(true);
+
+    const saveRes = await api.fetch(
+      new Request("https://example.test/v1/admin/settings", {
+        method: "PATCH",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ blurhashEnabled: false }),
+      }),
+      env,
+    );
+    expect(saveRes.status).toBe(200);
+    expect(saveRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
+
+    const row = sqlite
+      .prepare("SELECT value_json, is_public FROM site_settings WHERE key = ?")
+      .get(SETTING_KEYS.SITE_BLURHASH_ENABLED) as
+      | { value_json: string; is_public: number }
+      | undefined;
+    expect(row).toEqual({ value_json: "false", is_public: 1 });
+
+    const adminSettings = (await (
+      await api.fetch(
+        new Request("https://example.test/v1/admin/settings", {
+          headers: { Authorization: authHeader },
+        }),
+        env,
+      )
+    ).json()) as AdminSettingsResponse;
+    expect(adminSettings.blurhashEnabled).toBe(false);
+
+    const updatedSite = (await (
+      await api.fetch(new Request("https://example.test/v1/site"), env)
+    ).json()) as SiteBootstrapResponse;
+    expect(updatedSite.site.blurhashEnabled).toBe(false);
+  });
 });

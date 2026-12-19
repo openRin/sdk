@@ -1,4 +1,5 @@
 import { copyToClipboard } from "@openrin/ui/clipboard";
+import { bindProseUnlockListener } from "../lib/prose-unlock.ts";
 import "./enhancer-core.ts";
 import { applyImageFragmentDimensions } from "./image-fragment-dimensions.ts";
 import { observeFirstViewportHit, observeViewportBatch } from "./viewport-lazy.ts";
@@ -135,10 +136,21 @@ function addLightbox(loaders: ProseEnhancerLoaders): void {
   }
 }
 
+const BLURHASH_SELECTOR = 'img[data-rin-blurhash], img[src*="#blurhash="]';
+
+export { bindProseUnlockListener };
+
 export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
   applyImageFragmentDimensions(document.querySelectorAll<HTMLImageElement>('img[src*="#"]'));
 
-  const blurhashImgs = document.querySelectorAll<HTMLImageElement>('img[src*="#blurhash="]');
+  const blurhashImgs = Array.from(
+    document.querySelectorAll<HTMLImageElement>(BLURHASH_SELECTOR),
+  ).filter(
+    (img) =>
+      img.dataset.rinBlurhashDisabled !== "1" &&
+      img.dataset.rinBlurhashHydrated !== "1" &&
+      img.dataset.rinBlurhash !== "1",
+  );
   if (blurhashImgs.length > 0) {
     const loadBlurhash = loaders.loadBlurhash ?? (() => import("./prose-blurhash.ts"));
     void loadBlurhash().then((m) => m.hydrateBlurHashImages(blurhashImgs));
@@ -252,6 +264,9 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
 }
 
 if (typeof document !== "undefined") {
+  bindProseUnlockListener(document, () => {
+    void enhanceProse();
+  });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => enhanceProse());
   } else {

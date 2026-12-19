@@ -32,6 +32,7 @@ export interface PublicSiteConfig {
   modules: ModuleStateMap;
   cacheEpoch: number;
   pageSize: number;
+  blurhashEnabled?: boolean;
   turnstileSiteKey?: string;
   navigation?: SiteNavItemConfig[];
   publicSettings?: Record<string, unknown>;

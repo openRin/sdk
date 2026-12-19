@@ -16,6 +16,9 @@ export const en_admin_settings = {
     siteDescription: "Description",
     useAdminAvatar: "Use Admin Avatar",
     noAdminAvatar: "No admin avatar set yet. Upload one in your profile first.",
+    blurhashEnabled: "Enable BlurHash image placeholders",
+    blurhashEnabledHint:
+      "Show blurred color previews while images load on public pages. Disable to render images directly without placeholders.",
     siteFooter: "Custom Footer (Markdown / Safe HTML)",
     siteFooterPlaceholder:
       "Supports Markdown and safe HTML, statically pre-rendered on save, e.g. [Privacy](/privacy)",
