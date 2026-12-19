@@ -13,7 +13,7 @@ import {
   upsertSiteSettingsWithEpochBump,
 } from "@openrin/core";
 import { listAllOwnedPluginTables } from "@openrin/db";
-import { BUNDLED_MIGRATIONS, getMigrationStatus } from "@openrin/db/migrations";
+import { getMigrationStatus } from "@openrin/db/migrations";
 import {
   maskSecretFields,
   mergeSecretConfigUpdate,
@@ -121,11 +121,15 @@ export function createAdminPluginRuntimeRoutes(
 
     const states = resolveModuleStates(overrides, manifests, lockedIds);
     const appliedSet = new Set(appliedMigrationNames);
-    const pendingSet = new Set(
-      [...BUNDLED_MIGRATIONS, ...host.getEnabledMigrationsForStates(states)]
-        .filter((m) => !appliedSet.has(m.name))
-        .map((m) => m.name),
-    );
+    const enabledMigrations = await host.getEnabledMigrationsForStatesAsync(states);
+    const pendingByPlugin = new Map<string, string[]>();
+    for (const mig of enabledMigrations) {
+      if (!appliedSet.has(mig.name) && mig.pluginId) {
+        const list = pendingByPlugin.get(mig.pluginId);
+        if (list) list.push(mig.name);
+        else pendingByPlugin.set(mig.pluginId, [mig.name]);
+      }
+    }
     const snapshot = host.reconciler.snapshot(states);
 
     const parsedActiveThemeId = activeThemeRaw
@@ -149,9 +153,7 @@ export function createAdminPluginRuntimeRoutes(
         const schema = entry.loadConfigSchema ? await entry.loadConfigSchema() : [];
         const rawCfg = configsMap[item.id] ?? {};
         const ownedTables = ownedTablesByPlugin.get(item.id) ?? [];
-        const pendingMigrations = (entry.migrations ?? [])
-          .map((m) => `plugin:${item.id}:${m.name}`)
-          .filter((name) => pendingSet.has(name));
+        const pendingMigrations = pendingByPlugin.get(item.id) ?? [];
 
         return {
           id: item.id,

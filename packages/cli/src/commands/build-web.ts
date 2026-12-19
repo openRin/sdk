@@ -123,6 +123,16 @@ export function injectAdminProsePreviewMeta(html: string, moduleUrl: string): st
   );
 }
 
+const SHARED_RUNTIME_PACKAGES_RE =
+  /(?:[\\/](?:packages|@openrin)[\\/](?:core|db|contracts|i18n|plugin-kernel|blog-core)(?:[\\/]|$)|[\\/](?:packages|@openrin)[\\/]server[\\/](?:src[\\/])?infra(?:[\\/]|$))/;
+const EXCLUDED_SHARED_CHUNK_RE =
+  /(?:[\\/](?:dictionaries|errors|migrations)[\\/]|[\\/]migrations(?:-manifest)?\.[tj]s$|[\\/]ai-provider\.[tj]s$|[\\/]node_modules[\\/]marked[\\/]|[\\/]plugins[\\/]importer[\\/]|[\\/]theme-classic[\\/])/;
+
+export function isSharedRuntimeHelperModule(id: string): boolean {
+  if (EXCLUDED_SHARED_CHUNK_RE.test(id)) return false;
+  return SHARED_RUNTIME_PACKAGES_RE.test(id);
+}
+
 export async function buildWeb(root: string): Promise<void> {
   const rinDir = resolve(root, ".rin");
   const clientDistDir = resolve(rinDir, "dist/web/client");
@@ -246,7 +256,18 @@ export async function buildWeb(root: string): Promise<void> {
           external: [/^cloudflare:/, /^node:/],
           output: {
             format: "es",
-            codeSplitting: true,
+            codeSplitting: {
+              groups: [
+                {
+                  name: "runtime-shared",
+                  test: isSharedRuntimeHelperModule,
+                  minShareCount: 2,
+                  entriesAware: true,
+                  entriesAwareMergeThreshold: 0,
+                  priority: 10,
+                },
+              ],
+            },
             entryFileNames: "index.js",
             chunkFileNames: "chunks/[name]-[hash].js",
           },

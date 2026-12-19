@@ -112,7 +112,7 @@ export function createAdminSystemRoutes(
       const cacheEpoch = parseCacheEpochFromBatchResult(batchResults[1]);
       invalidateServerPluginSnapshot(c.env.DB);
       if (host) {
-        const enabledMigrations = host.getEnabledMigrationsForStates(merged);
+        const enabledMigrations = await host.getEnabledMigrationsForStatesAsync(merged);
         if (enabledMigrations.length > 0) {
           const { applyPendingMigrations } = await import("@openrin/db/migrations");
           await applyPendingMigrations(rawDb, enabledMigrations);

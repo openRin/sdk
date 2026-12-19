@@ -45,7 +45,20 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   const themes = options.themes ?? [];
   const staticLockedIds = options.lockedModuleIds ?? [];
   const app = new Router<ServerEnv>();
-  const allPlugins = [...(options.plugins ?? []), ...(options.communityPlugins ?? [])];
+  const richManifestById = new Map((options.featureManifests ?? []).map((m) => [m.id, m]));
+  const allPlugins = [...(options.plugins ?? []), ...(options.communityPlugins ?? [])].map((p) => {
+    const rich = richManifestById.get(p.id);
+    if (rich && (rich.i18n || rich.description || !p.manifest.i18n)) {
+      return {
+        ...p,
+        manifest: {
+          ...rich,
+          locked: Boolean(p.locked || p.manifest.locked || rich.locked),
+        },
+      };
+    }
+    return p;
+  });
 
   const host = new ServerPluginHost(
     app,

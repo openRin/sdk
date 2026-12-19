@@ -16,6 +16,7 @@ import {
   buildWeb,
   formatClientHeaders,
   injectAdminProsePreviewMeta,
+  isSharedRuntimeHelperModule,
 } from "../commands/build-web.ts";
 import { stripLegacyKatexFonts, stripLegacyKatexFontUrls } from "../lib/vite-prod.ts";
 
@@ -267,5 +268,33 @@ export default {
     );
     expect(injected.indexOf("rin-prose-preview")).toBeLessThan(injected.indexOf("</head>"));
     expect(injectAdminProsePreviewMeta(injected, "/assets/prose-preview-other.js")).toBe(injected);
+  });
+
+  test("isSharedRuntimeHelperModule groups tiny helpers and excludes heavy or lazy chunks", () => {
+    expect(isSharedRuntimeHelperModule("/repo/packages/core/src/features.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/db/src/index.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/contracts/src/lite.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/i18n/src/translator.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/plugin-kernel/src/index.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/blog-core/src/index.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/repo/packages/server/src/infra/errors.ts")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/app/node_modules/@openrin/core/features.js")).toBe(true);
+    expect(isSharedRuntimeHelperModule("/app/node_modules/@openrin/server/infra/utils.js")).toBe(
+      true,
+    );
+
+    expect(isSharedRuntimeHelperModule("/repo/packages/i18n/src/dictionaries/en/public.ts")).toBe(
+      false,
+    );
+    expect(isSharedRuntimeHelperModule("/repo/packages/i18n/src/errors/zh-CN.ts")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/packages/db/src/migrations.ts")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/packages/db/src/migrations-manifest.ts")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/packages/db/migrations/0001_init.sql")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/packages/server/src/infra/ai-provider.ts")).toBe(
+      false,
+    );
+    expect(isSharedRuntimeHelperModule("/repo/node_modules/marked/lib/marked.esm.js")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/plugins/importer/src/server.ts")).toBe(false);
+    expect(isSharedRuntimeHelperModule("/repo/packages/theme-classic/src/index.ts")).toBe(false);
   });
 });

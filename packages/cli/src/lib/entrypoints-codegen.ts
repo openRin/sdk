@@ -76,19 +76,23 @@ import {
   BUNDLED_SERVER_PLUGINS,
   DECLARED_BINDINGS,
   FORCED_MODULE_IDS,
+  loadBundledFeatureManifests,
 } from "./server-plugins.ts";
 import {
   BUNDLED_SSR_PLUGINS,
   BUNDLED_THEMES,
   BUNDLED_THEME_METADATA_LIST,
+  loadThemeMetadata,
 } from "./ssr-plugins.ts";
 ${hooksImport}${hooksHelper}
 export default createWorkerHandler({
   themes: BUNDLED_THEMES,
   themeMetadata: BUNDLED_THEME_METADATA_LIST,
+  loadThemeMetadata,
   serverPlugins: BUNDLED_SERVER_PLUGINS,
   ssrPlugins: BUNDLED_SSR_PLUGINS,
   featureManifests: BUNDLED_FEATURE_MANIFESTS,
+  loadFeatureManifests: loadBundledFeatureManifests,
   forcedModuleIds: FORCED_MODULE_IDS,
   declaredBindings: DECLARED_BINDINGS,
   buildInfo: BUNDLED_BUILD_INFO,
