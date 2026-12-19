@@ -59,7 +59,8 @@ export interface SsrPageMatchContext {
   readonly url: URL;
   readonly db: RinD1Database;
   readonly site: Record<string, unknown>;
-  readonly preloadedSite: Record<string, unknown>;
+  readonly preloadedSite: Record<string, unknown> | undefined;
+  readonly siteHint?: Record<string, unknown>;
   readonly locale?: string;
   readonly getBatchContributors?: (kind: SsrPageBatchKind) => unknown[];
 }

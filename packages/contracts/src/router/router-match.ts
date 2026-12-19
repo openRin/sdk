@@ -109,6 +109,13 @@ export function matchPattern(
   return matchDynamicPattern(norm, path);
 }
 
+export function getFirstSegment(p: string): string {
+  if (p === "" || p === "/") return "";
+  const start = p.charCodeAt(0) === 47 ? 1 : 0;
+  const slashIdx = p.indexOf("/", start);
+  return slashIdx === -1 ? p.slice(start) : p.slice(start, slashIdx);
+}
+
 export function matchPrefix(path: string, prefix: string): string | null {
   if (prefix === "" || prefix === "/") return path;
   const len = prefix.length;

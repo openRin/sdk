@@ -1,6 +1,13 @@
 import type { PublicSiteConfig } from "@openrin/contracts/lite";
+import { DEFAULT_PUBLIC_SITE_CONFIG } from "@openrin/core";
+import { resolveLocaleFromPath } from "@openrin/i18n/routing";
 import { fetchSiteContextWithConfig } from "../runtime-config.ts";
-import { captureCacheVersion, getFreshWarmSite, setWarmSite } from "./isolate-cache.ts";
+import {
+  captureCacheVersion,
+  getFreshWarmSite,
+  getStaleWarmSite,
+  setWarmSite,
+} from "./isolate-cache.ts";
 import {
   buildRenderContextFromSite,
   resolveEffectiveSite,
@@ -9,6 +16,45 @@ import {
 import { getSsrPluginHost, type MatchedSsrPage, type SsrPluginHost } from "./ssr-kernel.ts";
 
 type Page = { mode: "plugin"; pluginPage: MatchedSsrPage } | { mode: "not_found" };
+
+function areLocalesEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function checkSpeculativeInvariants(
+  speculative: PublicSiteConfig,
+  fresh: PublicSiteConfig,
+  matchedPageMode: string | undefined,
+  ssrHost: SsrPluginHost,
+): boolean {
+  if (speculative.i18n.defaultLocale !== fresh.i18n.defaultLocale) return false;
+  if (
+    Boolean(speculative.i18n.showUntranslatedInList) !== Boolean(fresh.i18n.showUntranslatedInList)
+  ) {
+    return false;
+  }
+  if (!areLocalesEqual(speculative.i18n.enabledLocales, fresh.i18n.enabledLocales)) {
+    return false;
+  }
+  if (matchedPageMode !== "entry" && (speculative.pageSize ?? 10) !== (fresh.pageSize ?? 10)) {
+    return false;
+  }
+  const ssrIds = ssrHost.reconciler.getRegisteredIds();
+  for (let i = 0; i < ssrIds.length; i++) {
+    const id = ssrIds[i]!;
+    if (
+      ssrHost.isModuleEnabled(id, speculative.modules) !==
+      ssrHost.isModuleEnabled(id, fresh.modules)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 async function fetchRawRouteData(
   db: D1Database,
@@ -56,13 +102,98 @@ export async function loadRoute(
       ? (workerEnv.DB.withSession(d1Bookmark) as unknown as D1Database)
       : workerEnv.DB;
 
-  const baseSite = preloadedSite ?? warmSite ?? (await fetchSiteContextWithConfig(db));
-  if (!preloadedSite && !warmSite) setWarmSite(baseSite, cacheVer);
-  const effectiveSite = await resolveEffectiveSite(baseSite, workerEnv, ssrHost);
+  if (preloadedSite || warmSite) {
+    const baseSite = preloadedSite ?? warmSite!;
+    const effectiveSite = await resolveEffectiveSite(baseSite, workerEnv, ssrHost);
+    const ctx = await buildRenderContextFromSite(
+      url.pathname,
+      effectiveSite,
+      workerEnv,
+      ssrHost,
+      true,
+    );
+    const raw = await fetchRawRouteData(
+      db,
+      ctx.resolvedLocale.strippedPath,
+      url,
+      ctx.site,
+      ssrHost,
+      ctx.siteViewModel.locale,
+    );
+    return { ...ctx, site: raw.site, ...raw.page, ssrHost };
+  }
 
+  // Speculative 1-RTT path for cold or bookmarked requests:
+  // Reconcile without committing epoch, pass preloadedSite: undefined + siteHint
+  // so SITE_SQL rides inside the matched page's single session.batch().
+  const speculativeSite = getStaleWarmSite() ?? DEFAULT_PUBLIC_SITE_CONFIG;
+  const speculativeEffective = await resolveEffectiveSite(
+    speculativeSite,
+    workerEnv,
+    ssrHost,
+    undefined,
+  );
+  const speculativeLocale = resolveLocaleFromPath(
+    url.pathname,
+    speculativeEffective.i18n.enabledLocales,
+    speculativeEffective.i18n.defaultLocale,
+  );
+
+  const matchedPluginPage = await ssrHost.matchAndLoadPage(
+    speculativeLocale.strippedPath,
+    url,
+    db,
+    undefined,
+    speculativeLocale.locale,
+    { siteHint: speculativeEffective as unknown as Record<string, unknown> },
+  );
+
+  if (matchedPluginPage?.loaded.site) {
+    const freshRawSite = matchedPluginPage.loaded.site as unknown as PublicSiteConfig;
+    setWarmSite(freshRawSite, cacheVer);
+    const freshEffective = await resolveEffectiveSite(freshRawSite, workerEnv, ssrHost);
+    const ctx = await buildRenderContextFromSite(
+      url.pathname,
+      freshEffective,
+      workerEnv,
+      ssrHost,
+      true,
+    );
+    if (
+      checkSpeculativeInvariants(
+        speculativeEffective,
+        freshEffective,
+        matchedPluginPage.def.mode,
+        ssrHost,
+      )
+    ) {
+      return {
+        ...ctx,
+        site: freshRawSite,
+        mode: "plugin" as const,
+        pluginPage: matchedPluginPage,
+        ssrHost,
+      };
+    }
+
+    // Invariant mismatch -> 2-RTT fallback reload with fresh site.
+    const raw = await fetchRawRouteData(
+      db,
+      ctx.resolvedLocale.strippedPath,
+      url,
+      ctx.site,
+      ssrHost,
+      ctx.siteViewModel.locale,
+    );
+    return { ...ctx, site: raw.site, ...raw.page, ssrHost };
+  }
+
+  const freshRawSite = await fetchSiteContextWithConfig(db);
+  setWarmSite(freshRawSite, cacheVer);
+  const freshEffective = await resolveEffectiveSite(freshRawSite, workerEnv, ssrHost);
   const ctx = await buildRenderContextFromSite(
     url.pathname,
-    effectiveSite,
+    freshEffective,
     workerEnv,
     ssrHost,
     true,
@@ -75,6 +206,5 @@ export async function loadRoute(
     ssrHost,
     ctx.siteViewModel.locale,
   );
-
   return { ...ctx, site: raw.site, ...raw.page, ssrHost };
 }

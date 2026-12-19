@@ -25,6 +25,11 @@ export type {
 export type PublicTranslationDictionary = DictionaryShape<typeof en_public>;
 
 const loadedPublicDicts = new Map<SupportedLocale, PublicTranslationDictionary>();
+const loadedPublicTranslators = new Map<SupportedLocale, TranslateFn>();
+
+export function getCachedPublicTranslator(locale: SupportedLocale): TranslateFn | undefined {
+  return loadedPublicTranslators.get(locale);
+}
 
 async function loadPublicDictionary(locale: SupportedLocale): Promise<PublicTranslationDictionary> {
   const cached = loadedPublicDicts.get(locale);
@@ -53,9 +58,12 @@ async function loadPublicDictionary(locale: SupportedLocale): Promise<PublicTran
 }
 
 export async function loadPublicTranslator(locale: SupportedLocale): Promise<TranslateFn> {
+  const cached = loadedPublicTranslators.get(locale);
+  if (cached) {
+    return cached;
+  }
   const dict = await loadPublicDictionary(locale);
-
-  return (key, params) => {
+  const translator: TranslateFn = (key, params) => {
     const dot = key.indexOf(".");
     if (dot <= 0) return interpolate(key, params);
     const section = key.slice(0, dot);
@@ -69,4 +77,6 @@ export async function loadPublicTranslator(locale: SupportedLocale): Promise<Tra
       key;
     return interpolate(template, params);
   };
+  loadedPublicTranslators.set(locale, translator);
+  return translator;
 }

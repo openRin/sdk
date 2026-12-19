@@ -28,6 +28,10 @@ export function getFreshWarmSite(): PublicSiteConfig | null {
   return age < freshLimit ? slot.value : null;
 }
 
+export function getStaleWarmSite(): PublicSiteConfig | null {
+  return siteSlot?.value ?? null;
+}
+
 export function setWarmSite(site: PublicSiteConfig, startVersion: number): void {
   if (startVersion !== invalidationVersion) return;
   siteSlot = { value: site, fetchedAt: Date.now() };
