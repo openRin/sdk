@@ -7,6 +7,7 @@ import { getWorkerAppConfig } from "../runtime-config.ts";
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
+const MAX_PAT_LAST_USED_ENTRIES = 256;
 const patLastUsedByDb = new WeakMap<D1Database, Map<number, number>>();
 const encoder = new TextEncoder();
 
@@ -35,14 +36,29 @@ async function sha256HexFast(input: string): Promise<string> {
   return Buffer.from(digest).toString("hex");
 }
 
-function shouldTouchPat(d1: D1Database, tokenId: number, nowMs: number): boolean {
+export function shouldTouchPat(d1: D1Database, tokenId: number, nowMs: number): boolean {
   let map = patLastUsedByDb.get(d1);
   if (!map) {
     map = new Map();
     patLastUsedByDb.set(d1, map);
   }
-  const prev = map.get(tokenId) ?? 0;
-  if (nowMs - prev < PAT_LAST_USED_THROTTLE_MS) return false;
+  const prev = map.get(tokenId);
+  if (prev !== undefined) {
+    if (nowMs - prev < PAT_LAST_USED_THROTTLE_MS) return false;
+    map.delete(tokenId);
+  }
+  if (map.size >= MAX_PAT_LAST_USED_ENTRIES) {
+    for (const [id, touchedAt] of map) {
+      if (nowMs - touchedAt >= PAT_LAST_USED_THROTTLE_MS) {
+        map.delete(id);
+      }
+    }
+    while (map.size >= MAX_PAT_LAST_USED_ENTRIES) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
+  }
   map.set(tokenId, nowMs);
   return true;
 }

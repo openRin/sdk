@@ -6,6 +6,22 @@ export * from "./release-channels.ts";
 
 export const PLUGIN_ID_REGEX = /^[a-z0-9][a-z0-9-]{1,48}$/;
 
+/**
+ * Protected host and platform tables that plugins may never claim, query via
+ * generic resource APIs, or drop.
+ */
+export const PROTECTED_HOST_TABLES: ReadonlySet<string> = new Set([
+  "users",
+  "oauth_accounts",
+  "sessions",
+  "api_tokens",
+  "site_settings",
+  "site_assets",
+  "d1_migrations",
+  "plugin_kv",
+  "plugin_tables",
+]);
+
 function isSafeRelativePluginPath(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || trimmed.startsWith("/") || trimmed.includes("\\")) return false;

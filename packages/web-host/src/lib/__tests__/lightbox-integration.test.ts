@@ -41,12 +41,11 @@ class MiniEl {
   }
   closest(sel: string): MiniEl | null {
     const wantsProse = sel.includes(".rin-prose");
+    const wantsGroup = sel.includes("[data-rin-lightbox-group]");
     let cur: MiniEl | null = this;
     while (cur) {
       if (wantsProse && cur.className.split(/\s+/).includes("rin-prose")) return cur;
-      if (sel.includes(".classic-moment-item") && cur.className.includes("classic-moment-item")) {
-        return cur;
-      }
+      if (wantsGroup && "rinLightboxGroup" in cur.dataset) return cur;
       cur = cur.parent;
     }
     return null;
@@ -94,11 +93,21 @@ function setupEnhancerDoc(options: { customAttr?: boolean; cancelEvent?: boolean
   img2.alt = "Two";
   prose.append(img1, img2);
 
-  const moment1 = new MiniEl("article");
-  moment1.className = "classic-moment-item";
+  const group = new MiniEl("article");
+  group.dataset.rinLightboxGroup = "1";
   const m1Img = new MiniEl("img");
   m1Img.src = "https://img.example/m1.webp";
-  moment1.append(m1Img);
+  const m2Img = new MiniEl("img");
+  m2Img.src = "https://img.example/m2.webp";
+  group.append(m1Img, m2Img);
+
+  const legacyThemeBox = new MiniEl("article");
+  legacyThemeBox.className = "classic-moment-item shiue-moment-item";
+  const l1Img = new MiniEl("img");
+  l1Img.src = "https://img.example/l1.webp";
+  const l2Img = new MiniEl("img");
+  l2Img.src = "https://img.example/l2.webp";
+  legacyThemeBox.append(l1Img, l2Img);
 
   const dispatched: Array<{ type: string; detail: unknown }> = [];
   class FakeCustomEvent {
@@ -126,7 +135,7 @@ function setupEnhancerDoc(options: { customAttr?: boolean; cancelEvent?: boolean
       },
       querySelector: (sel: string) => (sel === "[data-rin-prose-enhance]" ? marker : null),
       querySelectorAll: (sel: string) => {
-        if (sel.includes(".rin-prose img")) return [img1, img2, m1Img];
+        if (sel.includes(".rin-prose img")) return [img1, img2, m1Img, m2Img, l1Img, l2Img];
         return [];
       },
       dispatchEvent(ev: FakeCustomEvent) {
@@ -137,12 +146,12 @@ function setupEnhancerDoc(options: { customAttr?: boolean; cancelEvent?: boolean
     },
   });
 
-  return { img1, img2, m1Img, dispatched };
+  return { img1, img2, m1Img, m2Img, l1Img, dispatched };
 }
 
 describe("enhancer shared lightbox delegation", () => {
   test("lazy-loads lightbox only on click and groups images by container", async () => {
-    const { img2, m1Img, dispatched } = setupEnhancerDoc();
+    const { img2, m1Img, l1Img, dispatched } = setupEnhancerDoc();
     let loadCalls = 0;
     let cssCalls = 0;
     const opened: Array<{ items: unknown[]; index: number }> = [];
@@ -173,11 +182,19 @@ describe("enhancer shared lightbox delegation", () => {
     expect(opened[0]?.items).toHaveLength(2);
     expect(opened[0]?.index).toBe(1);
 
+    // Grouped via generic data-rin-lightbox-group attribute
     m1Img.click();
     await Promise.resolve();
     await Promise.resolve();
-    expect(opened[1]?.items).toHaveLength(1);
+    expect(opened[1]?.items).toHaveLength(2);
     expect(opened[1]?.index).toBe(0);
+
+    // Theme-specific classes are NOT hardcoded as lightbox groups
+    l1Img.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(opened[2]?.items).toHaveLength(1);
+    expect(opened[2]?.index).toBe(0);
   });
 
   test("lets themes override via cancelable rin:lightbox:open or data-rin-custom-lightbox", async () => {

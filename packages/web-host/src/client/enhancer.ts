@@ -102,10 +102,7 @@ function addLightbox(loaders: ProseEnhancerLoaders): void {
     img.addEventListener("click", (event) => {
       if (document.documentElement?.hasAttribute?.("data-rin-custom-lightbox")) return;
       event.preventDefault();
-      const container =
-        img.closest?.(
-          "[data-rin-lightbox-group], .classic-moment-item, .shiue-moment-item, .rin-prose",
-        ) ?? null;
+      const container = img.closest?.("[data-rin-lightbox-group], .rin-prose") ?? null;
       const groupImgs = container
         ? Array.from(container.querySelectorAll<HTMLImageElement>(LIGHTBOX_SELECTOR))
         : [img];

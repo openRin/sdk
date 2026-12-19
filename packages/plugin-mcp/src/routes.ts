@@ -3,8 +3,7 @@ import type { McpService } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "@openrin/server";
 import { MUTATED_HEADER, setCacheScope } from "@openrin/server/cache-scope";
 import { AppError } from "@openrin/server/errors";
-import { canUseMcpTool, type McpToolContext } from "@openrin/server/mcp-helpers";
-import { CORE_MCP_TOOLS } from "./core-tools.ts";
+import type { McpToolContext } from "@openrin/server/mcp-helpers";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
@@ -50,7 +49,7 @@ async function handleJsonRpcMessage(
   msg: JsonRpcRequest,
   c: RouterContext<ServerEnv>,
   toolCtx: McpToolContext,
-  mcpService?: McpService,
+  mcpService: McpService,
 ): Promise<{ response: JsonRpcResponse | null; mutated: boolean; cacheScope?: string }> {
   const hasId = msg.id !== undefined;
   const rpcId = hasId ? (msg.id as string | number | null) : null;
@@ -105,17 +104,11 @@ async function handleJsonRpcMessage(
     }
 
     case "tools/list": {
-      const tools = mcpService
-        ? mcpService.listTools(user.role).map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          }))
-        : CORE_MCP_TOOLS.filter((t) => canUseMcpTool(user.role, t)).map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          }));
+      const tools = mcpService.listTools(user.role).map((t) => ({
+        name: t.name,
+        description: t.description,
+        inputSchema: t.inputSchema,
+      }));
       return {
         response: {
           jsonrpc: "2.0",
@@ -138,17 +131,15 @@ async function handleJsonRpcMessage(
         params.arguments && typeof params.arguments === "object"
           ? (params.arguments as Record<string, unknown>)
           : {};
-      const outcome = mcpService
-        ? await mcpService.executeTool(toolName, args, {
-            origin: toolCtx.origin,
-            headers: toolCtx.headers,
-            user: toolCtx.user,
-            authMode: toolCtx.authMode,
-            sessionId: toolCtx.sessionId,
-            rawDb: toolCtx.rawDb as never,
-            internalFetch: toolCtx.internalFetch,
-          })
-        : await (CORE_MCP_TOOLS.find((t) => t.name === toolName)?.execute(args, toolCtx) ?? null);
+      const outcome = await mcpService.executeTool(toolName, args, {
+        origin: toolCtx.origin,
+        headers: toolCtx.headers,
+        user: toolCtx.user,
+        authMode: toolCtx.authMode,
+        sessionId: toolCtx.sessionId,
+        rawDb: toolCtx.rawDb as never,
+        internalFetch: toolCtx.internalFetch,
+      });
       if (!outcome) {
         return {
           response: jsonRpcError(rpcId, -32601, `Unknown tool: ${toolName}`),
@@ -177,7 +168,7 @@ async function handleJsonRpcMessage(
   }
 }
 
-export function createMcpRoutes(dispatch: McpAppDispatch, mcpService?: McpService) {
+export function createMcpRoutes(dispatch: McpAppDispatch, mcpService: McpService) {
   const app = new Router<ServerEnv>();
 
   app.use("*", async (c, next) => {

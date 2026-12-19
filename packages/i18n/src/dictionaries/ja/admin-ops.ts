@@ -132,7 +132,6 @@ const _ja_admin_ops = {
     repoInputLabel: "GitHub リポジトリ（1行に1つ、例: owner/repo#branch）",
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
-    quickAddExample: "例を入力: openRin/theme-shiue#main",
     removeRepoTitle: "プラグインリポジトリを削除",
     removeRepoDesc: "「{{repo}}」を一覧から削除しますか？反映には「今すぐデプロイ」が必要です。",
     emptyRepos: "コミュニティプラグインがまだ追加されていません",

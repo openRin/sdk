@@ -1,3 +1,5 @@
+import { PROTECTED_HOST_TABLES } from "@openrin/contracts";
+
 export interface PluginKvStoreLike {
   get<T = unknown>(key: string): Promise<T | null>;
   set(key: string, value: unknown): Promise<void>;
@@ -6,16 +8,9 @@ export interface PluginKvStoreLike {
 }
 
 /**
- * Kernel infrastructure tables that no plugin may claim or drop.
- * Foundation platform tables (auth, settings, modules) belong to their respective plugins.
+ * Protected host and platform tables that no plugin may claim or drop.
  */
-export const CORE_HOST_TABLES: ReadonlySet<string> = new Set([
-  "site_settings",
-  "site_assets",
-  "d1_migrations",
-  "plugin_kv",
-  "plugin_tables",
-]);
+export const CORE_HOST_TABLES: ReadonlySet<string> = PROTECTED_HOST_TABLES;
 
 export const SAFE_TABLE_IDENT_RE = /^[a-z_][a-z0-9_]*$/i;
 
