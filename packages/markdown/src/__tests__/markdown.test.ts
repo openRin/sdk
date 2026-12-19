@@ -631,4 +631,69 @@ describe("@openrin/markdown", () => {
       expect(html).not.toContain("javascript:");
     }
   });
+
+  test("supports symmetric space-padded inline LaTeX in CJK prose without mis-pairing or breaking currency", async () => {
+    const cjkMath =
+      "子 View 测得宽度 $ \\mathrm{childWidth} = W - \\mathrm{margin} $，居中位移是 $ (W - \\mathrm{childWidth}) / 2 = \\mathrm{margin}/2 $，再加上 $ \\mathrm{lp.leftMargin} $，$ \\mathrm{childLeft} $ 就成了 $ 1.5 \\cdot \\mathrm{margin} $。";
+
+    const expectedExprs = [
+      "\\mathrm{childWidth} = W - \\mathrm{margin}",
+      "(W - \\mathrm{childWidth}) / 2 = \\mathrm{margin}/2",
+      "\\mathrm{lp.leftMargin}",
+      "\\mathrm{childLeft}",
+      "1.5 \\cdot \\mathrm{margin}",
+    ];
+
+    const edge = await renderMarkdownEdgeFallback(cjkMath);
+    const sync = renderMarkdownEdgeSync(cjkMath);
+    const browser = await renderMarkdownBrowser(cjkMath, {
+      renderMath: (expr) => `<span class="katex">${expr}</span>`,
+    });
+
+    expect(edge.features.hasMath).toBe(true);
+    expect(sync.features.hasMath).toBe(true);
+    expect(browser.features.hasMath).toBe(true);
+
+    for (const compiled of [edge, sync]) {
+      for (const expr of expectedExprs) {
+        expect(compiled.renderedHtml).toContain(
+          `<span class="rin-math-inline" data-rin-math="inline">${expr}</span>`,
+        );
+      }
+      expect(compiled.renderedHtml).not.toContain('data-rin-math="inline">，');
+      expect(compiled.renderedHtml).not.toContain('data-rin-math="inline">,');
+    }
+    for (const expr of expectedExprs) {
+      expect(browser.renderedHtml).toContain(`<span class="katex">${expr}</span>`);
+    }
+
+    const mixed = await renderMarkdownEdgeFallback(
+      "Single $ n $, tight $E = mc^2$, escaped \\$100$, and paid $5 and $x = 1$.",
+    );
+    expect(mixed.features.hasMath).toBe(true);
+    expect(mixed.renderedHtml).toContain(
+      '<span class="rin-math-inline" data-rin-math="inline">n</span>',
+    );
+    expect(mixed.renderedHtml).toContain(
+      '<span class="rin-math-inline" data-rin-math="inline">E = mc^2</span>',
+    );
+    expect(mixed.renderedHtml).toContain(
+      '<span class="rin-math-inline" data-rin-math="inline">x = 1</span>',
+    );
+    expect(mixed.renderedHtml).not.toContain('data-rin-math="inline">5 and');
+    expect(mixed.renderedHtml).not.toContain('data-rin-math="inline">100');
+
+    const currencyCases = [
+      "It costs $5 and $10.",
+      "Rate is $10/$20.",
+      "About $ 5 and $ 10 or $ 50 USD $",
+      "Punctuation only $ ， $",
+      "Comma only $ , $",
+    ];
+    for (const text of currencyCases) {
+      const out = await renderMarkdownEdgeFallback(text);
+      expect(out.features.hasMath).toBe(false);
+      expect(out.renderedHtml).not.toContain("data-rin-math=");
+    }
+  });
 });
