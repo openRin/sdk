@@ -1,7 +1,8 @@
-import type {
-  AdminBootstrapMigrationsDTO,
-  AdminBootstrapResponse,
-  AdminBootstrapSiteDTO,
+import {
+  type AdminBootstrapMigrationsDTO,
+  type AdminBootstrapResponse,
+  type AdminBootstrapSiteDTO,
+  resolveEffectiveTimeZone,
 } from "@openrin/contracts";
 import type { ResourceUiManifest } from "@openrin/edge-core/resources";
 import {
@@ -20,12 +21,21 @@ import { migrationState } from "./system-notices.ts";
 let bootstrapInFlight: Promise<AdminBootstrapResponse> | null = null;
 
 function buildCurrentSnapshot(): AdminBootstrapResponse {
+  const peekedSite = coreApi.peekSiteBootstrap()?.site;
   const site: AdminBootstrapSiteDTO = adminBootstrapState.site ?? {
-    siteName: coreApi.peekSiteBootstrap()?.site.siteName ?? "Rin",
-    siteFavicon: coreApi.peekSiteBootstrap()?.site.siteFavicon ?? "",
+    siteName: peekedSite?.siteName ?? "Rin",
+    siteFavicon: peekedSite?.siteFavicon ?? "",
     modules: { ...moduleStates.value },
-    cacheEpoch: coreApi.peekSiteBootstrap()?.site.cacheEpoch ?? 1,
-    activeThemeId: coreApi.peekSiteBootstrap()?.site.activeThemeId ?? null,
+    cacheEpoch: peekedSite?.cacheEpoch ?? 1,
+    activeThemeId: peekedSite?.activeThemeId ?? null,
+    ...(peekedSite?.i18n
+      ? {
+          timezone: resolveEffectiveTimeZone(
+            peekedSite.i18n.timezone,
+            peekedSite.i18n.defaultLocale,
+          ),
+        }
+      : {}),
   };
   const snapshot: AdminBootstrapResponse = {
     initialized: Boolean(sessionState.initialized),
@@ -109,6 +119,14 @@ async function loadLegacyBootstrapFallback(): Promise<AdminBootstrapResponse> {
     modules: siteRes?.site.modules ?? { ...moduleStates.value },
     cacheEpoch: siteRes?.site.cacheEpoch ?? 1,
     activeThemeId: siteRes?.site.activeThemeId || null,
+    ...(siteRes?.site.i18n
+      ? {
+          timezone: resolveEffectiveTimeZone(
+            siteRes.site.i18n.timezone,
+            siteRes.site.i18n.defaultLocale,
+          ),
+        }
+      : {}),
   };
 
   const fallback: AdminBootstrapResponse = {

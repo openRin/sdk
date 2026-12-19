@@ -174,6 +174,7 @@ describe("GET /v1/admin/bootstrap", () => {
       modules: { "admin-console": true, friends: true },
       cacheEpoch: 7,
       activeThemeId: "classic",
+      timezone: "Asia/Shanghai",
     });
 
     // Heavy payloads must NEVER be included

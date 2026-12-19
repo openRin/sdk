@@ -87,6 +87,7 @@ export interface AdminBootstrapSiteDTO {
   modules: ModuleStateMap;
   cacheEpoch: number;
   activeThemeId: string | null;
+  timezone?: string;
 }
 
 export interface AdminBootstrapMigrationsDTO {

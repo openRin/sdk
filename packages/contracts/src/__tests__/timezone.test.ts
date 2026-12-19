@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_LOCALE_TIMEZONES,
+  formatDateInTimeZone,
+  formatDateTimeInTimeZone,
   I18nSettingsSchema,
   isValidTimeZone,
   resolveEffectiveTimeZone,
   v,
 } from "../index.ts";
+import {
+  formatDateInTimeZone as formatDateLite,
+  formatDateTimeInTimeZone as formatDateTimeLite,
+} from "../lite.ts";
 
 describe("site timezone helpers and schema", () => {
   test("validates IANA timezones and rejects invalid strings", () => {
@@ -49,5 +55,94 @@ describe("site timezone helpers and schema", () => {
     expect(v.safeParse(I18nSettingsSchema, { ...base, timezone: "Invalid/Zone" }).success).toBe(
       false,
     );
+  });
+
+  test("formats ISO and SQLite UTC timestamps in requested timezone and exports from lite", () => {
+    expect(formatDateTimeLite).toBe(formatDateTimeInTimeZone);
+    expect(formatDateLite).toBe(formatDateInTimeZone);
+
+    expect(formatDateTimeInTimeZone("2026-12-19T16:30:00.000Z", "Asia/Shanghai")).toBe(
+      "2026-12-20 00:30",
+    );
+    expect(
+      formatDateTimeInTimeZone("2026-12-19T16:30:45.000Z", "Asia/Shanghai", { seconds: true }),
+    ).toBe("2026-12-20 00:30:45");
+    expect(formatDateInTimeZone("2026-12-19T16:30:00.000Z", "Asia/Shanghai")).toBe("2026-12-20");
+
+    // SQLite space-separated UTC timestamp
+    expect(formatDateTimeInTimeZone("2026-12-19 16:30:00", "Asia/Shanghai")).toBe(
+      "2026-12-20 00:30",
+    );
+    expect(
+      formatDateTimeInTimeZone("2026-12-19 16:30:45", "Asia/Shanghai", { seconds: true }),
+    ).toBe("2026-12-20 00:30:45");
+    expect(formatDateInTimeZone("2026-12-19 16:30:00", "Asia/Shanghai")).toBe("2026-12-20");
+
+    // Midnight renders as 00:00 instead of 24:00
+    expect(formatDateTimeInTimeZone("2026-12-19T16:00:00.000Z", "Asia/Shanghai")).toBe(
+      "2026-12-20 00:00",
+    );
+    expect(formatDateTimeInTimeZone("2026-12-19T16:30:00.000Z", "America/New_York")).toBe(
+      "2026-12-19 11:30",
+    );
+  });
+
+  test("falls back gracefully on empty, invalid dates, or invalid timezones and handles >32 zones", () => {
+    expect(formatDateTimeInTimeZone(null, "Asia/Shanghai")).toBe("");
+    expect(formatDateTimeInTimeZone(undefined, "Asia/Shanghai")).toBe("");
+    expect(formatDateTimeInTimeZone("", "Asia/Shanghai")).toBe("");
+    expect(formatDateTimeInTimeZone("   ", "Asia/Shanghai")).toBe("");
+    expect(formatDateInTimeZone(null, "Asia/Shanghai")).toBe("");
+    expect(formatDateTimeInTimeZone("not-a-date", "Asia/Shanghai")).toBe("not-a-date");
+    expect(formatDateInTimeZone("not-a-date", "Asia/Shanghai")).toBe("not-a-date");
+
+    // Invalid timezone falls back to UTC
+    expect(formatDateTimeInTimeZone("2026-12-19T16:30:00.000Z", "Invalid/Zone")).toBe(
+      "2026-12-19 16:30",
+    );
+    expect(formatDateInTimeZone("2026-12-19T16:30:00.000Z", "Invalid/Zone")).toBe("2026-12-19");
+
+    // Exercise LRU eviction (>32 distinct zone/precision cache keys)
+    const zones = [
+      "UTC",
+      "Asia/Shanghai",
+      "Asia/Tokyo",
+      "Asia/Seoul",
+      "Asia/Taipei",
+      "Asia/Hong_Kong",
+      "Asia/Singapore",
+      "Asia/Bangkok",
+      "Asia/Kolkata",
+      "Asia/Dubai",
+      "Europe/London",
+      "Europe/Paris",
+      "Europe/Berlin",
+      "Europe/Madrid",
+      "Europe/Rome",
+      "Europe/Warsaw",
+      "Europe/Athens",
+      "Europe/Moscow",
+      "America/New_York",
+      "America/Chicago",
+      "America/Denver",
+      "America/Los_Angeles",
+      "America/Toronto",
+      "America/Sao_Paulo",
+      "Australia/Sydney",
+      "Pacific/Auckland",
+      "Pacific/Honolulu",
+      "Africa/Cairo",
+      "Africa/Johannesburg",
+      "Africa/Nairobi",
+      "America/Mexico_City",
+      "America/Bogota",
+      "America/Lima",
+      "America/Santiago",
+    ];
+    for (const tz of zones) {
+      expect(formatDateTimeInTimeZone("2026-12-19T16:30:00.000Z", tz)).toMatch(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/,
+      );
+    }
   });
 });

@@ -42,6 +42,7 @@ export interface ThemeSiteViewModel {
   locale: SupportedLocale;
   defaultLocale: SupportedLocale;
   enabledLocales: SupportedLocale[];
+  timezone?: string;
   localeLinks: ThemeLocaleLink[];
   navItems: ThemeNavItem[];
   modules: ModuleStateMap;

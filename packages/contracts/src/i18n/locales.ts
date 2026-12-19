@@ -3,6 +3,8 @@ import { isValidTimeZone, SUPPORTED_LOCALES } from "./locale-constants.ts";
 
 export {
   DEFAULT_LOCALE_TIMEZONES,
+  formatDateInTimeZone,
+  formatDateTimeInTimeZone,
   type I18nSettings,
   isValidTimeZone,
   LOCALE_LABELS,

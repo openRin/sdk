@@ -8,7 +8,6 @@ import {
 import { AdminSectionCard } from "@openrin/admin-ui";
 import {
   DEFAULT_LOCALE_TIMEZONES,
-  isValidTimeZone,
   LOCALE_LABELS,
   SUPPORTED_LOCALES,
   type SupportedLocale,
@@ -25,21 +24,7 @@ import {
 import { User } from "lucide-vue-next";
 import { computed } from "vue";
 import SiteHeadSettingsCard from "./SiteHeadSettingsCard.vue";
-
-const COMMON_TIMEZONES = [
-  "Asia/Shanghai",
-  "Asia/Hong_Kong",
-  "Asia/Taipei",
-  "Asia/Tokyo",
-  "Asia/Seoul",
-  "Asia/Singapore",
-  "UTC",
-  "Europe/London",
-  "Europe/Berlin",
-  "America/New_York",
-  "America/Los_Angeles",
-  "Australia/Sydney",
-] as const;
+import TimezoneCombobox from "./TimezoneCombobox.vue";
 
 const props = defineProps<{
   form: SettingsFormState;
@@ -48,53 +33,7 @@ const props = defineProps<{
 const { localeSelectOptions, t } = useAdminI18n();
 const { uploadAvatar, avatarLabels } = useAvatarUpload();
 
-function formatTimeZoneOptionLabel(tz: string): string {
-  if (tz === "UTC") return "UTC";
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      timeZoneName: "shortOffset",
-    }).formatToParts(new Date());
-    const offset = parts
-      .find((p) => p.type === "timeZoneName")
-      ?.value.replace(/^GMT/, "UTC")
-      .replace(/^UTC[+-]0(?:0:00)?$/, "UTC");
-    return offset ? `${tz} (${offset})` : tz;
-  } catch {
-    return tz;
-  }
-}
-
-const browserTimeZone = (() => {
-  try {
-    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return detected && isValidTimeZone(detected) ? detected : "";
-  } catch {
-    return "";
-  }
-})();
-
-const timezoneSelectOptions = computed(() => {
-  const autoTz = DEFAULT_LOCALE_TIMEZONES[props.form.defaultLocale] ?? "UTC";
-  const zones: string[] = [...COMMON_TIMEZONES];
-  const savedTz = props.form.timezone.trim();
-  if (savedTz && !zones.includes(savedTz)) {
-    zones.unshift(savedTz);
-  }
-  if (browserTimeZone && !zones.includes(browserTimeZone)) {
-    zones.push(browserTimeZone);
-  }
-  return [
-    {
-      value: "",
-      label: t("adminSettings.timezoneAuto", { timezone: autoTz }),
-    },
-    ...zones.map((tz) => ({
-      value: tz,
-      label: formatTimeZoneOptionLabel(tz),
-    })),
-  ];
-});
+const autoTimeZone = computed(() => DEFAULT_LOCALE_TIMEZONES[props.form.defaultLocale] ?? "UTC");
 
 function applyAdminAvatar(openUrl?: (url?: string) => Promise<void>) {
   const url = sessionState.user?.avatarUrl?.trim();
@@ -183,12 +122,11 @@ function toggleLocale(loc: SupportedLocale) {
     </RinColumn>
 
     <RinColumn :gap="1">
-      <RinSelect
+      <TimezoneCombobox
         id="s-timezone"
-        :model-value="props.form.timezone"
+        v-model="props.form.timezone"
         :label="t('adminSettings.siteTimezone')"
-        :options="timezoneSelectOptions"
-        @update:model-value="props.form.timezone = $event"
+        :auto-timezone="autoTimeZone"
       />
       <span class="rin-text" data-size="xs" data-tone="muted">
         {{ t("adminSettings.timezoneHint") }}
