@@ -264,6 +264,19 @@ export function resolveEventSubscriberIds(
   return null;
 }
 
+const MAX_ERROR_CAUSE_DEPTH = 2;
+
+function formatHostHandlerError(err: unknown, depth = 0): string {
+  if (!(err instanceof Error)) return String(err);
+  const header = err.message ? `${err.name}: ${err.message}` : err.name;
+  const stack = err.stack?.replace(/^\n+/, "").trimEnd();
+  const base = !stack || stack.startsWith(header) ? stack || header : `${header}\n${stack}`;
+  if (err.cause !== undefined && depth < MAX_ERROR_CAUSE_DEPTH) {
+    return `${base}\nCaused by: ${formatHostHandlerError(err.cause, depth + 1)}`;
+  }
+  return base;
+}
+
 export async function runHostHandlers<T>(
   handlers: ReadonlyMap<string, (ctx: T) => Promise<void> | void>,
   ctx: T,
@@ -273,7 +286,7 @@ export async function runHostHandlers<T>(
     try {
       await handler(ctx);
     } catch (err) {
-      console.error(`[plugin:${id}] ${kind} handler error:`, err);
+      console.error(`[plugin:${id}] ${kind} handler error: ${formatHostHandlerError(err)}`);
     }
   }
   return handlers.size;
