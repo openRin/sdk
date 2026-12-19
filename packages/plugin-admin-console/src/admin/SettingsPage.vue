@@ -7,7 +7,8 @@ import {
   createDefaultSettingsForm,
   ensureAdminPluginMetaLoaded,
   getAdminSlotItems,
-  snapshotSettingsForm,
+  hasSettingsFormChanges,
+  recordSettingsBaseline,
   toastApiError,
   useAdminI18n,
 } from "@openrin/admin-runtime";
@@ -49,7 +50,7 @@ const searchQuery = ref("");
 const activeSectionId = ref("");
 const form = reactive(createDefaultSettingsForm());
 const lastSavedSettings = ref<AdminSettingsResponse | null>(null);
-const savedSnapshot = ref("");
+const baselineRevision = ref(0);
 
 const sectionContentRefs = new Map<string, HTMLElement>();
 const domSearchMap = ref<Record<string, SectionDomSearchEntry>>({});
@@ -72,9 +73,7 @@ const lastVisibleSectionId = computed(() =>
     matchingIdSet.value,
   ),
 );
-const hasChanges = computed(
-  () => Boolean(savedSnapshot.value) && snapshotSettingsForm(form) !== savedSnapshot.value,
-);
+const hasChanges = computed(() => baselineRevision.value > 0 && hasSettingsFormChanges(form));
 
 function setSectionContentRef(id: string, el: Element | ComponentPublicInstance | null) {
   if (el instanceof HTMLElement) sectionContentRefs.set(id, el);
@@ -137,16 +136,21 @@ function isSectionVisible(id: string): boolean {
   return isSearching.value ? matchingIdSet.value.has(id) : activeSectionId.value === id;
 }
 
+function captureBaseline() {
+  recordSettingsBaseline(form);
+  baselineRevision.value += 1;
+}
+
 function applySettings(s: AdminSettingsResponse) {
   lastSavedSettings.value = s;
   applySettingsToForm(form, s);
-  void nextTick().then(() => {
-    savedSnapshot.value = snapshotSettingsForm(form);
-    if (!loading.value) {
+  captureBaseline();
+  if (!loading.value) {
+    void nextTick().then(() => {
       refreshDomSearchIndex();
       syncSectionHighlights(sectionContentRefs, searchQuery.value, matchingIdSet.value);
-    }
-  });
+    });
+  }
 }
 
 const cachedSettings = coreApi.peekAdminSettings();
@@ -182,8 +186,8 @@ async function handleSave() {
     await coreApi.updateSiteSettings(buildSettingsUpdatePayload(form));
     commitSettingsSecrets(form);
     lastSavedSettings.value = coreApi.peekAdminSettings() ?? lastSavedSettings.value;
+    captureBaseline();
     await nextTick();
-    savedSnapshot.value = snapshotSettingsForm(form);
     window.dispatchEvent(new CustomEvent("rin:settings-saved"));
     toast.success(t("adminSettings.saved"));
   } catch (err) {
