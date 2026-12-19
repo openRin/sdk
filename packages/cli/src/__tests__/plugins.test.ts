@@ -622,7 +622,8 @@ describe("RIN_PLUGINS parser and sync", () => {
           "name": "test-app",
           "d1_databases": [{ "binding": "DB", "database_name": "test-db" }],
           "r2_buckets": [{ "binding": "SITE_BUCKET", "bucket_name": "site-mirror" }],
-          "analytics_engine_datasets": [{ "binding": "ANALYTICS_ENGINE", "dataset": "ds" }]
+          "analytics_engine_datasets": [{ "binding": "ANALYTICS_ENGINE", "dataset": "ds" }],
+          "send_email": [{ "name": "MY_MAILER" }]
           // Commented-out bindings must be ignored:
           // "images": { "binding": "IMAGES" }
         }`,
@@ -639,7 +640,7 @@ describe("RIN_PLUGINS parser and sync", () => {
 
       const serverTs = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
       expect(serverTs).toContain(
-        'export const DECLARED_BINDINGS: readonly HealthBindingKey[] = ["db","r2","siteMirror","queue","rateLimiter","ai","analyticsEngine"];',
+        'export const DECLARED_BINDINGS: readonly HealthBindingKey[] = ["db","r2","siteMirror","queue","rateLimiter","ai","analyticsEngine","email"];',
       );
     } finally {
       rmSync(ws, { recursive: true, force: true });

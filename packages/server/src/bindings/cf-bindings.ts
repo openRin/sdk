@@ -37,6 +37,7 @@ const PREFERRED_ANALYTICS_ENGINE_BINDINGS = [
   "AE",
 ] as const;
 const PREFERRED_EMAIL_BINDINGS = ["EMAIL", "SEND_EMAIL", "CF_EMAIL", "RIN_EMAIL"] as const;
+const PREFERRED_QUEUE_SET = new Set<string>(PREFERRED_QUEUE_BINDINGS);
 
 const PREFERRED_MIRROR_R2_BINDINGS = ["SITE_BUCKET", "MIRROR_BUCKET"] as const;
 const IGNORED_SCAN_BINDINGS = new Set(["DB", "ASSETS", "SITE_BUCKET", "MIRROR_BUCKET"]);
@@ -173,14 +174,25 @@ function detectAllBindingsUncached(env: RinEnv): DetectedCloudflareBindings {
     PREFERRED_ANALYTICS_ENGINE_BINDINGS,
     isAnalyticsEngineDataset,
   );
-  const email = pickPreferred(record, PREFERRED_EMAIL_BINDINGS, isSendEmailBinding);
+  let email = pickPreferred(record, PREFERRED_EMAIL_BINDINGS, isSendEmailBinding);
 
   if (r2 && queue && images && rateLimiter && ai && analyticsEngine && email) {
     return { r2, queue, images, rateLimiter, ai, analyticsEngine, email };
   }
 
+  const matchedPreferredNames = new Set<string>();
+  for (const resolved of [r2, queue, images, rateLimiter, ai, analyticsEngine, email]) {
+    if (resolved) matchedPreferredNames.add(resolved.bindingName);
+  }
+
   for (const name in record) {
-    if (!Object.hasOwn(record, name) || IGNORED_SCAN_BINDINGS.has(name)) continue;
+    if (
+      !Object.hasOwn(record, name) ||
+      IGNORED_SCAN_BINDINGS.has(name) ||
+      matchedPreferredNames.has(name)
+    ) {
+      continue;
+    }
     const candidate = record[name];
     if (!candidate || typeof candidate !== "object") continue;
 
@@ -196,9 +208,11 @@ function detectAllBindingsUncached(env: RinEnv): DetectedCloudflareBindings {
       ai = { binding: candidate, bindingName: name };
     } else if (!analyticsEngine && isAnalyticsEngineDataset(candidate)) {
       analyticsEngine = { binding: candidate, bindingName: name };
+    } else if (!email && !PREFERRED_QUEUE_SET.has(name) && isSendEmailBinding(candidate)) {
+      email = { binding: candidate, bindingName: name };
     }
 
-    if (r2 && queue && images && rateLimiter && ai && analyticsEngine) {
+    if (r2 && queue && images && rateLimiter && ai && analyticsEngine && email) {
       break;
     }
   }

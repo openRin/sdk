@@ -233,6 +233,65 @@ describe("notifications built-in providers", () => {
     );
     expect(restBody.from).toEqual({ address: "noreply@example.com", name: "Rin" });
   });
+
+  test("cloudflareEmailProvider auto-discovers arbitrary send_email binding names, ignores TASK_QUEUE, and surfaces error codes", async () => {
+    const { d1 } = setupNotificationsDb();
+    const sent: unknown[] = [];
+    const customMailer = {
+      async send(msg: unknown) {
+        sent.push(msg);
+        return { messageId: "m-custom" };
+      },
+    };
+    const minimalQueue = {
+      async send() {
+        return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } };
+      },
+    };
+
+    expect(
+      cloudflareEmailProvider.getRuntimeStatus?.({ TASK_QUEUE: minimalQueue } as never),
+    ).toEqual({ available: true, detail: "REST API" });
+    expect(
+      cloudflareEmailProvider.getRuntimeStatus?.({
+        TASK_QUEUE: minimalQueue,
+        MY_MAILER: customMailer,
+      } as never),
+    ).toEqual({ available: true, detail: "send_email (MY_MAILER)" });
+
+    const okRes = await cloudflareEmailProvider.send({
+      event: "test.ping",
+      payload: {},
+      channelConfig: { from: "noreply@example.com", to: ["admin@example.com"] },
+      rendered: { subject: "Ping", html: "<p>Ping</p>", text: "Ping" },
+      env: { TASK_QUEUE: minimalQueue, MY_MAILER: customMailer },
+      db: d1 as never,
+      siteName: "Rin",
+      siteOrigin: "https://blog.example",
+    });
+    expect(okRes.ok).toBe(true);
+    expect(sent).toHaveLength(1);
+
+    const restrictedMailer = {
+      async send() {
+        const err = new Error("Destination address is not verified") as Error & { code: string };
+        err.code = "E_RECIPIENT_PLAN_RESTRICTED";
+        throw err;
+      },
+    };
+    const errRes = await cloudflareEmailProvider.send({
+      event: "test.ping",
+      payload: {},
+      channelConfig: { from: "noreply@example.com", to: ["visitor@example.com"] },
+      rendered: { subject: "Ping", html: "<p>Ping</p>", text: "Ping" },
+      env: { MY_MAILER: restrictedMailer },
+      db: d1 as never,
+      siteName: "Rin",
+      siteOrigin: "https://blog.example",
+    });
+    expect(errRes.ok).toBe(false);
+    expect(errRes.error).toBe("[E_RECIPIENT_PLAN_RESTRICTED] Destination address is not verified");
+  });
 });
 
 describe("notifications admin CRUD, extensibility, and queue dispatch", () => {

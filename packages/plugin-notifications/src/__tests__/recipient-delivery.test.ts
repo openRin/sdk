@@ -543,4 +543,76 @@ describe("direct recipient email delivery & idempotency", () => {
     expect(published).toMatchObject({ optInOnly: true, audience: "admin" });
     expect(replyNotice).toMatchObject({ optInOnly: false, audience: "recipient" });
   });
+
+  test("hybrid Cloudflare + Resend routes visitor emails to Resend and falls back on E_RECIPIENT_PLAN_RESTRICTED", async () => {
+    const { sqlite, d1 } = setupDb();
+    insertChannel(sqlite, {
+      id: 1,
+      name: "Admin CF Email",
+      providerId: "email-cloudflare",
+      events: ["*"],
+      config: { from: "noreply@example.com", to: ["admin@example.com"] },
+    });
+    insertChannel(sqlite, {
+      id: 2,
+      name: "Visitor Resend",
+      providerId: "email-resend",
+      events: [],
+      config: { apiKey: "re_visitor", from: "noreply@example.com", to: [] },
+    });
+
+    const sentUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      sentUrls.push(String(input));
+      return new Response(JSON.stringify({ id: "re_1" }), { status: 200 });
+    }) as typeof fetch;
+
+    const cfCalls: unknown[] = [];
+    const env = {
+      MY_MAILER: {
+        async send(msg: unknown) {
+          cfCalls.push(msg);
+          return { messageId: "cf_1" };
+        },
+      },
+    };
+    const notifier = createNotifier([
+      { id: "comment.replyNotice", name: "Reply Notice", audience: "recipient" },
+    ]);
+
+    await dispatchNotificationEvent(d1 as never, env as never, notifier, "comment.replyNotice", {
+      recipientEmail: "visitor@example.com",
+      dedupeAgainstAdminChannel: true,
+      content: "Hello visitor",
+    });
+    expect(cfCalls).toHaveLength(0);
+    expect(sentUrls).toEqual(["https://api.resend.com/emails"]);
+
+    // Explicitly bind comment.replyNotice to Cloudflare and verify automatic fallback on E_RECIPIENT_PLAN_RESTRICTED
+    sqlite
+      .prepare("UPDATE notification_channels SET events_json = ? WHERE id = 1")
+      .run(JSON.stringify(["comment.replyNotice"]));
+    const restrictedEnv = {
+      MY_MAILER: {
+        async send() {
+          const err = new Error("Not verified") as Error & { code: string };
+          err.code = "E_RECIPIENT_PLAN_RESTRICTED";
+          throw err;
+        },
+      },
+    };
+    sentUrls.length = 0;
+    await dispatchNotificationEvent(
+      d1 as never,
+      restrictedEnv as never,
+      notifier,
+      "comment.replyNotice",
+      {
+        recipientEmail: "visitor2@example.com",
+        dedupeAgainstAdminChannel: true,
+        content: "Fallback test",
+      },
+    );
+    expect(sentUrls).toEqual(["https://api.resend.com/emails"]);
+  });
 });

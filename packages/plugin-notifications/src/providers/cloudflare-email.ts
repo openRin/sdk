@@ -155,9 +155,14 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
         await binding.binding.send(message);
         return { ok: true, status: 200 };
       } catch (err) {
+        const code =
+          err && typeof err === "object" && "code" in err && typeof err.code === "string"
+            ? err.code
+            : undefined;
+        const msg = err instanceof Error ? err.message : "Cloudflare send_email binding failed";
         return {
           ok: false,
-          error: err instanceof Error ? err.message : "Cloudflare send_email binding failed",
+          error: code ? `[${code}] ${msg}` : msg,
         };
       }
     }
