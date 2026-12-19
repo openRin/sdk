@@ -13,22 +13,45 @@ import { computed, onMounted, ref } from "vue";
 import { authPluginApi } from "./api.ts";
 import { FALLBACK_ROLES, resolveRoleDtoLabel, resolveRoleIdLabel } from "./auth-helpers.ts";
 
+export const USERS_PAGE_SIZE = 20;
+
 export function useUsersPage() {
   const { t, tryT, locale } = useAdminI18n();
   const { uploadAvatar, avatarLabels } = useAvatarUpload();
   const currentUser = computed(() => sessionState.user);
   const roles = ref<RoleDTO[]>(authPluginApi.peekAuthRoles()?.items ?? [...FALLBACK_ROLES]);
+  const page = ref(1);
+  const total = ref(0);
+  const offsetForPage = () => (page.value - 1) * USERS_PAGE_SIZE;
   const {
     items: users,
     loading,
     hasLoaded,
+    hydrateFromPeek,
     load: loadData,
     optimisticRemove,
   } = useCachedList<UserDTO>({
-    peek: () => authPluginApi.peekUsers()?.items,
-    fetch: async () => (await authPluginApi.listUsers()).items,
+    peek: () => {
+      const cached = authPluginApi.peekUsers(USERS_PAGE_SIZE, offsetForPage());
+      if (cached) total.value = cached.total ?? cached.items.length;
+      return cached?.items;
+    },
+    fetch: async () => {
+      const res = await authPluginApi.listUsers(USERS_PAGE_SIZE, offsetForPage());
+      total.value = res.total ?? res.items.length;
+      return res.items;
+    },
     errorMessage: () => t("adminUsers.loadFailed"),
   });
+
+  async function goToPage(nextPage: number) {
+    const totalPages = Math.max(1, Math.ceil(total.value / USERS_PAGE_SIZE));
+    const clamped = Math.max(1, Math.min(totalPages, Math.floor(nextPage)));
+    if (clamped === page.value) return;
+    page.value = clamped;
+    hydrateFromPeek();
+    await loadData();
+  }
 
   onMounted(() => {
     void loadData();
@@ -167,7 +190,12 @@ export function useUsersPage() {
     const ok = await optimisticRemove(user.id, () => authPluginApi.deleteUser(user.id), {
       fallbackError: t("adminUsers.deleteFailed"),
     });
-    if (ok) toast.success(t("adminUsers.userDeleted", { username: user.username }));
+    if (!ok) return;
+    total.value = Math.max(0, total.value - 1);
+    toast.success(t("adminUsers.userDeleted", { username: user.username }));
+    if (users.value.length === 0 && page.value > 1) {
+      await goToPage(page.value - 1);
+    }
   }
 
   async function confirmDisable(user: UserDTO) {
@@ -223,6 +251,9 @@ export function useUsersPage() {
     uploadAvatar,
     avatarLabels,
     users,
+    page,
+    total,
+    goToPage,
     loading,
     hasLoaded,
     dialogOpen,

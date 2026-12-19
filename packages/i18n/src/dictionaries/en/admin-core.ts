@@ -29,6 +29,9 @@ export const en_admin_core = {
     status: "Status",
     type: "Type",
     moreActions: "More actions",
+    prevPage: "Previous",
+    nextPage: "Next",
+    pageInfo: "Page {{page}} of {{totalPages}}",
   },
   adminDashboard: {
     healthy: "Healthy",

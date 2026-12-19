@@ -32,6 +32,9 @@ const _ja_admin_core = {
     status: "状態",
     type: "種別",
     moreActions: "その他の操作",
+    prevPage: "前へ",
+    nextPage: "次へ",
+    pageInfo: "{{page}} / {{totalPages}} ページ",
   },
   adminDashboard: {
     healthy: "正常",

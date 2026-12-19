@@ -49,6 +49,7 @@ export interface CreatePatResponse {
 
 export interface UsersListResponse {
   items: UserDTO[];
+  total?: number;
 }
 
 export type CreateUserInput = v.InferInput<typeof CreateUserSchema>;

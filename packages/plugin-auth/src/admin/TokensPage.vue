@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { formatIsoDate } from "@openrin/admin-runtime";
-import { AdminBatchBar, AdminBatchControls, AdminListState } from "@openrin/admin-ui";
+import {
+  AdminBatchBar,
+  AdminBatchControls,
+  AdminListState,
+  AdminPagination,
+} from "@openrin/admin-ui";
 import {
   RinBadge,
   RinButton,
@@ -16,7 +21,7 @@ import {
 } from "@openrin/ui";
 import { KeyRound, Plug, Trash2 } from "lucide-vue-next";
 import TokensGuidePopover from "./TokensGuidePopover.vue";
-import { useTokensPage } from "./use-tokens-page.ts";
+import { TOKENS_PAGE_SIZE, useTokensPage } from "./use-tokens-page.ts";
 
 const {
   t,
@@ -27,6 +32,9 @@ const {
   createdSecret,
   usageTab,
   tokens,
+  page,
+  total,
+  goToPage,
   loading,
   hasLoaded,
   batch,
@@ -169,6 +177,14 @@ const {
         <RinDropdownMenu :items="getTokenMenuItems(item)" :aria-label="t('common.moreActions')" />
       </div>
     </AdminListState>
+
+    <AdminPagination
+      :page="page"
+      :page-size="TOKENS_PAGE_SIZE"
+      :total="total"
+      :loading="loading"
+      @change="void goToPage($event)"
+    />
 
     <AdminBatchBar
       :open="batch.hasSelection.value"

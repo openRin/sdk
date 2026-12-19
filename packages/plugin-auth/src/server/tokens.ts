@@ -44,12 +44,30 @@ export function createTokenRoutes() {
 
   app.get("/", async (c) => {
     const user = c.get("user")!;
-    const rows = await findMany(c.get("db"), "api_tokens", {
-      where: { user_id: user.id },
-      orderBy: "id DESC",
-    });
-
-    return c.json({ items: rows.map(toPatDto) });
+    const db = c.get("db");
+    const limitParam = c.req.query("limit");
+    const offsetParam = c.req.query("offset");
+    const hasPagination = limitParam !== undefined || offsetParam !== undefined;
+    if (!hasPagination) {
+      const rows = await findMany(db, "api_tokens", {
+        where: { user_id: user.id },
+        orderBy: "id DESC",
+      });
+      return c.json({ items: rows.map(toPatDto), total: rows.length });
+    }
+    const rawLimit = Number.parseInt(limitParam ?? "20", 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 20;
+    const rawOffset = Number.parseInt(offsetParam ?? "0", 10);
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+    const [countRes, listRes] = await db.batch([
+      db.prepare("SELECT COUNT(*) AS total FROM api_tokens WHERE user_id = ?").bind(user.id),
+      db
+        .prepare("SELECT * FROM api_tokens WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?")
+        .bind(user.id, limit, offset),
+    ]);
+    const total = Number((countRes?.results?.[0] as { total?: number } | undefined)?.total ?? 0);
+    const rows = (listRes?.results ?? []) as TableRow<"api_tokens">[];
+    return c.json({ items: rows.map(toPatDto), total });
   });
 
   app.post("/", validateJson(CreatePatSchema, "tokens.invalidPayload"), async (c) => {
