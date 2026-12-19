@@ -38,6 +38,7 @@ export interface ThemeSiteViewModel {
   turnstileSiteKey?: string;
   initialized: boolean;
   embeddedAdminEnabled: boolean;
+  appVersion?: string;
   locale: SupportedLocale;
   defaultLocale: SupportedLocale;
   enabledLocales: SupportedLocale[];

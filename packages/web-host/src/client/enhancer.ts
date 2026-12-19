@@ -15,6 +15,16 @@ export interface ProseEnhancerLoaders {
   loadBlurhash?: () => Promise<{
     hydrateBlurHashImages: (images?: Iterable<HTMLImageElement>) => void;
   }>;
+  loadLightbox?: () => Promise<{
+    collectLightboxGallery: (
+      trigger: HTMLImageElement,
+      selector?: string,
+    ) => { items: Array<{ src: string; alt?: string; caption?: string }>; index: number };
+    openLightbox: (
+      items: ReadonlyArray<{ src: string; alt?: string; caption?: string }>,
+      initialIndex?: number,
+    ) => unknown;
+  }>;
 }
 
 function addCopyButtons(marker: HTMLElement): void {
@@ -54,46 +64,38 @@ function addCopyButtons(marker: HTMLElement): void {
   }
 }
 
-function addLightbox(): void {
-  for (const img of document.querySelectorAll<HTMLImageElement>(
-    ".rin-prose img, img[data-rin-lightbox-target]",
-  )) {
+const LIGHTBOX_SELECTOR = ".rin-prose img, img[data-rin-lightbox-target]";
+
+function addLightbox(loaders: ProseEnhancerLoaders): void {
+  if (document.documentElement?.hasAttribute?.("data-rin-custom-lightbox")) return;
+  const loadLightbox = loaders.loadLightbox ?? (() => import("@openrin/ui/lightbox"));
+  for (const img of document.querySelectorAll<HTMLImageElement>(LIGHTBOX_SELECTOR)) {
     if (img.dataset.rinLightbox === "1") continue;
     img.dataset.rinLightbox = "1";
     img.style.cursor = "zoom-in";
     img.addEventListener("click", (event) => {
+      if (document.documentElement?.hasAttribute?.("data-rin-custom-lightbox")) return;
       event.preventDefault();
-      const dialog = document.createElement("dialog");
-      dialog.className = "rin-lightbox-dialog";
-
-      const frame = document.createElement("div");
-      frame.className = "rin-lightbox-frame";
-
-      const zoom = new Image();
-      zoom.src = img.dataset.rinOriginalSrc || img.currentSrc || img.src;
-      zoom.alt = img.alt;
-      zoom.className = "rin-lightbox-img";
-
-      const closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.setAttribute("aria-label", "Close");
-      closeBtn.className = "rin-lightbox-close";
-      closeBtn.textContent = "×";
-      closeBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        dialog.close();
+      const container =
+        img.closest?.(
+          "[data-rin-lightbox-group], .classic-moment-item, .shiue-moment-item, .rin-prose",
+        ) ?? null;
+      const groupImgs = container
+        ? Array.from(container.querySelectorAll<HTMLImageElement>(LIGHTBOX_SELECTOR))
+        : [img];
+      const items = (groupImgs.length > 0 ? groupImgs : [img]).map((node) => ({
+        src: node.dataset.rinOriginalSrc || node.currentSrc || node.src,
+        alt: node.alt || undefined,
+        caption: node.dataset.rinCaption || node.alt || undefined,
+      }));
+      const found = groupImgs.indexOf(img);
+      const index = Math.max(found, 0);
+      const openEvent = new CustomEvent("rin:lightbox:open", {
+        cancelable: true,
+        detail: { items, index, trigger: img },
       });
-
-      frame.appendChild(zoom);
-      frame.appendChild(closeBtn);
-      dialog.appendChild(frame);
-      dialog.addEventListener("click", () => dialog.close());
-      dialog.addEventListener("close", () => dialog.remove());
-      document.body.appendChild(dialog);
-      dialog.showModal();
-      requestAnimationFrame(() => {
-        frame.dataset.open = "true";
-      });
+      if (!document.dispatchEvent(openEvent)) return;
+      void loadLightbox().then((mod) => mod.openLightbox(items, index));
     });
   }
 }
@@ -179,7 +181,7 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
   }
 
   if ("hasImages" in marker.dataset) {
-    addLightbox();
+    addLightbox(loaders);
   }
 }
 
