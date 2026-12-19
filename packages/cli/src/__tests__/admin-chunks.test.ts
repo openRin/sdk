@@ -6,9 +6,9 @@ describe("admin SPA codeSplitting groups", () => {
     expect(matchAdminChunkGroup("/app/node_modules/@openrin/ui/components/RinButton.vue")).toBe(
       "admin-ui",
     );
-    expect(matchAdminChunkGroup("/app/node_modules/@openrin/admin-ui/components/AdminCard.vue")).toBe(
-      "admin-ui",
-    );
+    expect(
+      matchAdminChunkGroup("/app/node_modules/@openrin/admin-ui/components/AdminCard.vue"),
+    ).toBe("admin-ui");
     expect(matchAdminChunkGroup("/app/node_modules/lucide-vue-next/dist/esm/icons/plus.js")).toBe(
       "admin-icons",
     );
@@ -25,9 +25,9 @@ describe("admin SPA codeSplitting groups", () => {
     expect(
       matchAdminChunkGroup("/app/node_modules/@openrin/i18n/dictionaries/zh-CN/admin-core.js"),
     ).toBe("admin-locale-zh-CN");
-    expect(
-      matchAdminChunkGroup("/app/node_modules/@openrin/i18n/errors/zh-TW.js"),
-    ).toBe("admin-locale-zh-TW");
+    expect(matchAdminChunkGroup("/app/node_modules/@openrin/i18n/errors/zh-TW.js")).toBe(
+      "admin-locale-zh-TW",
+    );
     expect(matchAdminChunkGroup("/app/plugins/comments/src/i18n/dictionaries/en/admin.ts")).toBe(
       "admin-locale-en",
     );

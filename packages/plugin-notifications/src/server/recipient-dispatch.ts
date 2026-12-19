@@ -71,9 +71,7 @@ export function pickRecipientEmailChannel(
 
 function shouldFallbackRecipientError(error?: string): boolean {
   if (!error) return false;
-  return (
-    error.includes("E_RECIPIENT_PLAN_RESTRICTED") || error.includes("E_RECIPIENT_NOT_ALLOWED")
-  );
+  return error.includes("E_RECIPIENT_PLAN_RESTRICTED") || error.includes("E_RECIPIENT_NOT_ALLOWED");
 }
 
 export async function dispatchRecipientNotification(input: {
