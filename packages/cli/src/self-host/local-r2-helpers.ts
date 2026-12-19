@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 
 export interface StoredObjectMeta {
   key: string;
@@ -13,8 +13,31 @@ export interface StoredObjectMeta {
   md5Hex: string;
 }
 
+function assertNoSymlinkEscape(realRoot: string, targetPath: string, key: string): void {
+  let cursor = targetPath;
+  while (cursor !== realRoot) {
+    if (existsSync(cursor)) {
+      const st = lstatSync(cursor);
+      if (st.isSymbolicLink()) {
+        throw new Error(`R2 object key traverses symlink: ${key}`);
+      }
+      const realCursor = realpathSync(cursor);
+      if (realCursor !== realRoot && !realCursor.startsWith(`${realRoot}${sep}`)) {
+        throw new Error(`R2 object key escapes storage root: ${key}`);
+      }
+      return;
+    }
+    const parent = dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+}
+
 export function resolveSafePaths(
-  rootDir: string,
+  objectsRoot: string,
+  metaRoot: string,
+  realObjectsRoot: string,
+  realMetaRoot: string,
   key: string,
 ): { objectPath: string; metaPath: string } {
   if (!key || key.includes("\0") || key.includes("\\")) {
@@ -25,13 +48,13 @@ export function resolveSafePaths(
   if (segments.length === 0 || segments.some((s) => !s || s === "." || s === "..")) {
     throw new Error(`Invalid R2 object key: ${key}`);
   }
-  const objectsRoot = resolve(rootDir, "objects");
-  const metaRoot = resolve(rootDir, "meta");
   const objectPath = resolve(objectsRoot, normalized);
   const metaPath = resolve(metaRoot, `${normalized}.json`);
   if (!objectPath.startsWith(`${objectsRoot}${sep}`) || !metaPath.startsWith(`${metaRoot}${sep}`)) {
     throw new Error(`R2 object key escapes storage root: ${key}`);
   }
+  assertNoSymlinkEscape(realObjectsRoot, objectPath, key);
+  assertNoSymlinkEscape(realMetaRoot, metaPath, key);
   return { objectPath, metaPath };
 }
 
@@ -62,6 +85,20 @@ function stripEtagQuotes(etag: string): string {
   return etag.trim().replace(/^W\//i, "").replace(/^"|"$/g, "");
 }
 
+function parseHeaderDate(raw: string | null): Date | undefined {
+  if (!raw) return undefined;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+export function isExclusiveCreate(onlyIf: R2Conditional | Headers | undefined): boolean {
+  if (!onlyIf) return false;
+  if (onlyIf instanceof Headers) {
+    return onlyIf.get("if-none-match")?.trim() === "*";
+  }
+  return onlyIf.etagDoesNotMatch === "*";
+}
+
 export function checkOnlyIf(
   onlyIf: R2Conditional | Headers | undefined,
   existing: StoredObjectMeta | null,
@@ -72,11 +109,13 @@ export function checkOnlyIf(
       ? {
           etagMatches: onlyIf.get("if-match") ?? undefined,
           etagDoesNotMatch: onlyIf.get("if-none-match") ?? undefined,
+          uploadedBefore: parseHeaderDate(onlyIf.get("if-unmodified-since")),
+          uploadedAfter: parseHeaderDate(onlyIf.get("if-modified-since")),
         }
       : onlyIf;
 
   if (cond.etagDoesNotMatch !== undefined) {
-    if (cond.etagDoesNotMatch === "*" && existing !== null) return false;
+    if (cond.etagDoesNotMatch.trim() === "*" && existing !== null) return false;
     if (existing && stripEtagQuotes(cond.etagDoesNotMatch) === stripEtagQuotes(existing.etag)) {
       return false;
     }
@@ -84,7 +123,7 @@ export function checkOnlyIf(
   if (cond.etagMatches !== undefined) {
     if (!existing) return false;
     if (
-      cond.etagMatches !== "*" &&
+      cond.etagMatches.trim() !== "*" &&
       stripEtagQuotes(cond.etagMatches) !== stripEtagQuotes(existing.etag)
     ) {
       return false;
@@ -97,104 +136,6 @@ export function checkOnlyIf(
     return false;
   }
   return true;
-}
-
-export async function toUint8Array(
-  value: ReadableStream | ArrayBuffer | ArrayBufferView | string | null | Blob,
-): Promise<Uint8Array> {
-  if (value === null) return new Uint8Array(0);
-  if (typeof value === "string") return new TextEncoder().encode(value);
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  }
-  if (value instanceof Blob) return new Uint8Array(await value.arrayBuffer());
-  const buf = await new Response(value).arrayBuffer();
-  return new Uint8Array(buf);
-}
-
-function hexToArrayBuffer(hex: string): ArrayBuffer {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes.buffer;
-}
-
-export function buildR2Object(meta: StoredObjectMeta): R2Object {
-  const md5Buf = hexToArrayBuffer(meta.md5Hex);
-  const checksums: R2Checksums = {
-    md5: md5Buf,
-    toJSON: () => ({ md5: meta.md5Hex }),
-  };
-  return {
-    key: meta.key,
-    version: meta.version,
-    size: meta.size,
-    etag: meta.etag,
-    httpEtag: meta.httpEtag,
-    checksums,
-    uploaded: new Date(meta.uploaded),
-    httpMetadata: meta.httpMetadata,
-    customMetadata: meta.customMetadata,
-    storageClass: "Standard",
-    writeHttpMetadata(headers: Headers) {
-      const hm = meta.httpMetadata;
-      if (!hm) return;
-      if (hm.contentType) headers.set("content-type", hm.contentType);
-      if (hm.contentLanguage) headers.set("content-language", hm.contentLanguage);
-      if (hm.contentDisposition) headers.set("content-disposition", hm.contentDisposition);
-      if (hm.contentEncoding) headers.set("content-encoding", hm.contentEncoding);
-      if (hm.cacheControl) headers.set("cache-control", hm.cacheControl);
-      if (hm.cacheExpiry) headers.set("expires", new Date(hm.cacheExpiry).toUTCString());
-    },
-  };
-}
-
-export function buildR2ObjectBody(meta: StoredObjectMeta, bytes: Uint8Array): R2ObjectBody {
-  const base = buildR2Object(meta);
-  let consumed = false;
-  const copyBytes = () => {
-    const out = new Uint8Array(bytes.byteLength);
-    out.set(bytes);
-    return out;
-  };
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      consumed = true;
-      if (bytes.byteLength > 0) controller.enqueue(copyBytes());
-      controller.close();
-    },
-  });
-  return {
-    ...base,
-    writeHttpMetadata: base.writeHttpMetadata,
-    body,
-    get bodyUsed() {
-      return consumed;
-    },
-    async arrayBuffer() {
-      consumed = true;
-      return copyBytes().buffer;
-    },
-    async bytes() {
-      consumed = true;
-      return copyBytes();
-    },
-    async text() {
-      consumed = true;
-      return new TextDecoder().decode(bytes);
-    },
-    async json<T>() {
-      consumed = true;
-      return JSON.parse(new TextDecoder().decode(bytes)) as T;
-    },
-    async blob() {
-      consumed = true;
-      return new Blob([copyBytes()], { type: meta.httpMetadata?.contentType });
-    },
-  };
 }
 
 export function readStoredMeta(metaPath: string): StoredObjectMeta | null {
@@ -210,10 +151,16 @@ export function walkMetaFiles(dir: string, out: string[]): void {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    const st = statSync(full);
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(full);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) {
       walkMetaFiles(full, out);
-    } else if (entry.endsWith(".json")) {
+    } else if (st.isFile() && entry.endsWith(".json") && !entry.startsWith(".tmp-")) {
       out.push(full);
     }
   }

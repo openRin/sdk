@@ -12,6 +12,11 @@ interface ParsedCron {
   readonly dayOfWeek: ParsedCronField;
 }
 
+function parseStrictNonNegativeInt(raw: string): number {
+  if (!/^\d+$/.test(raw)) return Number.NaN;
+  return Number(raw);
+}
+
 function parseCronField(
   raw: string,
   min: number,
@@ -33,7 +38,7 @@ function parseCronField(
     const [rangePart, stepPart, ...extra] = token.split("/");
     if (extra.length > 0) throw new Error(`Invalid cron step syntax: "${token}"`);
 
-    const step = stepPart !== undefined ? Number.parseInt(stepPart, 10) : 1;
+    const step = stepPart !== undefined ? parseStrictNonNegativeInt(stepPart) : 1;
     if (!Number.isInteger(step) || step <= 0) {
       throw new Error(`Invalid cron step "${stepPart}" in "${token}"`);
     }
@@ -46,10 +51,10 @@ function parseCronField(
     } else if (rangePart!.includes("-")) {
       const [loStr, hiStr, ...rest] = rangePart!.split("-");
       if (rest.length > 0) throw new Error(`Invalid cron range: "${token}"`);
-      start = Number.parseInt(loStr!, 10);
-      end = Number.parseInt(hiStr!, 10);
+      start = parseStrictNonNegativeInt(loStr!);
+      end = parseStrictNonNegativeInt(hiStr!);
     } else {
-      start = Number.parseInt(rangePart!, 10);
+      start = parseStrictNonNegativeInt(rangePart!);
       end = stepPart !== undefined ? max : start;
     }
 
@@ -140,11 +145,14 @@ export function startCronScheduler(
     return { stop() {} };
   }
 
-  const intervalMs = Math.max(10, options.intervalMs ?? 60_000);
+  const intervalMs = Math.max(10, options.intervalMs ?? 15_000);
   const nowFn = options.now ?? (() => Date.now());
+  const inFlight = new Set<string>();
   let lastMinuteKey = -1;
+  let stopped = false;
 
   const check = () => {
+    if (stopped) return;
     const ts = nowFn();
     const minuteKey = Math.floor(ts / 60_000);
     if (minuteKey === lastMinuteKey) return;
@@ -152,19 +160,25 @@ export function startCronScheduler(
 
     const date = new Date(minuteKey * 60_000);
     for (const parsed of parsedList) {
-      if (matchesParsedCron(parsed, date)) {
-        Promise.resolve(onTick({ cron: parsed.expression, scheduledTime: date.getTime() })).catch(
-          (err) => {
-            console.error(`[openrin cron] Error running "${parsed.expression}":`, err);
-          },
-        );
-      }
+      if (!matchesParsedCron(parsed, date)) continue;
+      if (inFlight.has(parsed.expression)) continue;
+      inFlight.add(parsed.expression);
+      void Promise.resolve()
+        .then(() => onTick({ cron: parsed.expression, scheduledTime: date.getTime() }))
+        .catch((err) => {
+          console.error(`[openrin cron] Error running "${parsed.expression}":`, err);
+        })
+        .finally(() => {
+          inFlight.delete(parsed.expression);
+        });
     }
   };
 
   const timer = setInterval(check, intervalMs);
+  timer.unref?.();
   return {
     stop() {
+      stopped = true;
       clearInterval(timer);
     },
   };

@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 
 const MIME_TYPES: Readonly<Record<string, string>> = {
@@ -8,6 +8,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   ".mjs": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -33,6 +34,10 @@ function resolveContentType(filePath: string, bunFileType: string): string {
 }
 
 function resolveCacheControl(pathname: string, filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === ".html" || ext === ".htm") {
+    return "no-cache, must-revalidate";
+  }
   if (
     pathname.startsWith("/assets/") ||
     pathname.startsWith("/fonts/") ||
@@ -40,13 +45,23 @@ function resolveCacheControl(pathname: string, filePath: string): string {
   ) {
     return "public, max-age=31536000, immutable";
   }
-  if (extname(filePath).toLowerCase() === ".html") {
-    return "no-cache, must-revalidate";
-  }
   return "public, max-age=3600";
 }
 
-function resolveSafeFile(assetsRoot: string, pathname: string): string | null {
+function isWithinRoot(realRoot: string, targetPath: string): boolean {
+  try {
+    const resolvedReal = realpathSync(targetPath);
+    return resolvedReal === realRoot || resolvedReal.startsWith(`${realRoot}${sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function resolveSafeFile(
+  assetsRoot: string,
+  realRoot: string,
+  pathname: string,
+): { filePath: string; size: number; mtimeMs: number } | null {
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
@@ -68,15 +83,25 @@ function resolveSafeFile(assetsRoot: string, pathname: string): string | null {
     return null;
   }
 
-  if (existsSync(candidate)) {
+  if (!existsSync(candidate)) return null;
+
+  try {
     const st = statSync(candidate);
-    if (st.isFile()) return candidate;
+    if (st.isFile()) {
+      if (!isWithinRoot(realRoot, candidate)) return null;
+      return { filePath: candidate, size: st.size, mtimeMs: st.mtimeMs };
+    }
     if (st.isDirectory()) {
       const indexFile = resolve(candidate, "index.html");
-      if (existsSync(indexFile) && statSync(indexFile).isFile()) {
-        return indexFile;
+      if (existsSync(indexFile)) {
+        const indexStat = statSync(indexFile);
+        if (indexStat.isFile() && isWithinRoot(realRoot, indexFile)) {
+          return { filePath: indexFile, size: indexStat.size, mtimeMs: indexStat.mtimeMs };
+        }
       }
     }
+  } catch {
+    return null;
   }
   return null;
 }
@@ -93,6 +118,7 @@ function matchesIfNoneMatch(headerVal: string | null, etag: string): boolean {
 
 export function createLocalAssetsFetcher(assetsDir: string): Fetcher {
   const assetsRoot = resolve(assetsDir);
+  const realRoot = existsSync(assetsRoot) ? realpathSync(assetsRoot) : assetsRoot;
 
   const fetcher = {
     async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -106,25 +132,29 @@ export function createLocalAssetsFetcher(assetsDir: string): Fetcher {
       }
 
       const url = new URL(request.url);
-      const filePath = resolveSafeFile(assetsRoot, url.pathname);
-      if (!filePath) {
+      const resolved = resolveSafeFile(assetsRoot, realRoot, url.pathname);
+      if (!resolved) {
         return new Response("Not Found", { status: 404 });
       }
 
-      const st = statSync(filePath);
-      const etag = `W/"${st.size}-${Math.trunc(st.mtimeMs)}"`;
-      const file = Bun.file(filePath);
-
-      const headers = new Headers({
-        "Content-Type": resolveContentType(filePath, file.type),
-        "Content-Length": String(st.size),
-        ETag: etag,
-        "Cache-Control": resolveCacheControl(url.pathname, filePath),
-      });
+      const { filePath, size, mtimeMs } = resolved;
+      const etag = `W/"${size}-${Math.trunc(mtimeMs)}"`;
+      const cacheControl = resolveCacheControl(url.pathname, filePath);
 
       if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag)) {
-        return new Response(null, { status: 304, headers });
+        return new Response(null, {
+          status: 304,
+          headers: { ETag: etag, "Cache-Control": cacheControl },
+        });
       }
+
+      const file = Bun.file(filePath);
+      const headers = new Headers({
+        "Content-Type": resolveContentType(filePath, file.type),
+        "Content-Length": String(size),
+        ETag: etag,
+        "Cache-Control": cacheControl,
+      });
 
       if (method === "HEAD") {
         return new Response(null, { status: 200, headers });

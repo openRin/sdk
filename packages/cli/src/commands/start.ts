@@ -14,7 +14,6 @@ import {
   type WorkerModuleExport,
 } from "../self-host/runtime-helpers.ts";
 import { createSqliteD1Database } from "../self-host/sqlite-d1.ts";
-import { buildApp } from "./build.ts";
 
 export interface StartAppOptions {
   readonly port?: number;
@@ -71,6 +70,25 @@ const WORKER_CANDIDATES = [
 ];
 const ASSETS_CANDIDATES = [".rin/dist/web/client", "dist/client"];
 
+async function settleWithTimeout(
+  tasks: readonly Promise<unknown>[],
+  timeoutMs: number,
+): Promise<void> {
+  if (tasks.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      Promise.allSettled(tasks),
+      new Promise<void>((resolvePromise) => {
+        timer = setTimeout(resolvePromise, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function startSelfHostedServer(
   root = process.cwd(),
   options: StartAppOptions = {},
@@ -80,6 +98,7 @@ export async function startSelfHostedServer(
     : findFirstExisting(root, WORKER_CANDIDATES);
   if (options.build || !workerPath) {
     if (!options.silent) console.log("[openrin] Building application before start...");
+    const { buildApp } = await import("./build.ts");
     await buildApp(root);
     workerPath = options.workerModulePath
       ? resolve(root, options.workerModulePath)
@@ -99,139 +118,151 @@ export async function startSelfHostedServer(
   const dbPath = join(resolvedDataDir, "rin.sqlite");
   const sqliteD1 = createSqliteD1Database(dbPath);
 
-  const workerMod = (await import(pathToFileURL(workerPath).href)) as {
-    default?: WorkerModuleExport;
-  } & WorkerModuleExport;
-  const worker: WorkerModuleExport = workerMod.default ?? workerMod;
-  if (typeof worker.fetch !== "function") {
-    sqliteD1.close();
-    throw new Error(`Worker module "${workerPath}" does not export a default fetch() handler.`);
-  }
+  let cronHandle: { stop(): void } = { stop() {} };
+  let taskQueue: ReturnType<typeof createLocalTaskQueue<unknown>> | null = null;
 
-  const wranglerCfg = readWranglerConfig(root);
-  const resolvedAssetsDir = options.assetsDir
-    ? resolve(root, options.assetsDir)
-    : findFirstExisting(root, ASSETS_CANDIDATES);
-  const pendingTasks = new Set<Promise<unknown>>();
-  const env: Record<string, unknown> = {
-    ...(wranglerCfg.vars ?? {}),
-    ...process.env,
-    DB: sqliteD1,
-  };
-  const enabledBindings: string[] = ["DB (sqlite)", "TASK_QUEUE (local)"];
-
-  if (resolvedAssetsDir && existsSync(resolvedAssetsDir)) {
-    env.ASSETS = createLocalAssetsFetcher(resolvedAssetsDir);
-    enabledBindings.push("ASSETS (local)");
-  }
-
-  const taskQueue = createLocalTaskQueue<unknown>(async (batch) => {
-    if (typeof worker.queue === "function") {
-      await worker.queue(batch, env, createExecutionContext(pendingTasks));
-    } else {
-      batch.ackAll();
+  try {
+    const workerMod = (await import(pathToFileURL(workerPath).href)) as {
+      default?: WorkerModuleExport;
+    } & WorkerModuleExport;
+    const worker: WorkerModuleExport = workerMod.default ?? workerMod;
+    if (typeof worker.fetch !== "function") {
+      throw new Error(`Worker module "${workerPath}" does not export a default fetch() handler.`);
     }
-  });
-  env.TASK_QUEUE = taskQueue;
 
-  if (process.env.LOCAL_BUCKET !== "false") {
-    env.BUCKET = createLocalR2Bucket(join(resolvedDataDir, "bucket"));
-    enabledBindings.push("BUCKET (local-r2)");
-  }
-  if (process.env.LOCAL_SITE_BUCKET === "1" || process.env.LOCAL_SITE_BUCKET === "true") {
-    env.SITE_BUCKET = createLocalR2Bucket(join(resolvedDataDir, "site-bucket"));
-    enabledBindings.push("SITE_BUCKET (local-r2)");
-  }
+    const wranglerCfg = readWranglerConfig(root);
+    const resolvedAssetsDir = options.assetsDir
+      ? resolve(root, options.assetsDir)
+      : findFirstExisting(root, ASSETS_CANDIDATES);
+    const pendingTasks = new Set<Promise<unknown>>();
+    const env: Record<string, unknown> = {
+      ...(wranglerCfg.vars ?? {}),
+      ...process.env,
+      DB: sqliteD1,
+    };
+    const enabledBindings: string[] = ["DB (sqlite)", "TASK_QUEUE (local)"];
 
-  if (!options.skipMigrations) {
-    const migResult = await applyPendingMigrations(sqliteD1, loadLocalMigrations(root));
-    if (!options.silent && migResult.applied.length > 0) {
+    if (resolvedAssetsDir && existsSync(resolvedAssetsDir)) {
+      env.ASSETS = createLocalAssetsFetcher(resolvedAssetsDir);
+      enabledBindings.push("ASSETS (local)");
+    }
+
+    taskQueue = createLocalTaskQueue<unknown>(async (batch) => {
+      if (typeof worker.queue === "function") {
+        await worker.queue(batch, env, createExecutionContext(pendingTasks));
+      } else {
+        batch.ackAll();
+      }
+    });
+    env.TASK_QUEUE = taskQueue;
+
+    if (process.env.LOCAL_BUCKET !== "false") {
+      env.BUCKET = createLocalR2Bucket(join(resolvedDataDir, "bucket"));
+      enabledBindings.push("BUCKET (local-r2)");
+    }
+    if (process.env.LOCAL_SITE_BUCKET === "1" || process.env.LOCAL_SITE_BUCKET === "true") {
+      env.SITE_BUCKET = createLocalR2Bucket(join(resolvedDataDir, "site-bucket"));
+      enabledBindings.push("SITE_BUCKET (local-r2)");
+    }
+
+    if (!options.skipMigrations) {
+      const migResult = await applyPendingMigrations(sqliteD1, loadLocalMigrations(root));
+      if (!options.silent && migResult.applied.length > 0) {
+        console.log(
+          `[openrin] Applied ${migResult.applied.length} D1 migration(s): ${migResult.applied.join(", ")}`,
+        );
+      }
+    }
+
+    const envCrons = (process.env.WORKER_CRONS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const crons =
+      options.crons ?? (envCrons.length > 0 ? envCrons : (wranglerCfg.triggers?.crons ?? []));
+    cronHandle =
+      typeof worker.scheduled === "function" && crons.length > 0
+        ? startCronScheduler(crons, async ({ cron, scheduledTime }) => {
+            await worker.scheduled!(
+              { cron, scheduledTime, noRetry() {} },
+              env,
+              createExecutionContext(pendingTasks),
+            );
+          })
+        : { stop() {} };
+
+    const port = options.port ?? (Number.parseInt(process.env.PORT ?? "", 10) || 3000);
+    const hostname = options.host ?? process.env.HOST ?? "0.0.0.0";
+    const server = Bun.serve({
+      hostname,
+      port,
+      fetch(request) {
+        return worker.fetch!(request, env, createExecutionContext(pendingTasks));
+      },
+    });
+
+    const boundPort = server.port ?? port;
+    const displayHost = hostname === "0.0.0.0" ? "localhost" : hostname;
+    const url = `http://${displayHost}:${boundPort}`;
+
+    if (!options.silent) {
       console.log(
-        `[openrin] Applied ${migResult.applied.length} D1 migration(s): ${migResult.applied.join(", ")}`,
+        [
+          "",
+          "OpenRin Self-Hosted Runtime (Bun)",
+          `  URL:       ${url} (listening on ${hostname}:${boundPort})`,
+          `  Data dir:  ${resolvedDataDir}`,
+          `  SQLite DB: ${dbPath}`,
+          `  Bindings:  ${enabledBindings.join(", ")}`,
+          ...(crons.length > 0 ? [`  Crons:     ${crons.join(", ")}`] : []),
+          "",
+        ].join("\n"),
       );
     }
-  }
 
-  const envCrons = (process.env.WORKER_CRONS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const crons =
-    options.crons ?? (envCrons.length > 0 ? envCrons : (wranglerCfg.triggers?.crons ?? []));
-  const cronHandle =
-    typeof worker.scheduled === "function" && crons.length > 0
-      ? startCronScheduler(crons, async ({ cron, scheduledTime }) => {
-          await worker.scheduled!(
-            { cron, scheduledTime, noRetry() {} },
-            env,
-            createExecutionContext(pendingTasks),
-          );
-        })
-      : { stop() {} };
+    let stopped = false;
+    const onSigInt = () => onSignal("SIGINT");
+    const onSigTerm = () => onSignal("SIGTERM");
 
-  const port = options.port ?? (Number.parseInt(process.env.PORT ?? "", 10) || 3000);
-  const hostname = options.host ?? process.env.HOST ?? "0.0.0.0";
-  const server = Bun.serve({
-    hostname,
-    port,
-    fetch(request) {
-      return worker.fetch!(request, env, createExecutionContext(pendingTasks));
-    },
-  });
+    const stop = async () => {
+      if (stopped) return;
+      stopped = true;
+      if (options.installSignalHandlers !== false) {
+        process.off("SIGINT", onSigInt);
+        process.off("SIGTERM", onSigTerm);
+      }
+      cronHandle.stop();
+      await server.stop();
+      await taskQueue?.shutdown(5_000);
+      await settleWithTimeout([...pendingTasks], 3_000);
+      sqliteD1.close();
+    };
 
-  const boundPort = server.port ?? port;
-  const displayHost = hostname === "0.0.0.0" ? "localhost" : hostname;
-  const url = `http://${displayHost}:${boundPort}`;
-
-  if (!options.silent) {
-    console.log(
-      [
-        "",
-        "OpenRin Self-Hosted Runtime (Bun)",
-        `  URL:       ${url} (listening on ${hostname}:${boundPort})`,
-        `  Data dir:  ${resolvedDataDir}`,
-        `  SQLite DB: ${dbPath}`,
-        `  Bindings:  ${enabledBindings.join(", ")}`,
-        ...(crons.length > 0 ? [`  Crons:     ${crons.join(", ")}`] : []),
-        "",
-      ].join("\n"),
-    );
-  }
-
-  let stopped = false;
-  const stop = async () => {
-    if (stopped) return;
-    stopped = true;
-    cronHandle.stop();
-    await server.stop();
-    taskQueue.stop();
-    if (pendingTasks.size > 0) {
-      await Promise.race([
-        Promise.allSettled([...pendingTasks]),
-        new Promise((r) => setTimeout(r, 3_000)),
-      ]);
-    }
-    sqliteD1.close();
-  };
-
-  if (options.installSignalHandlers !== false) {
     const onSignal = (signal: string) => {
       if (!options.silent) console.log(`\n[openrin] Received ${signal}, shutting down...`);
       void stop().finally(() => process.exit(0));
     };
-    process.once("SIGINT", () => onSignal("SIGINT"));
-    process.once("SIGTERM", () => onSignal("SIGTERM"));
-  }
 
-  return {
-    port: boundPort,
-    hostname,
-    url,
-    dataDir: resolvedDataDir,
-    dbPath,
-    bindings: enabledBindings,
-    stop,
-  };
+    if (options.installSignalHandlers !== false) {
+      process.once("SIGINT", onSigInt);
+      process.once("SIGTERM", onSigTerm);
+    }
+
+    return {
+      port: boundPort,
+      hostname,
+      url,
+      dataDir: resolvedDataDir,
+      dbPath,
+      bindings: enabledBindings,
+      stop,
+    };
+  } catch (err) {
+    cronHandle.stop();
+    taskQueue?.stop();
+    sqliteD1.close();
+    throw err;
+  }
 }
 
 export async function startApp(root = process.cwd(), args: readonly string[] = []): Promise<void> {

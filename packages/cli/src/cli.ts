@@ -1,36 +1,41 @@
-import { deployCloudflareWorker } from "./cloudflare/deploy-cf.ts";
-import { buildApp, syncAppPlugins } from "./commands/build.ts";
-import { checkI18nCommand } from "./commands/check-i18n.ts";
-import { checkStylesCommand } from "./commands/check-styles.ts";
-import { devApp } from "./commands/dev.ts";
-import { startApp } from "./commands/start.ts";
-
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const root = process.cwd();
 
   switch (command) {
-    case "sync":
+    case "sync": {
+      const { syncAppPlugins } = await import("./commands/build.ts");
       await syncAppPlugins(root);
       break;
-    case "build":
+    }
+    case "build": {
+      const { buildApp } = await import("./commands/build.ts");
       await buildApp(root);
       break;
-    case "dev":
+    }
+    case "dev": {
+      const { devApp } = await import("./commands/dev.ts");
       await devApp(root, { admin: rest.includes("--admin") });
       break;
-    case "start":
+    }
+    case "start": {
+      const { startApp } = await import("./commands/start.ts");
       await startApp(root, rest);
       break;
-    case "deploy":
+    }
+    case "deploy": {
+      const { deployCloudflareWorker } = await import("./cloudflare/deploy-cf.ts");
       await deployCloudflareWorker(root);
       break;
+    }
     case "check-i18n": {
+      const { checkI18nCommand } = await import("./commands/check-i18n.ts");
       const result = await checkI18nCommand(root, rest);
       if (!result.ok) process.exit(1);
       break;
     }
     case "check-styles": {
+      const { checkStylesCommand } = await import("./commands/check-styles.ts");
       const result = checkStylesCommand(root, rest);
       if (!result.ok) process.exit(1);
       break;

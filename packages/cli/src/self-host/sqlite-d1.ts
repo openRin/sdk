@@ -1,4 +1,4 @@
-import { Database, type SQLQueryBindings } from "bun:sqlite";
+import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { splitSqlStatements } from "@openrin/db/migrations";
@@ -30,7 +30,17 @@ function normalizeBinding(value: unknown): SQLQueryBindings {
 
 function isReadOnlySql(query: string): boolean {
   const stripped = query.replace(/^\s*(?:--[^\n]*\n|\/\*[\s\S]*?\*\/|\s)*/g, "").trimStart();
-  return /^(?:SELECT|PRAGMA|EXPLAIN|VALUES)\b/i.test(stripped);
+  if (/^(?:SELECT|PRAGMA|EXPLAIN|VALUES)\b/i.test(stripped)) return true;
+  if (/^WITH\b/i.test(stripped)) {
+    return !/\b(?:INSERT|UPDATE|DELETE|REPLACE)\b/i.test(stripped);
+  }
+  return false;
+}
+
+function isStatementReadOnly(stmt: Statement, query: string): boolean {
+  const nativeReadOnly = (stmt as Statement & { readonly?: unknown }).readonly;
+  if (typeof nativeReadOnly === "boolean") return nativeReadOnly;
+  return isReadOnlySql(query);
 }
 
 function buildD1Meta(
@@ -52,14 +62,18 @@ function buildD1Meta(
 }
 
 export function createSqliteD1Database(dbPath: string): SqliteD1Database {
-  if (dbPath !== ":memory:") {
+  const isMemory = dbPath === ":memory:";
+  if (!isMemory) {
     mkdirSync(dirname(dbPath), { recursive: true });
   }
   const sqlite = new Database(dbPath, { create: true });
   sqlite.exec("PRAGMA journal_mode = WAL;");
+  sqlite.exec("PRAGMA synchronous = NORMAL;");
   sqlite.exec("PRAGMA foreign_keys = ON;");
   sqlite.exec("PRAGMA busy_timeout = 5000;");
 
+  const writeMetaStmt = sqlite.prepare("SELECT changes() AS changes, last_insert_rowid() AS id");
+  let closed = false;
   let bookmarkSeq = 1;
   const bumpBookmark = () => {
     bookmarkSeq += 1;
@@ -72,36 +86,70 @@ export function createSqliteD1Database(dbPath: string): SqliteD1Database {
   ): D1Result<Record<string, unknown>> {
     const start = performance.now();
     const compiled = sqlite.prepare(query);
-    const hasResultColumns = compiled.columnNames.length > 0;
-    const readOnly = isReadOnlySql(query);
+    try {
+      const hasResultColumns = compiled.columnNames.length > 0;
+      const readOnly = isStatementReadOnly(compiled, query);
 
-    if (hasResultColumns) {
-      const results = compiled.all(...params) as Record<string, unknown>[];
+      if (hasResultColumns) {
+        const results = compiled.all(...params) as Record<string, unknown>[];
+        const duration = performance.now() - start;
+        let changes = 0;
+        let lastRowId = 0;
+        if (!readOnly) {
+          const info = writeMetaStmt.get() as { changes: number; id: number } | null;
+          changes = Number(info?.changes ?? results.length);
+          lastRowId = Number(info?.id ?? 0);
+          bumpBookmark();
+        }
+        return {
+          success: true,
+          results,
+          meta: buildD1Meta(duration, changes, lastRowId, results.length, readOnly ? 0 : changes),
+        };
+      }
+
+      const info = compiled.run(...params);
       const duration = performance.now() - start;
-      let changes = 0;
-      if (!readOnly) {
+      const changes = Number(info.changes ?? 0);
+      const lastRowId = Number(info.lastInsertRowid ?? 0);
+      if (!readOnly || changes > 0) {
         bumpBookmark();
-        changes = results.length;
       }
       return {
         success: true,
-        results,
-        meta: buildD1Meta(duration, changes, 0, results.length, readOnly ? 0 : changes),
+        results: [],
+        meta: buildD1Meta(duration, changes, lastRowId, 0, changes),
       };
+    } finally {
+      compiled.finalize();
     }
+  }
 
-    const info = compiled.run(...params);
-    const duration = performance.now() - start;
-    const changes = Number(info.changes ?? 0);
-    const lastRowId = Number(info.lastInsertRowid ?? 0);
-    if (!readOnly || changes > 0) {
+  function executeFirstSync(
+    query: string,
+    params: readonly SQLQueryBindings[],
+  ): Record<string, unknown> | null {
+    const compiled = sqlite.prepare(query);
+    try {
+      const hasResultColumns = compiled.columnNames.length > 0;
+      const readOnly = isStatementReadOnly(compiled, query);
+
+      if (!hasResultColumns) {
+        const info = compiled.run(...params);
+        if (!readOnly || Number(info.changes ?? 0) > 0) bumpBookmark();
+        return null;
+      }
+
+      if (readOnly) {
+        return (compiled.get(...params) as Record<string, unknown> | null) ?? null;
+      }
+
+      const results = compiled.all(...params) as Record<string, unknown>[];
       bumpBookmark();
+      return results[0] ?? null;
+    } finally {
+      compiled.finalize();
     }
-    return {
-      success: true,
-      results: [],
-      meta: buildD1Meta(duration, changes, lastRowId, 0, changes),
-    };
   }
 
   function createStatement(
@@ -114,8 +162,7 @@ export function createSqliteD1Database(dbPath: string): SqliteD1Database {
         return createStatement(query, values.map(normalizeBinding));
       },
       async first<T = unknown>(colName?: string): Promise<T | null> {
-        const res = executeSync(query, boundValues);
-        const row = res.results[0];
+        const row = executeFirstSync(query, boundValues);
         if (!row) return null;
         if (colName !== undefined) {
           if (!(colName in row)) {
@@ -135,14 +182,20 @@ export function createSqliteD1Database(dbPath: string): SqliteD1Database {
         columnNames?: boolean;
       }): Promise<T[] | [string[], ...T[]]> {
         const compiled = sqlite.prepare(query);
-        const rows = compiled.values(...boundValues) as T[];
-        if (!isReadOnlySql(query)) {
-          bumpBookmark();
+        try {
+          const readOnly = isStatementReadOnly(compiled, query);
+          const cols = options?.columnNames ? [...compiled.columnNames] : null;
+          const rows = compiled.values(...boundValues) as T[];
+          if (!readOnly) {
+            bumpBookmark();
+          }
+          if (cols) {
+            return [cols, ...rows] as [string[], ...T[]];
+          }
+          return rows;
+        } finally {
+          compiled.finalize();
         }
-        if (options?.columnNames) {
-          return [compiled.columnNames, ...rows] as [string[], ...T[]];
-        }
-        return rows;
       },
     } as InternalPreparedStatement;
     return stmt;
@@ -164,7 +217,13 @@ export function createSqliteD1Database(dbPath: string): SqliteD1Database {
 
   async function batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
     if (statements.length === 0) return [];
-    return runBatchTransaction(statements) as D1Result<T>[];
+    const prevBookmark = bookmarkSeq;
+    try {
+      return runBatchTransaction(statements) as D1Result<T>[];
+    } catch (err) {
+      bookmarkSeq = prevBookmark;
+      throw err;
+    }
   }
 
   async function exec(query: string): Promise<D1ExecResult> {
@@ -201,7 +260,21 @@ export function createSqliteD1Database(dbPath: string): SqliteD1Database {
     dump,
     withSession,
     close() {
-      sqlite.close();
+      if (closed) return;
+      closed = true;
+      try {
+        writeMetaStmt.finalize();
+      } catch {
+        // Ignore already-finalized statement
+      }
+      if (!isMemory) {
+        try {
+          sqlite.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+        } catch {
+          // Best-effort WAL checkpoint before closing
+        }
+      }
+      sqlite.close(false);
     },
   };
 }
