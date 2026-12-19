@@ -11,7 +11,16 @@ import type { Permission } from "@openrin/contracts";
 import { reactive } from "vue";
 import { createRouter, createWebHistory, type Router, type RouterHistory } from "vue-router";
 
-const AdminShell = () => import("../components/AdminShell.vue");
+let adminShellPromise: Promise<typeof import("../components/AdminShell.vue")> | null = null;
+
+export function preloadAdminShell(): Promise<typeof import("../components/AdminShell.vue")> {
+  if (!adminShellPromise) {
+    adminShellPromise = import("../components/AdminShell.vue");
+  }
+  return adminShellPromise;
+}
+
+const AdminShell = () => preloadAdminShell();
 
 export type RouteSkeletonVariant = "list" | "grid" | "dashboard" | "form" | "editor" | "inline";
 
@@ -125,23 +134,41 @@ export function createAdminRouter(options?: CreateAdminRouterOptions): Router {
         (to.meta.skeleton as RouteSkeletonVariant | undefined) ?? "list";
     }
 
-    try {
-      const initialized = await ensureSetupStatus();
-      if (!initialized) {
-        return to.path === "/setup" ? true : "/setup";
-      }
-      if (to.path === "/setup") {
-        return "/login";
-      }
-    } catch {
-      // Allow navigation when status check fails transiently
-    }
+    const needsAuth = to.matched.some((record) => record.meta.requiresAuth);
+    let user: Awaited<ReturnType<typeof ensureCurrentUser>> | null = null;
 
-    if (to.matched.some((record) => record.meta.requiresAuth)) {
-      const user = await ensureCurrentUser();
+    if (needsAuth) {
+      const [setupResult, userResult] = await Promise.allSettled([
+        ensureSetupStatus(),
+        ensureCurrentUser(),
+      ]);
+      if (setupResult.status === "fulfilled") {
+        if (!setupResult.value) {
+          return to.path === "/setup" ? true : "/setup";
+        }
+        if (to.path === "/setup") {
+          return "/login";
+        }
+      }
+      user = userResult.status === "fulfilled" ? userResult.value : null;
       if (!user) {
         return "/login";
       }
+    } else {
+      try {
+        const initialized = await ensureSetupStatus();
+        if (!initialized) {
+          return to.path === "/setup" ? true : "/setup";
+        }
+        if (to.path === "/setup") {
+          return "/login";
+        }
+      } catch {
+        // Allow navigation when status check fails transiently
+      }
+    }
+
+    if (needsAuth && user) {
       if (!hasLoadedModuleStates.value) {
         await coreApi.ensureModuleStates().catch(() => {});
       }

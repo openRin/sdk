@@ -2,6 +2,7 @@ import { existsSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { build, type Plugin } from "vite";
+import { createAdminCodeSplittingGroups } from "../lib/admin-chunks.ts";
 import { rinCssImportGuardPlugin } from "../lib/css-guard.ts";
 import { withProductionNodeEnv } from "../lib/vite-prod.ts";
 
@@ -45,6 +46,11 @@ export async function buildAdmin(root: string): Promise<void> {
         emptyOutDir: true,
         rollupOptions: {
           input: inputHtml,
+          output: {
+            codeSplitting: {
+              groups: createAdminCodeSplittingGroups(),
+            },
+          },
         },
       },
     }),

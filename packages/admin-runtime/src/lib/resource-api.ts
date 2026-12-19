@@ -1,9 +1,13 @@
 import type { ResourceUiManifest } from "@openrin/edge-core/resources";
-import { apiRequest, mutateJson } from "./http.ts";
+import { apiRequest, CONFIG_TTL_MS, cachedGet, mutateJson } from "./http.ts";
 
 export const adminResourceApi = {
-  getAdminResourcesManifest(): Promise<{ resources: ResourceUiManifest[] }> {
-    return apiRequest<{ resources: ResourceUiManifest[] }>("/api/v1/admin/resources/manifest");
+  getAdminResourcesManifest(force = false): Promise<{ resources: ResourceUiManifest[] }> {
+    return cachedGet<{ resources: ResourceUiManifest[] }>(
+      "/api/v1/admin/resources/manifest",
+      force,
+      CONFIG_TTL_MS,
+    );
   },
 
   listAdminResource(
