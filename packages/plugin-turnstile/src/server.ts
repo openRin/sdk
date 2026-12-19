@@ -2,12 +2,13 @@ import { SETTING_KEYS } from "@openrin/core";
 import { type AdminSettingsSection, defineServerPlugin } from "@openrin/plugin-kernel/server";
 import { safeJsonParse } from "@openrin/server/utils";
 import {
+  invalidateTurnstileConfigCache,
   type StoredTurnstilePublic,
   verifyTurnstileIfEnabled,
   verifyTurnstileWithConfig,
 } from "./verify.ts";
 
-export type { StoredTurnstilePublic };
+export { invalidateTurnstileConfigCache, type StoredTurnstilePublic };
 
 export interface TurnstileService {
   verify: typeof verifyTurnstileIfEnabled;
@@ -51,6 +52,10 @@ const turnstileSettingsSection: AdminSettingsSection = {
         isPublic: false,
       });
     }
+  },
+  afterWrite({ env, db }) {
+    invalidateTurnstileConfigCache(env.DB);
+    invalidateTurnstileConfigCache(db);
   },
 };
 

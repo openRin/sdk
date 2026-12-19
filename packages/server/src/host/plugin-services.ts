@@ -21,7 +21,7 @@ import type {
   SettingsService,
   StorageService,
 } from "@openrin/plugin-kernel/server";
-import { resolveTaskQueue } from "../bindings/cf-bindings.ts";
+import { resolveR2Bucket, resolveTaskQueue } from "../bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import {
   DEFAULT_AI_CONFIG,
@@ -211,12 +211,15 @@ export function createHostServices(
       await putStorageObject(state.env, s3, key, bytes, contentType);
     },
     async deleteObject(key) {
-      const s3 = await readSetting<StoredStorageConfig>(
-        state.db,
-        SETTING_KEYS.STORAGE_S3,
-        DEFAULT_STORAGE_S3,
-      );
       if (!state.env) throw new Error("ServerEnv unavailable for storage delete");
+      const r2 = resolveR2Bucket(state.env);
+      const s3 = r2
+        ? DEFAULT_STORAGE_S3
+        : await readSetting<StoredStorageConfig>(
+            state.db,
+            SETTING_KEYS.STORAGE_S3,
+            DEFAULT_STORAGE_S3,
+          );
       const { deleteStorageObject } = await import("../storage/operations.ts");
       await deleteStorageObject(state.env, s3, key);
     },

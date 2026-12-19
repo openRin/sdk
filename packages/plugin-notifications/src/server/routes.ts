@@ -194,24 +194,19 @@ export function createNotificationsRoutes(notifier: NotifierService) {
   app.patch("/channels/:id/toggle", async (c) => {
     const id = parseIdParam(c, "id", "notifications.invalidId");
     const rawDb = c.get("rawDb");
-    const existing = await rawDb
-      .prepare("SELECT * FROM notification_channels WHERE id = ?")
-      .bind(id)
-      .first<NotificationChannelRow>();
-    if (!existing) {
-      throw new AppError("NOT_FOUND", 404, "notifications.notFound");
-    }
-    const nextEnabled = existing.enabled === 1 ? 0 : 1;
     const nowIso = new Date().toISOString();
     const updated = await rawDb
       .prepare(
-        "UPDATE notification_channels SET enabled = ?, updated_at = ? WHERE id = ? RETURNING *",
+        "UPDATE notification_channels SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END, updated_at = ? WHERE id = ? RETURNING *",
       )
-      .bind(nextEnabled, nowIso, id)
+      .bind(nowIso, id)
       .first<NotificationChannelRow>();
-    const provider = (notifier.listProviders?.() ?? []).find((p) => p.id === existing.provider_id);
+    if (!updated) {
+      throw new AppError("NOT_FOUND", 404, "notifications.notFound");
+    }
+    const provider = (notifier.listProviders?.() ?? []).find((p) => p.id === updated.provider_id);
     const secretKeys = provider ? collectSecretKeys(provider.configSchema) : new Set<string>();
-    return c.json({ item: maskChannelRow(updated!, secretKeys) });
+    return c.json({ item: maskChannelRow(updated, secretKeys) });
   });
 
   app.delete("/channels/:id", async (c) => {

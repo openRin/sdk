@@ -125,31 +125,76 @@ export async function readCachedSiteFaviconBundle(
   return { favicon, variants };
 }
 
-export async function readCachedMediaCacheControl(d1: D1Database): Promise<string> {
+export async function readCachedMediaAndOptionalS3(
+  d1: D1Database,
+  needS3: boolean,
+): Promise<{
+  mediaCacheControl: string;
+  s3?: StoredStorageConfig | null;
+}> {
   const now = Date.now();
   const bucket = getIsolateCache(d1);
   const entry = bucket.metaSettings;
-  if (entry?.mediaCacheControl && entry.mediaCacheControl.expiresAt > now) {
-    return entry.mediaCacheControl.value;
-  }
-  try {
-    const row = await getReadSession(d1)
-      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-      .bind(SETTING_KEYS.R2_CACHE_CONFIG)
-      .first<{ value_json?: string }>();
-    const raw = row?.value_json ? safeJsonParse<unknown>(row.value_json, null) : null;
-    const value = buildR2CacheControl(
-      normalizeR2CacheConfig(raw).media,
-      DEFAULT_MEDIA_CACHE_CONTROL,
-    );
-    bucket.metaSettings = {
-      ...entry,
-      mediaCacheControl: { value, expiresAt: now + META_SETTING_TTL_MS },
+  const mediaFresh = entry?.mediaCacheControl && entry.mediaCacheControl.expiresAt > now;
+  const s3Fresh = !needS3 || (entry?.s3 && entry.s3.expiresAt > now);
+  if (mediaFresh && s3Fresh) {
+    return {
+      mediaCacheControl: entry!.mediaCacheControl!.value,
+      s3: entry?.s3?.value,
     };
-    return value;
-  } catch {
-    return DEFAULT_MEDIA_CACHE_CONTROL;
   }
+
+  try {
+    const keys: string[] = [];
+    if (!mediaFresh) keys.push(SETTING_KEYS.R2_CACHE_CONFIG);
+    if (needS3 && !s3Fresh) keys.push(SETTING_KEYS.STORAGE_S3);
+    const res = await getReadSession(d1)
+      .prepare(
+        `SELECT key, value_json FROM site_settings WHERE key IN (${keys.map(() => "?").join(", ")})`,
+      )
+      .bind(...keys)
+      .all<{ key: string; value_json: string }>();
+    const map = new Map((res.results ?? []).map((r) => [r.key, r.value_json]));
+
+    const mediaCacheControl = mediaFresh
+      ? entry!.mediaCacheControl!.value
+      : buildR2CacheControl(
+          normalizeR2CacheConfig(
+            map.get(SETTING_KEYS.R2_CACHE_CONFIG)
+              ? safeJsonParse<unknown>(map.get(SETTING_KEYS.R2_CACHE_CONFIG), null)
+              : null,
+          ).media,
+          DEFAULT_MEDIA_CACHE_CONTROL,
+        );
+    const nextEntry = {
+      ...entry,
+      ...(!mediaFresh
+        ? { mediaCacheControl: { value: mediaCacheControl, expiresAt: now + META_SETTING_TTL_MS } }
+        : {}),
+      ...(needS3 && !s3Fresh
+        ? {
+            s3: {
+              value: map.get(SETTING_KEYS.STORAGE_S3)
+                ? safeJsonParse<StoredStorageConfig | null>(map.get(SETTING_KEYS.STORAGE_S3), null)
+                : null,
+              expiresAt: now + META_SETTING_TTL_MS,
+            },
+          }
+        : {}),
+    };
+    bucket.metaSettings = nextEntry;
+    return { mediaCacheControl, s3: nextEntry.s3?.value };
+  } catch {
+    return {
+      mediaCacheControl: mediaFresh ? entry!.mediaCacheControl!.value : DEFAULT_MEDIA_CACHE_CONTROL,
+      s3: s3Fresh ? entry?.s3?.value : null,
+    };
+  }
+}
+
+export async function readCachedMediaCacheControl(d1: D1Database): Promise<string> {
+  const { mediaCacheControl } = await readCachedMediaAndOptionalS3(d1, false);
+  return mediaCacheControl;
 }
 
 export function decodeBlobKey(rawPath: string): string | null {
@@ -179,14 +224,16 @@ async function serveSiteAssetFromD1(
   if (!key.startsWith("_site/") || !env?.DB) {
     return null;
   }
-  let row: { content_type: string; data_base64: string; size_bytes: number } | null = null;
+  let row: { content_type: string; data_base64?: string; size_bytes: number } | null = null;
   try {
+    const sql =
+      method === "HEAD"
+        ? "SELECT content_type, size_bytes FROM site_assets WHERE key = ? LIMIT 1"
+        : "SELECT content_type, data_base64, size_bytes FROM site_assets WHERE key = ? LIMIT 1";
     row = await getReadSession(env.DB)
-      .prepare(
-        "SELECT content_type, data_base64, size_bytes FROM site_assets WHERE key = ? LIMIT 1",
-      )
+      .prepare(sql)
       .bind(key)
-      .first<{ content_type: string; data_base64: string; size_bytes: number }>();
+      .first<{ content_type: string; data_base64?: string; size_bytes: number }>();
   } catch {
     return null;
   }
@@ -208,7 +255,7 @@ async function serveSiteAssetFromD1(
     return new Response(null, { status: 200, headers: applyHeaders(sourceHeaders) });
   }
 
-  const decoded = Buffer.from(row.data_base64, "base64");
+  const decoded = Buffer.from(row.data_base64 ?? "", "base64");
   const bytes = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength);
   sourceHeaders.set("Content-Length", String(bytes.byteLength));
   return new Response(bytes, { status: 200, headers: applyHeaders(sourceHeaders) });

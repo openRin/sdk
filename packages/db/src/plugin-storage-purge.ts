@@ -128,8 +128,8 @@ export async function listOrphanedPluginIds(
   } else {
     try {
       const kvRes = await db
-        .prepare("SELECT DISTINCT plugin_id FROM plugin_kv")
-        .all<{ plugin_id: string }>();
+        .prepare("SELECT plugin_id, COUNT(*) AS cnt FROM plugin_kv GROUP BY plugin_id")
+        .all<{ plugin_id: string; cnt: number }>();
       for (const r of kvRes.results ?? []) {
         if (!knownPluginIds.has(r.plugin_id)) candidates.add(r.plugin_id);
       }
@@ -191,31 +191,43 @@ export async function purgePluginStorage(
   }
 
   let deletedKvRows = 0;
-  try {
-    const delKv = await db
-      .prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1")
-      .bind(pluginId)
-      .all();
-    deletedKvRows = delKv.results?.length ?? 0;
-  } catch {
-    // ignore
-  }
-
-  try {
-    await db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId).run();
-  } catch {
-    // ignore
-  }
-
   let clearedMigrations = 0;
   try {
-    const delMig = await db
-      .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
-      .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
-      .all();
-    clearedMigrations = delMig.results?.length ?? 0;
+    const [delKv, , delMig] = await db.batch([
+      db.prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1").bind(pluginId),
+      db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId),
+      db
+        .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
+        .bind(`plugin:${escapeLikePrefix(pluginId)}:%`),
+    ]);
+    deletedKvRows = delKv?.results?.length ?? 0;
+    clearedMigrations = delMig?.results?.length ?? 0;
   } catch {
-    // ignore
+    try {
+      const delKv = await db
+        .prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1")
+        .bind(pluginId)
+        .all();
+      deletedKvRows = delKv.results?.length ?? 0;
+    } catch {
+      // ignore
+    }
+
+    try {
+      await db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId).run();
+    } catch {
+      // ignore
+    }
+
+    try {
+      const delMig = await db
+        .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
+        .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
+        .all();
+      clearedMigrations = delMig.results?.length ?? 0;
+    } catch {
+      // ignore
+    }
   }
 
   return {

@@ -8,8 +8,80 @@ const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] a
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
 const MAX_PAT_LAST_USED_ENTRIES = 256;
+const MCP_AUTH_CACHE_TTL_MS = 15_000;
+const MAX_MCP_AUTH_CACHE_ENTRIES = 256;
 const patLastUsedByDb = new WeakMap<D1Database, Map<number, number>>();
+let mcpAuthCacheByDb = new WeakMap<D1Database, Map<string, CachedMcpAuthEntry>>();
 const encoder = new TextEncoder();
+
+interface CachedMcpAuthEntry {
+  readonly tokenId: number;
+  readonly expiresAt: string | null;
+  readonly role: Role;
+  readonly status: UserStatus;
+  readonly mcpDisabled: boolean;
+  readonly cachedUntil: number;
+}
+
+export function invalidateMcpFastAuthCache(d1?: D1Database): void {
+  if (!d1) {
+    mcpAuthCacheByDb = new WeakMap();
+    return;
+  }
+  mcpAuthCacheByDb.delete(d1);
+}
+
+function getCachedMcpAuth(
+  d1: D1Database,
+  tokenHash: string,
+  nowMs: number,
+): CachedMcpAuthEntry | null {
+  const map = mcpAuthCacheByDb.get(d1);
+  if (!map) return null;
+  const entry = map.get(tokenHash);
+  if (!entry) return null;
+  if (entry.cachedUntil <= nowMs) {
+    map.delete(tokenHash);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedMcpAuth(
+  d1: D1Database,
+  tokenHash: string,
+  entry: CachedMcpAuthEntry,
+  nowMs: number,
+): void {
+  let map = mcpAuthCacheByDb.get(d1);
+  if (!map) {
+    map = new Map();
+    mcpAuthCacheByDb.set(d1, map);
+  }
+  if (map.has(tokenHash)) {
+    map.delete(tokenHash);
+  } else if (map.size >= MAX_MCP_AUTH_CACHE_ENTRIES) {
+    for (const [k, v] of map) {
+      if (v.cachedUntil <= nowMs) {
+        map.delete(k);
+      }
+    }
+    while (map.size >= MAX_MCP_AUTH_CACHE_ENTRIES) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
+  }
+  map.set(tokenHash, entry);
+}
+
+function isMcpForcedEnabled(raw: string | undefined): boolean {
+  if (!raw) return false;
+  for (const id of raw.split(/[,;\s]+/)) {
+    if (id.trim() === "mcp") return true;
+  }
+  return false;
+}
 
 interface JsonRpcRequest {
   jsonrpc?: unknown;
@@ -164,57 +236,84 @@ export async function handleMcpFastRequest(
 
   const token = authHeader.slice(7).trim();
   const tokenHash = await sha256HexFast(token);
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const forcedMcp = isMcpForcedEnabled(env.RIN_FORCE_PLUGINS);
 
-  const session = getReadSession(env.DB);
-  const [patRes, modRes] = await session.batch([
-    session
-      .prepare(
-        "SELECT t.id AS token_id, t.expires_at, u.role, u.status " +
-          "FROM api_tokens t INNER JOIN users u ON t.user_id = u.id WHERE t.token_hash = ? LIMIT 1",
-      )
-      .bind(tokenHash),
-    session
-      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
-      .bind("modules.states"),
-  ]);
+  let tokenId: number;
+  let mcpDisabled: boolean;
 
-  const hit = (patRes?.results?.[0] as PatFastRow | undefined) ?? null;
-  if (hit?.status !== "active" || (hit.expires_at && hit.expires_at <= nowIso)) {
-    return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
-      "WWW-Authenticate": "Bearer",
-    });
-  }
+  const cached = getCachedMcpAuth(env.DB, tokenHash, nowMs);
+  if (cached) {
+    if (cached.status !== "active" || (cached.expiresAt && cached.expiresAt <= nowIso)) {
+      mcpAuthCacheByDb.get(env.DB)?.delete(tokenHash);
+      return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
+        "WWW-Authenticate": "Bearer",
+      });
+    }
+    tokenId = cached.tokenId;
+    mcpDisabled = cached.mcpDisabled;
+  } else {
+    const session = getReadSession(env.DB);
+    const [patRes, modRes] = await session.batch([
+      session
+        .prepare(
+          "SELECT t.id AS token_id, t.expires_at, u.role, u.status " +
+            "FROM api_tokens t INNER JOIN users u ON t.user_id = u.id WHERE t.token_hash = ? LIMIT 1",
+        )
+        .bind(tokenHash),
+      session
+        .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+        .bind("modules.states"),
+    ]);
 
-  const rawModules = (modRes?.results?.[0] as { value_json?: string } | undefined)?.value_json;
-  const moduleStates: Record<string, boolean> = {};
-  if (rawModules) {
-    try {
-      const parsed = JSON.parse(rawModules);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        Object.assign(moduleStates, parsed);
+    const hit = (patRes?.results?.[0] as PatFastRow | undefined) ?? null;
+    if (hit?.status !== "active" || (hit.expires_at && hit.expires_at <= nowIso)) {
+      mcpAuthCacheByDb.get(env.DB)?.delete(tokenHash);
+      return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
+        "WWW-Authenticate": "Bearer",
+      });
+    }
+
+    const rawModules = (modRes?.results?.[0] as { value_json?: string } | undefined)?.value_json;
+    const moduleStates: Record<string, boolean> = {};
+    if (rawModules) {
+      try {
+        const parsed = JSON.parse(rawModules);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          Object.assign(moduleStates, parsed);
+        }
+      } catch {
+        // Ignore malformed modules.states
       }
-    } catch {
-      // Ignore malformed modules.states
     }
-  }
-  if (env.RIN_FORCE_PLUGINS) {
-    for (const id of env.RIN_FORCE_PLUGINS.split(/[,;\s]+/)) {
-      const clean = id.trim();
-      if (clean) moduleStates[clean] = true;
-    }
+    tokenId = hit.token_id;
+    mcpDisabled = moduleStates.mcp === false;
+    setCachedMcpAuth(
+      env.DB,
+      tokenHash,
+      {
+        tokenId,
+        expiresAt: hit.expires_at,
+        role: hit.role,
+        status: hit.status,
+        mcpDisabled,
+        cachedUntil: nowMs + MCP_AUTH_CACHE_TTL_MS,
+      },
+      nowMs,
+    );
   }
 
   const bundledMcpIds = new Set(
     getWorkerAppConfig().aotDispatch?.resolveRoutePluginIds("/mcp") ?? [],
   );
-  if (!bundledMcpIds.has("mcp") || moduleStates.mcp === false) {
+  if (!bundledMcpIds.has("mcp") || (mcpDisabled && !forcedMcp)) {
     return jsonRes({ error: { code: "NOT_FOUND", message: "API endpoint not found" } }, 404);
   }
 
-  if (shouldTouchPat(env.DB, hit.token_id, Date.now())) {
+  if (shouldTouchPat(env.DB, tokenId, nowMs)) {
     await env.DB.prepare("UPDATE api_tokens SET last_used_at = ? WHERE id = ?")
-      .bind(nowIso, hit.token_id)
+      .bind(nowIso, tokenId)
       .run()
       .catch(() => {});
   }
