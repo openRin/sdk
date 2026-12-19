@@ -242,6 +242,7 @@ export interface NotificationProviderDefinition {
   readonly supportsSubject?: boolean;
   readonly supportsHtml?: boolean;
   readonly configSchema: PluginConfigSchema;
+  readonly getConfigSchema?: (env: Record<string, unknown>) => PluginConfigSchema;
   readonly getRuntimeStatus?: (
     env: Record<string, unknown>,
   ) => { available: boolean; detail?: string } | Promise<{ available: boolean; detail?: string }>;

@@ -38,7 +38,7 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         i18n: p.i18n,
         supportsSubject: Boolean(p.supportsSubject),
         supportsHtml: Boolean(p.supportsHtml),
-        configSchema: p.configSchema,
+        configSchema: p.getConfigSchema ? p.getConfigSchema(envRecord) : p.configSchema,
         runtimeStatus: p.getRuntimeStatus
           ? await Promise.resolve(p.getRuntimeStatus(envRecord)).catch(() => ({ available: false }))
           : { available: true },
