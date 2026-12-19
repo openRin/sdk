@@ -42,6 +42,7 @@ const {
   creating,
   roleOptions,
   getRoleOptionsFor,
+  getRoleDescription,
   openEditUser,
   handleSaveEdit,
   handleCreateUser,
@@ -79,6 +80,15 @@ const {
               />
             </div>
           </RinGrid>
+          <p
+            v-if="getRoleDescription(newRole)"
+            class="rin-text"
+            data-size="xs"
+            data-tone="muted"
+            style="margin: 0; line-height: 1.5"
+          >
+            {{ getRoleDescription(newRole) }}
+          </p>
           <RinRow :gap="2" justify="end">
             <RinButton type="button" variant="secondary" size="sm" @click="dialogOpen = false">
               {{ t("common.cancel") }}
@@ -115,6 +125,15 @@ const {
               />
             </div>
           </RinGrid>
+          <p
+            v-if="getRoleDescription(editRole)"
+            class="rin-text"
+            data-size="xs"
+            data-tone="muted"
+            style="margin: 0; line-height: 1.5"
+          >
+            {{ getRoleDescription(editRole) }}
+          </p>
           <RinRow :gap="2" justify="end">
             <RinButton type="button" variant="secondary" size="sm" @click="editDialogOpen = false">
               {{ t("common.cancel") }}

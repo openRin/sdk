@@ -57,11 +57,20 @@ const BUILTIN_ROLES: ReadonlyMap<string, InternalRoleEntry> = new Map<
     {
       id: "author",
       name: "Author",
-      description: "Can author content and upload media",
+      description: "Can create and edit own posts and moments, upload media, and view analytics",
       i18n: {
-        "zh-CN": { name: "作者", description: "可创作内容并上传媒体文件" },
-        "zh-TW": { name: "作者", description: "可創作內容並上傳媒體檔案" },
-        ja: { name: "著者", description: "コンテンツの作成とメディアのアップロードが可能" },
+        "zh-CN": {
+          name: "作者",
+          description: "可创建和编辑自己的文章与动态、上传媒体并查看数据统计",
+        },
+        "zh-TW": {
+          name: "作者",
+          description: "可建立和編輯自己的文章與動態、上傳媒體並檢視數據統計",
+        },
+        ja: {
+          name: "著者",
+          description: "自身の記事・つぶやきの作成・編集、メディアアップロード、分析閲覧が可能",
+        },
       },
       permissions: ROLE_PERMISSIONS.author,
       builtin: true,
@@ -72,12 +81,21 @@ const BUILTIN_ROLES: ReadonlyMap<string, InternalRoleEntry> = new Map<
     "member",
     {
       id: "member",
-      name: "Member",
-      description: "Standard authenticated user",
+      name: "User",
+      description: "Can sign in to read and comment only; no access to the admin panel",
       i18n: {
-        "zh-CN": { name: "成员", description: "普通已登录用户" },
-        "zh-TW": { name: "成員", description: "一般已登入使用者" },
-        ja: { name: "メンバー", description: "通常のログイン済みユーザー" },
+        "zh-CN": {
+          name: "普通用户",
+          description: "仅可登录阅读与发表评论，无法进入管理后台",
+        },
+        "zh-TW": {
+          name: "一般使用者",
+          description: "僅可登入閱讀與發表評論，無法進入管理後台",
+        },
+        ja: {
+          name: "一般ユーザー",
+          description: "ログインして閲覧とコメントのみ可能（管理画面へのアクセス不可）",
+        },
       },
       permissions: ROLE_PERMISSIONS.member,
       builtin: true,

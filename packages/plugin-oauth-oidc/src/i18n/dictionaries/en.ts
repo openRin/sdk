@@ -62,7 +62,7 @@ export const oauthOidcAdmin = {
     usePkceLabel: "Enable PKCE (S256)",
     allowSignUpLabel: "Allow new user sign-up",
     defaultRoleLabel: "Default role for new users",
-    roleMember: "Member",
+    roleMember: "User",
     roleAuthor: "Author",
     roleEditor: "Editor",
     roleAdmin: "Admin",

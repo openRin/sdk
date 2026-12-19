@@ -23,7 +23,11 @@ export const en_admin_access = {
     role: "Role",
     role_admin: "Admin",
     role_author: "Author",
-    role_member: "Member",
+    role_member: "User",
+    roleDesc_admin:
+      "Full access to site settings, users, plugins, all content, and comment moderation",
+    roleDesc_author: "Can create and edit own posts and moments, upload media, and view analytics",
+    roleDesc_member: "Can sign in to read and comment only; no access to the admin panel",
     status_active: "Active",
     status_disabled: "Disabled",
     noEmail: "No email",
