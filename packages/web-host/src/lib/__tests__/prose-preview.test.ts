@@ -65,9 +65,34 @@ describe("enhanceProseContainer", () => {
       loadShiki: bump,
       loadLightboxCss: bump,
       loadLightbox: bump,
+      loadTableViewerCss: bump,
+      loadTableViewer: bump,
     });
 
     expect(loads).toBe(0);
+  });
+
+  test("lazy-loads table viewer only when a table element exists", async () => {
+    const env = installMockDom(false);
+    restoreDom = env.restore;
+    const root = env.createElement("div");
+    const table = env.createElement("table");
+    root.append(table);
+    env.body.append(root);
+
+    const calls: string[] = [];
+    await enhanceProseContainer(root as unknown as HTMLElement, {
+      loadTableViewerCss: async () => {
+        calls.push("table-css");
+      },
+      loadTableViewer: async () => ({
+        enhanceProseTables: () => {
+          calls.push("table-js");
+        },
+      }),
+    });
+
+    expect(calls).toEqual(["table-css", "table-js"]);
   });
 
   test("loads and invokes blurhash, katex (+css), mermaid, shiki, and lightbox previewSrc", async () => {

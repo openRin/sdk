@@ -29,6 +29,13 @@ export interface ProseEnhancerLoaders {
       initialIndex?: number,
     ) => unknown;
   }>;
+  loadTableViewerCss?: () => Promise<unknown>;
+  loadTableViewer?: () => Promise<{
+    enhanceProseTables: (
+      root: ParentNode,
+      options?: { labels?: Partial<{ expand: string; close: string; title: string }> },
+    ) => void;
+  }>;
 }
 
 function addCopyButtons(marker: HTMLElement): void {
@@ -200,6 +207,37 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
 
   if ("hasImages" in marker.dataset) {
     addLightbox(loaders);
+  }
+
+  if ("hasTables" in marker.dataset || document.querySelector(".rin-prose table")) {
+    const tableContainers = Array.from(document.querySelectorAll<HTMLElement>(".rin-prose")).filter(
+      (el) => Boolean(el.querySelector("table")),
+    );
+    if (tableContainers.length > 0) {
+      const loadTableViewer = loaders.loadTableViewer ?? (() => import("@openrin/ui/table-viewer"));
+      const loadTableViewerCss =
+        loaders.loadTableViewerCss ??
+        (loaders.loadTableViewer ? undefined : () => import("./prose-table-viewer-css.ts"));
+      const expandLabel = marker.dataset.expandTableLabel;
+      const options = expandLabel ? { labels: { expand: expandLabel } } : undefined;
+      const applyTables = (mod: {
+        enhanceProseTables: (
+          root: ParentNode,
+          opts?: { labels?: Partial<{ expand: string; close: string; title: string }> },
+        ) => void;
+      }) => {
+        for (const container of tableContainers) {
+          mod.enhanceProseTables(container, options);
+        }
+      };
+      if (loadTableViewerCss) {
+        void Promise.all([loadTableViewerCss(), loadTableViewer()]).then(([, mod]) =>
+          applyTables(mod),
+        );
+      } else {
+        void loadTableViewer().then(applyTables);
+      }
+    }
   }
 }
 

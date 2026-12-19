@@ -163,6 +163,8 @@ export class MockElement {
     if (!leaf) return false;
     if (leaf === "code") return this.tagName === "code";
     if (leaf === "img") return this.tagName === "img";
+    if (leaf === "table") return this.tagName === "table";
+    if (leaf === ".rin-prose") return this.classList.contains("rin-prose");
     if (leaf === "filter" || leaf === "[filter]") return false;
     if (leaf === "[data-rin-prose-enhance]") return "rinProseEnhance" in this.dataset;
     if (leaf === "[data-rin-math]") return "rinMath" in this.dataset;

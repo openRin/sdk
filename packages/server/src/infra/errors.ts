@@ -126,7 +126,9 @@ export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Pro
     return c.json(errorPayload(err.code, message, err.details, validKey, err.params), err.status);
   }
 
-  console.error("Unhandled server error:", err);
+  const errDetail =
+    err instanceof Error ? `${err.name}: ${err.message}\n${err.stack ?? ""}` : String(err);
+  console.error("Unhandled server error:", errDetail);
   return c.json(
     errorPayload(
       "INTERNAL_ERROR",
