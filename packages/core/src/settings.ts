@@ -150,6 +150,20 @@ export function parseSiteSettingsRows(
   );
   const navigation = Array.isArray(navigationRaw) ? navigationRaw : undefined;
 
+  const builtInKeys = new Set<string>(Object.values(SETTING_KEYS));
+  const publicSettings: Record<string, unknown> = {};
+  let hasPublicSettings = false;
+  for (const row of rows) {
+    if (builtInKeys.has(row.key) || row.key.startsWith(SETTING_KEYS.THEME_SETTINGS_PREFIX)) {
+      continue;
+    }
+    const parsed = safeJsonParse<unknown>(row.valueJson, undefined);
+    if (parsed !== undefined) {
+      publicSettings[row.key] = parsed;
+      hasPublicSettings = true;
+    }
+  }
+
   return {
     initialized: Boolean(initialized),
     siteName: siteName || DEFAULT_PUBLIC_SITE_CONFIG.siteName,
@@ -174,5 +188,6 @@ export function parseSiteSettingsRows(
     pageSize: Number.isFinite(pageSizeRaw) && pageSizeRaw > 0 ? pageSizeRaw : 10,
     turnstileSiteKey,
     ...(navigation !== undefined ? { navigation } : {}),
+    ...(hasPublicSettings ? { publicSettings } : {}),
   };
 }
