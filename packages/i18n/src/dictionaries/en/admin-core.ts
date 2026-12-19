@@ -35,7 +35,7 @@ export const en_admin_core = {
     pagination: "Pagination",
     pageNumber: "Page {{page}}",
     jumpToPage: "Go to",
-    go: "Go",
+    clickToJump: "Click to enter page, press Enter",
   },
   adminDashboard: {
     healthy: "Healthy",

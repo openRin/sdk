@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { useAdminI18n } from "@openrin/admin-runtime";
-import { RinButton } from "@openrin/ui";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
-import { buildPaginationSlots, clampPage, parseJumpPage } from "../lib/pagination.ts";
+import { computed, nextTick, ref, watch } from "vue";
+import {
+  buildPaginationSlots,
+  clampPage,
+  parseJumpPage,
+  scrollPaginationToTop,
+} from "../lib/pagination.ts";
 
 const props = withDefaults(
   defineProps<{
@@ -14,53 +18,47 @@ const props = withDefaults(
     sticky?: boolean;
     scrollOnChange?: boolean;
   }>(),
-  {
-    loading: false,
-    sticky: true,
-    scrollOnChange: true,
-  },
+  { loading: false, sticky: true, scrollOnChange: true },
 );
 
-const emit = defineEmits<{
-  change: [page: number];
-}>();
+const emit = defineEmits<{ change: [page: number] }>();
 
 const { t } = useAdminI18n();
 const rootRef = ref<HTMLElement | null>(null);
+const editInputRef = ref<HTMLInputElement | HTMLInputElement[] | null>(null);
+const isEditing = ref(false);
 const jumpInput = ref("");
-const jumpInputId = useId();
+let closingEdit = false;
 
 const safePageSize = computed(() => Math.max(1, props.pageSize));
 const totalPages = computed(() => Math.max(1, Math.ceil(props.total / safePageSize.value)));
 const currentPage = computed(() => clampPage(props.page, totalPages.value));
 const showPagination = computed(() => props.total > safePageSize.value);
-const showJump = computed(() => totalPages.value > 7);
 const slots = computed(() => buildPaginationSlots(currentPage.value, totalPages.value));
 
-function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
-  let node = el?.parentElement ?? null;
-  while (node) {
-    const canScroll = node.scrollHeight > node.clientHeight || node.scrollTop > 0;
-    if (node.classList.contains("admin-main") && canScroll) {
-      return node;
-    }
-    const style = window.getComputedStyle(node);
-    if ((style.overflowY === "auto" || style.overflowY === "scroll") && canScroll) {
-      return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
+function finishEdit() {
+  closingEdit = true;
+  isEditing.value = false;
+  jumpInput.value = "";
+  void nextTick().then(() => {
+    closingEdit = false;
+  });
 }
 
-function scrollToTop() {
-  if (typeof window === "undefined" || !props.scrollOnChange) return;
-  const container = findScrollContainer(rootRef.value);
-  if (container) {
-    container.scrollTo({ top: 0, behavior: "instant" });
-    return;
-  }
-  window.scrollTo({ top: 0, behavior: "instant" });
+async function startEdit() {
+  if (props.loading || !showPagination.value || isEditing.value) return;
+  closingEdit = false;
+  jumpInput.value = String(currentPage.value);
+  isEditing.value = true;
+  await nextTick();
+  const target = Array.isArray(editInputRef.value) ? editInputRef.value[0] : editInputRef.value;
+  target?.focus();
+  target?.select();
+}
+
+function cancelEdit() {
+  if (closingEdit || !isEditing.value) return;
+  finishEdit();
 }
 
 function go(next: number) {
@@ -68,19 +66,21 @@ function go(next: number) {
   if (clamped !== props.page && !props.loading) {
     emit("change", clamped);
     if (props.scrollOnChange) {
-      void nextTick().then(scrollToTop);
+      void nextTick().then(() => scrollPaginationToTop(rootRef.value));
     }
   }
 }
 
 function submitJump() {
-  if (props.loading) return;
+  if (props.loading || !isEditing.value) return;
   const target = parseJumpPage(jumpInput.value, totalPages.value);
-  jumpInput.value = "";
-  if (target !== null) {
-    go(target);
-  }
+  finishEdit();
+  if (target !== null) go(target);
 }
+
+watch([() => props.page, () => props.loading], ([page, loading], [prevPage]) => {
+  if (isEditing.value && (loading || page !== prevPage)) finishEdit();
+});
 </script>
 
 <template>
@@ -91,7 +91,7 @@ function submitJump() {
     :class="{ 'admin-pagination--sticky': props.sticky }"
     :aria-label="t('common.pagination')"
   >
-    <div class="admin-pagination-pages">
+    <div class="admin-pagination-pill">
       <button
         type="button"
         class="admin-pagination-btn admin-pagination-nav"
@@ -99,21 +99,56 @@ function submitJump() {
         :aria-label="t('common.prevPage')"
         :title="t('common.prevPage')"
         @click="go(currentPage - 1)"
-      >
-        <ChevronLeft :size="15" />
-      </button>
+      ><ChevronLeft :size="15" /></button>
 
-      <div class="admin-pagination-list">
+      <div
+        class="admin-pagination-list"
+        role="group"
+        :aria-label="t('common.pageInfo', { page: currentPage, totalPages })"
+      >
         <template v-for="slot in slots" :key="slot.key">
           <span v-if="slot.type === 'ellipsis'" class="admin-pagination-ellipsis" aria-hidden="true">
             …
           </span>
+          <template v-else-if="slot.page === currentPage">
+            <form
+              v-if="isEditing"
+              class="admin-pagination-edit-form"
+              novalidate
+              @submit.prevent="submitJump"
+            >
+              <input
+                ref="editInputRef"
+                v-model="jumpInput"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                :disabled="props.loading"
+                class="admin-pagination-edit-input"
+                :aria-label="t('common.jumpToPage')"
+                @keydown.esc.prevent.stop="cancelEdit"
+                @blur="cancelEdit"
+              />
+            </form>
+            <button
+              v-else
+              type="button"
+              class="admin-pagination-btn"
+              data-active="true"
+              aria-current="page"
+              :aria-label="t('common.pageNumber', { page: slot.page })"
+              :title="t('common.clickToJump')"
+              :disabled="props.loading"
+              @click="startEdit"
+            >
+              {{ slot.page }}
+            </button>
+            <span class="admin-pagination-total" aria-hidden="true">/ {{ totalPages }}</span>
+          </template>
           <button
             v-else
             type="button"
             class="admin-pagination-btn"
-            :data-active="slot.page === currentPage ? 'true' : undefined"
-            :aria-current="slot.page === currentPage ? 'page' : undefined"
             :aria-label="t('common.pageNumber', { page: slot.page })"
             :disabled="props.loading"
             @click="go(slot.page)"
@@ -123,15 +158,6 @@ function submitJump() {
         </template>
       </div>
 
-      <span
-        class="admin-pagination-compact rin-text"
-        data-size="xs"
-        data-tone="muted"
-        :aria-label="t('common.pageInfo', { page: currentPage, totalPages })"
-      >
-        {{ currentPage }} / {{ totalPages }}
-      </span>
-
       <button
         type="button"
         class="admin-pagination-btn admin-pagination-nav"
@@ -139,36 +165,8 @@ function submitJump() {
         :aria-label="t('common.nextPage')"
         :title="t('common.nextPage')"
         @click="go(currentPage + 1)"
-      >
-        <ChevronRight :size="15" />
-      </button>
+      ><ChevronRight :size="15" /></button>
     </div>
-
-    <form v-if="showJump" class="admin-pagination-jump" @submit.prevent="submitJump">
-      <label class="admin-pagination-jump-label" :for="jumpInputId">
-        {{ t("common.jumpToPage") }}
-      </label>
-      <input
-        :id="jumpInputId"
-        v-model="jumpInput"
-        type="number"
-        inputmode="numeric"
-        :min="1"
-        :max="totalPages"
-        :disabled="props.loading"
-        :placeholder="String(currentPage)"
-        class="admin-pagination-jump-input"
-        :aria-label="t('common.jumpToPage')"
-      />
-      <RinButton
-        type="submit"
-        size="sm"
-        variant="secondary"
-        :disabled="props.loading || !jumpInput.trim()"
-      >
-        {{ t("common.go") }}
-      </RinButton>
-    </form>
   </nav>
 </template>
 
@@ -177,141 +175,114 @@ function submitJump() {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.875rem;
-  padding: 0.5rem 0;
+  padding: 0.5rem 0 0;
+  background: transparent;
 }
-
 .admin-pagination--sticky {
   position: sticky;
-  bottom: 0;
+  bottom: 0.75rem;
   z-index: 15;
-  background: var(--rin-surface);
-  border-top: 1px solid var(--rin-border);
-  padding: 0.625rem 0.75rem;
+  pointer-events: none;
 }
-
-.admin-pagination-pages,
-.admin-pagination-list {
+.admin-pagination-pill {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--rin-surface) 76%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--rin-border) 78%, transparent);
+  box-shadow:
+    0 4px 18px color-mix(in srgb, var(--rin-text) 8%, transparent),
+    0 1px 2px color-mix(in srgb, var(--rin-text) 4%, transparent);
 }
-
-.admin-pagination-btn {
-  display: inline-flex;
+.admin-pagination-list, .admin-pagination-edit-form { display: inline-flex; align-items: center; }
+.admin-pagination-list { gap: 0.25rem; }
+.admin-pagination-edit-form { margin: 0; }
+.admin-pagination-btn,
+.admin-pagination-ellipsis,
+.admin-pagination-total {
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: var(--rin-control-h-sm);
-  height: var(--rin-control-h-sm);
-  padding-inline: 0.5rem;
-  border-radius: var(--rin-radius-md);
-  border: 1px solid var(--rin-border);
-  background: var(--rin-surface);
-  color: var(--rin-text);
+  height: 2rem;
   font-size: 0.75rem;
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  cursor: pointer;
+}
+.admin-pagination-btn,
+.admin-pagination-ellipsis {
+  display: inline-flex;
+  justify-content: center;
+}
+.admin-pagination-btn,
+.admin-pagination-edit-input {
+  box-sizing: border-box;
+  border-radius: 9999px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   transition:
     background-color var(--rin-motion-fast),
     border-color var(--rin-motion-fast),
+    box-shadow var(--rin-motion-fast),
     color var(--rin-motion-fast);
-
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+.admin-pagination-btn {
+  min-width: 2rem;
+  padding-inline: 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--rin-text);
+  font-weight: 500;
+  cursor: pointer;
   &:hover:not(:disabled):not([data-active="true"]) {
-    background: var(--rin-surface-muted);
-    border-color: var(--rin-text-muted);
+    background: color-mix(in srgb, var(--rin-text) 7%, transparent);
   }
   &:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--rin-accent) 45%, transparent);
     outline-offset: 1px;
   }
   &:disabled {
-    opacity: 0.45;
     cursor: not-allowed;
   }
   &[data-active="true"] {
     background: var(--rin-accent);
-    border-color: var(--rin-accent);
     color: var(--rin-accent-foreground);
     font-weight: 600;
+    cursor: text;
+    &:hover:not(:disabled) {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--rin-accent) 22%, transparent);
+    }
   }
 }
-
-.admin-pagination-nav {
-  padding-inline: 0;
-}
-
-.admin-pagination-ellipsis {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5rem;
-  height: var(--rin-control-h-sm);
-  color: var(--rin-text-muted);
-  font-size: 0.75rem;
-  user-select: none;
-}
-
-.admin-pagination-compact {
-  display: none;
-  min-width: 3.5rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.admin-pagination-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-.admin-pagination-jump-label {
-  font-size: 0.75rem;
-  color: var(--rin-text-muted);
-  white-space: nowrap;
-}
-.admin-pagination-jump-input {
-  box-sizing: border-box;
-  width: 4rem;
-  height: var(--rin-control-h-sm);
-  padding-inline: 0.5rem;
-  border-radius: var(--rin-radius-md);
-  border: 1px solid var(--rin-border);
+.admin-pagination-nav { padding-inline: 0; }
+.admin-pagination-ellipsis, .admin-pagination-total { color: var(--rin-text-muted); user-select: none; }
+.admin-pagination-ellipsis { min-width: 1.5rem; }
+.admin-pagination-total { display: none; padding-inline: 0.125rem 0.25rem; white-space: nowrap; }
+.admin-pagination-edit-input {
+  width: 2.75rem;
+  height: 2rem;
+  padding-inline: 0.375rem;
+  border: 1.5px solid var(--rin-accent);
   background: var(--rin-surface);
   color: var(--rin-text);
   font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   text-align: center;
-  appearance: textfield;
-  transition: border-color var(--rin-motion-fast);
-  &::-webkit-outer-spin-button,
-  &::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
-  &:hover:not(:disabled) {
-    border-color: var(--rin-text-muted);
-  }
-  &:focus {
-    border-color: var(--rin-accent);
-    outline: none;
-  }
-  &:disabled {
-    opacity: 0.45;
-  }
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rin-accent) 18%, transparent);
 }
-
 @media (max-width: 640px) {
-  .admin-pagination-list {
+  .admin-pagination-list > .admin-pagination-btn:not([data-active="true"]),
+  .admin-pagination-ellipsis {
     display: none;
   }
-
-  .admin-pagination-compact {
+  .admin-pagination-total {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 }
 </style>

@@ -38,7 +38,7 @@ const _ja_admin_core = {
     pagination: "ページネーション",
     pageNumber: "{{page}} ページ",
     jumpToPage: "ページ",
-    go: "移動",
+    clickToJump: "クリックしてページを入力、Enterで移動",
   },
   adminDashboard: {
     healthy: "正常",
