@@ -3,7 +3,7 @@
   "id": "turnstile",
   "kind": "plugin",
   "name": "Turnstile Verification",
-  "version": "1.0.2-dev",
+  "version": "1.1.0-alpha.1",
   "author": "Rin",
   "description": "Cloudflare Turnstile human verification service for public forms and login",
   "i18n": {
