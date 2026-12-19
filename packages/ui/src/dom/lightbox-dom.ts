@@ -2,8 +2,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageOff,
-  Maximize,
-  Minimize,
   RotateCcw,
   RotateCw,
   X,
@@ -20,6 +18,7 @@ export interface LightboxItem {
   caption?: string;
   aspectRatio?: number;
   isSvg?: boolean;
+  sourceEl?: HTMLImageElement | null;
 }
 
 const DEFAULT_SELECTOR = ".rin-prose img, img[data-rin-lightbox-target]";
@@ -58,6 +57,7 @@ export function collectLightboxGallery(
       caption: img.dataset.rinCaption || img.alt || undefined,
       aspectRatio,
       isSvg,
+      sourceEl: img,
     };
   });
   const found = list.indexOf(trigger);
@@ -98,10 +98,6 @@ export interface LightboxElements {
   errorAltEl: HTMLSpanElement;
   zoomPctBtn: HTMLButtonElement;
   actualBtn: HTMLButtonElement;
-  fullscreenBtn: HTMLButtonElement;
-  fullscreenIconSlot: HTMLSpanElement;
-  canFullscreen: boolean;
-  setFullscreenUi: (active: boolean) => void;
 }
 
 export interface LightboxControlHandlers {
@@ -114,7 +110,6 @@ export interface LightboxControlHandlers {
   onToggleActual: () => void;
   onRotateLeft: () => void;
   onRotateRight: () => void;
-  onToggleFullscreen: () => void;
 }
 
 function makeToolButton(label: string, content: Node | string, onClick: () => void) {
@@ -191,26 +186,6 @@ export function buildLightboxDom(
   zoomPctBtn.classList.add("rin-lightbox-zoom-readout");
   const actualBtn = makeToolButton(labels.actualSize, "1:1", handlers.onToggleActual);
   actualBtn.classList.add("rin-lightbox-actual-btn");
-  const fullscreenIconSlot = el(
-    "span",
-    { class: "rin-lightbox-icon-slot" },
-    lucideSvg(Maximize, 16),
-  );
-  const fullscreenBtn = makeToolButton(
-    labels.fullscreen,
-    fullscreenIconSlot,
-    handlers.onToggleFullscreen,
-  );
-  const docEl = document.documentElement as
-    | (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void })
-    | null;
-  const canFullscreen =
-    document.fullscreenEnabled !== false &&
-    Boolean(
-      typeof docEl?.requestFullscreen === "function" ||
-        typeof docEl?.webkitRequestFullscreen === "function",
-    );
-  if (!canFullscreen) fullscreenBtn.hidden = true;
 
   const toolbar = el(
     "div",
@@ -222,8 +197,6 @@ export function buildLightboxDom(
     el("span", { class: "rin-lightbox-divider", "aria-hidden": "true" }),
     makeToolButton(labels.rotateLeft, lucideSvg(RotateCcw, 16), handlers.onRotateLeft),
     makeToolButton(labels.rotateRight, lucideSvg(RotateCw, 16), handlers.onRotateRight),
-    canFullscreen ? el("span", { class: "rin-lightbox-divider", "aria-hidden": "true" }) : null,
-    canFullscreen ? fullscreenBtn : null,
   );
 
   const navBtn = (dir: "prev" | "next", icon: typeof ChevronLeft, label: string, fn: () => void) =>
@@ -259,14 +232,5 @@ export function buildLightboxDom(
     errorAltEl,
     zoomPctBtn,
     actualBtn,
-    fullscreenBtn,
-    fullscreenIconSlot,
-    canFullscreen,
-    setFullscreenUi(active: boolean) {
-      fullscreenIconSlot.replaceChildren(lucideSvg(active ? Minimize : Maximize, 16));
-      const title = active ? labels.exitFullscreen : labels.fullscreen;
-      fullscreenBtn.title = title;
-      fullscreenBtn.setAttribute("aria-label", title);
-    },
   };
 }

@@ -9,6 +9,13 @@ export interface LightboxTransform {
   rotation: number;
 }
 
+export interface PanBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 export interface LightboxLabels {
   close: string;
   prev: string;
@@ -20,8 +27,8 @@ export interface LightboxLabels {
   fitScreen: string;
   rotateLeft: string;
   rotateRight: string;
-  fullscreen: string;
-  exitFullscreen: string;
+  fullscreen?: string;
+  exitFullscreen?: string;
   loadError: string;
   loading: string;
 }
@@ -37,8 +44,6 @@ const LABELS_EN: LightboxLabels = {
   fitScreen: "Fit to screen (1)",
   rotateLeft: "Rotate left 90° (Shift+R)",
   rotateRight: "Rotate right 90° (R)",
-  fullscreen: "Enter fullscreen (F)",
-  exitFullscreen: "Exit fullscreen (F)",
   loadError: "Failed to load image",
   loading: "Loading image…",
 };
@@ -54,8 +59,6 @@ const LABELS_ZH_CN: LightboxLabels = {
   fitScreen: "适应窗口 (1)",
   rotateLeft: "向左旋转 90° (Shift+R)",
   rotateRight: "向右旋转 90° (R)",
-  fullscreen: "全屏 (F)",
-  exitFullscreen: "退出全屏 (F)",
   loadError: "图片加载失败",
   loading: "正在加载图片…",
 };
@@ -71,8 +74,6 @@ const LABELS_ZH_TW: LightboxLabels = {
   fitScreen: "適應視窗 (1)",
   rotateLeft: "向左旋轉 90° (Shift+R)",
   rotateRight: "向右旋轉 90° (R)",
-  fullscreen: "全螢幕 (F)",
-  exitFullscreen: "退出全螢幕 (F)",
   loadError: "圖片載入失敗",
   loading: "正在載入圖片…",
 };
@@ -88,8 +89,6 @@ const LABELS_JA: LightboxLabels = {
   fitScreen: "画面に合わせる (1)",
   rotateLeft: "左に90°回転 (Shift+R)",
   rotateRight: "右に90°回転 (R)",
-  fullscreen: "全画面表示 (F)",
-  exitFullscreen: "全画面を終了 (F)",
   loadError: "画像を読み込めませんでした",
   loading: "画像を読み込み中…",
 };
@@ -158,6 +157,60 @@ export function computeActualSizeScale(
 export function normalizeRotation(deg: number): number {
   const mod = deg % 360;
   return mod < 0 ? mod + 360 : mod;
+}
+
+export function computePanBounds(
+  imgW: number,
+  imgH: number,
+  stageW: number,
+  stageH: number,
+  scale: number,
+  rotation: number,
+): PanBounds {
+  const safeImgW = Number.isFinite(imgW) && imgW > 0 ? imgW : 0;
+  const safeImgH = Number.isFinite(imgH) && imgH > 0 ? imgH : 0;
+  const safeStageW = Number.isFinite(stageW) && stageW > 0 ? stageW : 0;
+  const safeStageH = Number.isFinite(stageH) && stageH > 0 ? stageH : 0;
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const quarterTurn = Math.abs(Math.round(rotation) % 180) === 90;
+  const effW = (quarterTurn ? safeImgH : safeImgW) * safeScale;
+  const effH = (quarterTurn ? safeImgW : safeImgH) * safeScale;
+  const overflowX = Math.max(0, (effW - safeStageW) / 2);
+  const overflowY = Math.max(0, (effH - safeStageH) / 2);
+  return {
+    minX: -overflowX,
+    maxX: overflowX,
+    minY: -overflowY,
+    maxY: overflowY,
+  };
+}
+
+export function clampPan(tx: number, ty: number, bounds: PanBounds): { tx: number; ty: number } {
+  return {
+    tx: Math.min(bounds.maxX, Math.max(bounds.minX, tx)),
+    ty: Math.min(bounds.maxY, Math.max(bounds.minY, ty)),
+  };
+}
+
+export function applyRubberBand(
+  value: number,
+  min: number,
+  max: number,
+  resistance = 0.32,
+  maxOvershoot = 96,
+): number {
+  if (maxOvershoot <= 0 || resistance <= 0) {
+    return Math.min(max, Math.max(min, value));
+  }
+  if (value < min) {
+    const overscroll = min - value;
+    return min - maxOvershoot * (1 - Math.exp((-overscroll * resistance) / maxOvershoot));
+  }
+  if (value > max) {
+    const overscroll = value - max;
+    return max + maxOvershoot * (1 - Math.exp((-overscroll * resistance) / maxOvershoot));
+  }
+  return value;
 }
 
 export function isSvgImageUrl(src: string): boolean {

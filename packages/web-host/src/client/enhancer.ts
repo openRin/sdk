@@ -21,11 +21,23 @@ export interface ProseEnhancerLoaders {
       trigger: HTMLImageElement,
       selector?: string,
     ) => {
-      items: Array<{ src: string; previewSrc?: string; alt?: string; caption?: string }>;
+      items: Array<{
+        src: string;
+        previewSrc?: string;
+        alt?: string;
+        caption?: string;
+        sourceEl?: HTMLImageElement | null;
+      }>;
       index: number;
     };
     openLightbox: (
-      items: ReadonlyArray<{ src: string; previewSrc?: string; alt?: string; caption?: string }>,
+      items: ReadonlyArray<{
+        src: string;
+        previewSrc?: string;
+        alt?: string;
+        caption?: string;
+        sourceEl?: HTMLImageElement | null;
+      }>,
       initialIndex?: number,
     ) => unknown;
   }>;
@@ -105,6 +117,7 @@ function addLightbox(loaders: ProseEnhancerLoaders): void {
           previewSrc: displayedSrc && displayedSrc !== src ? displayedSrc : undefined,
           alt: node.alt || undefined,
           caption: node.dataset.rinCaption || node.alt || undefined,
+          sourceEl: node,
         };
       });
       const found = groupImgs.indexOf(img);
