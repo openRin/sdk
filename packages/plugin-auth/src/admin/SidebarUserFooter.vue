@@ -107,7 +107,6 @@ const userMenuItems = computed<RinDropdownMenuItem[]>(() => [
           <span class="rin-text" data-size="xs" data-weight="medium" data-truncate="true">{{ user.displayName }}</span>
           <span class="rin-text" data-size="xs" data-tone="muted" data-truncate="true">@{{ user.username }} · {{ roleLabel }}</span>
         </RinColumn>
-        <Pencil :size="13" class="admin-profile-trigger-icon" />
       </button>
       <RinDropdownMenu :items="userMenuItems" align="end" :aria-label="t('common.moreActions')" />
     </div>
