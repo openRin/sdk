@@ -206,6 +206,22 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(serverTs).toContain('"guestbook"');
       expect(serverTs).toContain("locked: true");
       expect(serverTs).toContain('FORCED_MODULE_IDS: readonly string[] = ["comments","guestbook"]');
+      expect(serverTs).toContain("loadBundledFeatureManifests");
+      expect(serverTs).not.toContain("BUNDLED_PLUGIN_MIGRATIONS");
+      expect(serverTs).not.toContain('"i18n":');
+
+      const featureManifestsTs = readFileSync(
+        resolve(ws, ".rin/generated/feature-manifests.ts"),
+        "utf8",
+      );
+      expect(featureManifestsTs).toContain("BUNDLED_FEATURE_MANIFESTS");
+      expect(featureManifestsTs).toContain('"guestbook"');
+
+      const pluginMigrationsTs = readFileSync(
+        resolve(ws, ".rin/generated/plugin-migrations.ts"),
+        "utf8",
+      );
+      expect(pluginMigrationsTs).toContain("BUNDLED_PLUGIN_MIGRATIONS");
 
       const ssrTs = readFileSync(resolve(ws, ".rin/generated/ssr-plugins.ts"), "utf8");
       expect(ssrTs).toContain('"zen-nord"');
@@ -803,8 +819,10 @@ describe("RIN_PLUGINS parser and sync", () => {
       expect(workerBare).toContain("buildInfo: BUNDLED_BUILD_INFO,");
 
       const ssrBare = readFileSync(resolve(ws, ".rin/generated/ssr-plugins.ts"), "utf8");
-      expect(ssrBare).toContain('import * as themeEntry0 from "@openrin/theme-classic";');
-      expect(ssrBare).toContain('import * as themeMeta0 from "@openrin/theme-classic/meta";');
+      expect(ssrBare).not.toContain('import * as themeEntry0 from "@openrin/theme-classic";');
+      expect(ssrBare).not.toContain('import * as themeMeta0 from "@openrin/theme-classic/meta";');
+      expect(ssrBare).toContain('import("@openrin/theme-classic")');
+      expect(ssrBare).toContain('import("@openrin/theme-classic/meta")');
 
       const serverPreset = readFileSync(resolve(ws, ".rin/generated/server-plugins.ts"), "utf8");
       const presetMatch = serverPreset.match(

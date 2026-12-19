@@ -389,4 +389,99 @@ describe("admin migrations filtering for disabled plugins", () => {
     const status = (await statusRes.json()) as MigrationStatusDTO;
     expect(status.pending).toEqual(["plugin:optional-mod:0001_init_optional.sql"]);
   });
+
+  test("lazy loadMigrations is invoked only for enabled plugins and hydrates rich manifests", async () => {
+    const { env, authHeader } = await setupTestEnv({
+      moduleOverrides: { comments: true, "optional-mod": false },
+    });
+    let commentsLoads = 0;
+    let optionalLoads = 0;
+    const lazyPlugins: readonly RegisteredServerPluginEntry[] = [
+      {
+        id: "comments",
+        defaultEnabled: true,
+        manifest: {
+          id: "comments",
+          name: "comments",
+          description: "",
+          defaultEnabled: true,
+          locked: false,
+          slots: [],
+        },
+        load: () => ({ id: "comments", name: "Comments", apply: () => {} }),
+        loadMigrations: async () => {
+          commentsLoads++;
+          return [
+            {
+              name: "0001_lazy_comments.sql",
+              sql: "CREATE TABLE IF NOT EXISTS lazy_comments (id INTEGER PRIMARY KEY AUTOINCREMENT);",
+              ownedTables: ["lazy_comments"],
+            },
+          ];
+        },
+      },
+      {
+        id: "optional-mod",
+        defaultEnabled: false,
+        manifest: {
+          id: "optional-mod",
+          name: "optional-mod",
+          description: "",
+          defaultEnabled: false,
+          locked: false,
+          slots: [],
+        },
+        load: () => ({ id: "optional-mod", name: "Optional", apply: () => {} }),
+        loadMigrations: async () => {
+          optionalLoads++;
+          return [
+            {
+              name: "0001_lazy_optional.sql",
+              sql: "CREATE TABLE IF NOT EXISTS lazy_optional (id INTEGER PRIMARY KEY AUTOINCREMENT);",
+              ownedTables: ["lazy_optional"],
+            },
+          ];
+        },
+      },
+    ];
+    const api = createApiApp({
+      plugins: lazyPlugins,
+      featureManifests: [
+        {
+          id: "comments",
+          name: "Comments Rich",
+          description: "Rich localized description",
+          defaultEnabled: true,
+          locked: false,
+          slots: [],
+        },
+      ],
+    });
+
+    const statusRes = await api.fetch(
+      new Request("https://example.test/v1/admin/migrations", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(statusRes.status).toBe(200);
+    const status = (await statusRes.json()) as MigrationStatusDTO;
+    expect(status.pending).toEqual(["plugin:comments:0001_lazy_comments.sql"]);
+    expect(commentsLoads).toBe(1);
+    expect(optionalLoads).toBe(0);
+
+    const runtimeRes = await api.fetch(
+      new Request("https://example.test/v1/admin/plugins/runtime", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(runtimeRes.status).toBe(200);
+    const runtimeBody = (await runtimeRes.json()) as { plugins: PluginRuntimeInfoDTO[] };
+    const commentsInfo = runtimeBody.plugins.find((p) => p.id === "comments");
+    expect(commentsInfo?.name).toBe("Comments Rich");
+    expect(commentsInfo?.description).toBe("Rich localized description");
+    expect(commentsInfo?.pendingMigrations).toEqual(["plugin:comments:0001_lazy_comments.sql"]);
+    expect(optionalLoads).toBe(0);
+  });
 });

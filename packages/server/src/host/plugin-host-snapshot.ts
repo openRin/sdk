@@ -29,6 +29,7 @@ export interface RegisteredServerPluginEntry extends ReconcilePluginEntry {
   readonly load: () => ServerPluginDefinition | Promise<ServerPluginDefinition>;
   readonly loadConfigSchema?: () => PluginConfigSchema | Promise<PluginConfigSchema>;
   readonly migrations?: readonly PluginMigration[];
+  readonly loadMigrations?: () => readonly PluginMigration[] | Promise<readonly PluginMigration[]>;
 }
 
 const SNAPSHOT_TTL_MS = 30_000;
@@ -183,21 +184,49 @@ export async function getOrLoadServerPluginSnapshot(
   return pending;
 }
 
+export async function resolveEntryMigrations(
+  entry: RegisteredServerPluginEntry,
+): Promise<readonly PluginMigration[]> {
+  if (entry.migrations) return entry.migrations;
+  if (entry.loadMigrations) return await entry.loadMigrations();
+  return [];
+}
+
+function toBundledMigrations(
+  pluginId: string,
+  migrations: readonly PluginMigration[],
+): BundledMigration[] {
+  return migrations.map((mig) => ({
+    name: `plugin:${pluginId}:${mig.name}`,
+    sql: mig.sql,
+    pluginId,
+    ownedTables: mig.ownedTables,
+  }));
+}
+
 export function collectPluginMigrations(
   entries: Iterable<RegisteredServerPluginEntry>,
 ): BundledMigration[] {
   const out: BundledMigration[] = [];
   for (const entry of entries) {
-    for (const mig of entry.migrations ?? []) {
-      out.push({
-        name: `plugin:${entry.id}:${mig.name}`,
-        sql: mig.sql,
-        pluginId: entry.id,
-        ownedTables: mig.ownedTables,
-      });
+    if (entry.migrations?.length) {
+      out.push(...toBundledMigrations(entry.id, entry.migrations));
     }
   }
   return out;
+}
+
+export async function collectPluginMigrationsAsync(
+  entries: Iterable<RegisteredServerPluginEntry>,
+): Promise<BundledMigration[]> {
+  const list = [...entries];
+  const batches = await Promise.all(
+    list.map(async (entry) => {
+      const migrations = await resolveEntryMigrations(entry);
+      return migrations.length > 0 ? toBundledMigrations(entry.id, migrations) : [];
+    }),
+  );
+  return batches.flat();
 }
 
 export function extractMigrationPluginId(

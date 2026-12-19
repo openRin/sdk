@@ -2,6 +2,8 @@ export { handleMetaRequest, type MetaRequestOptions } from "./handlers/meta.ts";
 export type { LoadRouteOptions } from "./lib/route-loader.ts";
 export {
   fetchSiteContextWithConfig,
+  type LazyThemeEntry,
+  type ThemeConfigEntry,
   type WorkerAfterApiMutationContext,
   type WorkerAppConfig,
   type WorkerLifecycleHooks,

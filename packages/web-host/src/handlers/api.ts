@@ -3,33 +3,49 @@ import { getCacheScope, MUTATED_HEADER } from "@openrin/server/cache-scope";
 import { invalidateEdgeEpoch } from "../lib/edge-cache.ts";
 import { invalidateIsolateCaches } from "../lib/isolate-cache.ts";
 import { resolveBuiltinNavItems } from "../lib/render-context.ts";
-import { getWorkerAppConfig } from "../runtime-config.ts";
+import {
+  getWorkerAppConfig,
+  loadFeatureManifestsFromConfig,
+  loadThemeMetadataFromConfig,
+} from "../runtime-config.ts";
 
-let apiRouter: Router<ServerEnv> | null = null;
+let apiRouterPromise: Promise<Router<ServerEnv>> | null = null;
 
-function getApiRouter(): { router: Router<ServerEnv>; bootMs: number } {
-  if (!apiRouter) {
+async function getApiRouter(): Promise<{ router: Router<ServerEnv>; bootMs: number }> {
+  if (!apiRouterPromise) {
     const t0 = performance.now();
     const config = getWorkerAppConfig();
-    const root = new Router<ServerEnv>();
-    root.route(
-      "/api",
-      createApiApp({
-        themes: config.themeMetadata,
-        plugins: config.serverPlugins,
-        featureManifests: config.featureManifests,
-        lockedModuleIds: config.forcedModuleIds,
-        declaredBindings: config.declaredBindings,
-        buildInfo: config.buildInfo,
-        aotDispatch: config.aotDispatch,
-        onKernelInit: config.hooks?.onApiKernelInit,
-        getBuiltinNavItems: (site, env) => resolveBuiltinNavItems(site, env),
-      }),
-    );
-    apiRouter = root;
-    return { router: apiRouter, bootMs: Math.round((performance.now() - t0) * 10) / 10 };
+    apiRouterPromise = Promise.all([
+      loadThemeMetadataFromConfig(),
+      loadFeatureManifestsFromConfig(),
+    ])
+      .then(([themeMetadata, featureManifests]) => {
+        const root = new Router<ServerEnv>();
+        root.route(
+          "/api",
+          createApiApp({
+            themes: themeMetadata,
+            plugins: config.serverPlugins,
+            featureManifests,
+            lockedModuleIds: config.forcedModuleIds,
+            declaredBindings: config.declaredBindings,
+            buildInfo: config.buildInfo,
+            aotDispatch: config.aotDispatch,
+            onKernelInit: config.hooks?.onApiKernelInit,
+            getBuiltinNavItems: (site, env) => resolveBuiltinNavItems(site, env),
+          }),
+        );
+        return root;
+      })
+      .catch((err) => {
+        apiRouterPromise = null;
+        throw err;
+      });
+    const router = await apiRouterPromise;
+    return { router, bootMs: Math.round((performance.now() - t0) * 10) / 10 };
   }
-  return { router: apiRouter, bootMs: 0 };
+  const router = await apiRouterPromise;
+  return { router, bootMs: 0 };
 }
 
 export async function handleApiRequest(
@@ -37,7 +53,7 @@ export async function handleApiRequest(
   env: RinEnv,
   ctx?: ExecutionContext,
 ): Promise<Response> {
-  const { router, bootMs } = getApiRouter();
+  const { router, bootMs } = await getApiRouter();
   let res = await router.fetch(request, env, ctx);
   if (bootMs > 0) {
     const headers = new Headers(res.headers);

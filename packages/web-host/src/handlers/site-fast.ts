@@ -2,23 +2,30 @@ import type { SiteBootstrapResponse } from "@openrin/contracts";
 import { parseLockedModuleIds, resolveBundledModuleStates } from "@openrin/core";
 import type { RinEnv } from "@openrin/server";
 import { matchesIfNoneMatch } from "../lib/edge-cache.ts";
-import { fetchSiteContextWithConfig, getWorkerAppConfig } from "../runtime-config.ts";
+import {
+  fetchSiteContextWithConfig,
+  getWorkerAppConfig,
+  loadThemeMetadataFromConfig,
+} from "../runtime-config.ts";
 
 /**
  * Ultra-light standalone handler for `GET /api/v1/site` without booting ServerPluginHost.
  */
 export async function handleSiteFastRequest(request: Request, env: RinEnv): Promise<Response> {
   const config = getWorkerAppConfig();
-  const themeSig = config.themeMetadata.map((t) => `${t.id}@${t.version}`).join(",");
-  const rawSite = await fetchSiteContextWithConfig(env.DB);
+  const [themeMetadata, rawSite] = await Promise.all([
+    loadThemeMetadataFromConfig(),
+    fetchSiteContextWithConfig(env.DB),
+  ]);
+  const themeSig = themeMetadata.map((t) => `${t.id}@${t.version}`).join(",");
   const lockedIds = parseLockedModuleIds(
     env.RIN_FORCE_PLUGINS,
     config.featureManifests,
     config.forcedModuleIds,
   );
   const effectiveThemeId =
-    config.themeMetadata.find((t) => t.id === rawSite.activeThemeId)?.id ??
-    config.themeMetadata[0]?.id ??
+    themeMetadata.find((t) => t.id === rawSite.activeThemeId)?.id ??
+    themeMetadata[0]?.id ??
     rawSite.activeThemeId;
   const site = {
     ...rawSite,
@@ -44,7 +51,7 @@ export async function handleSiteFastRequest(request: Request, env: RinEnv): Prom
 
   const payload: SiteBootstrapResponse = {
     site,
-    themes: [...config.themeMetadata],
+    themes: [...themeMetadata],
   };
   return Response.json(payload, { headers });
 }

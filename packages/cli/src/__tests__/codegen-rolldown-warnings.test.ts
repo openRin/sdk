@@ -102,14 +102,20 @@ describe("CLI codegen Rolldown IMPORT_IS_UNDEFINED guard", () => {
       expect(workerEntry).toContain('readOptionalExport(workerHooks, "siteContextFetcher")');
       expect(workerEntry).toContain('readOptionalExport(workerHooks, "queryParamCacheRoutes")');
 
+      expect(ssrPlugins).not.toMatch(/^import\s+\*\s+as\s+theme/m);
       expect(ssrPlugins).not.toMatch(/\bthemeMeta\d+\s*\.\s*\w+/);
       expect(ssrPlugins).not.toMatch(/\bthemeEntry\d+\s*\.\s*\w+/);
       expect(ssrPlugins).not.toMatch(/themeMeta\d+\s+as\s+/);
       expect(ssrPlugins).not.toMatch(/themeEntry\d+\s+as\s+/);
-      expect(ssrPlugins).toContain("resolveThemeEntry(themeEntry0)");
-      expect(ssrPlugins).toContain("resolveThemeMeta(themeMeta0)");
-      expect(ssrPlugins).toContain("resolveThemeMeta(themeMeta1)");
-      expect(ssrPlugins).toContain("resolveThemeMeta(themeEntry2, true)");
+      expect(ssrPlugins).toContain('import("../../themes/classic/index.ts")');
+      expect(ssrPlugins).toContain('import("../../themes/classic/meta.ts")');
+      expect(ssrPlugins).toContain("resolveThemeEntry(m)");
+      expect(ssrPlugins).toContain("resolveThemeMeta(m)");
+      expect(ssrPlugins).toContain("resolveThemeMeta(m, true)");
+      expect(workerEntry).not.toContain("./plugin-migrations.ts");
+      expect(workerEntry).not.toContain("./feature-manifests.ts");
+      expect(workerEntry).toContain("loadThemeMetadata");
+      expect(workerEntry).toContain("loadFeatureManifests: loadBundledFeatureManifests");
 
       // Verify actual Vite 8 / Rolldown bundle emits zero IMPORT_IS_UNDEFINED warnings
       const warnings: Array<{ code?: string; message: string }> = [];
@@ -148,14 +154,22 @@ describe("CLI codegen Rolldown IMPORT_IS_UNDEFINED guard", () => {
       const importUndefinedWarnings = warnings.filter((w) => w.code === "IMPORT_IS_UNDEFINED");
       expect(importUndefinedWarnings).toEqual([]);
 
-      // Verify runtime resolution of all three theme shapes
+      // Verify lazy runtime resolution of all three theme shapes
       const ssrMod = (await import(resolve(ws, ".rin/generated/ssr-plugins.ts"))) as {
-        BUNDLED_THEMES: Array<{ id: string }>;
+        BUNDLED_THEMES: Array<{
+          id: string;
+          version?: string;
+          load: () => Promise<{ id: string }>;
+        }>;
         BUNDLED_THEME_METADATA_LIST: Array<{ id: string; name: string; version?: string }>;
+        loadThemeMetadata: () => Promise<Array<{ id: string; name: string; version?: string }>>;
       };
       expect(ssrMod.BUNDLED_THEMES.map((t) => t.id)).toEqual(["classic", "named", "combined"]);
+      const loadedThemes = await Promise.all(ssrMod.BUNDLED_THEMES.map((t) => t.load()));
+      expect(loadedThemes.map((t) => t.id)).toEqual(["classic", "named", "combined"]);
+      const loadedMeta = await ssrMod.loadThemeMetadata();
       expect(
-        ssrMod.BUNDLED_THEME_METADATA_LIST.map((m) => ({
+        loadedMeta.map((m) => ({
           id: m.id,
           name: m.name,
           version: m.version,
@@ -164,6 +178,11 @@ describe("CLI codegen Rolldown IMPORT_IS_UNDEFINED guard", () => {
         { id: "classic", name: "Classic", version: "1.0.0" },
         { id: "named", name: "Named", version: "1.1.0" },
         { id: "combined", name: "Combined", version: "1.2.0" },
+      ]);
+      expect(ssrMod.BUNDLED_THEME_METADATA_LIST.map((m) => m.id)).toEqual([
+        "classic",
+        "named",
+        "combined",
       ]);
     } finally {
       rmSync(ws, { recursive: true, force: true });

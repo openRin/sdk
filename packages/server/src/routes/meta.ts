@@ -17,8 +17,10 @@ import {
 
 export { invalidateMetaSettingCaches, readCachedSiteFavicon };
 
+export type MetaExtraRouteRegistrar = (app: Router<ServerEnv>) => void | Promise<void>;
+
 export interface PublicMetaAppOptions {
-  extraRoutes?: ReadonlyArray<(app: Router<ServerEnv>) => void>;
+  extraRoutes?: ReadonlyArray<MetaExtraRouteRegistrar>;
 }
 
 function getDefaultEdgeCache(): Cache | null {
@@ -64,14 +66,7 @@ function buildBlobCacheKey(rawUrl: string): Request {
   return new Request(url.toString(), { method: "GET" });
 }
 
-export function createPublicMetaApp(options?: PublicMetaAppOptions) {
-  const app = new Router<ServerEnv>();
-  app.use("*", serverTimingMiddleware);
-
-  for (const register of options?.extraRoutes ?? []) {
-    register(app);
-  }
-
+function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
   async function serveDynamicFavicon(c: {
     req: { path: string; method: string; url: string };
     env: ServerEnv["Bindings"];
@@ -231,4 +226,33 @@ export function createPublicMetaApp(options?: PublicMetaAppOptions) {
   app.get("/blob/*", serveBlob);
 
   return app;
+}
+
+export function createPublicMetaApp(options?: PublicMetaAppOptions): Router<ServerEnv> {
+  const app = new Router<ServerEnv>();
+  app.use("*", serverTimingMiddleware);
+
+  for (const register of options?.extraRoutes ?? []) {
+    const maybePromise = register(app);
+    if (maybePromise && typeof (maybePromise as PromiseLike<void>).then === "function") {
+      throw new TypeError(
+        "Async metaExtraRoutes require createPublicMetaAppAsync() instead of createPublicMetaApp().",
+      );
+    }
+  }
+
+  return attachBuiltinMetaRoutes(app);
+}
+
+export async function createPublicMetaAppAsync(
+  options?: PublicMetaAppOptions,
+): Promise<Router<ServerEnv>> {
+  const app = new Router<ServerEnv>();
+  app.use("*", serverTimingMiddleware);
+
+  for (const register of options?.extraRoutes ?? []) {
+    await register(app);
+  }
+
+  return attachBuiltinMetaRoutes(app);
 }

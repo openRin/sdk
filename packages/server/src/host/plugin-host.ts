@@ -17,6 +17,7 @@ import {
 import {
   type AotPluginDispatch,
   collectPluginMigrations,
+  collectPluginMigrationsAsync,
   filterEnabledPluginMigrations,
   getOrLoadServerPluginSnapshot,
   invalidateServerPluginSnapshot,
@@ -120,10 +121,21 @@ export class ServerPluginHost {
     return collectPluginMigrations(this.entries.values());
   }
 
+  getAllMigrationsAsync(): Promise<BundledMigration[]> {
+    return collectPluginMigrationsAsync(this.entries.values());
+  }
+
   getEnabledMigrationsForStates(
     states: Readonly<Record<string, boolean | undefined>>,
   ): BundledMigration[] {
     return filterEnabledPluginMigrations(this.getAllMigrations(), states);
+  }
+
+  async getEnabledMigrationsForStatesAsync(
+    states: Readonly<Record<string, boolean | undefined>>,
+  ): Promise<BundledMigration[]> {
+    const enabledEntries = [...this.entries.values()].filter((e) => states[e.id] === true);
+    return collectPluginMigrationsAsync(enabledEntries);
   }
 
   async getEnabledMigrations(
@@ -131,7 +143,7 @@ export class ServerPluginHost {
     db: D1Database = env.DB!,
   ): Promise<BundledMigration[]> {
     const snap = await readServerPluginSnapshot(db, this.getAllManifests(), env.RIN_FORCE_PLUGINS);
-    return this.getEnabledMigrationsForStates(snap.states);
+    return this.getEnabledMigrationsForStatesAsync(snap.states);
   }
 
   reconcile(env: RinEnv, db: D1Database = env.DB): Promise<void> | void {

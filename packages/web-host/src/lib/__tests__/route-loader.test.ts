@@ -75,36 +75,40 @@ describe("loadRoute & handleSsrRequest preloadedSite option", () => {
     const ssrHost = new SsrPluginHost([]);
     const workerEnv = { DB: dummyDb };
 
-    const loadedWithPreload = await loadRoute(
-      new URL("https://example.test/"),
-      workerEnv,
-      "bookmark-123",
-      ssrHost,
-      { preloadedSite },
-    );
-    expect(fetchCount).toBe(0);
-    expect(loadedWithPreload.site.siteName).toBe("Preloaded Site");
+    try {
+      const loadedWithPreload = await loadRoute(
+        new URL("https://example.test/"),
+        workerEnv,
+        "bookmark-123",
+        ssrHost,
+        { preloadedSite },
+      );
+      expect(fetchCount).toBe(0);
+      expect(loadedWithPreload.site.siteName).toBe("Preloaded Site");
 
-    // Also works via handleSsrRequest with rin_d1_bm cookie
-    const ssrRes = await handleSsrRequest(
-      new Request("https://example.test/missing-page", {
-        headers: { Cookie: "rin_d1_bm=bookmark-123" },
-      }),
-      { DB: dummyDb } as RinEnv,
-      undefined,
-      { preloadedSite },
-    );
-    expect(ssrRes.status).toBe(404);
-    expect(fetchCount).toBe(0);
+      // Also works via handleSsrRequest with rin_d1_bm cookie
+      const ssrRes = await handleSsrRequest(
+        new Request("https://example.test/missing-page", {
+          headers: { Cookie: "rin_d1_bm=bookmark-123" },
+        }),
+        { DB: dummyDb } as RinEnv,
+        undefined,
+        { preloadedSite },
+      );
+      expect(ssrRes.status).toBe(404);
+      expect(fetchCount).toBe(0);
 
-    // Without preloadedSite, fetcher is invoked as usual
-    const loadedDefault = await loadRoute(
-      new URL("https://example.test/"),
-      workerEnv,
-      "bookmark-123",
-      ssrHost,
-    );
-    expect(fetchCount).toBe(1);
-    expect(loadedDefault.site.siteName).toBe("Fetched Site");
+      // Without preloadedSite, fetcher is invoked as usual
+      const loadedDefault = await loadRoute(
+        new URL("https://example.test/"),
+        workerEnv,
+        "bookmark-123",
+        ssrHost,
+      );
+      expect(fetchCount).toBe(1);
+      expect(loadedDefault.site.siteName).toBe("Fetched Site");
+    } finally {
+      invalidateIsolateCaches();
+    }
   });
 });
