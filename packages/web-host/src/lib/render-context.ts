@@ -162,15 +162,12 @@ export async function buildRenderContextFromSite(
     site.i18n.enabledLocales,
     site.i18n.defaultLocale,
   );
-  const theme = loadActiveThemeFromConfig(site.activeThemeId);
   const cachedT = getCachedPublicTranslator(resolvedLocale.locale);
-  const [t, effectiveSite] =
-    cachedT && alreadyResolved
-      ? [cachedT, site]
-      : await Promise.all([
-          cachedT ?? loadPublicTranslator(resolvedLocale.locale),
-          alreadyResolved ? site : resolveEffectiveSite(site, workerEnv, ssrHost),
-        ]);
+  const [theme, t, effectiveSite] = await Promise.all([
+    loadActiveThemeFromConfig(site.activeThemeId),
+    cachedT ?? loadPublicTranslator(resolvedLocale.locale),
+    alreadyResolved ? site : resolveEffectiveSite(site, workerEnv, ssrHost),
+  ]);
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);
   const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
