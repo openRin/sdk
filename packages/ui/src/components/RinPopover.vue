@@ -56,13 +56,20 @@ useDismissableLayer({
 </script>
 
 <template>
-  <span ref="triggerRef" class="rin-popover-trigger" @click="toggle">
+  <span
+    ref="triggerRef"
+    class="rin-popover-trigger"
+    aria-haspopup="dialog"
+    :aria-expanded="isOpen ? 'true' : 'false'"
+    @click="toggle"
+  >
     <slot name="trigger" />
   </span>
   <Teleport to="body">
     <div
       v-if="isOpen"
       ref="contentRef"
+      role="dialog"
       :class="['rin-popover-content', props.contentClass]"
       :style="{ position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px` }"
     >

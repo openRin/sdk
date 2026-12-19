@@ -41,25 +41,15 @@
     color: var(--rin-text);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: -2px;
+  }
+
   &[data-active="true"] {
     background: var(--rin-surface-muted);
     font-weight: 500;
     color: var(--rin-text);
-  }
-}
-
-.rin-dropdown-content {
-  z-index: 105;
-  min-width: 9.5rem;
-  border-radius: var(--rin-radius-md);
-  border: 1px solid var(--rin-border);
-  background: var(--rin-surface);
-  padding: 0.25rem;
-  box-shadow: var(--rin-shadow-lg);
-  color: var(--rin-text);
-
-  &:focus {
-    outline: none;
   }
 }
 
@@ -193,7 +183,8 @@
   }
 
   &:focus-visible {
-    outline: none;
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
     border-color: var(--rin-accent);
   }
 
@@ -261,5 +252,10 @@
   &:hover {
     background: var(--rin-surface-muted);
     color: var(--rin-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
   }
 }

@@ -243,7 +243,7 @@ watch([() => props.page, () => props.loading], ([page, loading], [prevPage]) => 
     background: color-mix(in srgb, var(--rin-text) 7%, transparent);
   }
   &:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--rin-accent) 45%, transparent);
+    outline: 2px solid var(--rin-accent);
     outline-offset: 1px;
   }
   &:disabled {

@@ -294,3 +294,19 @@
   .rin-lightbox-nav--next { right: 0.5rem; }
   .rin-lightbox-btn { min-width: 1.875rem; height: 1.875rem; padding-inline: 0.375rem; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .rin-lightbox-dialog,
+  .rin-lightbox-dialog::backdrop,
+  .rin-lightbox-img,
+  .rin-lightbox-img.is-animating,
+  .rin-lightbox-close,
+  .rin-lightbox-nav,
+  .rin-lightbox-btn {
+    transition: none;
+  }
+
+  .rin-lightbox-spinner {
+    animation-duration: 1.5s;
+  }
+}

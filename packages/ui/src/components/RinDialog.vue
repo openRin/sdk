@@ -8,7 +8,7 @@ let savedBodyOverflow: string | null = null;
 
 <script setup lang="ts">
 import { X } from "lucide-vue-next";
-import { computed, onBeforeUnmount, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -31,6 +31,7 @@ const emit = defineEmits<{
 const titleId = useId();
 const descId = useId();
 const dialogToken = Symbol("rin-dialog");
+const contentRef = ref<HTMLElement | null>(null);
 let previousActiveElement: HTMLElement | null = null;
 
 const zIndex = computed(() =>
@@ -65,6 +66,16 @@ function pushToStack() {
     openDialogStack.push(dialogToken);
   }
   window.addEventListener("keydown", handleKeydown);
+  void nextTick(() => {
+    if (
+      props.open &&
+      contentRef.value &&
+      typeof document !== "undefined" &&
+      !contentRef.value.contains(document.activeElement)
+    ) {
+      contentRef.value.focus({ preventScroll: true });
+    }
+  });
 }
 
 function popFromStack() {
@@ -113,8 +124,10 @@ onBeforeUnmount(() => {
         @click="close"
       />
       <div
+        ref="contentRef"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         :aria-labelledby="titleId"
         :aria-describedby="props.description ? descId : undefined"
         class="rin-dialog-content"
