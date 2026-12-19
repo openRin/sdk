@@ -6,10 +6,9 @@ import {
 } from "../media/r2-cache.ts";
 
 describe("r2-cache config and Cache-Control builder", () => {
-  test("default HTML policy omits max-age", () => {
+  test("default HTML policy emits explicit revalidation directives", () => {
     const htmlHeader = buildR2CacheControl(DEFAULT_R2_CACHE_CONFIG.html, "no-cache");
-    expect(htmlHeader).toBe("no-cache");
-    expect(htmlHeader).not.toContain("max-age");
+    expect(htmlHeader).toBe("no-cache, max-age=0, must-revalidate");
     expect(buildR2CacheControl(DEFAULT_R2_CACHE_CONFIG.feeds, "no-cache")).toBe(
       "public, max-age=300, s-maxage=600",
     );
@@ -25,7 +24,10 @@ describe("r2-cache config and Cache-Control builder", () => {
       media: { policy: "custom", customHeader: "public, max-age=3600\r\nX-Evil: 1" },
     });
     expect(buildR2CacheControl(cfg.html, "no-cache")).toBe(
-      "public, no-cache, s-maxage=120, stale-while-revalidate=600",
+      "public, no-cache, max-age=0, must-revalidate, s-maxage=120, stale-while-revalidate=600",
+    );
+    expect(buildR2CacheControl({ policy: "revalidate" }, "no-cache")).toBe(
+      "public, no-cache, max-age=0, must-revalidate",
     );
     expect(buildR2CacheControl(cfg.feeds, "no-cache")).toBe(
       "public, max-age=300, s-maxage=31536000",
