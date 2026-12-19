@@ -70,8 +70,13 @@ export function registerAuthMethodRoutes(
 
     const evaluated = await Promise.all(
       allMethods.map(async (method) => {
-        const enabled = method.isEnabled ? Boolean(await method.isEnabled(runtimeCtx)) : true;
-        return { method, enabled };
+        try {
+          const enabled = method.isEnabled ? Boolean(await method.isEnabled(runtimeCtx)) : true;
+          return { method, enabled };
+        } catch (err) {
+          console.error(`[auth] Failed to evaluate isEnabled for method "${method.id}":`, err);
+          return { method, enabled: false };
+        }
       }),
     );
 

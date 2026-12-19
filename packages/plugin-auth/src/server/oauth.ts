@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { RinD1Database } from "@openrin/contracts";
 import { deleteCookie, getCookie, Router, setCookie } from "@openrin/contracts/router";
 import type {
@@ -16,6 +17,36 @@ const OAUTH_REDIRECT_COOKIE = "rin_oauth_redirect";
 const OAUTH_INTENT_COOKIE = "rin_oauth_intent";
 const OAUTH_PKCE_COOKIE = "rin_oauth_pkce";
 const OAUTH_COOKIE_MAX_AGE_SECONDS = 600;
+const textEncoder = new TextEncoder();
+
+function constantTimeEqualStrings(a: string, b: string): boolean {
+  const bytesA = textEncoder.encode(a);
+  const bytesB = textEncoder.encode(b);
+  if (bytesA.byteLength !== bytesB.byteLength) {
+    return false;
+  }
+  return timingSafeEqual(bytesA, bytesB);
+}
+
+function verifyBoundOAuthState(
+  providerId: string,
+  state: string,
+  expectedCookieValue: string,
+): boolean {
+  const separatorIndex = expectedCookieValue.lastIndexOf(":");
+  if (separatorIndex <= 0 || separatorIndex === expectedCookieValue.length - 1) {
+    return false;
+  }
+  const expectedProviderId = expectedCookieValue.slice(0, separatorIndex);
+  const expectedToken = expectedCookieValue.slice(separatorIndex + 1);
+  if (!constantTimeEqualStrings(providerId, expectedProviderId)) {
+    return false;
+  }
+  return (
+    constantTimeEqualStrings(state, expectedToken) &&
+    constantTimeEqualStrings(`${providerId}:${state}`, expectedCookieValue)
+  );
+}
 
 async function computePkceS256Challenge(verifier: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -74,10 +105,14 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     const registered = authService ? await authService.resolveOAuthProviders(runtimeCtx) : [];
 
     const evaluated = await Promise.all(
-      registered.map(async (def) => ({
-        def,
-        enabled: Boolean(await def.isEnabled(runtimeCtx)),
-      })),
+      registered.map(async (def) => {
+        try {
+          return { def, enabled: Boolean(await def.isEnabled(runtimeCtx)) };
+        } catch (err) {
+          console.error(`[oauth] Failed to evaluate isEnabled for provider "${def.id}":`, err);
+          return { def, enabled: false };
+        }
+      }),
     );
 
     const providers = evaluated
@@ -98,7 +133,7 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
 
     const provider = await def.createProvider(runtimeCtx);
     if (!provider) {
-      throw providerNotConfiguredError(providerId);
+      throw providerNotConfiguredError(def.id);
     }
 
     const intent = c.req.query("intent") === "link" ? "link" : "login";
@@ -119,7 +154,7 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
       maxAge: OAUTH_COOKIE_MAX_AGE_SECONDS,
     };
 
-    setCookie(c, OAUTH_STATE_COOKIE, state, cookieOpts);
+    setCookie(c, OAUTH_STATE_COOKIE, `${def.id}:${state}`, cookieOpts);
     setCookie(c, OAUTH_REDIRECT_COOKIE, redirectTarget, cookieOpts);
     if (intent === "link") {
       setCookie(c, OAUTH_INTENT_COOKIE, "link", cookieOpts);
@@ -146,6 +181,8 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     const providerId = c.req.param("provider").trim();
     const code = c.req.query("code");
     const state = c.req.query("state");
+    const oauthError = c.req.query("error");
+    const oauthErrorDescription = c.req.query("error_description");
     const expectedState = getCookie(c, OAUTH_STATE_COOKIE);
     const redirectTarget = sanitizeRedirectTarget(getCookie(c, OAUTH_REDIRECT_COOKIE));
     const intent = getCookie(c, OAUTH_INTENT_COOKIE);
@@ -156,7 +193,7 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     deleteCookie(c, OAUTH_INTENT_COOKIE, { path: "/" });
     deleteCookie(c, OAUTH_PKCE_COOKIE, { path: "/" });
 
-    if (!code || !state || !expectedState || state !== expectedState) {
+    if (!state || !expectedState) {
       throw new AppError("BAD_REQUEST", 400, "oauth.invalidState");
     }
 
@@ -168,9 +205,24 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     };
     const def = await requireRegisteredProvider(authService, providerId, runtimeCtx);
 
+    if (!verifyBoundOAuthState(def.id, state, expectedState)) {
+      throw new AppError("BAD_REQUEST", 400, "oauth.invalidState");
+    }
+
+    if (oauthError) {
+      const trimmedError = oauthError.trim();
+      const trimmedDescription = oauthErrorDescription?.trim();
+      const detail = trimmedDescription ? `${trimmedError}: ${trimmedDescription}` : trimmedError;
+      throw AppError.raw("BAD_REQUEST", 400, `OAuth authorization failed (${detail})`);
+    }
+
+    if (!code) {
+      throw new AppError("BAD_REQUEST", 400, "oauth.invalidState");
+    }
+
     const provider = await def.createProvider(runtimeCtx);
     if (!provider) {
-      throw providerNotConfiguredError(providerId);
+      throw providerNotConfiguredError(def.id);
     }
 
     if (provider.usePkce && !codeVerifier) {
@@ -188,7 +240,7 @@ export function createOAuthRoutes(providedAuthService?: AuthService) {
     const profile = await provider.exchangeCodeForProfile(
       code,
       callbackUrl,
-      codeVerifier ? { codeVerifier } : undefined,
+      provider.usePkce && codeVerifier ? { codeVerifier } : undefined,
     );
 
     const resolved = await resolveOrCreateExternalAccount(db, {
