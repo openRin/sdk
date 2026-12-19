@@ -1,19 +1,7 @@
+import { PROTECTED_HOST_TABLES } from "@openrin/contracts";
 import type { EdgeD1Driver } from "../drivers/d1-driver.ts";
 
-export const SENSITIVE_TABLES: ReadonlySet<string> = new Set([
-  "users",
-  "oauth_accounts",
-  "sessions",
-  "api_tokens",
-  "site_settings",
-  "kernel_settings",
-  "d1_migrations",
-  "plugin_kv",
-  "plugin_tables",
-  "static_pages",
-  "static_tag_index",
-  "static_revalidation_queue",
-]);
+export const SENSITIVE_TABLES: ReadonlySet<string> = PROTECTED_HOST_TABLES;
 
 const SAFE_IDENT_RE = /^[a-z_][a-z0-9_]*$/;
 

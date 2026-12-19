@@ -126,7 +126,6 @@ const _zh_TW_admin_ops = {
     repoInputLabel: "GitHub 儲存庫位址（支援每行一個，格式如 owner/repo#branch）",
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
-    quickAddExample: "填入範例：openRin/theme-shiue#main",
     removeRepoTitle: "移除外掛儲存庫",
     removeRepoDesc:
       "確定從列表中移除「{{repo}}」嗎？移除後需手動點擊「立即部署」才會更新線上建置。",

@@ -22,8 +22,7 @@ export interface LightboxItem {
 }
 
 const DEFAULT_SELECTOR = ".rin-prose img, img[data-rin-lightbox-target]";
-const GALLERY_CONTAINER_SELECTOR =
-  "[data-rin-lightbox-group], .classic-moment-item, .shiue-moment-item, .rin-prose";
+const GALLERY_CONTAINER_SELECTOR = "[data-rin-lightbox-group], .rin-prose";
 
 export function collectLightboxGallery(
   trigger: HTMLImageElement,

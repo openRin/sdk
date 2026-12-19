@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { PROTECTED_HOST_TABLES } from "@openrin/contracts";
 import { EdgeD1Driver } from "../drivers/d1-driver.ts";
+import { assertOwnedD1Table, SENSITIVE_TABLES } from "../resources/resource-d1.ts";
 import { ResourceRuntimeService } from "../resources/resource-runtime.ts";
 import { createTestEdgeD1 } from "./test-helpers.ts";
 
@@ -263,5 +265,27 @@ describe("ResourceRuntimeService (admin.registerResource)", () => {
       body: JSON.stringify({ ids: [...ids200, "201"] }),
     });
     expect(over200Res.status).toBe(400);
+  });
+
+  it("enforces the unified PROTECTED_HOST_TABLES set and drops stale table names", async () => {
+    expect([...SENSITIVE_TABLES].sort()).toEqual([...PROTECTED_HOST_TABLES].sort());
+    for (const stale of [
+      "kernel_settings",
+      "static_pages",
+      "static_tag_index",
+      "static_revalidation_queue",
+    ]) {
+      expect(SENSITIVE_TABLES.has(stale)).toBe(false);
+    }
+
+    const { db } = createTestEdgeD1();
+    const d1 = new EdgeD1Driver(db);
+    for (const protectedName of PROTECTED_HOST_TABLES) {
+      await d1.exec(
+        "INSERT OR IGNORE INTO plugin_tables (plugin_id, table_name, created_at) VALUES (?, ?, ?)",
+        ["evil", protectedName, "2026-01-01T00:00:00.000Z"],
+      );
+      await expect(assertOwnedD1Table(d1, "evil", protectedName)).rejects.toThrow(/protected/);
+    }
   });
 });

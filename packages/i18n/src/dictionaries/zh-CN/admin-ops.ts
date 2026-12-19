@@ -125,7 +125,6 @@ const _zh_CN_admin_ops = {
     repoInputLabel: "GitHub 仓库地址（支持每行一个，格式如 owner/repo#branch）",
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
-    quickAddExample: "填入示例：openRin/theme-shiue#main",
     removeRepoTitle: "移除插件仓库",
     removeRepoDesc: "确定从列表中移除“{{repo}}”吗？移除后需手动点击「立即部署」才会更新线上构建。",
     emptyRepos: "尚未添加社区插件仓库",

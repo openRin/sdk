@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { PROTECTED_HOST_TABLES } from "@openrin/contracts";
 import {
   applyPendingMigrations,
   getMigrationStatus,
@@ -9,6 +10,7 @@ import {
   splitSqlStatements,
 } from "../migrations.ts";
 import { BUNDLED_MIGRATIONS } from "../migrations-manifest.ts";
+import { CORE_HOST_TABLES, recordPluginOwnedTablesBatch } from "../plugin-storage.ts";
 
 interface QueryLogEntry {
   kind: "first" | "all" | "run" | "batch";
@@ -212,5 +214,68 @@ describe("@openrin/db lazy migrations", () => {
       { plugin_id: "beta", table_name: "plugin_beta_a" },
       { plugin_id: "beta", table_name: "plugin_beta_b" },
     ]);
+  });
+
+  test("ignores missing plugin_tables schema error but rethrows unexpected errors from recordPluginOwnedTablesBatch", async () => {
+    const pluginMig = {
+      name: "plugin:gamma:0001_init.sql",
+      sql: "CREATE TABLE IF NOT EXISTS plugin_gamma_items (id INTEGER PRIMARY KEY AUTOINCREMENT);",
+      pluginId: "gamma",
+      ownedTables: ["plugin_gamma_items"],
+    };
+
+    const sqliteMissing = new Database(":memory:");
+    const baseMissing = createSqliteD1Adapter(sqliteMissing);
+    const missingOnlyOnRecord = {
+      prepare: (q: string) => baseMissing.prepare(q),
+      async batch<T = unknown>(stmts: D1PreparedStatement[]) {
+        const res = await baseMissing.batch<T>(stmts);
+        if (stmts.length === 1) {
+          throw new Error("no such table: plugin_tables");
+        }
+        return res;
+      },
+    } as unknown as D1Database;
+    const missingRes = await applyPendingMigrations(missingOnlyOnRecord, [pluginMig]);
+    expect(missingRes.applied).toContain("plugin:gamma:0001_init.sql");
+
+    const sqliteBoom = new Database(":memory:");
+    const baseBoom = createSqliteD1Adapter(sqliteBoom);
+    const boomDb = {
+      prepare: (q: string) => baseBoom.prepare(q),
+      async batch<T = unknown>(stmts: D1PreparedStatement[]) {
+        if (stmts.length === 1) {
+          throw new Error("SQLITE_FULL: database or disk is full");
+        }
+        return baseBoom.batch<T>(stmts);
+      },
+    } as unknown as D1Database;
+    await expect(applyPendingMigrations(boomDb, [pluginMig])).rejects.toThrow(/SQLITE_FULL/);
+  });
+
+  test("CORE_HOST_TABLES matches unified PROTECTED_HOST_TABLES and blocks claiming protected tables", async () => {
+    expect([...CORE_HOST_TABLES].sort()).toEqual([...PROTECTED_HOST_TABLES].sort());
+    expect([...CORE_HOST_TABLES].sort()).toEqual([
+      "api_tokens",
+      "d1_migrations",
+      "oauth_accounts",
+      "plugin_kv",
+      "plugin_tables",
+      "sessions",
+      "site_assets",
+      "site_settings",
+      "users",
+    ]);
+
+    const sqlite = new Database(":memory:");
+    const db = createSqliteD1Adapter(sqlite);
+    await applyPendingMigrations(db);
+    await recordPluginOwnedTablesBatch(db, [
+      { pluginId: "evil", tables: [...PROTECTED_HOST_TABLES, "plugin_evil_ok"] },
+    ]);
+    const rows = sqlite
+      .query("SELECT plugin_id, table_name FROM plugin_tables WHERE plugin_id = 'evil'")
+      .all() as Array<{ plugin_id: string; table_name: string }>;
+    expect(rows).toEqual([{ plugin_id: "evil", table_name: "plugin_evil_ok" }]);
   });
 });

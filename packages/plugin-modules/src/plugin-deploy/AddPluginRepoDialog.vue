@@ -19,17 +19,6 @@ const { t } = useAdminI18n();
 const savingRepos = ref(false);
 const newReposText = ref("");
 
-function fillExampleRepo() {
-  const lines = newReposText.value
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (!lines.includes("openRin/theme-shiue#main")) {
-    lines.push("openRin/theme-shiue#main");
-    newReposText.value = lines.join("\n");
-  }
-}
-
 async function saveAddedRepos() {
   const additions = newReposText.value
     .split(/[\r\n,;]+/)
@@ -60,22 +49,17 @@ async function saveAddedRepos() {
         :label="t('adminPlugins.repoInputLabel')"
         :placeholder="t('adminPlugins.repoInputPlaceholder')"
       />
-      <RinRow :gap="2" align="center" justify="between" wrap>
-        <RinButton size="sm" variant="ghost" @click="fillExampleRepo">
-          {{ t("adminPlugins.quickAddExample") }}
+      <RinRow :gap="2" align="center" justify="end">
+        <RinButton variant="secondary" @click="open = false">
+          {{ t("common.cancel") }}
         </RinButton>
-        <RinRow :gap="2">
-          <RinButton variant="secondary" @click="open = false">
-            {{ t("common.cancel") }}
-          </RinButton>
-          <RinButton
-            variant="primary"
-            :disabled="savingRepos || !newReposText.trim()"
-            @click="saveAddedRepos"
-          >
-            {{ t("common.save") }}
-          </RinButton>
-        </RinRow>
+        <RinButton
+          variant="primary"
+          :disabled="savingRepos || !newReposText.trim()"
+          @click="saveAddedRepos"
+        >
+          {{ t("common.save") }}
+        </RinButton>
       </RinRow>
     </RinColumn>
   </RinDialog>

@@ -191,9 +191,24 @@ export async function applyPendingMigrations(
       appliedSet.add(migration.name);
       newlyApplied.push(migration.name);
     }
-  } finally {
+  } catch (err) {
     if (pendingOwnedTables.length > 0) {
-      await recordPluginOwnedTablesBatch(db, pendingOwnedTables).catch(() => {});
+      try {
+        await recordPluginOwnedTablesBatch(db, pendingOwnedTables);
+      } catch {
+        // Preserve the original migration error when flushing partially applied tables
+      }
+    }
+    throw err;
+  }
+
+  if (pendingOwnedTables.length > 0) {
+    try {
+      await recordPluginOwnedTablesBatch(db, pendingOwnedTables);
+    } catch (err) {
+      if (!isMissingSchemaError(err)) {
+        throw err;
+      }
     }
   }
 

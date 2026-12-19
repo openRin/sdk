@@ -130,7 +130,6 @@ export const en_admin_ops = {
     repoInputLabel: "GitHub Repository Specs (one per line, e.g. owner/repo#branch)",
     repoInputPlaceholder:
       "openRin/plugin-mailbox#main\nopenRin/theme-shiue#main\nbuiltin:db-migrator",
-    quickAddExample: "Fill example: openRin/theme-shiue#main",
     removeRepoTitle: "Remove Plugin Repository",
     removeRepoDesc:
       'Remove "{{repo}}" from the list? Changes take effect after you click Deploy Now.',
