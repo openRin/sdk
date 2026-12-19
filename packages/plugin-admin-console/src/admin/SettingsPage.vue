@@ -53,6 +53,7 @@ const savedSnapshot = ref("");
 
 const sectionContentRefs = new Map<string, HTMLElement>();
 const domSearchMap = ref<Record<string, SectionDomSearchEntry>>({});
+const workspaceRef = ref<HTMLElement | null>(null);
 
 const rawSlots = computed(() => getAdminSlotItems("settings:sections"));
 const resolvedSections = computed(() =>
@@ -126,6 +127,7 @@ watch([searchQuery, grouped], () => {
 function selectSection(id: string) {
   activeSectionId.value = id;
   if (searchQuery.value) searchQuery.value = "";
+  workspaceRef.value?.scrollTo({ top: 0 });
   if (resolveQuerySection(route.query.section) !== id) {
     void router.replace({ query: { ...route.query, section: id } });
   }
@@ -193,29 +195,18 @@ async function handleSave() {
 </script>
 
 <template>
-  <div>
-    <AdminSkeleton v-if="loading" variant="form" />
+  <div class="settings-page">
+    <div v-if="loading" class="settings-skeleton-wrap"><AdminSkeleton variant="form" /></div>
     <form v-else class="admin-settings-form" @submit.prevent="handleSave">
       <div class="settings-layout">
         <aside class="settings-sidebar" :aria-label="t('admin.settings')">
           <div class="settings-sidebar-inner">
-            <div class="settings-search-wrap">
-              <Search :size="14" class="settings-search-icon" />
-              <RinInput
-                v-model="searchQuery"
-                size="sm"
-                class="settings-search-input"
-                :placeholder="t('adminSettings.searchPlaceholder')"
-              />
-              <button
-                v-if="searchQuery"
-                type="button"
-                class="settings-search-clear"
-                :aria-label="t('adminModules.clearSearch')"
-                @click="searchQuery = ''"
-              >
-                <X :size="13" />
-              </button>
+            <div class="settings-sidebar-search">
+              <div class="settings-search-wrap">
+                <Search :size="14" class="settings-search-icon" />
+                <RinInput v-model="searchQuery" size="sm" class="settings-search-input" :placeholder="t('adminSettings.searchPlaceholder')" />
+                <button v-if="searchQuery" type="button" class="settings-search-clear" :aria-label="t('adminModules.clearSearch')" @click="searchQuery = ''"><X :size="13" /></button>
+              </div>
             </div>
 
             <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
@@ -249,7 +240,7 @@ async function handleSave() {
           </div>
         </aside>
 
-        <div class="settings-workspace">
+        <div ref="workspaceRef" class="settings-workspace" :data-has-bar="hasChanges || saving ? 'true' : undefined">
           <div
             v-for="section in resolvedSections"
             :key="section.id"

@@ -29,6 +29,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         meta: {
           titleKey: "admin.settings",
           adminOnly: true,
+          flush: true,
           skeleton: "form",
         },
       }),
