@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bindProseUnlockListener, type ProseUnlockDocument } from "../prose-unlock.ts";
 import { runWhenVisible, type VisibilityDocument } from "../visit-beacon.ts";
 
 describe("enhancer visit visibility gating", () => {
@@ -46,5 +47,35 @@ describe("enhancer visit visibility gating", () => {
     for (const listener of [...listeners]) listener();
     expect(calls).toBe(2);
     expect(listeners.size).toBe(0);
+  });
+
+  test("bindProseUnlockListener attaches rin:prose-unlocked once per document", () => {
+    const handlers = new Map<string, Set<() => void>>();
+    const doc: ProseUnlockDocument = {
+      addEventListener(type, listener) {
+        let set = handlers.get(type);
+        if (!set) {
+          set = new Set();
+          handlers.set(type, set);
+        }
+        set.add(listener);
+      },
+    };
+
+    let runs = 0;
+    expect(
+      bindProseUnlockListener(doc, () => {
+        runs += 1;
+      }),
+    ).toBe(true);
+    expect(
+      bindProseUnlockListener(doc, () => {
+        runs += 1;
+      }),
+    ).toBe(false);
+    expect(handlers.get("rin:prose-unlocked")?.size).toBe(1);
+
+    for (const fn of handlers.get("rin:prose-unlocked") ?? []) fn();
+    expect(runs).toBe(1);
   });
 });

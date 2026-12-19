@@ -19,6 +19,7 @@ export interface SettingsFormState {
   siteFooter: string;
   siteHead: string;
   pageSize: number;
+  blurhashEnabled: boolean;
   defaultLocale: SupportedLocale;
   enabledLocales: SupportedLocale[];
   showUntranslatedInList: boolean;
@@ -125,6 +126,7 @@ export function createDefaultSettingsForm(): SettingsFormState {
     siteFooter: "",
     siteHead: "",
     pageSize: 10,
+    blurhashEnabled: true,
     defaultLocale: "zh-CN",
     enabledLocales: ["zh-CN", "en"],
     showUntranslatedInList: true,
@@ -147,6 +149,7 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     siteFooter: form.siteFooter,
     siteHead: form.siteHead,
     pageSize: form.pageSize,
+    blurhashEnabled: form.blurhashEnabled,
     defaultLocale: form.defaultLocale,
     enabledLocales: form.enabledLocales,
     showUntranslatedInList: form.showUntranslatedInList,
@@ -169,6 +172,7 @@ export function recordSettingsBaseline(form: SettingsFormState): string {
     siteFooter: raw.siteFooter,
     siteHead: raw.siteHead,
     pageSize: raw.pageSize,
+    blurhashEnabled: raw.blurhashEnabled,
     defaultLocale: raw.defaultLocale,
     enabledLocales: [...toRaw(raw.enabledLocales)],
     showUntranslatedInList: raw.showUntranslatedInList,
@@ -198,6 +202,7 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.siteFooter = s.siteFooter ?? "";
   form.siteHead = s.siteHead ?? "";
   form.pageSize = s.pageSize;
+  form.blurhashEnabled = s.blurhashEnabled ?? true;
   form.defaultLocale = s.i18n.defaultLocale;
   form.enabledLocales = [...s.i18n.enabledLocales];
   form.showUntranslatedInList = s.i18n.showUntranslatedInList;
@@ -224,6 +229,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
     siteFooter: form.siteFooter,
     siteHead: form.siteHead,
     pageSize: form.pageSize,
+    blurhashEnabled: form.blurhashEnabled,
     i18n: {
       defaultLocale: form.defaultLocale,
       enabledLocales: form.enabledLocales,

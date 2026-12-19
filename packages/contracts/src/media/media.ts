@@ -19,6 +19,7 @@ export interface MediaAssetDTO {
   sizeBytes: number;
   width?: number | null;
   height?: number | null;
+  blurhash?: string | null;
   storageBackend: "r2" | "s3";
   uploaderId: number | null;
   createdAt: string;

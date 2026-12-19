@@ -14,6 +14,7 @@ import {
 } from "@openrin/contracts";
 import {
   RinButton,
+  RinCheckbox,
   RinColumn,
   RinImageUpload,
   RinInput,
@@ -101,6 +102,17 @@ function toggleLocale(loc: SupportedLocale) {
         </RinButton>
       </template>
     </RinImageUpload>
+
+    <RinColumn :gap="1">
+      <RinCheckbox
+        id="s-blurhash-enabled"
+        v-model="props.form.blurhashEnabled"
+        :label="t('adminSettings.blurhashEnabled')"
+      />
+      <span class="rin-text" data-size="xs" data-tone="muted">
+        {{ t("adminSettings.blurhashEnabledHint") }}
+      </span>
+    </RinColumn>
   </AdminSectionCard>
 
   <AdminSectionCard :title="t('adminSettings.i18nSection')">

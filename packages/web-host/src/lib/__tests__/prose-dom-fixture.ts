@@ -187,6 +187,9 @@ export class MockElement {
         (this.src || this.attributes.get("src") || "").includes("#blurhash=")
       );
     }
+    if (leaf === "img[data-rin-blurhash]") {
+      return this.tagName === "img" && typeof this.dataset.rinBlurhash === "string";
+    }
     return false;
   }
 

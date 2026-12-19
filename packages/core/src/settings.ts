@@ -23,6 +23,7 @@ export const SETTING_KEYS = {
   SITE_FOOTER: "site.footer",
   SITE_HEAD: "site.head",
   SITE_PAGE_SIZE: "site.page_size",
+  SITE_BLURHASH_ENABLED: "site.blurhash_enabled",
   SITE_NAVIGATION: "site.navigation",
   THEME_ACTIVE: "theme.active",
   THEME_SETTINGS_PREFIX: "theme.settings.",
@@ -64,6 +65,7 @@ export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   modules: resolveModuleStates(),
   cacheEpoch: 1,
   pageSize: 10,
+  blurhashEnabled: true,
   turnstileSiteKey: "",
 };
 
@@ -146,6 +148,14 @@ export function parseSiteSettingsRows(
     map.get(SETTING_KEYS.SITE_PAGE_SIZE),
     DEFAULT_PUBLIC_SITE_CONFIG.pageSize,
   );
+  const blurhashEnabledRaw = safeJsonParse<unknown>(
+    map.get(SETTING_KEYS.SITE_BLURHASH_ENABLED),
+    DEFAULT_PUBLIC_SITE_CONFIG.blurhashEnabled,
+  );
+  const blurhashEnabled =
+    typeof blurhashEnabledRaw === "boolean"
+      ? blurhashEnabledRaw
+      : DEFAULT_PUBLIC_SITE_CONFIG.blurhashEnabled;
   const cacheEpochRaw = safeJsonParse<number>(map.get(SETTING_KEYS.CACHE_EPOCH), 1);
 
   const i18nRaw = safeJsonParse<Partial<I18nSettings>>(map.get(SETTING_KEYS.I18N_CONFIG), {});
@@ -235,6 +245,7 @@ export function parseSiteSettingsRows(
     modules: resolveModuleStates(moduleOverrides),
     cacheEpoch: Number.isFinite(cacheEpochRaw) && cacheEpochRaw > 0 ? cacheEpochRaw : 1,
     pageSize: Number.isFinite(pageSizeRaw) && pageSizeRaw > 0 ? pageSizeRaw : 10,
+    blurhashEnabled,
     turnstileSiteKey,
     ...(navigation !== undefined ? { navigation } : {}),
     ...(hasPublicSettings ? { publicSettings } : {}),

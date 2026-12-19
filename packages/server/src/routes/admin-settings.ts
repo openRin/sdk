@@ -47,6 +47,7 @@ export function resolveSettingsCacheScope(
     input.siteFooter !== undefined ||
     input.siteHead !== undefined ||
     input.pageSize !== undefined ||
+    input.blurhashEnabled !== undefined ||
     input.i18n !== undefined ||
     input.navigation !== undefined;
   const sections = input.sections ?? {};

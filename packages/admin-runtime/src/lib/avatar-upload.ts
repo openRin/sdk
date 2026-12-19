@@ -1,11 +1,44 @@
 import type { MediaAssetDTO } from "@openrin/contracts";
 import type { RinAvatarUploadLabels } from "@openrin/ui";
+import { encodeImageFileBlurHash } from "@openrin/ui/blurhash";
 import { computed } from "vue";
 import { invalidateCache } from "./cache.ts";
 import { apiRequest } from "./http.ts";
 import { useAdminI18n } from "./i18n.ts";
-import { type CompressedMediaResult, compressBlobToVariants } from "./image-compressor.ts";
+import { compressBlobToVariants } from "./image-compressor.ts";
 import { isModuleEnabled } from "./modules.ts";
+
+export interface UploadMetadataDeps {
+  compress?: typeof compressBlobToVariants;
+  encodeBlurHash?: typeof encodeImageFileBlurHash;
+}
+
+export async function appendImageUploadMetadata(
+  form: FormData,
+  file: File,
+  deps: UploadMetadataDeps = {},
+): Promise<void> {
+  const compress = deps.compress ?? compressBlobToVariants;
+  const encodeBlurHash = deps.encodeBlurHash ?? encodeImageFileBlurHash;
+  const [compressed, blurhashMeta] = await Promise.all([
+    compress(file).catch(() => null),
+    encodeBlurHash(file).catch(() => null),
+  ]);
+  if (blurhashMeta?.hash) {
+    form.append("blurhash", blurhashMeta.hash);
+  }
+  if (compressed) {
+    if (compressed.width > 0 && compressed.height > 0) {
+      form.append("width", String(compressed.width));
+      form.append("height", String(compressed.height));
+    }
+    for (const v of compressed.variants) {
+      form.append(`variant_${v.preset}`, v.file);
+      form.append(`variant_${v.preset}_w`, String(v.width));
+      form.append(`variant_${v.preset}_h`, String(v.height));
+    }
+  }
+}
 
 export function useAvatarUpload() {
   const { t } = useAdminI18n();
@@ -20,22 +53,7 @@ export function useAvatarUpload() {
       });
       return res.url;
     }
-    try {
-      const compressed: CompressedMediaResult | null = await compressBlobToVariants(file);
-      if (compressed) {
-        if (compressed.width > 0 && compressed.height > 0) {
-          form.append("width", String(compressed.width));
-          form.append("height", String(compressed.height));
-        }
-        for (const v of compressed.variants) {
-          form.append(`variant_${v.preset}`, v.file);
-          form.append(`variant_${v.preset}_w`, String(v.width));
-          form.append(`variant_${v.preset}_h`, String(v.height));
-        }
-      }
-    } catch {
-      // Fall back cleanly to uploading the cropped original when client compression fails.
-    }
+    await appendImageUploadMetadata(form, file);
     const { item } = await apiRequest<{ item: MediaAssetDTO }>("/api/v1/admin/media/upload", {
       method: "POST",
       body: form,

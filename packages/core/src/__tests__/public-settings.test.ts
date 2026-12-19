@@ -69,4 +69,20 @@ describe("parseSiteSettingsRows publicSettings", () => {
     expect(cleared.siteFaviconVariants).toEqual({});
     expect(cleared.siteAvatarVariants).toEqual({});
   });
+
+  test("defaults site.blurhash_enabled to true and respects false override", () => {
+    const defaults = parseSiteSettingsRows([]);
+    expect(defaults.blurhashEnabled).toBe(true);
+
+    const disabled = parseSiteSettingsRows([
+      { key: SETTING_KEYS.SITE_BLURHASH_ENABLED, valueJson: JSON.stringify(false) },
+    ]);
+    expect(disabled.blurhashEnabled).toBe(false);
+    expect(disabled.publicSettings).toBeUndefined();
+
+    const invalid = parseSiteSettingsRows([
+      { key: SETTING_KEYS.SITE_BLURHASH_ENABLED, valueJson: JSON.stringify("nope") },
+    ]);
+    expect(invalid.blurhashEnabled).toBe(true);
+  });
 });

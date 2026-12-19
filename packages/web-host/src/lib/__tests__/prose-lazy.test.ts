@@ -442,4 +442,52 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     expect(bhImg.style.aspectRatio).toBe("");
     expect(bhImg.style.width).toBeUndefined();
   });
+
+  test("hydrates cover-mode data-rin-blurhash without inline wrapper and skips when disabled", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const card = env.createElement("div");
+    card.className = "cover-card";
+    const coverImg = env.createElement("img");
+    coverImg.setAttribute("src", "/blob/cover.webp");
+    coverImg.setAttribute("width", "1200");
+    coverImg.setAttribute("height", "630");
+    coverImg.dataset.rinBlurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    coverImg.dataset.rinBlurhashMode = "cover";
+    card.append(coverImg);
+
+    const disabledImg = env.createElement("img");
+    disabledImg.setAttribute(
+      "src",
+      "/blob/disabled.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=400&height=300",
+    );
+    disabledImg.dataset.rinBlurhashDisabled = "1";
+    env.body.append(card, disabledImg);
+
+    hydrateBlurHashImages([
+      coverImg as unknown as HTMLImageElement,
+      disabledImg as unknown as HTMLImageElement,
+    ]);
+
+    // Cover mode keeps img directly inside card (no inline-block wrapper) and sets position: relative
+    expect(coverImg.parentElement).toBe(card);
+    expect(card.style.position).toBe("relative");
+    const canvas = card.children.find((c) => c.tagName === "canvas");
+    expect(canvas).toBeDefined();
+    expect(canvas!.style.objectFit).toBe("cover");
+    expect(canvas!.style.position).toBe("absolute");
+    expect(canvas!.style.transition).toBe("opacity 260ms ease");
+    // Original BlurHash attribute is preserved and hydrated flag is separate
+    expect(coverImg.dataset.rinBlurhash).toBe("LEHV6nWB2yk8pyo0adR*.7kCMdnj");
+    expect(coverImg.dataset.rinBlurhashHydrated).toBe("1");
+
+    // Disabled image is skipped completely
+    expect(disabledImg.parentElement).toBe(env.body);
+    expect(disabledImg.dataset.rinBlurhashHydrated).toBeUndefined();
+
+    // Error removes cover overlay immediately
+    coverImg.dispatchEvent("error");
+    expect(card.children.find((c) => c.tagName === "canvas")).toBeUndefined();
+  });
 });

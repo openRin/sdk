@@ -62,6 +62,7 @@ export interface AdminSettingsResponse {
   siteFooter: string;
   siteHead: string;
   pageSize: number;
+  blurhashEnabled?: boolean;
   i18n: I18nSettings;
   activeThemeId: string;
   themeSettings: ThemeSettingValues;
@@ -117,6 +118,7 @@ export const UpdateSiteSettingsSchema = v.object({
   siteFooter: v.optional(v.pipe(v.string(), v.maxLength(131072))),
   siteHead: v.optional(v.pipe(v.string(), v.maxLength(65536))),
   pageSize: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50))),
+  blurhashEnabled: v.optional(v.boolean()),
   i18n: v.optional(I18nSettingsSchema),
   corsOrigins: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   navigation: v.optional(v.nullable(v.pipe(v.array(SiteNavItemConfigSchema), v.maxLength(50)))),

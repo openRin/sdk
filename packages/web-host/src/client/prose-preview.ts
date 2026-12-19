@@ -72,7 +72,12 @@ export async function enhanceProseContainer(
   const tasks: Promise<void>[] = [];
 
   const blurhashImgs = Array.from(
-    root.querySelectorAll<HTMLImageElement>('img[src*="#blurhash="]'),
+    root.querySelectorAll<HTMLImageElement>('img[data-rin-blurhash], img[src*="#blurhash="]'),
+  ).filter(
+    (img) =>
+      img.dataset.rinBlurhashDisabled !== "1" &&
+      img.dataset.rinBlurhashHydrated !== "1" &&
+      img.dataset.rinBlurhash !== "1",
   );
   if (blurhashImgs.length > 0) {
     const loadBlurhash = options.loadBlurhash ?? (() => import("./prose-blurhash.ts"));

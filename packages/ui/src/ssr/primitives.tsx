@@ -167,6 +167,8 @@ export interface ImageProps extends BasePrimitiveProps {
   size?: ImageDisplaySize;
   sizes?: string;
   variants?: readonly MediaVariantDTO[];
+  blurhash?: string | null;
+  blurhashMode?: "inline" | "cover";
   loading?: "lazy" | "eager";
   decoding?: "async" | "sync" | "auto";
   referrerpolicy?: string;
@@ -178,12 +180,15 @@ export function RinImage({
   size = "md",
   sizes,
   variants,
+  blurhash,
+  blurhashMode,
   loading = "lazy",
   decoding = "async",
   class: className,
   ...rest
 }: ImageProps) {
   const resolved = resolveImageSource(src, { size, variants });
+  const trimmedBlurhash = typeof blurhash === "string" ? blurhash.trim() : "";
   return jsx("img", {
     ...rest,
     class: className,
@@ -196,6 +201,8 @@ export function RinImage({
     ...(resolved.originalSrc && resolved.originalSrc !== resolved.src
       ? { "data-rin-original-src": resolved.originalSrc }
       : {}),
+    ...(trimmedBlurhash ? { "data-rin-blurhash": trimmedBlurhash } : {}),
+    ...(blurhashMode === "cover" ? { "data-rin-blurhash-mode": "cover" } : {}),
   });
 }
 

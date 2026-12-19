@@ -39,6 +39,7 @@ export interface ThemeSiteViewModel {
   siteFavicon?: string;
   siteFaviconVariants?: SiteFaviconVariants;
   footerHtml?: string;
+  blurhashEnabled?: boolean;
   turnstileSiteKey?: string;
   initialized: boolean;
   embeddedAdminEnabled: boolean;
