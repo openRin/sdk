@@ -35,6 +35,10 @@ const _zh_CN_admin_core = {
     prevPage: "上一页",
     nextPage: "下一页",
     pageInfo: "第 {{page}} / {{totalPages}} 页",
+    pagination: "分页",
+    pageNumber: "第 {{page}} 页",
+    jumpToPage: "跳至",
+    go: "跳转",
   },
   adminDashboard: {
     healthy: "正常",

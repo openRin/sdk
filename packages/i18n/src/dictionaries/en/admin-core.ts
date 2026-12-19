@@ -32,6 +32,10 @@ export const en_admin_core = {
     prevPage: "Previous",
     nextPage: "Next",
     pageInfo: "Page {{page}} of {{totalPages}}",
+    pagination: "Pagination",
+    pageNumber: "Page {{page}}",
+    jumpToPage: "Go to",
+    go: "Go",
   },
   adminDashboard: {
     healthy: "Healthy",
