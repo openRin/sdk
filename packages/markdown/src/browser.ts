@@ -15,8 +15,8 @@ import {
 } from "./render/math.ts";
 import { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
 import {
-  type BrowserMarkdownOptions,
   type CompiledMarkdownResult,
+  type HookedMarkdownOptions,
   RENDER_VERSION,
   type SanitizeHtmlOptions,
 } from "./types.ts";
@@ -27,9 +27,9 @@ interface CodeBlockSlot {
   code: string;
 }
 
-export async function renderMarkdownBrowser(
+export async function renderMarkdownWithHooks(
   markdown: string,
-  options: BrowserMarkdownOptions = {},
+  options: HookedMarkdownOptions = {},
 ): Promise<CompiledMarkdownResult> {
   const { source: mathPrepared, mathSlots } = options.renderMath
     ? preprocessMathPlaceholders(markdown || "")
@@ -108,7 +108,7 @@ export async function renderMarkdownBrowser(
     toc,
     features: detectFeatures(markdown, html),
     renderVersion: RENDER_VERSION,
-    renderMode: "browser-full",
+    renderMode: "edge-fallback",
   };
 }
 

@@ -28,7 +28,8 @@ export interface SanitizeHtmlOptions {
   allowStyleBlocks?: boolean;
 }
 
-export interface BrowserMarkdownOptions extends SanitizeHtmlOptions {
+/** Options for build-time / SSG / custom hook Markdown integration (e.g., Shiki, KaTeX, Mermaid). */
+export interface HookedMarkdownOptions extends SanitizeHtmlOptions {
   /** Hook for Shiki/highlighter integration */
   highlightCode?: (code: string, lang: string) => Promise<string> | string;
   /** Hook for KaTeX math pre-rendering */
