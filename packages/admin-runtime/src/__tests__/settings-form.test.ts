@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AdminSettingsResponse } from "@openrin/contracts";
+import { computed, reactive } from "vue";
 import {
   applySettingsToForm,
   buildSettingsUpdatePayload,
   createDefaultSettingsForm,
+  ensureSettingsSection,
+  hasSettingsFormChanges,
+  recordSettingsBaseline,
   snapshotSettingsForm,
 } from "../lib/settings-form.ts";
 
@@ -152,5 +156,138 @@ describe("settings-form navigation handling", () => {
     form.siteFaviconVariants = {};
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).siteFaviconVariants).toEqual({});
+  });
+});
+
+describe("settings-form baseline and ensureSettingsSection", () => {
+  test("stays clean when async sections backfill missing sections, keys, and nested sub-keys", () => {
+    const form = createDefaultSettingsForm();
+    applySettingsToForm(
+      form,
+      makeResponse({
+        sections: {
+          r2Cache: {
+            html: { policy: "revalidate" },
+          },
+        },
+      }),
+    );
+
+    recordSettingsBaseline(form);
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    // Backfill an entirely missing section
+    ensureSettingsSection(form, "turnstile", {
+      enabled: false,
+      siteKey: "",
+      secretKey: "",
+      hasSecretKey: false,
+    });
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    // Backfill missing nested sub-keys and sibling objects without clobbering existing values
+    const r2Cache = ensureSettingsSection(form, "r2Cache", {
+      html: { policy: "no-cache", maxAge: 0, sMaxAge: 0 },
+      feeds: { policy: "public", maxAge: 300 },
+    });
+    expect(r2Cache.html).toEqual({ policy: "revalidate", maxAge: 0, sMaxAge: 0 });
+    expect(r2Cache.feeds).toEqual({ policy: "public", maxAge: 300 });
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    // Backfill an array default (must be cloned so mutating form never mutates baseline)
+    const oauth = ensureSettingsSection<{ providers: Array<{ id: string; enabled: boolean }> }>(
+      form,
+      "oauthOidc",
+      { providers: [{ id: "github", enabled: false }] },
+    );
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    oauth.providers[0]!.enabled = true;
+    expect(hasSettingsFormChanges(form)).toBe(true);
+  });
+
+  test("marks form dirty when editing a field in a newly backfilled section and resets on re-capture", () => {
+    const form = createDefaultSettingsForm();
+    applySettingsToForm(form, makeResponse({ sections: {} }));
+    recordSettingsBaseline(form);
+
+    const turnstile = ensureSettingsSection(form, "turnstile", {
+      enabled: false,
+      siteKey: "",
+    });
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    turnstile.enabled = true;
+    expect(hasSettingsFormChanges(form)).toBe(true);
+
+    recordSettingsBaseline(form);
+    expect(hasSettingsFormChanges(form)).toBe(false);
+  });
+
+  test("preserves dirty state when another section mounts or when user already added a section", () => {
+    const form = createDefaultSettingsForm();
+    applySettingsToForm(form, makeResponse({ sections: { comments: { cooldownSeconds: 30 } } }));
+    recordSettingsBaseline(form);
+
+    form.siteName = "Updated Rin";
+    expect(hasSettingsFormChanges(form)).toBe(true);
+
+    ensureSettingsSection(form, "friends", { autoAccept: false, noticeMd: "" });
+    expect(hasSettingsFormChanges(form)).toBe(true);
+
+    // Reset siteName to clean, then test adding a section before ensureSettingsSection runs
+    form.siteName = "Rin";
+    recordSettingsBaseline(form);
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    form.sections.turnstile = { enabled: true };
+    expect(hasSettingsFormChanges(form)).toBe(true);
+
+    ensureSettingsSection(form, "turnstile", { enabled: false, siteKey: "" });
+    expect(hasSettingsFormChanges(form)).toBe(true);
+  });
+
+  test("does not overwrite existing baseline values when a deleted key is refilled with its default", () => {
+    const form = createDefaultSettingsForm();
+    applySettingsToForm(form, makeResponse({ sections: { comments: { cooldownSeconds: 30 } } }));
+    recordSettingsBaseline(form);
+
+    delete form.sections.comments!.cooldownSeconds;
+    const comments = ensureSettingsSection(form, "comments", { cooldownSeconds: 20 });
+    expect(comments.cooldownSeconds).toBe(20);
+    expect(hasSettingsFormChanges(form)).toBe(true);
+  });
+
+  test("works identically with Vue reactive proxy and raw form inside computed()", () => {
+    const rawForm = createDefaultSettingsForm();
+    const reactiveForm = reactive(rawForm);
+
+    applySettingsToForm(reactiveForm, makeResponse({ sections: {} }));
+    recordSettingsBaseline(reactiveForm);
+
+    const hasChanges = computed(() => hasSettingsFormChanges(reactiveForm));
+    expect(hasChanges.value).toBe(false);
+
+    // Backfill via reactive proxy
+    const storage = ensureSettingsSection(reactiveForm, "storage", {
+      s3Region: "auto",
+      s3ForcePathStyle: false,
+    });
+    expect(hasChanges.value).toBe(false);
+    expect(hasSettingsFormChanges(rawForm)).toBe(false);
+
+    // Backfill via raw form while baseline was recorded on reactive proxy
+    ensureSettingsSection(rawForm, "friends", { autoAccept: false });
+    expect(hasChanges.value).toBe(false);
+
+    // Mutate via reactive proxy
+    storage.s3ForcePathStyle = true;
+    expect(hasChanges.value).toBe(true);
+    expect(hasSettingsFormChanges(rawForm)).toBe(true);
+
+    // Re-capture via raw form resets dirty state
+    recordSettingsBaseline(rawForm);
+    expect(hasSettingsFormChanges(reactiveForm)).toBe(false);
+    expect(hasSettingsFormChanges(rawForm)).toBe(false);
   });
 });

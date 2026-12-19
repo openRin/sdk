@@ -96,6 +96,8 @@ export {
   commitSettingsSecrets,
   createDefaultSettingsForm,
   ensureSettingsSection,
+  hasSettingsFormChanges,
+  recordSettingsBaseline,
   type SettingsFormState,
   snapshotSettingsForm,
 } from "./lib/settings-form.ts";
