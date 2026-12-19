@@ -5,7 +5,7 @@ export class MockElement {
   readonly style: Record<string, string> = {};
   readonly attributes = new Map<string, string>();
   private readonly classes = new Set<string>();
-  private readonly listeners = new Map<string, Set<() => void>>();
+  private readonly listeners = new Map<string, Set<(ev?: unknown) => void>>();
   parentElement: MockElement | null = null;
   textContent = "";
   private rawInnerHtml = "";
@@ -79,8 +79,8 @@ export class MockElement {
   addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
     const fn =
       typeof listener === "function"
-        ? (listener as () => void)
-        : () => listener.handleEvent({} as Event);
+        ? (listener as (ev?: unknown) => void)
+        : (ev?: unknown) => listener.handleEvent(ev as Event);
     let set = this.listeners.get(type);
     if (!set) {
       set = new Set();
@@ -91,13 +91,13 @@ export class MockElement {
 
   removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
     if (typeof listener === "function") {
-      this.listeners.get(type)?.delete(listener as () => void);
+      this.listeners.get(type)?.delete(listener as (ev?: unknown) => void);
     }
   }
 
-  dispatchEvent(type: string): void {
+  dispatchEvent(type: string, event?: unknown): void {
     for (const fn of [...(this.listeners.get(type) ?? [])]) {
-      fn();
+      fn(event);
     }
   }
 
@@ -162,6 +162,7 @@ export class MockElement {
     const leaf = parts[parts.length - 1] ?? "";
     if (!leaf) return false;
     if (leaf === "code") return this.tagName === "code";
+    if (leaf === "img") return this.tagName === "img";
     if (leaf === "filter" || leaf === "[filter]") return false;
     if (leaf === "[data-rin-prose-enhance]") return "rinProseEnhance" in this.dataset;
     if (leaf === "[data-rin-math]") return "rinMath" in this.dataset;

@@ -164,7 +164,9 @@ export async function enhanceCodeBlocks(
   }
 
   for (const { pre, lang } of targets) {
-    if (!readyLangs.has(lang) || pre.classList.contains("shiki")) continue;
+    if (pre.isConnected === false || !readyLangs.has(lang) || pre.classList.contains("shiki")) {
+      continue;
+    }
     const code = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";
     const html = highlighter.codeToHtml(code, {
       lang,

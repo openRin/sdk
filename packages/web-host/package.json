@@ -35,6 +35,7 @@
     "./admin-html": "./src/lib/admin-html.ts",
     "./client/enhancer": "./src/client/enhancer.ts",
     "./client/enhancer-core": "./src/client/enhancer-core.ts",
+    "./client/prose-preview": "./src/client/prose-preview.ts",
     "./client/islands-boot": "./src/client/islands-boot.ts",
     "./styles/main.less": "./src/styles/main.less",
     "./styles/web-ssr.less": "./src/styles/web-ssr.less"

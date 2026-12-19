@@ -102,6 +102,19 @@ function enqueueRender(work: () => Promise<void>): Promise<void> {
   return task;
 }
 
+function isDetached(el: Element): boolean {
+  return el.isConnected === false;
+}
+
+function pruneDisconnectedTargets(): void {
+  for (let i = renderedMermaidTargets.length - 1; i >= 0; i -= 1) {
+    const target = renderedMermaidTargets[i];
+    if (target && isDetached(target.container)) {
+      renderedMermaidTargets.splice(i, 1);
+    }
+  }
+}
+
 function installThemeObserver(mermaid: MermaidLike): void {
   if (themeObserver || typeof MutationObserver === "undefined") return;
   themeObserver = new MutationObserver(() => {
@@ -111,6 +124,7 @@ function installThemeObserver(mermaid: MermaidLike): void {
       const currentDark = isDarkMode();
       if (currentDark === lastDarkMode) return;
       configureMermaid(mermaid, currentDark);
+      pruneDisconnectedTargets();
       for (const target of renderedMermaidTargets) {
         await renderDiagram(mermaid, target.container, target.source);
       }
@@ -145,17 +159,18 @@ export async function renderMermaidBlocks(
       installThemeObserver(mermaid);
 
       for (const pre of pending) {
-        if (pre.dataset.rinMermaidRendered === "1") continue;
+        if (isDetached(pre) || pre.dataset.rinMermaidRendered === "1") continue;
         const source = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";
         if (!source.trim()) continue;
         const container = document.createElement("div");
         container.className = "rin-mermaid";
         container.dataset.language = "mermaid";
         const ok = await renderDiagram(mermaid, container, source);
-        if (!ok) continue;
+        if (!ok || isDetached(pre)) continue;
         pre.dataset.rinMermaidRendered = "1";
         delete pre.dataset.rinMermaidPending;
         pre.replaceWith(container);
+        pruneDisconnectedTargets();
         renderedMermaidTargets.push({ container, source });
       }
     } finally {

@@ -8,6 +8,7 @@
   "exclude": [
     "src/client/**",
     "src/lib/__tests__/prose-lazy.test.ts",
+    "src/lib/__tests__/prose-preview.test.ts",
     "src/lib/__tests__/lightbox-integration.test.ts"
   ]
 }
