@@ -9,6 +9,11 @@ import {
   localizeNotificationField,
   localizeNotificationOptionLabel,
 } from "../admin/channel-editor-helpers.ts";
+import { isValidDeliveryScope, resolveDeliveryScope } from "../delivery-scope.ts";
+import {
+  normalizeChannelDeliveryConfig,
+  resolvePersistedChannelEvents,
+} from "../server/routes-helpers.ts";
 
 describe("channel-editor-helpers localization", () => {
   test("localizes field label, description, and placeholder with locale fallback", () => {
@@ -128,5 +133,75 @@ describe("channel-editor-helpers event filtering", () => {
     expect(
       buildSubmittedChannelEvents(false, ["comment.created", "comment.replyNotice"], sampleEvents),
     ).toEqual(["comment.created"]);
+    expect(
+      buildSubmittedChannelEvents(true, ["entry.published"], sampleEvents, "recipient_only"),
+    ).toEqual([]);
+    expect(
+      buildSubmittedChannelEvents(false, ["comment.created"], sampleEvents, "admin_only"),
+    ).toEqual(["comment.created"]);
+  });
+});
+
+describe("deliveryScope validation and event persistence helpers", () => {
+  test("validates and resolves deliveryScope with backward-compatible default 'both'", () => {
+    expect(isValidDeliveryScope("both")).toBe(true);
+    expect(isValidDeliveryScope("admin_only")).toBe(true);
+    expect(isValidDeliveryScope("recipient_only")).toBe(true);
+    expect(isValidDeliveryScope("invalid")).toBe(false);
+    expect(isValidDeliveryScope(undefined)).toBe(false);
+
+    expect(resolveDeliveryScope(undefined)).toBe("both");
+    expect(resolveDeliveryScope({})).toBe("both");
+    expect(resolveDeliveryScope({ deliveryScope: "invalid" })).toBe("both");
+    expect(resolveDeliveryScope({ deliveryScope: "admin_only" })).toBe("admin_only");
+    expect(resolveDeliveryScope({ deliveryScope: "recipient_only" })).toBe("recipient_only");
+  });
+
+  test("normalizes deliveryScope per provider category and rejects invalid values on email", () => {
+    expect(normalizeChannelDeliveryConfig("email", { from: "a@b.com" })).toEqual({
+      ok: true,
+      config: { from: "a@b.com" },
+    });
+    expect(normalizeChannelDeliveryConfig("email", { from: "a@b.com", deliveryScope: "" })).toEqual(
+      {
+        ok: true,
+        config: { from: "a@b.com" },
+      },
+    );
+    expect(
+      normalizeChannelDeliveryConfig("email", { from: "a@b.com", deliveryScope: "recipient_only" }),
+    ).toEqual({
+      ok: true,
+      config: { from: "a@b.com", deliveryScope: "recipient_only" },
+    });
+    expect(
+      normalizeChannelDeliveryConfig("email", { from: "a@b.com", deliveryScope: "bogus" }),
+    ).toEqual({ ok: false });
+    expect(
+      normalizeChannelDeliveryConfig("webhook", {
+        url: "https://hooks.example",
+        deliveryScope: "recipient_only",
+      }),
+    ).toEqual({
+      ok: true,
+      config: { url: "https://hooks.example" },
+    });
+  });
+
+  test("allows empty events array only for recipient_only email channels", () => {
+    expect(resolvePersistedChannelEvents("email", [], { deliveryScope: "recipient_only" })).toEqual(
+      [],
+    );
+    expect(
+      resolvePersistedChannelEvents("email", undefined, { deliveryScope: "recipient_only" }),
+    ).toEqual([]);
+    expect(resolvePersistedChannelEvents("email", [], { deliveryScope: "admin_only" })).toEqual([
+      "*",
+    ]);
+    expect(resolvePersistedChannelEvents("email", [], { deliveryScope: "both" })).toEqual(["*"]);
+    expect(resolvePersistedChannelEvents("email", [], {})).toEqual(["*"]);
+    expect(
+      resolvePersistedChannelEvents("webhook", [], { deliveryScope: "recipient_only" }),
+    ).toEqual(["*"]);
   });
 });

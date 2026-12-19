@@ -1,5 +1,6 @@
 import type { SupportedLocale } from "@openrin/contracts";
 import type { PluginConfigField } from "@openrin/plugin-kernel/server";
+import type { NotificationDeliveryScope } from "../delivery-scope.ts";
 import type {
   ChannelTemplatesDTO,
   NotificationEventDTO,
@@ -128,7 +129,11 @@ export function buildSubmittedChannelEvents(
   allEvents: boolean,
   selectedEvents: readonly string[],
   events: readonly NotificationEventDTO[],
+  deliveryScope?: NotificationDeliveryScope,
 ): string[] {
+  if (deliveryScope === "recipient_only") {
+    return [];
+  }
   const recipientIds = new Set(events.filter((e) => e.audience === "recipient").map((e) => e.id));
   if (allEvents) {
     const optInIds = new Set(filterOptInEvents(events).map((e) => e.id));

@@ -10,6 +10,7 @@ import type { RinEnv } from "@openrin/server";
 import { resolveTaskQueue } from "@openrin/server/bindings";
 import type { StoredWebhookConfig } from "@openrin/server/settings-store";
 import { safeJsonParse } from "@openrin/server/utils";
+import { resolveDeliveryScope } from "../delivery-scope.ts";
 import { BUILTIN_NOTIFICATION_EVENTS } from "./events.ts";
 import { resolveEffectiveSiteOrigin, resolvePayloadSiteOrigin } from "./linkify.ts";
 import {
@@ -192,7 +193,15 @@ export async function dispatchNotificationEvent(
   }
 
   const matching = rows.filter((row) => {
-    if (!providers.has(row.provider_id)) return false;
+    const provider = providers.get(row.provider_id);
+    if (!provider) return false;
+    if (
+      provider.category === "email" &&
+      resolveDeliveryScope(safeJsonParse<Record<string, unknown>>(row.config_json, {})) ===
+        "recipient_only"
+    ) {
+      return false;
+    }
     const events = safeJsonParse<string[]>(row.events_json, ["*"]);
     return matchesEvent(events, event, eventDef);
   });

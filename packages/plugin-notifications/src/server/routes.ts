@@ -18,6 +18,8 @@ import {
   collectSecretKeys,
   maskChannelRow,
   mergeSecretConfig,
+  normalizeChannelDeliveryConfig,
+  resolvePersistedChannelEvents,
 } from "./routes-helpers.ts";
 import { resolveBuiltinEventTemplate } from "./templates.ts";
 
@@ -100,7 +102,15 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         throw new AppError("VALIDATION_ERROR", 400, "notifications.unknownProvider");
       }
 
-      const events = input.events && input.events.length > 0 ? [...new Set(input.events)] : ["*"];
+      const normalized = normalizeChannelDeliveryConfig(provider.category, input.config ?? {});
+      if (!normalized.ok) {
+        throw new AppError("VALIDATION_ERROR", 400, "notifications.invalidPayload");
+      }
+      const events = resolvePersistedChannelEvents(
+        provider.category,
+        input.events,
+        normalized.config,
+      );
       const nowIso = new Date().toISOString();
       const inserted = await rawDb
         .prepare(
@@ -111,7 +121,7 @@ export function createNotificationsRoutes(notifier: NotifierService) {
           input.providerId,
           input.enabled === false ? 0 : 1,
           JSON.stringify(events),
-          JSON.stringify(input.config ?? {}),
+          JSON.stringify(normalized.config),
           JSON.stringify(input.templates ?? {}),
           nowIso,
           nowIso,
@@ -153,8 +163,12 @@ export function createNotificationsRoutes(notifier: NotifierService) {
 
       const secretKeys = collectSecretKeys(provider.configSchema);
       const prevConfig = safeJsonParse<Record<string, unknown>>(existing.config_json, {});
-      const mergedConfig = mergeSecretConfig(prevConfig, input.config ?? {}, secretKeys);
-      const events = input.events && input.events.length > 0 ? [...new Set(input.events)] : ["*"];
+      const normalized = normalizeChannelDeliveryConfig(provider.category, input.config ?? {});
+      if (!normalized.ok) {
+        throw new AppError("VALIDATION_ERROR", 400, "notifications.invalidPayload");
+      }
+      const mergedConfig = mergeSecretConfig(prevConfig, normalized.config, secretKeys);
+      const events = resolvePersistedChannelEvents(provider.category, input.events, mergedConfig);
       const nowIso = new Date().toISOString();
 
       const updated = await rawDb

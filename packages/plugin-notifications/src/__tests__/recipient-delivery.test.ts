@@ -14,6 +14,10 @@ import { cloudflareEmailProvider } from "../providers/cloudflare-email.ts";
 import { resendEmailProvider } from "../providers/resend.ts";
 import { webhookProvider } from "../providers/webhook.ts";
 import { dispatchNotificationEvent, matchesEvent } from "../server/dispatcher.ts";
+import {
+  collectAdminEmailAddresses,
+  orderRecipientEmailChannels,
+} from "../server/recipient-dispatch.ts";
 import { createSqliteD1Mock } from "./d1-mock.ts";
 import { TEST_BUILTIN_PLUGINS } from "./test-helpers.ts";
 
@@ -614,5 +618,228 @@ describe("direct recipient email delivery & idempotency", () => {
       },
     );
     expect(sentUrls).toEqual(["https://api.resend.com/emails"]);
+  });
+});
+
+describe("email channel deliveryScope filtering & validation", () => {
+  test("admin dispatch skips recipient_only email channels while delivering to both and admin_only", async () => {
+    const { sqlite, d1 } = setupDb();
+    insertChannel(sqlite, {
+      id: 1,
+      name: "Default Both",
+      providerId: "email-resend",
+      events: ["*"],
+      config: { apiKey: "re_both", from: "Rin <noreply@example.com>", to: ["both@example.com"] },
+    });
+    insertChannel(sqlite, {
+      id: 2,
+      name: "Admin Only",
+      providerId: "email-resend",
+      events: ["*"],
+      config: {
+        apiKey: "re_admin",
+        from: "Rin <noreply@example.com>",
+        to: ["admin-only@example.com"],
+        deliveryScope: "admin_only",
+      },
+    });
+    insertChannel(sqlite, {
+      id: 3,
+      name: "Recipient Only",
+      providerId: "email-resend",
+      events: ["*"],
+      config: {
+        apiKey: "re_reader",
+        from: "Rin <noreply@example.com>",
+        to: ["reader-only@example.com"],
+        deliveryScope: "recipient_only",
+      },
+    });
+
+    const deliveredTo: unknown[] = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { to?: unknown };
+      deliveredTo.push(body.to);
+      return new Response(JSON.stringify({ id: "re_ok" }), { status: 200 });
+    }) as typeof fetch;
+
+    const notifier = createNotifier([{ id: "comment.created", name: "New Comment" }]);
+    await dispatchNotificationEvent(d1 as never, {} as never, notifier, "comment.created", {
+      title: "Post",
+      author: "Visitor",
+      content: "Hi",
+    });
+
+    expect(deliveredTo).toEqual([["both@example.com"], ["admin-only@example.com"]]);
+  });
+
+  test("recipient dispatch filters out admin_only channels, prefers recipient_only, and scopes admin dedupe correctly", async () => {
+    const { sqlite, d1 } = setupDb();
+    insertChannel(sqlite, {
+      id: 1,
+      name: "Admin Only Resend",
+      providerId: "email-resend",
+      events: ["comment.replyNotice"],
+      config: {
+        apiKey: "re_admin",
+        from: "Rin <noreply@example.com>",
+        to: ["admin-only@example.com"],
+        deliveryScope: "admin_only",
+      },
+      templates: {
+        byEvent: {
+          "comment.replyNotice": { subject: "Should never send", body: "Blocked" },
+        },
+      },
+    });
+    insertChannel(sqlite, {
+      id: 2,
+      name: "Shared Both Resend",
+      providerId: "email-resend",
+      events: ["*"],
+      config: {
+        apiKey: "re_both",
+        from: "Rin <noreply@example.com>",
+        to: ["both@example.com"],
+        deliveryScope: "both",
+      },
+    });
+    insertChannel(sqlite, {
+      id: 3,
+      name: "Dedicated Recipient Resend",
+      providerId: "email-resend",
+      events: [],
+      config: {
+        apiKey: "re_reader",
+        from: "Rin <noreply@example.com>",
+        to: ["placeholder@example.com"],
+        deliveryScope: "recipient_only",
+      },
+    });
+
+    const rows = sqlite
+      .prepare("SELECT * FROM notification_channels ORDER BY id ASC")
+      .all() as never[];
+    expect(orderRecipientEmailChannels(rows, "comment.replyNotice").map((r) => r.id)).toEqual([
+      3, 2,
+    ]);
+    const adminEmails = collectAdminEmailAddresses(rows);
+    expect(adminEmails.has("admin-only@example.com")).toBe(true);
+    expect(adminEmails.has("both@example.com")).toBe(true);
+    expect(adminEmails.has("placeholder@example.com")).toBe(false);
+
+    const authHeaders: string[] = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      authHeaders.push(new Headers(init?.headers).get("authorization") ?? "");
+      return new Response(JSON.stringify({ id: "re_ok" }), { status: 200 });
+    }) as typeof fetch;
+
+    const notifier = createNotifier([
+      { id: "comment.replyNotice", name: "Reply Notice", audience: "recipient" },
+    ]);
+
+    await dispatchNotificationEvent(d1 as never, {} as never, notifier, "comment.replyNotice", {
+      recipientEmail: "visitor@example.com",
+      dedupeAgainstAdminChannel: true,
+      content: "Hello",
+    });
+    expect(authHeaders).toEqual(["Bearer re_reader"]);
+
+    // When only admin_only channel exists, recipient dispatch sends nothing
+    sqlite.prepare("DELETE FROM notification_channels WHERE id IN (2, 3)").run();
+    authHeaders.length = 0;
+    await dispatchNotificationEvent(d1 as never, {} as never, notifier, "comment.replyNotice", {
+      recipientEmail: "visitor@example.com",
+      content: "Should skip",
+    });
+    expect(authHeaders).toEqual([]);
+  });
+
+  test("API CRUD allows empty events for recipient_only, rejects invalid deliveryScope, and keeps default ['*'] for admin_only", async () => {
+    const { sqlite, d1 } = setupDb();
+    const now = "2026-12-19T14:00:00.000Z";
+    const passHash = await hashPassword("admin-secret");
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, username, email, password_hash, role, display_name, created_at, updated_at) VALUES (1, 'admin', 'admin@example.com', ?, 'admin', 'Admin', ?, ?)",
+      )
+      .run(passHash, now, now);
+
+    const app = createApiApp({ plugins: [...TEST_BUILTIN_PLUGINS] });
+    const env = { DB: d1, JWT_SECRET: "test-secret" };
+
+    const loginRes = await app.fetch(
+      new Request("http://localhost/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "admin", password: "admin-secret", mode: "cookie" }),
+      }),
+      env as never,
+    );
+    const cookie = loginRes.headers.get("set-cookie")!.split(";")[0]!;
+
+    // Invalid deliveryScope rejected
+    const badRes = await app.fetch(
+      new Request("http://localhost/v1/admin/notifications/channels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          name: "Bad Scope",
+          providerId: "email-resend",
+          enabled: true,
+          events: [],
+          config: { apiKey: "re_x", from: "noreply@example.com", deliveryScope: "invalid" },
+        }),
+      }),
+      env as never,
+    );
+    expect(badRes.status).toBe(400);
+
+    // recipient_only preserves empty events array on POST and PUT
+    const createRes = await app.fetch(
+      new Request("http://localhost/v1/admin/notifications/channels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          name: "Reader Only",
+          providerId: "email-resend",
+          enabled: true,
+          events: [],
+          config: { apiKey: "re_x", from: "noreply@example.com", deliveryScope: "recipient_only" },
+        }),
+      }),
+      env as never,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      item: { id: number; events: string[]; config: Record<string, unknown> };
+    };
+    expect(created.item.events).toEqual([]);
+    expect(created.item.config.deliveryScope).toBe("recipient_only");
+
+    const updateAdminOnlyRes = await app.fetch(
+      new Request(`http://localhost/v1/admin/notifications/channels/${created.item.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          name: "Admin Only Now",
+          providerId: "email-resend",
+          enabled: true,
+          events: [],
+          config: {
+            from: "noreply@example.com",
+            to: ["a@example.com"],
+            deliveryScope: "admin_only",
+          },
+        }),
+      }),
+      env as never,
+    );
+    expect(updateAdminOnlyRes.status).toBe(200);
+    const updated = (await updateAdminOnlyRes.json()) as {
+      item: { events: string[]; config: Record<string, unknown> };
+    };
+    expect(updated.item.events).toEqual(["*"]);
+    expect(updated.item.config.deliveryScope).toBe("admin_only");
   });
 });

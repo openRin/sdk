@@ -12,6 +12,7 @@ import {
 } from "@openrin/ui";
 import { Pencil, Plus, Send, Trash2 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
+import { type NotificationDeliveryScope, resolveDeliveryScope } from "../delivery-scope.ts";
 import {
   type NotificationChannelDTO,
   type NotificationEventDTO,
@@ -53,6 +54,11 @@ function formatChannelTarget(ch: NotificationChannelDTO): string {
     return cfg.url;
   }
   return "";
+}
+
+function getChannelScope(ch: NotificationChannelDTO): NotificationDeliveryScope {
+  if (providerById.value.get(ch.providerId)?.category !== "email") return "both";
+  return resolveDeliveryScope(ch.config);
 }
 
 function formatEventLabel(eventId: string): string {
@@ -264,10 +270,21 @@ async function handleDelete(ch: NotificationChannelDTO) {
                 </RinRow>
               </RinRow>
 
-              <div class="notifications-channel-meta">
-                <RinBadge v-for="ev in ch.events" :key="ev" tone="muted">
-                  {{ formatEventLabel(ev) }}
+              <div
+                v-if="getChannelScope(ch) !== 'both' || ch.events.length > 0"
+                class="notifications-channel-meta"
+              >
+                <RinBadge v-if="getChannelScope(ch) === 'admin_only'" tone="muted">
+                  {{ t("adminNotifications.scopeAdminOnlyBadge") }}
                 </RinBadge>
+                <RinBadge v-else-if="getChannelScope(ch) === 'recipient_only'" tone="muted">
+                  {{ t("adminNotifications.scopeRecipientOnlyBadge") }}
+                </RinBadge>
+                <template v-if="getChannelScope(ch) !== 'recipient_only'">
+                  <RinBadge v-for="ev in ch.events" :key="ev" tone="muted">
+                    {{ formatEventLabel(ev) }}
+                  </RinBadge>
+                </template>
               </div>
             </RinColumn>
           </div>

@@ -1,6 +1,7 @@
 import { v } from "@openrin/contracts";
 import type { PluginConfigField } from "@openrin/plugin-kernel/server";
 import { safeJsonParse } from "@openrin/server/utils";
+import { isValidDeliveryScope, resolveDeliveryScope } from "../delivery-scope.ts";
 import type { NotificationChannelRow } from "./dispatcher.ts";
 import type { ChannelTemplatesConfig } from "./templates.ts";
 
@@ -16,6 +17,47 @@ export const ChannelUpsertSchema = v.object({
 export const ChannelTestSchema = v.object({
   event: v.optional(v.string()),
 });
+
+export function normalizeChannelDeliveryConfig(
+  providerCategory: string,
+  config: Record<string, unknown>,
+): { ok: true; config: Record<string, unknown> } | { ok: false } {
+  if (providerCategory !== "email") {
+    if ("deliveryScope" in config) {
+      const rest = { ...config };
+      delete rest.deliveryScope;
+      return { ok: true, config: rest };
+    }
+    return { ok: true, config };
+  }
+  const raw = config.deliveryScope;
+  if (raw === undefined || raw === null || raw === "") {
+    if ("deliveryScope" in config) {
+      const rest = { ...config };
+      delete rest.deliveryScope;
+      return { ok: true, config: rest };
+    }
+    return { ok: true, config };
+  }
+  if (!isValidDeliveryScope(raw)) {
+    return { ok: false };
+  }
+  return { ok: true, config: { ...config, deliveryScope: raw } };
+}
+
+export function resolvePersistedChannelEvents(
+  providerCategory: string,
+  inputEvents: readonly string[] | undefined,
+  config: Record<string, unknown>,
+): string[] {
+  if (inputEvents && inputEvents.length > 0) {
+    return [...new Set(inputEvents)];
+  }
+  if (providerCategory === "email" && resolveDeliveryScope(config) === "recipient_only") {
+    return [];
+  }
+  return ["*"];
+}
 
 export function collectSecretKeys(
   fields: readonly PluginConfigField[],

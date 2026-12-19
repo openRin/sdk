@@ -3,6 +3,11 @@ import type { PluginConfigField } from "@openrin/plugin-kernel/server";
 import { toast } from "@openrin/ui";
 import { computed, reactive, ref, watch } from "vue";
 import {
+  isValidDeliveryScope,
+  type NotificationDeliveryScope,
+  resolveDeliveryScope,
+} from "../delivery-scope.ts";
+import {
   type NotificationChannelDTO,
   type NotificationEventDTO,
   type NotificationProviderDTO,
@@ -68,6 +73,31 @@ export function useChannelEditor(
   const currentProvider = computed(
     () => props.providers.find((p) => p.id === form.providerId) ?? props.providers[0] ?? null,
   );
+  const isEmailProvider = computed(() => currentProvider.value?.category === "email");
+  const deliveryScope = computed<NotificationDeliveryScope>(() =>
+    resolveDeliveryScope(form.config),
+  );
+  function setDeliveryScope(raw: string) {
+    if (!isValidDeliveryScope(raw)) return;
+    const prev = resolveDeliveryScope(form.config);
+    form.config.deliveryScope = raw;
+    if (
+      prev === "recipient_only" &&
+      raw !== "recipient_only" &&
+      !form.allEvents &&
+      form.selectedEvents.length === 0
+    ) {
+      form.allEvents = true;
+    }
+  }
+  const isRecipientOnlyEmail = computed(
+    () => isEmailProvider.value && deliveryScope.value === "recipient_only",
+  );
+  const deliveryScopeOptions = computed(() => [
+    { value: "both", label: t("adminNotifications.deliveryScopeBoth") },
+    { value: "admin_only", label: t("adminNotifications.deliveryScopeAdminOnly") },
+    { value: "recipient_only", label: t("adminNotifications.deliveryScopeRecipientOnly") },
+  ]);
 
   const providerOptions = computed(() =>
     props.providers.map((p) => ({
@@ -158,9 +188,10 @@ export function useChannelEditor(
     form.providerId = ch?.providerId ?? fallbackProvider;
     form.enabled = ch ? ch.enabled : true;
     const events = ch?.events ?? ["*"];
-    form.allEvents = events.includes("*");
-    form.selectedEvents = events.filter((id) => id !== "*");
     form.config = ch ? { ...ch.config } : {};
+    const scope = resolveDeliveryScope(form.config);
+    form.allEvents = events.includes("*") || (events.length === 0 && scope === "recipient_only");
+    form.selectedEvents = events.filter((id) => id !== "*");
 
     const initialTemplates = buildInitialTemplateState(ch?.templates);
     form.templates.default = initialTemplates.default;
@@ -230,8 +261,14 @@ export function useChannelEditor(
       toast.error(t("adminNotifications.nameRequired"));
       return;
     }
-    const events = buildSubmittedChannelEvents(form.allEvents, form.selectedEvents, props.events);
-    if (events.length === 0) {
+    const scope = isEmailProvider.value ? deliveryScope.value : undefined;
+    const events = buildSubmittedChannelEvents(
+      form.allEvents,
+      form.selectedEvents,
+      props.events,
+      scope,
+    );
+    if (!isRecipientOnlyEmail.value && events.length === 0) {
       toast.error(t("adminNotifications.eventsRequired"));
       return;
     }
@@ -244,12 +281,18 @@ export function useChannelEditor(
 
     saving.value = true;
     try {
+      const config = { ...form.config };
+      if (isEmailProvider.value) {
+        config.deliveryScope = deliveryScope.value;
+      } else {
+        delete config.deliveryScope;
+      }
       const payload = {
         name: form.name.trim(),
         providerId: form.providerId,
         enabled: form.enabled,
         events,
-        config: { ...form.config },
+        config,
         templates: buildChannelTemplatesPayload(form.templates),
       };
       const res = props.channel
@@ -275,6 +318,11 @@ export function useChannelEditor(
     localizeMeta,
     localizeField,
     currentProvider,
+    isEmailProvider,
+    deliveryScope,
+    setDeliveryScope,
+    isRecipientOnlyEmail,
+    deliveryScopeOptions,
     providerOptions,
     subscribableEvents,
     optInEvents,
