@@ -213,7 +213,7 @@ describe("enhancer shared lightbox delegation", () => {
     img1.dataset.rinOriginalSrc = "https://img.example/full.webp";
 
     const opened: Array<{
-      items: Array<{ src: string; previewSrc?: string }>;
+      items: Array<{ src: string; previewSrc?: string; sourceEl?: unknown }>;
       index: number;
     }> = [];
 
@@ -230,8 +230,10 @@ describe("enhancer shared lightbox delegation", () => {
     await Promise.resolve();
     expect(opened[0]?.items[0]?.src).toBe("https://img.example/full.webp");
     expect(opened[0]?.items[0]?.previewSrc).toBe("https://img.example/thumb.webp");
+    expect(opened[0]?.items[0]?.sourceEl).toBe(img1);
     expect(opened[0]?.items[1]?.src).toBe("https://img.example/2.webp");
     expect(opened[0]?.items[1]?.previewSrc).toBeUndefined();
+    expect(opened[0]?.items[1]?.sourceEl).toBe(img2);
 
     img2.click();
     await Promise.resolve();

@@ -4,16 +4,21 @@ import {
   collectLightboxGallery,
   type LightboxItem,
 } from "./lightbox-dom.ts";
+import { prefersReducedMotion, runHeroClose, runHeroOpen } from "./lightbox-hero.ts";
 import {
+  applyRubberBand,
+  clampPan,
   computeActualSizeScale,
+  computePanBounds,
   isSvgImageUrl,
   type LightboxTransform,
+  type PanBounds,
   resolveLightboxLabels,
   stepZoom,
   zoomAroundPoint,
 } from "./lightbox-transform.ts";
 
-export type { LightboxLabels } from "./lightbox-transform.ts";
+export type { LightboxLabels, PanBounds } from "./lightbox-transform.ts";
 export { collectLightboxGallery, type LightboxItem };
 
 export interface LightboxOptions {
@@ -27,6 +32,8 @@ export interface LightboxHandle {
   goTo: (index: number) => void;
   getIndex: () => number;
 }
+
+const BOUNCE_FALLBACK_MS = 320;
 
 export function openLightbox(
   items: readonly LightboxItem[],
@@ -47,10 +54,12 @@ export function openLightbox(
   let isActualSize = false;
   let loadSeq = 0;
   let closed = false;
+  let closing = false;
   let suppressBackdropClick = false;
   let pointerDownOnImg = false;
-  let enteredFullscreen = false;
   let hdPreloader: HTMLImageElement | null = null;
+  let cancelHeroOpen: (() => void) | null = null;
+  let bounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const cancelHdPreload = () => {
     if (!hdPreloader) return;
@@ -81,11 +90,53 @@ export function openLightbox(
     onToggleActual: () => toggleActualSize(),
     onRotateLeft: () => rotateBy(-90),
     onRotateRight: () => rotateBy(90),
-    onToggleFullscreen: () => toggleFullscreen(),
   });
   const { dialog, stage, img } = dom;
 
-  function renderTransform() {
+  const stopHeroOpen = () => {
+    if (!cancelHeroOpen) return;
+    const fn = cancelHeroOpen;
+    cancelHeroOpen = null;
+    fn();
+  };
+
+  const stopBounceAnimation = () => {
+    if (bounceTimer !== null) {
+      clearTimeout(bounceTimer);
+      bounceTimer = null;
+    }
+    img.classList.remove("is-animating");
+  };
+
+  const startBounceAnimation = () => {
+    stopBounceAnimation();
+    if (prefersReducedMotion()) return;
+    img.classList.add("is-animating");
+    bounceTimer = setTimeout(() => {
+      bounceTimer = null;
+      img.classList.remove("is-animating");
+    }, BOUNCE_FALLBACK_MS);
+  };
+
+  const getCurrentPanBounds = (): PanBounds => {
+    const s = state.scale || 1;
+    let imgW = img.offsetWidth;
+    let imgH = img.offsetHeight;
+    if (!(imgW > 0 && imgH > 0)) {
+      const rect = img.getBoundingClientRect();
+      const quarterTurn = Math.abs(Math.round(state.rotation) % 180) === 90;
+      const w = rect.width / s;
+      const h = rect.height / s;
+      imgW = quarterTurn ? h : w;
+      imgH = quarterTurn ? w : h;
+    }
+    const stageRect = stage.getBoundingClientRect();
+    const stageW = stageRect.width || stage.clientWidth || window.innerWidth || 0;
+    const stageH = stageRect.height || stage.clientHeight || window.innerHeight || 0;
+    return computePanBounds(imgW, imgH, stageW, stageH, state.scale, state.rotation);
+  };
+
+  const renderTransform = () => {
     img.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale}) rotate(${state.rotation}deg)`;
     dom.zoomPctBtn.textContent = `${Math.round(state.scale * 100)}%`;
     dom.actualBtn.dataset.active = isActualSize ? "true" : "false";
@@ -93,24 +144,44 @@ export function openLightbox(
     dom.actualBtn.title = actualTitle;
     dom.actualBtn.setAttribute("aria-label", actualTitle);
     img.dataset.zoomed = state.scale > 1.01 ? "true" : "false";
-  }
+  };
+
+  const clampCurrentPan = (animate: boolean): boolean => {
+    const bounds = getCurrentPanBounds();
+    const next = clampPan(state.tx, state.ty, bounds);
+    const changed = Math.abs(next.tx - state.tx) > 0.01 || Math.abs(next.ty - state.ty) > 0.01;
+    if (!changed) return false;
+    state = { ...state, tx: next.tx, ty: next.ty };
+    if (animate) startBounceAnimation();
+    renderTransform();
+    return true;
+  };
 
   function resetTransform() {
+    stopHeroOpen();
+    stopBounceAnimation();
     isActualSize = false;
     state = { scale: 1, tx: 0, ty: 0, rotation: 0 };
     renderTransform();
   }
 
   function applyZoom(nextScale: number, ox = 0, oy = 0) {
+    stopHeroOpen();
+    const prevScale = state.scale;
     isActualSize = false;
     state = zoomAroundPoint(state, nextScale, ox, oy);
     if (state.scale <= 1.01 && Math.abs(state.tx) < 1 && Math.abs(state.ty) < 1) {
       state = { ...state, tx: 0, ty: 0 };
+      renderTransform();
+      return;
     }
+    if (state.scale < prevScale && clampCurrentPan(true)) return;
     renderTransform();
   }
 
   function toggleActualSize() {
+    stopHeroOpen();
+    stopBounceAnimation();
     if (isActualSize) {
       isActualSize = false;
       state = { ...state, scale: 1, tx: 0, ty: 0 };
@@ -131,54 +202,13 @@ export function openLightbox(
   }
 
   function rotateBy(delta: number) {
+    stopHeroOpen();
     state = { ...state, rotation: state.rotation + delta };
-    renderTransform();
+    if (!clampCurrentPan(true)) renderTransform();
   }
-
-  type FullscreenDoc = Document & {
-    webkitFullscreenElement?: Element | null;
-    webkitExitFullscreen?: () => Promise<void> | void;
-  };
-  type FullscreenEl = HTMLElement & {
-    webkitRequestFullscreen?: () => Promise<void> | void;
-  };
-
-  const getFullscreenElement = (): Element | null => {
-    const doc = document as FullscreenDoc;
-    return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
-  };
-
-  const requestRootFullscreen = () => {
-    const docEl = document.documentElement as FullscreenEl | null;
-    const req = docEl?.requestFullscreen ?? docEl?.webkitRequestFullscreen;
-    if (!req) return;
-    enteredFullscreen = true;
-    Promise.resolve(req.call(docEl)).catch(() => {
-      enteredFullscreen = false;
-    });
-  };
-
-  const exitRootFullscreen = () => {
-    const doc = document as FullscreenDoc;
-    const exit = doc.exitFullscreen ?? doc.webkitExitFullscreen;
-    enteredFullscreen = false;
-    if (!exit) return;
-    Promise.resolve(exit.call(doc)).catch(() => {});
-  };
-
-  function toggleFullscreen() {
-    if (!dom.canFullscreen) return;
-    if (getFullscreenElement()) exitRootFullscreen();
-    else requestRootFullscreen();
-  }
-
-  const syncFullscreenUi = () => {
-    const active = Boolean(getFullscreenElement());
-    if (!active) enteredFullscreen = false;
-    dom.setFullscreenUi(active);
-  };
 
   function goTo(nextIdx: number) {
+    if (closed || closing) return;
     cancelHdPreload();
     index = ((nextIdx % items.length) + items.length) % items.length;
     const item = items[index]!;
@@ -198,7 +228,7 @@ export function openLightbox(
     stage.dataset.state = "loading";
     let fellBackToOriginal = false;
     img.onload = () => {
-      if (closed || seq !== loadSeq) return;
+      if (closed || closing || seq !== loadSeq) return;
       const rect = img.getBoundingClientRect?.();
       const collapsed =
         img.naturalWidth === 0 ||
@@ -208,7 +238,7 @@ export function openLightbox(
       stage.dataset.state = "ready";
     };
     img.onerror = () => {
-      if (closed || seq !== loadSeq) return;
+      if (closed || closing || seq !== loadSeq) return;
       if (hasPreview && !fellBackToOriginal) {
         fellBackToOriginal = true;
         cancelHdPreload();
@@ -226,7 +256,7 @@ export function openLightbox(
       const loader = new Image();
       hdPreloader = loader;
       loader.onload = () => {
-        if (closed || seq !== loadSeq || hdPreloader !== loader) return;
+        if (closed || closing || seq !== loadSeq || hdPreloader !== loader) return;
         hdPreloader = null;
         fellBackToOriginal = true;
         img.src = item.src;
@@ -238,7 +268,13 @@ export function openLightbox(
     }
   }
 
+  const onImgTransitionEnd = (ev: Event) => {
+    const prop = (ev as TransitionEvent).propertyName;
+    if (!prop || prop === "transform") stopBounceAnimation();
+  };
+
   const onWheel = (ev: WheelEvent) => {
+    if (closing) return;
     ev.preventDefault();
     const rect = stage.getBoundingClientRect();
     applyZoom(
@@ -259,6 +295,7 @@ export function openLightbox(
   };
 
   const onPointerDown = (ev: PointerEvent) => {
+    if (closing) return;
     if (ev.target !== img && ev.target !== stage) return;
     pointerDownOnImg = ev.target === img;
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -266,6 +303,8 @@ export function openLightbox(
       dragStart = { x: ev.clientX, y: ev.clientY, tx: state.tx, ty: state.ty, moved: false };
       pinchStart = null;
     } else if (pointers.size === 2) {
+      stopHeroOpen();
+      stopBounceAnimation();
       for (const id of pointers.keys()) capturePointer(id);
       const [a, b] = Array.from(pointers.values());
       const rect = stage.getBoundingClientRect();
@@ -282,7 +321,7 @@ export function openLightbox(
   };
 
   const onPointerMove = (ev: PointerEvent) => {
-    if (!pointers.has(ev.pointerId)) return;
+    if (closing || !pointers.has(ev.pointerId)) return;
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.size === 2 && pinchStart) {
       const [a, b] = Array.from(pointers.values());
@@ -304,8 +343,15 @@ export function openLightbox(
         suppressBackdropClick = true;
       }
       if (dragStart.moved && state.scale > 1.01) {
+        stopHeroOpen();
+        stopBounceAnimation();
         capturePointer(ev.pointerId);
-        state = { ...state, tx: dragStart.tx + dx, ty: dragStart.ty + dy };
+        const bounds = getCurrentPanBounds();
+        state = {
+          ...state,
+          tx: applyRubberBand(dragStart.tx + dx, bounds.minX, bounds.maxX),
+          ty: applyRubberBand(dragStart.ty + dy, bounds.minY, bounds.maxY),
+        };
         stage.dataset.dragging = "true";
         renderTransform();
       }
@@ -325,17 +371,19 @@ export function openLightbox(
     if (pointers.size === 0) {
       dragStart = null;
       delete stage.dataset.dragging;
+      if (!closing) clampCurrentPan(true);
     }
   };
 
   const onDblClick = (ev: MouseEvent) => {
-    if (ev.target !== img) return;
+    if (closing || ev.target !== img) return;
     ev.stopPropagation();
     if (state.scale > 1.05 || isActualSize) resetTransform();
     else toggleActualSize();
   };
 
   const onStageClick = (ev: MouseEvent) => {
+    if (closing) return;
     const wasOnImg = pointerDownOnImg;
     pointerDownOnImg = false;
     if (suppressBackdropClick) {
@@ -347,6 +395,7 @@ export function openLightbox(
   };
 
   const onKeydown = (ev: KeyboardEvent) => {
+    if (closing) return;
     const actions: Record<string, (() => void) | undefined> = {
       ArrowLeft: hasMultiple ? () => goTo(index - 1) : undefined,
       ArrowRight: hasMultiple ? () => goTo(index + 1) : undefined,
@@ -357,14 +406,22 @@ export function openLightbox(
       "1": toggleActualSize,
       r: () => rotateBy(90),
       R: () => rotateBy(-90),
-      f: dom.canFullscreen ? toggleFullscreen : undefined,
-      F: dom.canFullscreen ? toggleFullscreen : undefined,
     };
     const fn = actions[ev.key];
     if (fn) {
       ev.preventDefault();
       fn();
     }
+  };
+
+  const onResize = () => {
+    if (closing || closed) return;
+    clampCurrentPan(true);
+  };
+
+  const onCancel = (ev: Event) => {
+    ev.preventDefault();
+    close();
   };
 
   const stageEvents: Array<[string, EventListenerOrEventListenerObject, AddEventListenerOptions?]> =
@@ -381,36 +438,61 @@ export function openLightbox(
   function cleanup() {
     if (closed) return;
     closed = true;
+    stopHeroOpen();
+    stopBounceAnimation();
     cancelHdPreload();
     pointers.clear();
     capturedPointers.clear();
     for (const [type, fn] of stageEvents) stage.removeEventListener(type, fn);
+    img.removeEventListener("transitionend", onImgTransitionEnd);
     window.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("fullscreenchange", syncFullscreenUi);
-    document.removeEventListener("webkitfullscreenchange", syncFullscreenUi);
-    if (enteredFullscreen && getFullscreenElement()) exitRootFullscreen();
+    window.removeEventListener("resize", onResize);
+    dialog.removeEventListener("cancel", onCancel);
+    dialog.removeEventListener("close", cleanup);
     dialog.remove();
     options.onClose?.();
   }
 
-  function close() {
+  function finishClose() {
     if (closed) return;
     if (dialog.open) dialog.close();
     else cleanup();
   }
 
+  function close() {
+    if (closed || closing) return;
+    closing = true;
+    stopHeroOpen();
+    stopBounceAnimation();
+    cancelHdPreload();
+    pointers.clear();
+    dragStart = null;
+    pinchStart = null;
+    delete stage.dataset.dragging;
+    const sourceEl = items[index]?.sourceEl;
+    runHeroClose(dialog, img, stage, sourceEl, finishClose);
+  }
+
   for (const [type, fn, opts] of stageEvents) stage.addEventListener(type, fn, opts);
+  img.addEventListener("transitionend", onImgTransitionEnd);
   window.addEventListener("keydown", onKeydown);
-  document.addEventListener("fullscreenchange", syncFullscreenUi);
-  document.addEventListener("webkitfullscreenchange", syncFullscreenUi);
+  window.addEventListener("resize", onResize);
+  dialog.addEventListener("cancel", onCancel);
   dialog.addEventListener("close", cleanup);
 
   document.body.appendChild(dialog);
   goTo(index);
   dialog.showModal();
-  requestAnimationFrame(() => {
-    if (!closed) dialog.dataset.open = "true";
-  });
+  runHeroOpen(
+    img,
+    items[index]?.sourceEl,
+    () => {
+      if (!closed && !closing) dialog.dataset.open = "true";
+    },
+    (cancel) => {
+      cancelHeroOpen = cancel;
+    },
+  );
 
   return { close, goTo, getIndex: () => index };
 }

@@ -33,6 +33,7 @@ function bindPreviewLightbox(root: HTMLElement, options: ProsePreviewOptions): v
           previewSrc: displayedSrc && displayedSrc !== src ? displayedSrc : undefined,
           alt: node.alt || undefined,
           caption: node.dataset.rinCaption || node.alt || undefined,
+          sourceEl: node,
         };
       });
       const index = Math.max(groupImgs.indexOf(img), 0);

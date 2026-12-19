@@ -122,7 +122,10 @@ describe("enhanceProseContainer", () => {
     env.body.append(root);
 
     const calls: string[] = [];
-    const opened: Array<{ items: Array<{ src: string; previewSrc?: string }>; index: number }> = [];
+    const opened: Array<{
+      items: Array<{ src: string; previewSrc?: string; sourceEl?: unknown }>;
+      index: number;
+    }> = [];
 
     await enhanceProseContainer(root as unknown as HTMLElement, {
       loadBlurhash: async () => ({
@@ -178,6 +181,7 @@ describe("enhanceProseContainer", () => {
     expect(opened).toHaveLength(1);
     expect(opened[0]?.items[0]?.src).toBe("https://img.example/full.webp");
     expect(opened[0]?.items[0]?.previewSrc).toBe(img.src);
+    expect(opened[0]?.items[0]?.sourceEl).toBe(img);
   });
 
   test("skips applying DOM mutations when isStale turns true before loader resolves", async () => {

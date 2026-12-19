@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { collectLightboxGallery, openLightbox } from "../dom/lightbox.ts";
+import { computeFlipTransform } from "../dom/lightbox-hero.ts";
 import {
+  applyRubberBand,
+  clampPan,
   clampScale,
   computeActualSizeScale,
+  computePanBounds,
   computeSvgDisplaySize,
   isSvgImageUrl,
   LIGHTBOX_MAX_SCALE,
@@ -27,17 +31,28 @@ class FakeEl extends FakeNode {
   hidden = false;
   draggable = true;
   complete = false;
+  isConnected = true;
   naturalWidth = 0;
   naturalHeight = 0;
+  offsetWidth = 0;
+  offsetHeight = 0;
+  clientWidth = 0;
+  clientHeight = 0;
   src = "";
   alt = "";
   title = "";
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  private rect = { left: 0, top: 0, width: 800, height: 600 };
   classList = {
     add: (cls: string) => {
       const set = new Set(this.className.split(/\s+/).filter(Boolean));
       set.add(cls);
+      this.className = [...set].join(" ");
+    },
+    remove: (cls: string) => {
+      const set = new Set(this.className.split(/\s+/).filter(Boolean));
+      set.delete(cls);
       this.className = [...set].join(" ");
     },
     contains: (cls: string) => this.className.split(/\s+/).includes(cls),
@@ -46,6 +61,9 @@ class FakeEl extends FakeNode {
   constructor(tag: string) {
     super();
     this.tagName = tag.toLowerCase();
+  }
+  setRect(next: { left: number; top: number; width: number; height: number }) {
+    this.rect = next;
   }
   setAttribute(k: string, v: string) {
     this.attributes.set(k, v);
@@ -94,7 +112,7 @@ class FakeEl extends FakeNode {
   }
   remove() {}
   getBoundingClientRect() {
-    return { left: 0, top: 0, width: 800, height: 600 };
+    return this.rect;
   }
   querySelectorAll(cls: string): FakeEl[] {
     const out: FakeEl[] = [];
@@ -133,10 +151,12 @@ afterEach(() => {
   else globalThis.requestAnimationFrame = orig.raf;
 });
 
-function setupDom(lang = "zh-CN") {
+function setupDom(options: { lang?: string; reducedMotion?: boolean; manualRaf?: boolean } = {}) {
+  const { lang = "zh-CN", reducedMotion = false, manualRaf = false } = options;
   const body = new FakeEl("body");
   const winListeners = new Map<string, Array<(ev: unknown) => void>>();
   const docListeners = new Map<string, Array<(ev: unknown) => void>>();
+  const rafQueue: FrameRequestCallback[] = [];
   Object.defineProperty(globalThis, "Node", { value: FakeNode, configurable: true });
   const createdImages: FakeEl[] = [];
   Object.defineProperty(globalThis, "Image", {
@@ -149,34 +169,16 @@ function setupDom(lang = "zh-CN") {
     configurable: true,
   });
   globalThis.requestAnimationFrame = (cb) => {
+    if (manualRaf) {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    }
     cb(0);
     return 0;
   };
-  let fsRequestCalls = 0;
-  let fsExitCalls = 0;
-  let rejectNextFs = false;
-  const docEl = {
-    lang,
-    requestFullscreen: async () => {
-      fsRequestCalls += 1;
-      if (rejectNextFs) {
-        rejectNextFs = false;
-        throw new TypeError("Fullscreen request denied");
-      }
-      docObj.fullscreenElement = docEl;
-      for (const fn of [...(docListeners.get("fullscreenchange") ?? [])]) fn({});
-    },
-  };
   const docObj: Record<string, unknown> = {
-    documentElement: docEl,
+    documentElement: { lang },
     body,
-    fullscreenEnabled: true,
-    fullscreenElement: null,
-    exitFullscreen: async () => {
-      fsExitCalls += 1;
-      docObj.fullscreenElement = null;
-      for (const fn of [...(docListeners.get("fullscreenchange") ?? [])]) fn({});
-    },
     createElement: (tag: string) => new FakeEl(tag),
     createElementNS: (_ns: string, tag: string) => new FakeEl(tag),
     addEventListener: (t: string, fn: (ev: unknown) => void) => {
@@ -198,6 +200,11 @@ function setupDom(lang = "zh-CN") {
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
+      innerWidth: 1024,
+      innerHeight: 768,
+      matchMedia: (query: string) => ({
+        matches: reducedMotion && query.includes("prefers-reduced-motion"),
+      }),
       addEventListener: (t: string, fn: (ev: unknown) => void) => {
         const arr = winListeners.get(t) ?? [];
         arr.push(fn);
@@ -214,10 +221,10 @@ function setupDom(lang = "zh-CN") {
   return {
     body,
     winListeners,
+    docListeners,
     createdImages,
-    getFsStats: () => ({ fsRequestCalls, fsExitCalls }),
-    rejectNextFullscreen: () => {
-      rejectNextFs = true;
+    flushRaf: () => {
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
     },
   };
 }
@@ -235,6 +242,46 @@ describe("lightbox transform helpers", () => {
     expect(zoomed.scale).toBe(2);
     expect(zoomed.tx).toBe(-100);
     expect(zoomed.ty).toBe(50);
+  });
+
+  test("computes pan bounds with rotation swap, clamps pan, and applies asymptotic rubber-band", () => {
+    // 800x600 image at 2x in 1000x800 stage -> 1600x1200 -> overflow (300, 200)
+    expect(computePanBounds(800, 600, 1000, 800, 2, 0)).toEqual({
+      minX: -300,
+      maxX: 300,
+      minY: -200,
+      maxY: 200,
+    });
+    // Rotated 90deg -> effective 1200x1600 -> overflow (100, 400)
+    expect(computePanBounds(800, 600, 1000, 800, 2, 90)).toEqual({
+      minX: -100,
+      maxX: 100,
+      minY: -400,
+      maxY: 400,
+    });
+    // Fitting image has zero pan range
+    expect(computePanBounds(400, 300, 1000, 800, 1, 0)).toEqual({
+      minX: -0,
+      maxX: 0,
+      minY: -0,
+      maxY: 0,
+    });
+    expect(clampPan(450, -320, { minX: -300, maxX: 300, minY: -200, maxY: 200 })).toEqual({
+      tx: 300,
+      ty: -200,
+    });
+
+    // Rubber band is identity inside range, damped outside, capped asymptotically below maxOvershoot.
+    expect(applyRubberBand(50, -100, 100)).toBe(50);
+    const smallOver = applyRubberBand(120, -100, 100, 0.32, 96);
+    expect(smallOver).toBeGreaterThan(100);
+    expect(smallOver).toBeLessThan(120);
+    const hugeOver = applyRubberBand(10_000, -100, 100, 0.32, 96);
+    expect(hugeOver).toBeGreaterThan(195);
+    expect(hugeOver).toBeLessThanOrEqual(196);
+    const negOver = applyRubberBand(-10_000, -100, 100, 0.32, 96);
+    expect(negOver).toBeLessThan(-195);
+    expect(negOver).toBeGreaterThanOrEqual(-196);
   });
 
   test("resolves 4-locale labels and applies overrides", () => {
@@ -255,11 +302,25 @@ describe("lightbox transform helpers", () => {
     expect(computeSvgDisplaySize(1000, 800, 4)).toEqual({ width: 780, height: 195 });
     expect(computeSvgDisplaySize(1000, 800, 1 / 3)).toEqual({ width: 208, height: 624 });
   });
+
+  test("computes FLIP transform delta between source and target rects", () => {
+    const flip = computeFlipTransform(
+      { left: 100, top: 100, width: 200, height: 100 },
+      { left: 200, top: 200, width: 400, height: 200 },
+    );
+    expect(flip).toBe("translate3d(-200.00px, -150.00px, 0) scale(0.5000)");
+    expect(
+      computeFlipTransform(
+        { left: 0, top: 0, width: 0, height: 100 },
+        { left: 0, top: 0, width: 400, height: 200 },
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("openLightbox DOM behavior", () => {
-  test("mounts viewport top-right close button, prev/next nav, toolbar controls, error fallback, and keyboard nav", () => {
-    const { body, winListeners } = setupDom("zh-CN");
+  test("mounts controls without fullscreen button or f keybinding, handles nav/rotate/error", () => {
+    const { body, winListeners, docListeners } = setupDom({ lang: "zh-CN", reducedMotion: true });
     const handle = openLightbox(
       [
         { src: "https://img.example/1.webp", alt: "First" },
@@ -274,8 +335,14 @@ describe("openLightbox DOM behavior", () => {
     const topbar = dialog.querySelectorAll("rin-lightbox-topbar")[0]!;
     expect(topbar.querySelectorAll("rin-lightbox-close")).toHaveLength(1);
     expect(dialog.querySelectorAll("rin-lightbox-counter")[0]!.textContent).toBe("1 / 2");
-    expect(dialog.querySelectorAll("rin-lightbox-toolbar")).toHaveLength(1);
     expect(dialog.querySelectorAll("rin-lightbox-nav")).toHaveLength(2);
+
+    // Toolbar has 6 buttons (zoom out, %, zoom in, 1:1, rotate left, rotate right) and 1 divider.
+    const toolbar = dialog.querySelectorAll("rin-lightbox-toolbar")[0]!;
+    expect(toolbar.querySelectorAll("rin-lightbox-btn")).toHaveLength(6);
+    expect(toolbar.querySelectorAll("rin-lightbox-divider")).toHaveLength(1);
+    expect(docListeners.get("fullscreenchange") ?? []).toHaveLength(0);
+    expect(docListeners.get("webkitfullscreenchange") ?? []).toHaveLength(0);
 
     const stage = dialog.querySelectorAll("rin-lightbox-stage")[0]!;
     const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
@@ -283,6 +350,21 @@ describe("openLightbox DOM behavior", () => {
     expect(stage.dataset.state).toBe("error");
 
     const keydown = winListeners.get("keydown")![0]!;
+    let fPrevented = false;
+    keydown({
+      key: "f",
+      preventDefault: () => {
+        fPrevented = true;
+      },
+    });
+    keydown({
+      key: "F",
+      preventDefault: () => {
+        fPrevented = true;
+      },
+    });
+    expect(fPrevented).toBe(false);
+
     keydown({ key: "ArrowRight", preventDefault: () => {} });
     expect(handle.getIndex()).toBe(1);
     expect(dialog.querySelectorAll("rin-lightbox-counter")[0]!.textContent).toBe("2 / 2");
@@ -295,16 +377,17 @@ describe("openLightbox DOM behavior", () => {
     expect(winListeners.get("keydown")).toHaveLength(0);
   });
 
-  test("sizes SVG items with contrast canvas and clears SVG mode on raster slides", () => {
-    const { body } = setupDom("en");
+  test("sizes SVG items with contrast canvas, stores sourceEl, and clears SVG mode on raster slides", () => {
+    const { body } = setupDom({ lang: "en", reducedMotion: true });
     const trigger = Object.assign(new FakeEl("img"), {
       src: "https://img.example/logo.svg?v=1",
       alt: "Logo SVG",
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
-    }) as unknown as HTMLImageElement;
-    const collected = collectLightboxGallery(trigger);
+    });
+    trigger.setRect({ left: 0, top: 0, width: 200, height: 100 });
+    const collected = collectLightboxGallery(trigger as unknown as HTMLImageElement);
     expect(collected.items[0]?.isSvg).toBe(true);
     expect(collected.items[0]?.aspectRatio).toBe(2);
+    expect(collected.items[0]?.sourceEl).toBe(trigger as unknown as HTMLImageElement);
 
     const handle = openLightbox([
       collected.items[0]!,
@@ -341,13 +424,12 @@ describe("openLightbox DOM behavior", () => {
   });
 
   test("clicking the image never closes the lightbox while clicking the backdrop stage does", () => {
-    const { body } = setupDom("en");
+    const { body } = setupDom({ lang: "en", reducedMotion: true });
     const handle = openLightbox([{ src: "https://img.example/pic.webp", alt: "Pic" }]);
     const dialog = body.children[0] as FakeEl;
     const stage = dialog.querySelectorAll("rin-lightbox-stage")[0]!;
     const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
 
-    // Simulate click directly on image.
     stage.dispatchEvent({
       type: "pointerdown",
       target: img,
@@ -365,7 +447,6 @@ describe("openLightbox DOM behavior", () => {
     stage.dispatchEvent({ type: "click", target: img });
     expect(dialog.open).toBe(true);
 
-    // Simulate browser retargeting click target from image to stage.
     stage.dispatchEvent({
       type: "pointerdown",
       target: img,
@@ -383,7 +464,6 @@ describe("openLightbox DOM behavior", () => {
     stage.dispatchEvent({ type: "click", target: stage });
     expect(dialog.open).toBe(true);
 
-    // Simulate clicking outside the image directly on stage backdrop.
     stage.dispatchEvent({
       type: "pointerdown",
       target: stage,
@@ -403,40 +483,158 @@ describe("openLightbox DOM behavior", () => {
     handle.close();
   });
 
-  test("toggles fullscreen on documentElement instead of modal dialog and handles rejections safely", async () => {
-    const { body, getFsStats, rejectNextFullscreen } = setupDom("en");
-    const handle = openLightbox([{ src: "https://img.example/pic.webp", alt: "Pic" }]);
+  test("runs Hero FLIP open/close transition and handles Escape cancel event", () => {
+    const { body, flushRaf } = setupDom({ lang: "en", manualRaf: true });
+    const sourceEl = new FakeEl("img");
+    sourceEl.setRect({ left: 100, top: 80, width: 200, height: 150 });
+
+    const onCloseCalls: number[] = [];
+    const handle = openLightbox(
+      [
+        {
+          src: "https://img.example/hero.webp",
+          alt: "Hero",
+          sourceEl: sourceEl as unknown as HTMLImageElement,
+        },
+      ],
+      0,
+      { onClose: () => onCloseCalls.push(1) },
+    );
+
     const dialog = body.children[0] as FakeEl;
-    const toolbar = dialog.querySelectorAll("rin-lightbox-toolbar")[0]!;
-    const btns = toolbar.querySelectorAll("rin-lightbox-btn");
-    const fsBtn = btns[btns.length - 1]!;
+    const stage = dialog.querySelectorAll("rin-lightbox-stage")[0]!;
+    const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
+    // Before rAF: img starts at FLIP delta with no transition.
+    expect(img.style.transition).toBe("none");
+    expect(img.style.transform).toContain("scale(0.2500)");
+    expect(dialog.dataset.open).toBeUndefined();
 
-    let dialogFsCalled = false;
-    (dialog as unknown as { requestFullscreen?: () => Promise<void> }).requestFullscreen =
-      async () => {
-        dialogFsCalled = true;
-      };
+    flushRaf();
+    expect(dialog.dataset.open).toBe("true");
+    expect(img.style.transform).toBe("translate3d(0px, 0px, 0) scale(1) rotate(0deg)");
+    expect(img.style.transition).toContain("260ms");
+    img.dispatchEvent({ type: "transitionend", propertyName: "transform" });
+    expect(img.style.transition).toBe("");
 
-    // Denied request does not cause unhandled rejection.
-    rejectNextFullscreen();
-    fsBtn.dispatchEvent({ type: "click", stopPropagation: () => {} });
-    await Promise.resolve();
-    expect(dialogFsCalled).toBe(false);
-    expect(getFsStats().fsRequestCalls).toBe(1);
+    img.onload?.();
+    expect(stage.dataset.state).toBe("ready");
 
-    // Enter fullscreen on documentElement, then close cleanly exits fullscreen.
-    fsBtn.dispatchEvent({ type: "click", stopPropagation: () => {} });
-    await Promise.resolve();
-    expect(getFsStats().fsRequestCalls).toBe(2);
-    expect(fsBtn.getAttribute("aria-label")).toContain("Exit fullscreen");
+    // Native Escape cancel event is prevented to play Hero close FLIP first.
+    let cancelPrevented = false;
+    dialog.dispatchEvent({
+      type: "cancel",
+      preventDefault: () => {
+        cancelPrevented = true;
+      },
+    });
+    expect(cancelPrevented).toBe(true);
+    expect(dialog.open).toBe(true);
+    expect(dialog.dataset.closing).toBe("true");
+    expect(dialog.dataset.open).toBeUndefined();
+    expect(img.style.transition).toContain("220ms");
+    expect(img.style.transform).toContain("scale(0.2500)");
+
+    // Repeated close calls are ignored while closing.
+    handle.close();
+    img.dispatchEvent({ type: "transitionend", propertyName: "transform" });
+    expect(dialog.open).toBe(false);
+    expect(onCloseCalls).toHaveLength(1);
+  });
+
+  test("Hero close safety fallback closes dialog even when transitionend never fires", async () => {
+    const { body } = setupDom({ lang: "en" });
+    const sourceEl = new FakeEl("img");
+    sourceEl.setRect({ left: 50, top: 50, width: 160, height: 120 });
+
+    const handle = openLightbox([
+      {
+        src: "https://img.example/hero-fallback.webp",
+        alt: "Fallback",
+        sourceEl: sourceEl as unknown as HTMLImageElement,
+      },
+    ]);
+    const dialog = body.children[0] as FakeEl;
+    const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
+    img.onload?.();
 
     handle.close();
-    await Promise.resolve();
-    expect(getFsStats().fsExitCalls).toBe(1);
+    expect(dialog.open).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    expect(dialog.open).toBe(false);
+  });
+
+  test("applies rubber-band resistance during drag and smoothly bounces back inside bounds", () => {
+    const { body, winListeners } = setupDom({ lang: "en" });
+    const handle = openLightbox([{ src: "https://img.example/pan.webp", alt: "Pan" }]);
+    const dialog = body.children[0] as FakeEl;
+    const stage = dialog.querySelectorAll("rin-lightbox-stage")[0]!;
+    const img = dialog.querySelectorAll("rin-lightbox-img")[0]!;
+
+    stage.setRect({ left: 0, top: 0, width: 1000, height: 800 });
+    img.offsetWidth = 800;
+    img.offsetHeight = 600;
+    img.setRect({ left: 100, top: 100, width: 800, height: 600 });
+    img.onload?.();
+
+    // Zoom in to 1.5625x (2x stepZoom: 1 -> 1.25 -> 1.5625 -> 1.953125 -> 2.4414)
+    const keydown = winListeners.get("keydown")![0]!;
+    keydown({ key: "+", preventDefault: () => {} });
+    keydown({ key: "+", preventDefault: () => {} });
+    keydown({ key: "+", preventDefault: () => {} });
+    keydown({ key: "+", preventDefault: () => {} });
+    // Now scale is ~2.44 -> effW ~1953, stageW 1000 -> maxX ~476.56
+    stage.dispatchEvent({
+      type: "pointerdown",
+      target: img,
+      pointerId: 1,
+      clientX: 500,
+      clientY: 400,
+    });
+    stage.dispatchEvent({
+      type: "pointermove",
+      target: img,
+      pointerId: 1,
+      clientX: 1500, // +1000px drag, well past maxX ~476
+      clientY: 400,
+    });
+    expect(img.classList.contains("is-animating")).toBe(false);
+    const matchMove = /translate3d\(([-0-9.]+)px/.exec(img.style.transform ?? "");
+    const moveTx = Number(matchMove?.[1] ?? "0");
+    // Rubber-banded: past 476 but strictly less than raw 1000 and bounded by 476 + 96.
+    expect(moveTx).toBeGreaterThan(476);
+    expect(moveTx).toBeLessThan(573);
+
+    // Release bounces smoothly back inside maxX with .is-animating.
+    stage.dispatchEvent({
+      type: "pointerup",
+      target: img,
+      pointerId: 1,
+      clientX: 1500,
+      clientY: 400,
+    });
+    expect(img.classList.contains("is-animating")).toBe(true);
+    const matchUp = /translate3d\(([-0-9.]+)px/.exec(img.style.transform ?? "");
+    const upTx = Number(matchUp?.[1] ?? "0");
+    expect(upTx).toBeCloseTo(476.56, 1);
+
+    img.dispatchEvent({ type: "transitionend", propertyName: "transform" });
+    expect(img.classList.contains("is-animating")).toBe(false);
+
+    // Zooming out clamps back inside new tighter bounds with bounce animation.
+    keydown({ key: "-", preventDefault: () => {} });
+    expect(img.classList.contains("is-animating")).toBe(true);
+    const matchZoomOut = /translate3d\(([-0-9.]+)px/.exec(img.style.transform ?? "");
+    expect(Number(matchZoomOut?.[1] ?? "0")).toBeLessThan(upTx);
+
+    // Fade-only close completes on opacity transitionend with no dangling timer.
+    handle.close();
+    expect(dialog.dataset.closing).toBe("true");
+    dialog.dispatchEvent({ type: "transitionend", propertyName: "opacity" });
+    expect(dialog.open).toBe(false);
   });
 
   test("shows previewSrc immediately and swaps to original src in-place after background preload", () => {
-    const { body, winListeners, createdImages } = setupDom("en");
+    const { body, winListeners, createdImages } = setupDom({ lang: "en", reducedMotion: true });
     const trigger = Object.assign(new FakeEl("img"), {
       src: "https://img.example/thumb.webp",
       currentSrc: "https://img.example/thumb.webp",
@@ -472,7 +670,6 @@ describe("openLightbox DOM behavior", () => {
     img.onload?.();
     expect(stage.dataset.state).toBe("ready");
 
-    // User rotates while HD loads; in-place swap preserves state and transform.
     const keydown = winListeners.get("keydown")![0]!;
     keydown({ key: "r", preventDefault: () => {} });
     expect(img.style.transform).toContain("rotate(90deg)");
@@ -482,7 +679,6 @@ describe("openLightbox DOM behavior", () => {
     expect(stage.dataset.state).toBe("ready");
     expect(img.style.transform).toContain("rotate(90deg)");
 
-    // Navigating to slide 2 starts a fresh preload; error keeps preview visible.
     handle.goTo(1);
     const loader2 = createdImages[2]!;
     expect(img.src).toBe("https://img.example/second-sm.webp");
@@ -493,7 +689,6 @@ describe("openLightbox DOM behavior", () => {
     expect(img.src).toBe("https://img.example/second-sm.webp");
     expect(stage.dataset.state).toBe("ready");
 
-    // Navigating away cancels stale HD swap.
     handle.goTo(0);
     const staleLoader = createdImages[3]!;
     handle.goTo(1);
