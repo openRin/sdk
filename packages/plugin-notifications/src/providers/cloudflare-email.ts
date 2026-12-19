@@ -122,6 +122,12 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
       },
     },
   ],
+  getConfigSchema(env) {
+    if (resolveEmailBinding(env as unknown as RinEnv)) {
+      return this.configSchema.filter((f) => f.key !== "accountId" && f.key !== "apiToken");
+    }
+    return this.configSchema;
+  },
   getRuntimeStatus(env) {
     const binding = resolveEmailBinding(env as unknown as RinEnv);
     if (binding) {

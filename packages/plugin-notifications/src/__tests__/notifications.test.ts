@@ -595,4 +595,79 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     expect(capturedText).toContain("https://admin.fallback.example");
     expect(capturedHtml).toContain('<a href="https://admin.fallback.example"');
   });
+
+  test("GET /meta omits Cloudflare Email REST fallback fields when send_email binding is attached", async () => {
+    const { sqlite, d1 } = setupNotificationsDb();
+    const queue = createMockTaskQueue();
+    const now = "2026-12-19T14:00:00.000Z";
+    const passHash = await hashPassword("admin-secret");
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, username, email, password_hash, role, display_name, created_at, updated_at) VALUES (1, 'admin', 'admin@example.com', ?, 'admin', 'Admin', ?, ?)",
+      )
+      .run(passHash, now, now);
+
+    const app = createApiApp({ plugins: [...TEST_BUILTIN_PLUGINS] });
+    const baseEnv = {
+      DB: d1,
+      JWT_SECRET: "test-secret",
+      TASK_QUEUE: queue.binding,
+      SITE_ORIGIN: "https://blog.example",
+    };
+
+    const loginRes = await app.fetch(
+      new Request("http://localhost/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "admin", password: "admin-secret", mode: "cookie" }),
+      }),
+      baseEnv as never,
+    );
+    const cookie = loginRes.headers.get("set-cookie")!.split(";")[0]!;
+
+    const unboundMetaRes = await app.fetch(
+      new Request("http://localhost/v1/admin/notifications/meta", { headers: { Cookie: cookie } }),
+      baseEnv as never,
+    );
+    expect(unboundMetaRes.status).toBe(200);
+    const unboundMeta = (await unboundMetaRes.json()) as {
+      providers: Array<{
+        id: string;
+        configSchema: Array<{ key: string }>;
+        runtimeStatus: { available: boolean; detail?: string };
+      }>;
+    };
+    const unboundCf = unboundMeta.providers.find((p) => p.id === "email-cloudflare");
+    const unboundKeys = unboundCf?.configSchema.map((f) => f.key) ?? [];
+    expect(unboundKeys).toContain("accountId");
+    expect(unboundKeys).toContain("apiToken");
+    expect(unboundCf?.runtimeStatus).toEqual({ available: true, detail: "REST API" });
+
+    const boundEnv = {
+      ...baseEnv,
+      MY_MAILER: {
+        async send() {
+          return { messageId: "m-meta" };
+        },
+      },
+    };
+    const boundMetaRes = await app.fetch(
+      new Request("http://localhost/v1/admin/notifications/meta", { headers: { Cookie: cookie } }),
+      boundEnv as never,
+    );
+    expect(boundMetaRes.status).toBe(200);
+    const boundMeta = (await boundMetaRes.json()) as typeof unboundMeta;
+    const boundCf = boundMeta.providers.find((p) => p.id === "email-cloudflare");
+    const boundKeys = boundCf?.configSchema.map((f) => f.key) ?? [];
+    expect(boundKeys).not.toContain("accountId");
+    expect(boundKeys).not.toContain("apiToken");
+    expect(boundKeys).toEqual(["from", "fromName", "to", "replyTo"]);
+    expect(boundCf?.runtimeStatus).toEqual({
+      available: true,
+      detail: "send_email (MY_MAILER)",
+    });
+
+    // Full static configSchema still retains apiToken for secret masking/preservation
+    expect(cloudflareEmailProvider.configSchema.map((f) => f.key)).toContain("apiToken");
+  });
 });
