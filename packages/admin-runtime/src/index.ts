@@ -23,6 +23,12 @@ export {
 } from "./lib/admin-kernel.ts";
 export { useAvatarUpload, useImageUpload } from "./lib/avatar-upload.ts";
 export {
+  adminBootstrapState,
+  loadAdminBootstrap,
+  patchAdminBootstrapSite,
+  resetAdminBootstrap,
+} from "./lib/bootstrap.ts";
+export {
   type CacheFetchResult,
   cachedFetch,
   clearCache,

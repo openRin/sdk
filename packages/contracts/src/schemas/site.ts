@@ -1,5 +1,7 @@
 import type { I18nSettings } from "../i18n/locales.ts";
+import type { UserDTO } from "./auth.ts";
 import type { ModuleStateMap } from "./features.ts";
+import type { Permission } from "./roles.ts";
 import type { SiteNavItemConfig } from "./site-nav.ts";
 import type { ThemeMetadata, ThemeSettingValues } from "./themes.ts";
 
@@ -77,4 +79,27 @@ export interface HealthResponse {
   bindings: HealthBindingsStatus;
   bindingNames?: HealthBindingNames;
   declaredBindings?: HealthBindingKey[];
+}
+
+export interface AdminBootstrapSiteDTO {
+  siteName: string;
+  siteFavicon: string;
+  modules: ModuleStateMap;
+  cacheEpoch: number;
+  activeThemeId: string | null;
+}
+
+export interface AdminBootstrapMigrationsDTO {
+  names: string[];
+  count: number;
+}
+
+export interface AdminBootstrapResponse {
+  initialized: boolean;
+  user: UserDTO | null;
+  permissions: Permission[];
+  site: AdminBootstrapSiteDTO;
+  resourceManifests?: unknown[];
+  pendingMigrations?: AdminBootstrapMigrationsDTO;
+  moduleLabels?: Record<string, string>;
 }

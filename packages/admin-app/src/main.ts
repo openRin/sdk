@@ -1,11 +1,9 @@
 import "./styles/main.less";
 import {
   attachAdminRouter,
-  coreApi,
   ensureAdminLocaleLoaded,
-  ensureCurrentUser,
-  ensureSetupStatus,
   initAdminPluginHost,
+  loadAdminBootstrap,
   moduleStates,
   reconcileAdminPlugins,
 } from "@openrin/admin-runtime";
@@ -54,12 +52,10 @@ export function mountAdminApp(
   initAdminPluginHost(plugins);
   attachAdminRouter(router);
 
-  // Kick off independent boot requests immediately in parallel with plugin/locale loading.
+  // Kick off the single consolidated boot request immediately in parallel with plugin/locale loading.
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const isAuthPage = /\/(?:login|setup)\/?$/.test(pathname);
-  void ensureSetupStatus().catch(() => {});
-  void ensureCurrentUser().catch(() => {});
-  void coreApi.getSiteBootstrap().catch(() => {});
+  void loadAdminBootstrap().catch(() => {});
   if (!isAuthPage) {
     void preloadAdminShell().catch(() => {});
   }

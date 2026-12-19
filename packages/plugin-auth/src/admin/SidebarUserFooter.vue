@@ -34,10 +34,12 @@ const roleLabel = computed(() =>
   user.value ? resolveRoleIdLabel(user.value.role, roles.value, locale.value, tryT) : "",
 );
 
+const BUILTIN_ROLE_IDS = new Set<string>(FALLBACK_ROLES.map((r) => r.id));
+
 watch(
-  () => user.value?.id,
-  (id) => {
-    if (!id) return;
+  () => [user.value?.id, user.value?.role] as const,
+  ([id, role]) => {
+    if (!id || !role || BUILTIN_ROLE_IDS.has(role)) return;
     void fetchAuthRoles()
       .then((res) => {
         if (res.items.length > 0) {

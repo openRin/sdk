@@ -19,6 +19,7 @@ import { AppError, validateJson } from "../infra/errors.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
+import { createAdminBootstrapHandler } from "./admin-bootstrap.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
 export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
@@ -39,13 +40,18 @@ export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export function createAdminSystemRoutes(
-  _themes: readonly ThemeMetadata[] = [],
+  themes: readonly ThemeMetadata[] = [],
   moduleManifests: readonly FeatureManifest[] = BUILTIN_FEATURE_MANIFESTS,
   staticLockedIds: readonly string[] = [],
   host?: ServerPluginHost,
 ) {
   const app = new Router<ServerEnv>();
   const knownModuleIds = new Set([...moduleManifests.map((m) => m.id), ...staticLockedIds]);
+
+  app.get(
+    "/bootstrap",
+    createAdminBootstrapHandler(themes, moduleManifests, staticLockedIds, host),
+  );
 
   app.patch(
     "/modules",
