@@ -6,6 +6,7 @@ import {
   injectHeadingIdsAndExtractToc,
 } from "./edge.ts";
 import { transformCallouts } from "./render/callouts.ts";
+import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
 import {
   escapeMathHtml,
@@ -30,9 +31,10 @@ export async function renderMarkdownBrowser(
   markdown: string,
   options: BrowserMarkdownOptions = {},
 ): Promise<CompiledMarkdownResult> {
-  const { source, mathSlots } = options.renderMath
+  const { source: mathPrepared, mathSlots } = options.renderMath
     ? preprocessMathPlaceholders(markdown || "")
     : { source: markdown || "", mathSlots: [] };
+  const { source, footnotes } = extractFootnotes(mathPrepared);
   const codeSlots: CodeBlockSlot[] = [];
 
   const marked = new Marked({
@@ -53,6 +55,10 @@ export async function renderMarkdownBrowser(
   });
 
   let rawHtml = (await marked.parse(source, { async: true })) as string;
+  rawHtml += renderFootnotesSection(
+    footnotes,
+    (md) => marked.parse(md, { async: false }) as string,
+  );
 
   if (options.renderMath) {
     for (const slot of mathSlots) {
@@ -111,7 +117,8 @@ export function renderMarkdownEdgeSync(
   options?: SanitizeHtmlOptions,
 ): CompiledMarkdownResult {
   const raw = markdown || "";
-  const { source, mathSlots } = preprocessMathPlaceholders(raw);
+  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(raw);
+  const { source, footnotes } = extractFootnotes(mathPrepared);
   const marked = new Marked({ gfm: true, breaks: true });
   marked.use({
     renderer: {
@@ -126,10 +133,12 @@ export function renderMarkdownEdgeSync(
       image: renderMarkdownImage,
     },
   });
-  const rawHtml = restoreMathPlaceholdersAsRaw(
-    marked.parse(source, { async: false }) as string,
-    mathSlots,
+  const bodyHtml = marked.parse(source, { async: false }) as string;
+  const footnotesHtml = renderFootnotesSection(
+    footnotes,
+    (md) => marked.parse(md, { async: false }) as string,
   );
+  const rawHtml = restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots);
   const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), options);
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
   return {

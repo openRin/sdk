@@ -7,8 +7,9 @@ import type { EntryFeatures, RenderMode, TocItem } from "@openrin/contracts";
  * - v2: Callout cards and syntax highlighting
  * - v3: Self-closing callout SVG fix and main-aligned callout markup
  * - v4: #616 rich HTML/CSS/SVG + optional <style> sanitizer upgrade
+ * - v5: GFM footnotes support
  */
-export const RENDER_VERSION = 4;
+export const RENDER_VERSION = 5;
 
 export interface CompiledMarkdownResult {
   renderedHtml: string;
