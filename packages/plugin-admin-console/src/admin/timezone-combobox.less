@@ -19,6 +19,11 @@
     border-color: var(--rin-accent);
   }
 
+  &:has(> .tz-combobox-input:focus-visible) {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+
   &[data-invalid="true"] {
     border-color: var(--rin-danger);
   }
@@ -66,6 +71,12 @@
   &:hover:not(:disabled) {
     color: var(--rin-text);
     background: var(--rin-surface-muted);
+  }
+
+  &:focus-visible {
+    color: var(--rin-text);
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
   }
 }
 
@@ -137,6 +148,11 @@
   &[data-active="true"],
   &[data-selected="true"] {
     background: var(--rin-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: -2px;
   }
 
   &[data-selected="true"] {
