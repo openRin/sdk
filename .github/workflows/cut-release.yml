@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   cut:
-    name: Cut release branch & v<version>-alpha.1
+    name: Cut short-lived release branch & v<version>-rc.1
     if: github.repository == 'openRin/sdk'
     runs-on: ubuntu-latest
     steps:
@@ -44,7 +44,7 @@ jobs:
           MAJOR="${BASH_REMATCH[1]}"
           MINOR="${BASH_REMATCH[2]}"
           BRANCH="release/${MAJOR}.${MINOR}"
-          NEXT_VERSION="${VERSION}-alpha.1"
+          NEXT_VERSION="${VERSION}-rc.1"
           TAG="v${NEXT_VERSION}"
 
           if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then

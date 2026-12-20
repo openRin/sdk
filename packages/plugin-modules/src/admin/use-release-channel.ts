@@ -1,9 +1,9 @@
 import { toastApiError, useAdminI18n } from "@openrin/admin-runtime";
 import {
   type PluginDeployStatusDTO,
-  RELEASE_CHANNELS,
   type ReleaseChannel,
   type ReleaseChannelsDTO,
+  SELECTABLE_RELEASE_CHANNELS,
 } from "@openrin/contracts";
 import { confirmDialog, type RinSegmentedOption, type RinSelectOption, toast } from "@openrin/ui";
 import { computed, onMounted, type Ref, ref, watch } from "vue";
@@ -102,7 +102,7 @@ export function useReleaseChannel(deps: {
     { value: "pinned", label: t("adminPlugins.versionModePinned") },
   ]);
   const channelOptions = computed<RinSelectOption[]>(() =>
-    RELEASE_CHANNELS.map((ch) => {
+    SELECTABLE_RELEASE_CHANNELS.map((ch) => {
       const ver = ch === "dev" ? undefined : info.value?.channels[ch];
       const name = t(RELEASE_CHANNEL_KEYS[ch][0]);
       return { value: ch, label: ver ? `${name} · v${ver}` : name };

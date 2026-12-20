@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, build as viteBuild } from "vite";
+import { computeDistTagUpdates, fetchPackageDistTags } from "./lib/dist-tags.ts";
 import {
   buildPublishManifest,
   type PublishPackageJson,
@@ -845,20 +846,15 @@ async function publishAllSdks(args: string[]) {
   const skipBuild = args.includes("--skip-build");
   const skipExisting = args.includes("--skip-existing");
   const provenance = args.includes("--provenance");
+  const noCascade = args.includes("--no-cascade");
   const tagIdx = args.indexOf("--tag");
   const distTag = tagIdx !== -1 && args[tagIdx + 1] ? args[tagIdx + 1]! : "latest";
   const extraTagsIdx = args.indexOf("--extra-tags");
   const rawExtraTags = extraTagsIdx !== -1 && args[extraTagsIdx + 1] ? args[extraTagsIdx + 1]! : "";
-  const extraTags = new Set(
-    rawExtraTags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-  );
-  if (distTag === "latest") {
-    extraTags.add("release");
-  }
-  extraTags.delete(distTag);
+  const extraTags = rawExtraTags
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => Boolean(tag) && tag !== distTag);
 
   if (!skipBuild) {
     await verifyAllSdks();
@@ -902,8 +898,19 @@ async function publishAllSdks(args: string[]) {
       }
     }
 
-    const tagsToAdd = skippedExisting ? new Set([distTag, ...extraTags]) : extraTags;
-    if (publishedOrExists && tagsToAdd.size > 0) {
+    const currentDistTags = fetchPackageDistTags(pkg.name);
+    const { tagsToAdd, skippedNewer } = computeDistTagUpdates({
+      publishedVersion: pkg.version,
+      primaryTag: distTag,
+      alreadyPublished: skippedExisting,
+      currentDistTags,
+      explicitExtraTags: extraTags,
+      cascade: !noCascade,
+    });
+    for (const item of skippedNewer) {
+      console.log(`Keeping ${pkg.name}@${item.tag}=${item.current} (newer than ${pkg.version})`);
+    }
+    if (publishedOrExists && tagsToAdd.length > 0) {
       for (const tag of tagsToAdd) {
         const tagCmd = ["npm", "dist-tag", "add", `${pkg.name}@${pkg.version}`, tag];
         if (dryRun) {
@@ -975,7 +982,7 @@ switch (command) {
     break;
   default:
     console.error(
-      `Unknown sdk command: ${command}. Expected build | pack | verify | publish | version`,
+      `Unknown sdk command: ${command}. Expected build | pack | verify | publish [--tag <tag>] [--extra-tags <csv>] [--no-cascade] [--dry-run] [--skip-build] [--skip-existing] [--provenance] | version <semver>`,
     );
     process.exit(1);
 }

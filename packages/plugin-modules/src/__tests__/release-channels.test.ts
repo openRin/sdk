@@ -8,6 +8,7 @@ import {
   type PluginDeployStatusDTO,
   RELEASE_CHANNELS,
   type ReleaseChannelsDTO,
+  SELECTABLE_RELEASE_CHANNELS,
 } from "@openrin/contracts";
 import { SETTING_KEYS, upsertSiteSetting } from "@openrin/core";
 import { createApiApp, type RinEnv } from "@openrin/server";
@@ -135,11 +136,12 @@ async function setupRouteHarness(buildInfo?: BuildInfoDTO) {
 }
 
 describe("normalizeRinVersionSpec", () => {
-  test("accepts all 5 release channels (4 npm + source-only dev) case-insensitively", () => {
+  test("accepts release channels case-insensitively and maps legacy alpha to rc", () => {
     expect(RELEASE_CHANNELS).toEqual(["release", "rc", "alpha", "nightly", "dev"]);
+    expect(SELECTABLE_RELEASE_CHANNELS).toEqual(["release", "rc", "nightly", "dev"]);
     expect(normalizeRinVersionSpec("release")).toBe("release");
     expect(normalizeRinVersionSpec("RC")).toBe("rc");
-    expect(normalizeRinVersionSpec(" Alpha ")).toBe("alpha");
+    expect(normalizeRinVersionSpec(" Alpha ")).toBe("rc");
     expect(normalizeRinVersionSpec("Nightly")).toBe("nightly");
     expect(normalizeRinVersionSpec("dev")).toBe("dev");
     expect(normalizeRinVersionSpec(" DEV ")).toBe("dev");

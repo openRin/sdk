@@ -72,7 +72,7 @@ Registered under nav section `system` (`order: 10`, `adminOnly: true`), with a b
 - **Schema Config Dialog**: auto-renders forms from each plugin's `configSchema`, masking secrets and preserving blank fields on save.
 - **Safe Data Purge**: previews affected table row counts, KV keys, and migrations before invoking `onUninstall` and deleting orphaned storage.
 - **GitHub App Deployment & Plugin Repos**: guided zero-CLI onboarding, community repo list (`RIN_PLUGINS`), and one-click redeployments, with connection settings collapsed by default.
-- **Release Channels & Version Pinning**: collapsed single-row summary header expanding to configure the 4 npm channels (`release`, `rc`, `alpha`, `nightly`), source-only `dev` (gated by a risk & D1 backup dialog), or exact semver pins saved to `RIN_VERSION`.
+- **Release Channels & Version Pinning**: collapsed single-row summary header expanding to configure the 3 primary npm channels (`release`, `rc`, `nightly`; legacy `alpha` normalizes to `rc` and stays monotonically synced on npm), source-only `dev` (gated by a risk & D1 backup dialog), or exact semver pins saved to `RIN_VERSION`.
 
 > [!NOTE]
 > **GitHub App callback URLs**: auto-filled from your current Admin origin during one-click creation; update them in your GitHub App settings if you later move to a custom domain:
@@ -100,8 +100,8 @@ All routes enforce `requirePermission("site:manage")` and attach `X-Rin-Cache-Sc
 | `PUT /api/v1/admin/plugins/repos` | Validates and normalizes community plugin specs, writes `RIN_PLUGINS`, and sets `pendingDeploy: true` |
 | `POST /api/v1/admin/plugins/deploy` | Triggers `workflow_dispatch` on the configured workflow and branch |
 | `GET /api/v1/admin/plugins/deploy-status` | Polls the latest GitHub Actions run status and link |
-| `GET /api/v1/admin/plugins/release-channels` | Returns current build info, `RIN_VERSION`, and npm dist-tags across the 4 npm channels (`release`, `rc`, `alpha`, `nightly`); pass `?refresh=1` to bypass the 5-min cache |
-| `PUT /api/v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `alpha`, `nightly`, `dev`) or pinned semver, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
+| `GET /api/v1/admin/plugins/release-channels` | Returns current build info, `RIN_VERSION`, and npm dist-tags (`release`, `rc`, `nightly`, plus legacy `alpha` alias); pass `?refresh=1` to bypass the 5-min cache |
+| `PUT /api/v1/admin/plugins/version` | Validates a channel (`release`, `rc`, `nightly`, `dev`; `alpha` normalizes to `rc`) or pinned semver, writes `RIN_VERSION`, and optionally triggers a deployment (`deploy: true`) |
 
 #### 2. Companion Runtime Routes in `@openrin/server`
 
@@ -127,7 +127,7 @@ packages/plugin-modules/
     │   ├── deploy-manifest-routes.ts     # GitHub App Manifest creation, callbacks & sync
     │   ├── deploy-sync-routes.ts         # status / target / repos / deploy / deploy-status
     │   ├── deploy-version-routes.ts      # release-channels / version (RIN_VERSION) routes
-    │   ├── npm-dist-tags.ts              # 4-channel npm dist-tag resolver & 5-min cache
+    │   ├── npm-dist-tags.ts              # npm dist-tag resolver & 5-min cache
     │   ├── deploy-store.ts               # site_settings(plugins.github_app) store
     │   ├── github-app.ts                 # Re-exports
     │   ├── github-app-auth.ts            # RS256 JWT signing & installation token exchange
