@@ -107,6 +107,7 @@ export function createTokenRoutes() {
         params: { name: input.name },
       });
     }
+    invalidateAuthCache(c.env.DB);
 
     const payload: CreatePatResponse = {
       pat: toPatDto(row),

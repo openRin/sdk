@@ -1,4 +1,5 @@
 import type { PublicSiteConfig } from "@openrin/contracts/lite";
+import { invalidateAuthCache } from "@openrin/server/auth";
 
 const FRESH_INITIALIZED_MS = 10_000;
 const FRESH_UNINITIALIZED_MS = 2_000;
@@ -18,6 +19,7 @@ export function captureCacheVersion(): number {
 export function invalidateIsolateCaches(): void {
   invalidationVersion += 1;
   siteSlot = null;
+  invalidateAuthCache();
 }
 
 export function getFreshWarmSite(): PublicSiteConfig | null {
