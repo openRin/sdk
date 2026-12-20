@@ -18,6 +18,7 @@ export {
   getStorageObject,
   headStorageObject,
   putStorageObject,
+  putStorageObjectIfAbsent,
   putStorageObjectStream,
   readResponseBytesLimited,
 } from "./operations.ts";

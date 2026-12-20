@@ -1,20 +1,29 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { SETTING_KEYS } from "@openrin/core";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
+import type { StoredStorageConfig } from "../infra/settings-store.ts";
 import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 import { createPublicMetaApp } from "../routes/meta.ts";
 
-function createTestD1(sqlite: Database): D1Database {
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function createTestD1(sqlite: Database, onRun?: (query: string) => void): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
     ({
       bind: (...values: unknown[]) => wrapStmt(query, values),
       first: async <T = unknown>() =>
         (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null,
       run: async () => {
+        onRun?.(query);
         sqlite.prepare(query).run(...(bound as SQLQueryBindings[]));
         return { success: true, results: [], meta: {} };
       },
@@ -35,12 +44,13 @@ function createTestD1(sqlite: Database): D1Database {
       sqlite.exec(query);
       return { count: 0, duration: 0 };
     },
-    withSession: () => createTestD1(sqlite),
+    withSession: () => createTestD1(sqlite, onRun),
   } as unknown as D1Database;
 }
 
 async function setupD1OnlyEnv(): Promise<{
   env: RinEnv;
+  sqlite: Database;
   authHeader: string;
   authorAuthHeader: string;
   memberAuthHeader: string;
@@ -75,6 +85,7 @@ async function setupD1OnlyEnv(): Promise<{
   const env = { DB: createTestD1(sqlite) } as unknown as RinEnv;
   return {
     env,
+    sqlite,
     authHeader: `Bearer ${adminPat}`,
     authorAuthHeader: `Bearer ${authorPat}`,
     memberAuthHeader: `Bearer ${memberPat}`,
@@ -312,5 +323,328 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     });
     expect(renamed.status).toBe(200);
     expect(renamed.headers.get("X-Rin-Cache-Scope")).toBe("full");
+  });
+});
+
+interface MockR2PutRecord {
+  key: string;
+  size: number;
+  contentType: string;
+  onlyIf?: R2PutOptions["onlyIf"];
+}
+
+function createMockR2Storage(
+  initial: Record<string, { bytes: Uint8Array; contentType?: string }> = {},
+) {
+  const objects = new Map<string, { bytes: Uint8Array; contentType?: string }>(
+    Object.entries(initial).map(([k, v]) => [k, { ...v }]),
+  );
+  let headCalls = 0;
+  let putCalls = 0;
+  const putRecords: MockR2PutRecord[] = [];
+
+  const bucket = {
+    head: async (key: string) => {
+      headCalls += 1;
+      const item = objects.get(key);
+      if (!item) return null;
+      return {
+        key,
+        size: item.bytes.byteLength,
+        httpEtag: `"${key}-${item.bytes.byteLength}"`,
+        ...(item.contentType ? { httpMetadata: { contentType: item.contentType } } : {}),
+      };
+    },
+    get: async (key: string) => {
+      const item = objects.get(key);
+      if (!item) return null;
+      const copy = new Uint8Array(item.bytes);
+      return {
+        key,
+        size: copy.byteLength,
+        httpEtag: `"${key}-${copy.byteLength}"`,
+        httpMetadata: item.contentType ? { contentType: item.contentType } : {},
+        arrayBuffer: async () => copy.buffer,
+      };
+    },
+    put: async (key: string, value: Uint8Array | ArrayBuffer, options?: R2PutOptions) => {
+      putCalls += 1;
+      const bytes = value instanceof Uint8Array ? new Uint8Array(value) : new Uint8Array(value);
+      const httpMeta = options?.httpMetadata as R2HTTPMetadata | undefined;
+      const contentType = httpMeta?.contentType ?? "application/octet-stream";
+      const onlyIf = options?.onlyIf as { etagDoesNotMatch?: string } | undefined;
+      putRecords.push({
+        key,
+        size: bytes.byteLength,
+        contentType,
+        onlyIf: options?.onlyIf,
+      });
+      if (onlyIf?.etagDoesNotMatch === "*" && objects.has(key)) {
+        return null;
+      }
+      objects.set(key, { bytes, contentType });
+      return {
+        key,
+        size: bytes.byteLength,
+        httpEtag: `"${key}-${bytes.byteLength}"`,
+        httpMetadata: { contentType },
+      };
+    },
+    delete: async (key: string) => {
+      objects.delete(key);
+    },
+  } as unknown as R2Bucket;
+
+  return {
+    bucket,
+    objects,
+    getCounts: () => ({ headCalls, putCalls }),
+    putRecords,
+  };
+}
+
+describe("admin asset upload deduplication across R2, S3, and D1", () => {
+  test("skips redundant R2 PUT on duplicate PNG and sanitized SVG uploads", async () => {
+    const { env: baseEnv, authHeader } = await setupD1OnlyEnv();
+    const r2Mock = createMockR2Storage();
+    const env = { ...baseEnv, R2: r2Mock.bucket } as unknown as RinEnv;
+    const api = createApiApp({ declaredBindings: ["db", "r2"] });
+
+    const uploadAsset = (bytes: BlobPart, filename: string, type: string) => {
+      const form = new FormData();
+      form.append("file", new File([bytes], filename, { type }));
+      return api.fetch(
+        new Request("https://example.test/v1/admin/assets/upload", {
+          method: "POST",
+          headers: { Authorization: authHeader },
+          body: form,
+        }),
+        env,
+      );
+    };
+
+    // 1st PNG upload performs HEAD + conditional PUT
+    const firstPng = await uploadAsset(TINY_PNG, "favicon.png", "image/png");
+    expect(firstPng.status).toBe(200);
+    const firstPngJson = (await firstPng.json()) as { url: string };
+    expect(firstPngJson.url).toMatch(/^\/blob\/_site\/[0-9a-f]{16}\.png$/);
+    expect(r2Mock.getCounts()).toEqual({ headCalls: 1, putCalls: 1 });
+    expect(r2Mock.putRecords[0]?.onlyIf).toEqual({ etagDoesNotMatch: "*" });
+
+    // 2nd identical PNG upload (even with different filename) skips PUT completely
+    const secondPng = await uploadAsset(TINY_PNG, "avatar-copy.png", "image/png");
+    expect(secondPng.status).toBe(200);
+    const secondPngJson = (await secondPng.json()) as { url: string };
+    expect(secondPngJson.url).toBe(firstPngJson.url);
+    expect(r2Mock.getCounts()).toEqual({ headCalls: 2, putCalls: 1 });
+
+    // 1st SVG upload sanitizes and performs HEAD + PUT
+    const firstSvg = await uploadAsset(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="5"/></svg>',
+      "logo.svg",
+      "image/svg+xml",
+    );
+    expect(firstSvg.status).toBe(200);
+    const firstSvgJson = (await firstSvg.json()) as { url: string };
+    expect(firstSvgJson.url).toMatch(/^\/blob\/_site\/[0-9a-f]{16}\.svg$/);
+    expect(r2Mock.getCounts()).toEqual({ headCalls: 3, putCalls: 2 });
+    expect(r2Mock.putRecords[1]?.contentType).toBe("image/svg+xml");
+
+    // 2nd SVG that sanitizes to the same bytes skips PUT completely
+    const secondSvg = await uploadAsset(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(2)</script><circle r="5"/></svg>',
+      "logo-duplicate.svg",
+      "image/svg+xml",
+    );
+    expect(secondSvg.status).toBe(200);
+    const secondSvgJson = (await secondSvg.json()) as { url: string };
+    expect(secondSvgJson.url).toBe(firstSvgJson.url);
+    expect(r2Mock.getCounts()).toEqual({ headCalls: 4, putCalls: 2 });
+  });
+
+  test("repairs R2 object when existing key has mismatched size or contentType", async () => {
+    const { env: baseEnv, authHeader } = await setupD1OnlyEnv();
+    const api = createApiApp({ declaredBindings: ["db", "r2"] });
+
+    // Compute the exact content-addressed key for TINY_PNG via initial upload
+    const seedR2 = createMockR2Storage();
+    const seedEnv = { ...baseEnv, R2: seedR2.bucket } as unknown as RinEnv;
+    const form1 = new FormData();
+    form1.append("file", new File([TINY_PNG], "favicon.png", { type: "image/png" }));
+    const res1 = await api.fetch(
+      new Request("https://example.test/v1/admin/assets/upload", {
+        method: "POST",
+        headers: { Authorization: authHeader },
+        body: form1,
+      }),
+      seedEnv,
+    );
+    const { url } = (await res1.json()) as { url: string };
+    const key = url.replace(/^\/blob\//, "");
+
+    // Pre-populate key with wrong contentType and wrong size -> must overwrite without onlyIf
+    const corruptedR2 = createMockR2Storage({
+      [key]: { bytes: new Uint8Array([1, 2, 3]), contentType: "application/octet-stream" },
+    });
+    const repairEnv = { ...baseEnv, R2: corruptedR2.bucket } as unknown as RinEnv;
+    const form2 = new FormData();
+    form2.append("file", new File([TINY_PNG], "favicon.png", { type: "image/png" }));
+    const res2 = await api.fetch(
+      new Request("https://example.test/v1/admin/assets/upload", {
+        method: "POST",
+        headers: { Authorization: authHeader },
+        body: form2,
+      }),
+      repairEnv,
+    );
+    expect(res2.status).toBe(200);
+    expect(corruptedR2.getCounts()).toEqual({ headCalls: 1, putCalls: 1 });
+    expect(corruptedR2.putRecords[0]?.onlyIf).toBeUndefined();
+    expect(corruptedR2.objects.get(key)?.bytes).toEqual(TINY_PNG);
+    expect(corruptedR2.objects.get(key)?.contentType).toBe("image/png");
+  });
+
+  test("skips redundant S3 PUT on duplicate PNG and SVG uploads, and falls back when HEAD returns 403", async () => {
+    const { env, sqlite, authHeader } = await setupD1OnlyEnv();
+    const s3Cfg: StoredStorageConfig = {
+      s3Endpoint: "https://s3.example.test",
+      s3Region: "auto",
+      s3Bucket: "site-assets",
+      s3AccessKeyId: "AKIAEXAMPLE",
+      s3SecretAccessKey: "secret-example-key",
+      s3AccessHost: "https://cdn.example.test",
+      s3Folder: "",
+      s3ForcePathStyle: true,
+    };
+    sqlite
+      .prepare("INSERT INTO site_settings (key, value_json) VALUES (?, ?)")
+      .run(SETTING_KEYS.STORAGE_S3, JSON.stringify(s3Cfg));
+
+    const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+    const methods: string[] = [];
+    let denyHead = false;
+
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const urlStr =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const pathname = new URL(urlStr).pathname;
+      const key = pathname.replace(/^\/site-assets\//, "");
+      const method = init?.method ?? "GET";
+      methods.push(method);
+
+      if (method === "HEAD") {
+        if (denyHead) {
+          return new Response("Forbidden", { status: 403 });
+        }
+        const existing = objects.get(key);
+        if (!existing) {
+          return new Response(null, { status: 404 });
+        }
+        return new Response(null, {
+          status: 200,
+          headers: {
+            "Content-Length": String(existing.bytes.byteLength),
+            "Content-Type": existing.contentType,
+          },
+        });
+      }
+
+      if (method === "PUT") {
+        const bodyBytes = init?.body ? new Uint8Array(init.body as ArrayBuffer) : new Uint8Array();
+        const headers = new Headers(init?.headers);
+        const contentType = headers.get("Content-Type") ?? "application/octet-stream";
+        objects.set(key, { bytes: bodyBytes, contentType });
+        return new Response(null, { status: 200 });
+      }
+
+      return new Response("Method Not Allowed", { status: 405 });
+    }) as typeof fetch;
+
+    const api = createApiApp({ declaredBindings: ["db"] });
+    const uploadAsset = (bytes: BlobPart, filename: string, type: string) => {
+      const form = new FormData();
+      form.append("file", new File([bytes], filename, { type }));
+      return api.fetch(
+        new Request("https://example.test/v1/admin/assets/upload", {
+          method: "POST",
+          headers: { Authorization: authHeader },
+          body: form,
+        }),
+        env,
+      );
+    };
+
+    const res1 = await uploadAsset(TINY_PNG, "logo.png", "image/png");
+    expect(res1.status).toBe(200);
+    const json1 = (await res1.json()) as { url: string };
+    expect(json1.url).toMatch(/^https:\/\/cdn\.example\.test\/_site\/[0-9a-f]{16}\.png$/);
+
+    const res2 = await uploadAsset(TINY_PNG, "logo.png", "image/png");
+    expect(res2.status).toBe(200);
+    const json2 = (await res2.json()) as { url: string };
+    expect(json2.url).toBe(json1.url);
+
+    const svg1 = await uploadAsset(
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+      "mark.svg",
+      "image/svg+xml",
+    );
+    expect(svg1.status).toBe(200);
+    const svgJson1 = (await svg1.json()) as { url: string };
+    expect(svgJson1.url).toMatch(/^https:\/\/cdn\.example\.test\/_site\/[0-9a-f]{16}\.svg$/);
+
+    const svg2 = await uploadAsset(
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+      "mark.svg",
+      "image/svg+xml",
+    );
+    expect(svg2.status).toBe(200);
+    expect(((await svg2.json()) as { url: string }).url).toBe(svgJson1.url);
+
+    expect(methods).toEqual(["HEAD", "PUT", "HEAD", "HEAD", "PUT", "HEAD"]);
+
+    // When S3 HEAD is forbidden (403), upload gracefully falls back to PUT
+    denyHead = true;
+    const res3 = await uploadAsset(TINY_PNG, "logo.png", "image/png");
+    expect(res3.status).toBe(200);
+    expect(methods).toEqual(["HEAD", "PUT", "HEAD", "HEAD", "PUT", "HEAD", "HEAD", "PUT"]);
+  });
+
+  test("skips redundant D1 site_assets upsert on duplicate upload", async () => {
+    const { sqlite, authHeader } = await setupD1OnlyEnv();
+    const writes: string[] = [];
+    const countedEnv = {
+      DB: createTestD1(sqlite, (query) => {
+        if (query.includes("INSERT INTO site_assets")) {
+          writes.push(query);
+        }
+      }),
+    } as unknown as RinEnv;
+    const api = createApiApp({ declaredBindings: ["db"] });
+
+    const upload = () => {
+      const form = new FormData();
+      form.append("file", new File([TINY_PNG], "logo.png", { type: "image/png" }));
+      return api.fetch(
+        new Request("https://example.test/v1/admin/assets/upload", {
+          method: "POST",
+          headers: { Authorization: authHeader },
+          body: form,
+        }),
+        countedEnv,
+      );
+    };
+
+    const first = await upload();
+    expect(first.status).toBe(200);
+    const firstJson = (await first.json()) as { url: string };
+
+    const second = await upload();
+    expect(second.status).toBe(200);
+    const secondJson = (await second.json()) as { url: string };
+
+    expect(secondJson.url).toBe(firstJson.url);
+    expect(writes).toHaveLength(1);
+    sqlite.close();
   });
 });
