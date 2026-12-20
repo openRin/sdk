@@ -10,7 +10,7 @@ import { safeJsonParse } from "../infra/utils.ts";
 import { sniffImageMimeFromBytes } from "../media/image-mime.ts";
 import { requireAnyPermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
-import { putStorageObject } from "../storage/operations.ts";
+import { putStorageObjectIfAbsent } from "../storage/operations.ts";
 
 const MAX_EXTERNAL_ASSET_BYTES = 2 * 1024 * 1024;
 const MAX_D1_ASSET_BYTES = 512 * 1024;
@@ -141,20 +141,31 @@ export function createAdminAssetsRoutes(): Router<ServerEnv> {
 
     let url: string;
     if (hasExternalStorage) {
-      const uploaded = await putStorageObject(c.env, s3Cfg, key, bytes, contentType);
+      const uploaded = await putStorageObjectIfAbsent(c.env, s3Cfg, key, bytes, contentType);
       url = uploaded.url;
     } else {
-      const nowIso = new Date().toISOString();
-      const dataBase64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
-        "base64",
-      );
-      const runUpsert = () =>
-        rawDb
+      const runUpsert = async () => {
+        const nowIso = new Date().toISOString();
+        const dataBase64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+          "base64",
+        );
+        await rawDb
           .prepare(UPSERT_SITE_ASSET_SQL)
           .bind(key, contentType, dataBase64, bytes.byteLength, nowIso)
           .run();
+      };
       try {
-        await runUpsert();
+        const existing = await rawDb
+          .prepare("SELECT content_type, size_bytes FROM site_assets WHERE key = ? LIMIT 1")
+          .bind(key)
+          .first<{ content_type: string; size_bytes: number }>();
+        if (
+          !existing ||
+          existing.size_bytes !== bytes.byteLength ||
+          existing.content_type !== contentType
+        ) {
+          await runUpsert();
+        }
       } catch (err) {
         if (!isMissingTableError(err)) throw err;
         await rawDb.prepare(CREATE_SITE_ASSETS_SQL).run();

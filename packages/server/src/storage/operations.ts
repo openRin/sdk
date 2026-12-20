@@ -49,9 +49,15 @@ export async function headStorageObject(
     if (r2) {
       const head = await r2.bucket.head(key);
       if (!head) return null;
+      let contentType = head.httpMetadata?.contentType ?? null;
+      if (!contentType && typeof head.writeHttpMetadata === "function") {
+        const headers = new Headers();
+        head.writeHttpMetadata(headers);
+        contentType = headers.get("content-type");
+      }
       return {
         sizeBytes: typeof head.size === "number" ? head.size : 0,
-        contentType: head.httpMetadata?.contentType ?? null,
+        contentType,
       };
     }
   }
@@ -59,12 +65,66 @@ export async function headStorageObject(
     const res = await fetchS3Object(s3Cfg, key, "HEAD");
     if (!res) return null;
     const len = Number.parseInt(res.headers.get("content-length") ?? "", 10);
+    const contentType = res.headers.get("content-type");
+    await res.body?.cancel().catch(() => {});
     return {
       sizeBytes: Number.isFinite(len) && len >= 0 ? len : 0,
-      contentType: res.headers.get("content-type"),
+      contentType,
     };
   }
   return null;
+}
+
+function normalizeContentTypeBase(contentType: string | null | undefined): string {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+/**
+ * Write a content-addressed object only if it does not already exist with matching size and type.
+ * Performs a Class B HEAD check before attempting a Class A PUT on R2 or S3.
+ */
+export async function putStorageObjectIfAbsent(
+  env: RinEnv,
+  s3Cfg: StoredStorageConfig | null | undefined,
+  key: string,
+  bytes: Uint8Array,
+  contentType: string,
+  cacheControl?: string,
+): Promise<{ url: string; backend: "r2" | "s3"; skipped: boolean }> {
+  const r2 = resolveR2Bucket(env);
+  const backend: "r2" | "s3" | undefined = r2 ? "r2" : hasS3Config(s3Cfg) ? "s3" : undefined;
+  if (!backend) {
+    throw new AppError("BAD_REQUEST", 400, "media.storageNotConfigured");
+  }
+
+  const expectedType = normalizeContentTypeBase(contentType);
+  const existing = await headStorageObject(env, s3Cfg, key, backend).catch(() => null);
+  const existingType = normalizeContentTypeBase(existing?.contentType);
+  const matchesExisting =
+    existing !== null &&
+    existing.sizeBytes === bytes.byteLength &&
+    (!existingType || !expectedType || existingType === expectedType);
+
+  if (matchesExisting) {
+    return { url: buildPublicBlobUrl(s3Cfg, key), backend, skipped: true };
+  }
+
+  if (backend === "r2" && r2) {
+    await r2.bucket.put(key, bytes, {
+      httpMetadata: buildSafeR2MediaHttpMetadata(contentType, cacheControl),
+      ...(existing === null ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
+    });
+    return { url: buildPublicBlobUrl(s3Cfg, key), backend: "r2", skipped: false };
+  }
+
+  const uploaded = await signAndFetchS3(
+    s3Cfg as StoredStorageConfig,
+    "PUT",
+    key,
+    bytes,
+    contentType,
+  );
+  return { url: uploaded.publicUrl, backend: "s3", skipped: false };
 }
 
 export async function putStorageObject(
