@@ -1,20 +1,5 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
-
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function signHmacSha256(secret: string, body: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
-  return bytesToHex(new Uint8Array(sig));
-}
+import { sendWebhookRequest, validateWebhookUrl } from "../server/webhook.ts";
 
 export const webhookProvider: NotificationProviderDefinition = {
   id: "webhook",
@@ -71,18 +56,9 @@ export const webhookProvider: NotificationProviderDefinition = {
     },
   ],
   async send(ctx) {
-    const rawUrl = String(ctx.channelConfig.url ?? "").trim();
-    if (!rawUrl) {
-      return { ok: false, error: "Webhook URL is required" };
-    }
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return { ok: false, error: "Webhook URL must use http or https" };
-      }
-    } catch {
-      return { ok: false, error: "Invalid Webhook URL" };
+    const urlCheck = validateWebhookUrl(String(ctx.channelConfig.url ?? ""));
+    if (!urlCheck.ok) {
+      return { ok: false, error: urlCheck.error };
     }
 
     const body =
@@ -96,12 +72,7 @@ export const webhookProvider: NotificationProviderDefinition = {
             payload: ctx.payload,
           });
 
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      "X-Rin-Event": ctx.event,
-      "User-Agent": "Rin-Webhook/1.0",
-    };
-
+    const extraHeaders: Record<string, string> = {};
     const rawHeaders = String(ctx.channelConfig.headersJson ?? "").trim();
     if (rawHeaders) {
       try {
@@ -109,7 +80,7 @@ export const webhookProvider: NotificationProviderDefinition = {
         if (extra && typeof extra === "object" && !Array.isArray(extra)) {
           for (const [k, v] of Object.entries(extra as Record<string, unknown>)) {
             if (typeof v === "string" && k.trim()) {
-              headers[k.trim()] = v;
+              extraHeaders[k.trim()] = v;
             }
           }
         }
@@ -119,28 +90,14 @@ export const webhookProvider: NotificationProviderDefinition = {
     }
 
     const secret = String(ctx.channelConfig.secret ?? "").trim();
-    if (secret) {
-      const signature = await signHmacSha256(secret, body);
-      headers["X-Rin-Signature"] = `sha256=${signature}`;
-    }
-
-    try {
-      const response = await fetch(parsed.toString(), {
-        method: "POST",
-        headers,
-        body,
-        signal: AbortSignal.timeout(8000),
-      });
-      const ok = response.ok;
-      const status = response.status;
-      const errText = ok ? undefined : (await response.text().catch(() => "")).slice(0, 300);
-      if (ok) {
-        await response.body?.cancel();
-        return { ok: true, status };
-      }
-      return { ok: false, status, error: errText || `HTTP ${status}` };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : "Webhook request failed" };
-    }
+    return sendWebhookRequest({
+      url: urlCheck.url,
+      event: ctx.event,
+      body,
+      ...(secret ? { secret } : {}),
+      extraHeaders,
+      timeoutMs: 8000,
+      includeErrorBody: true,
+    });
   },
 };
