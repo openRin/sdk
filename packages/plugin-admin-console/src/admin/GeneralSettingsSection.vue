@@ -171,6 +171,11 @@ function toggleLocale(loc: SupportedLocale) {
   gap: 0.375rem;
   cursor: pointer;
 
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+
   &[data-active="true"] {
     border-color: var(--rin-accent);
     background: var(--rin-surface);
