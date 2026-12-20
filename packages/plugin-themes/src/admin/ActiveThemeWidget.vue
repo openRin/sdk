@@ -8,9 +8,9 @@ const { t, tryT, locale } = useAdminI18n();
 const bootstrap = ref<SiteBootstrapResponse | null>(coreApi.peekSiteBootstrap() ?? null);
 
 const activeThemeName = computed(() => {
-  const id = bootstrap.value?.site.activeThemeId;
+  const id = bootstrap.value?.site?.activeThemeId;
   if (!id) return "";
-  const theme = bootstrap.value?.themes.find((item) => item.id === id);
+  const theme = bootstrap.value?.themes?.find((item) => item.id === id);
   if (theme) {
     const resolved = resolveLocalizedMetadata(theme, locale.value);
     if (resolved.name !== theme.name) return resolved.name;
@@ -26,12 +26,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <RinCard v-if="bootstrap" variant="elevated" padding="md">
+  <RinCard v-if="bootstrap?.site" variant="elevated" padding="md">
     <RinColumn :gap="1">
       <span class="rin-text" data-size="xs" data-tone="muted">{{ t("admin.activeTheme") }}</span>
       <span class="rin-text" data-size="md" data-weight="semibold">{{ activeThemeName }}</span>
       <span class="rin-text" data-size="xs" data-tone="muted">
-        {{ t("adminDashboard.registeredThemes", { count: bootstrap.themes.length }) }}
+        {{ t("adminDashboard.registeredThemes", { count: bootstrap.themes?.length ?? 0 }) }}
       </span>
     </RinColumn>
   </RinCard>
