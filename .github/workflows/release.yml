@@ -14,6 +14,11 @@ on:
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: release-sdk-main
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -101,3 +106,22 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
           git push origin "HEAD:main" "${TAG}"
+
+      - name: Trigger Publish Workflow
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN != '' }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          if [ "${HAS_BOT_TOKEN}" = "true" ]; then
+            echo "RELEASE_BOT_TOKEN pushed ${TAG}; tag push will trigger publish.yml automatically."
+            exit 0
+          fi
+          gh workflow run publish.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${TAG}" \
+            -f channel=release \
+            -f version="${VERSION}" \
+            -f dry_run=false
