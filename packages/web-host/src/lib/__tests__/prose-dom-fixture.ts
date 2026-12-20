@@ -11,10 +11,12 @@ export class MockElement {
   private rawInnerHtml = "";
   content = { firstElementChild: null as MockElement | null };
   src = "";
+  loading = "";
   complete = false;
   naturalWidth = 0;
   width = 0;
   height = 0;
+  decode?: () => Promise<void>;
   lastPutImageData: { width: number; height: number; data: Uint8ClampedArray } | null = null;
 
   constructor(tagName: string) {

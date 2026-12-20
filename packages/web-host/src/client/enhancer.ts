@@ -2,6 +2,7 @@ import { copyToClipboard } from "@openrin/ui/clipboard";
 import { bindProseUnlockListener } from "../lib/prose-unlock.ts";
 import "./enhancer-core.ts";
 import { applyImageFragmentDimensions } from "./image-fragment-dimensions.ts";
+import { hydrateBlurHashImages } from "./prose-blurhash.ts";
 import { observeFirstViewportHit, observeViewportBatch } from "./viewport-lazy.ts";
 
 export interface ProseEnhancerLoaders {
@@ -152,8 +153,11 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
       img.dataset.rinBlurhash !== "1",
   );
   if (blurhashImgs.length > 0) {
-    const loadBlurhash = loaders.loadBlurhash ?? (() => import("./prose-blurhash.ts"));
-    void loadBlurhash().then((m) => m.hydrateBlurHashImages(blurhashImgs));
+    if (loaders.loadBlurhash) {
+      void loaders.loadBlurhash().then((m) => m.hydrateBlurHashImages(blurhashImgs));
+    } else {
+      hydrateBlurHashImages(blurhashImgs);
+    }
   }
 
   const marker = document.querySelector<HTMLElement>("[data-rin-prose-enhance]");

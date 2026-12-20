@@ -315,4 +315,35 @@ describe("media-variants helpers", () => {
     });
     expect(stripped).not.toContain("data-rin-blurhash");
   });
+
+  test("lookupBlurHashForUrl resolves /blob/_variants/* URLs and rewriteResponsiveImagesInHtml backfills already-rewritten tags", () => {
+    const hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    const blurhashLookup = buildMediaBlurHashLookup([
+      { url: "/blob/uploads/2026/12/cover.png", blurhash: hash, width: 1600, height: 900 },
+    ]);
+
+    expect(
+      lookupBlurHashForUrl("/blob/_variants/uploads/2026/12/cover.png/md.webp", blurhashLookup)
+        ?.blurhash,
+    ).toBe(hash);
+    expect(
+      lookupBlurHashForUrl(
+        "https://demo.openrin.org/blob/_variants/uploads/2026/12/cover.png/lg.webp?v=1",
+        blurhashLookup,
+      )?.blurhash,
+    ).toBe(hash);
+
+    const alreadyRewritten =
+      '<p><img src="/blob/_variants/uploads/2026/12/cover.png/lg.webp" data-rin-original-src="/blob/uploads/2026/12/cover.png" alt="cover" loading="lazy"></p>';
+    const backfilled = rewriteResponsiveImagesInHtml(alreadyRewritten, "lg", undefined, {
+      blurhashLookup,
+    });
+    expect(backfilled).toContain(`data-rin-blurhash="${hash}"`);
+    expect(backfilled).toContain('width="1600"');
+    expect(backfilled).toContain('height="900"');
+    // Idempotent once backfilled
+    expect(rewriteResponsiveImagesInHtml(backfilled, "lg", undefined, { blurhashLookup })).toBe(
+      backfilled,
+    );
+  });
 });

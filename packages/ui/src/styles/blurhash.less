@@ -1,0 +1,154 @@
+@media (scripting: enabled) {
+  img[data-rin-blurhash]:not([data-rin-blurhash="1"]):not([data-rin-blurhash-loaded="1"]):not(
+      [data-rin-blurhash-disabled="1"]
+    ),
+  img[src*="#blurhash="]:not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]) {
+    opacity: 0;
+    animation: rin-blurhash-safety 0s linear 8s forwards;
+  }
+
+  img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]) {
+    opacity: 0;
+    animation: none;
+  }
+}
+
+@keyframes rin-blurhash-safety {
+  to {
+    opacity: 1;
+  }
+}
+
+.rin-blurhash-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.rin-prose[class] {
+  .rin-blurhash-wrap {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 1.25rem auto;
+    border-radius: var(--rin-radius-md);
+    overflow: hidden;
+
+    > img {
+      display: block;
+      margin: 0;
+      border-radius: inherit;
+    }
+
+    &:has(> img[data-rin-inline="1"]) {
+      display: inline-block;
+      margin: 0 0.125em;
+      vertical-align: middle;
+    }
+  }
+}
+
+.rin-blurhash-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 260ms ease;
+}
+
+.rin-blurhash-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.18);
+  opacity: 0;
+  transition: opacity 180ms ease 200ms;
+
+  &.is-loading {
+    opacity: 1;
+  }
+
+  &.is-complete {
+    opacity: 1;
+    transition: opacity 260ms ease;
+  }
+
+  &.is-fading {
+    opacity: 0;
+    transition: opacity 260ms ease;
+  }
+}
+
+.rin-blurhash-progress-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.45);
+  will-change: transform;
+
+  .rin-blurhash-progress.is-loading & {
+    animation:
+      rin-blurhash-fill 3.2s cubic-bezier(0.16, 1, 0.3, 1) forwards,
+      rin-blurhash-pulse 1.6s ease-in-out 0.6s infinite;
+  }
+
+  .rin-blurhash-progress.is-complete &,
+  .rin-blurhash-progress.is-fading & {
+    animation: none;
+    transform: scaleX(1);
+    transition: transform 140ms ease-out;
+  }
+}
+
+@keyframes rin-blurhash-fill {
+  0% {
+    transform: scaleX(0.04);
+  }
+  35% {
+    transform: scaleX(0.46);
+  }
+  70% {
+    transform: scaleX(0.72);
+  }
+  100% {
+    transform: scaleX(0.84);
+  }
+}
+
+@keyframes rin-blurhash-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rin-blurhash-canvas,
+  .rin-blurhash-progress,
+  .rin-blurhash-progress-bar {
+    transition: none;
+    animation: none;
+  }
+
+  .rin-blurhash-progress.is-loading .rin-blurhash-progress-bar {
+    animation: none;
+    transform: scaleX(0.5);
+    opacity: 0.65;
+  }
+}
