@@ -27,6 +27,9 @@ function parsePositiveInt(raw: string | undefined): number | undefined {
   return value;
 }
 
+const BLOB_VARIANT_PATH_RE =
+  /^\/blob\/_variants\/(.+)\/(?:xs|sm|md|lg|xl|thumb|original)\.[a-z0-9]+$/i;
+
 function extractBlobPathnameForBlurHash(url: string): string | null {
   const trimmed = url.trim();
   if (!trimmed) return null;
@@ -35,6 +38,11 @@ function extractBlobPathnameForBlurHash(url: string): string | null {
   }
   const match = trimmed.match(/^https?:\/\/[^/]+(\/blob\/[^?#]*)/i);
   return match?.[1] ?? null;
+}
+
+export function extractOriginalBlobFromVariantPath(blobPath: string): string | null {
+  const match = blobPath.match(BLOB_VARIANT_PATH_RE);
+  return match?.[1] ? `/blob/${match[1]}` : null;
 }
 
 export function extractBlurHashFragmentFromUrl(url: string): MediaBlurHashEntry | undefined {
@@ -105,6 +113,10 @@ export function lookupBlurHashForUrl(
   const blobPath = extractBlobPathnameForBlurHash(trimmed);
   if (blobPath) {
     candidates.add(blobPath);
+    const parentBlob = extractOriginalBlobFromVariantPath(blobPath);
+    if (parentBlob) {
+      candidates.add(parentBlob);
+    }
   }
 
   for (const key of candidates) {

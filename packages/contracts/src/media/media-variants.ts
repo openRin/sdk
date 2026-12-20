@@ -235,11 +235,58 @@ export function rewriteResponsiveImagesInHtml(
   return html.replace(/<img\b([^>]*)>/gi, (fullTag, rawAttrs: string) => {
     const alreadyRewritten = /\bdata-rin-original-src\s*=/i.test(rawAttrs);
     if (alreadyRewritten) {
-      if (blurhashEnabled || !/\bdata-rin-blurhash\b/i.test(rawAttrs)) {
+      if (!blurhashEnabled) {
+        if (!/\bdata-rin-blurhash\b/i.test(rawAttrs)) {
+          return fullTag;
+        }
+        const stripped = rawAttrs.replace(STRIP_BLURHASH_ATTR_RE, "").trim();
+        return `<img ${stripped}>`;
+      }
+      if (/\bdata-rin-blurhash\s*=/i.test(rawAttrs)) {
         return fullTag;
       }
-      const stripped = rawAttrs.replace(STRIP_BLURHASH_ATTR_RE, "").trim();
-      return `<img ${stripped}>`;
+      const origMatch = rawAttrs.match(
+        /\bdata-rin-original-src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
+      );
+      const srcFallbackMatch = rawAttrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const candidateRaw =
+        origMatch?.[1] ??
+        origMatch?.[2] ??
+        origMatch?.[3] ??
+        srcFallbackMatch?.[1] ??
+        srcFallbackMatch?.[2] ??
+        srcFallbackMatch?.[3] ??
+        "";
+      const candidateSrc = decodeBasicHtmlEntities(candidateRaw);
+      if (!candidateSrc) {
+        return fullTag;
+      }
+      const blurMeta = resolveBlurHashMetaForImg(candidateSrc, options?.blurhashLookup);
+      if (!blurMeta) {
+        return fullTag;
+      }
+      const backfill: string[] = [];
+      if (blurMeta.blurhash) {
+        backfill.push(`data-rin-blurhash="${escapeHtmlAttr(blurMeta.blurhash)}"`);
+      }
+      if (
+        typeof blurMeta.width === "number" &&
+        blurMeta.width > 0 &&
+        !/(?:^|\s)width\s*=/i.test(rawAttrs)
+      ) {
+        backfill.push(`width="${Math.round(blurMeta.width)}"`);
+      }
+      if (
+        typeof blurMeta.height === "number" &&
+        blurMeta.height > 0 &&
+        !/(?:^|\s)height\s*=/i.test(rawAttrs)
+      ) {
+        backfill.push(`height="${Math.round(blurMeta.height)}"`);
+      }
+      if (backfill.length === 0) {
+        return fullTag;
+      }
+      return `<img ${rawAttrs.trimEnd().trimStart()} ${backfill.join(" ")}>`;
     }
 
     const srcMatch = rawAttrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);

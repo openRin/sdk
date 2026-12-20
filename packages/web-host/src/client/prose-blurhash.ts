@@ -14,6 +14,69 @@ const MAX_DECODE_HEIGHT = 32;
 const DEFAULT_DECODE_HEIGHT = 24;
 const FADE_OUT_MS = 260;
 
+const lazyProgressTargets = new WeakMap<Element, () => void>();
+let sharedProgressObserver: IntersectionObserver | null = null;
+let sharedObserverCount = 0;
+
+function getProgressObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === "undefined") return null;
+  if (!sharedProgressObserver) {
+    sharedProgressObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const activate = lazyProgressTargets.get(entry.target);
+          if (activate) {
+            lazyProgressTargets.delete(entry.target);
+            sharedProgressObserver?.unobserve(entry.target);
+            sharedObserverCount = Math.max(0, sharedObserverCount - 1);
+            activate();
+          }
+        }
+        if (sharedObserverCount === 0 && sharedProgressObserver) {
+          sharedProgressObserver.disconnect();
+          sharedProgressObserver = null;
+        }
+      },
+      { rootMargin: "200px 0px" },
+    );
+  }
+  return sharedProgressObserver;
+}
+
+function unobserveProgressTarget(img: HTMLImageElement): void {
+  if (!lazyProgressTargets.has(img)) return;
+  lazyProgressTargets.delete(img);
+  if (sharedProgressObserver) {
+    sharedProgressObserver.unobserve(img);
+    sharedObserverCount = Math.max(0, sharedObserverCount - 1);
+    if (sharedObserverCount === 0) {
+      sharedProgressObserver.disconnect();
+      sharedProgressObserver = null;
+    }
+  }
+}
+
+function observeProgressActivation(img: HTMLImageElement, progress: HTMLElement): () => void {
+  const activate = () => {
+    progress.classList.add("is-loading");
+  };
+  const isLazy = img.loading === "lazy" || img.getAttribute("loading") === "lazy";
+  if (!isLazy) {
+    activate();
+    return () => {};
+  }
+  const observer = getProgressObserver();
+  if (!observer) {
+    activate();
+    return () => {};
+  }
+  lazyProgressTargets.set(img, activate);
+  sharedObserverCount += 1;
+  observer.observe(img);
+  return () => unobserveProgressTarget(img);
+}
+
 function computeDecodeSize(width?: number, height?: number): { w: number; h: number } {
   if (!width || !height || width <= 0 || height <= 0) {
     return { w: DECODE_WIDTH, h: DEFAULT_DECODE_HEIGHT };
@@ -52,6 +115,16 @@ function resolveBlurHashMeta(img: HTMLImageElement): BlurHashMeta | null {
   return fragmentMeta;
 }
 
+function readComputedBorderRadius(img: HTMLImageElement): string {
+  if (typeof getComputedStyle !== "function") return "";
+  try {
+    const radius = getComputedStyle(img).borderRadius?.trim() ?? "";
+    return radius && radius !== "0px" ? radius : "";
+  } catch {
+    return "";
+  }
+}
+
 function createOverlayCanvas(meta: BlurHashMeta): HTMLCanvasElement | null {
   const { w, h } = computeDecodeSize(meta.width, meta.height);
   let pixels: Uint8ClampedArray;
@@ -77,10 +150,21 @@ function createOverlayCanvas(meta: BlurHashMeta): HTMLCanvasElement | null {
   canvas.style.inset = "0";
   canvas.style.width = "100%";
   canvas.style.height = "100%";
+  canvas.style.zIndex = "2";
   canvas.style.pointerEvents = "none";
   canvas.style.transition = `opacity ${FADE_OUT_MS}ms ease`;
   canvas.style.opacity = "1";
   return canvas;
+}
+
+function createProgressBar(): HTMLElement {
+  const track = document.createElement("span");
+  track.className = "rin-blurhash-progress";
+  track.setAttribute("aria-hidden", "true");
+  const bar = document.createElement("span");
+  bar.className = "rin-blurhash-progress-bar";
+  track.appendChild(bar);
+  return track;
 }
 
 function ensurePositionedContainer(container: ParentNode): void {
@@ -101,52 +185,132 @@ function ensurePositionedContainer(container: ParentNode): void {
   }
 }
 
+function isRetryableFallbackError(img: HTMLImageElement): boolean {
+  return Boolean(img.dataset.rinOriginalSrc && img.dataset.rinFellBack !== "1");
+}
+
+function bindDecodeReveal(params: {
+  img: HTMLImageElement;
+  canvas: HTMLCanvasElement;
+  progress: HTMLElement;
+  prevOpacity: string;
+  stopObserving: () => void;
+  onCleanup: (immediate: boolean) => void;
+}): void {
+  const { img, canvas, progress, prevOpacity, stopObserving, onCleanup } = params;
+  let cleaned = false;
+  let decoding = false;
+
+  const finalize = (immediate: boolean) => {
+    if (cleaned) return;
+    cleaned = true;
+    stopObserving();
+    img.removeEventListener("load", onLoad);
+    img.removeEventListener("error", onError);
+    img.dataset.rinBlurhashLoaded = "1";
+    img.style.opacity = prevOpacity;
+
+    if (immediate) {
+      progress.remove();
+      onCleanup(true);
+      return;
+    }
+
+    progress.classList.remove("is-loading");
+    progress.classList.add("is-complete");
+    progress.classList.add("is-fading");
+    progress.style.opacity = "0";
+    canvas.style.opacity = "0";
+    setTimeout(() => {
+      progress.remove();
+      onCleanup(false);
+    }, FADE_OUT_MS + 40);
+  };
+
+  const revealAfterDecode = () => {
+    if (cleaned || decoding) return;
+    if (typeof img.decode === "function") {
+      decoding = true;
+      void img.decode().then(
+        () => {
+          finalize(false);
+        },
+        () => {
+          finalize(img.naturalWidth === 0);
+        },
+      );
+      return;
+    }
+    finalize(false);
+  };
+
+  const onLoad = () => {
+    revealAfterDecode();
+  };
+
+  const onError = () => {
+    if (isRetryableFallbackError(img)) {
+      return;
+    }
+    finalize(true);
+  };
+
+  img.addEventListener("load", onLoad);
+  img.addEventListener("error", onError);
+
+  if (img.complete) {
+    if (img.naturalWidth > 0) {
+      revealAfterDecode();
+    } else if (!isRetryableFallbackError(img)) {
+      finalize(true);
+    }
+  }
+}
+
 function hydrateCoverImage(img: HTMLImageElement, parent: ParentNode, meta: BlurHashMeta): void {
   const canvas = createOverlayCanvas(meta);
   if (!canvas) return;
 
+  const prevOpacity = img.style.opacity ?? "";
   img.dataset.rinBlurhashHydrated = "1";
+  img.style.opacity = "0";
   canvas.style.objectFit = "cover";
-  ensurePositionedContainer(parent);
-  parent.insertBefore(canvas, (img.nextSibling as ChildNode | null) ?? null);
-
-  let cleaned = false;
-  const teardown = (immediate: boolean) => {
-    if (cleaned) return;
-    cleaned = true;
-    img.removeEventListener("load", onLoad);
-    img.removeEventListener("error", onError);
-    if (immediate) {
-      canvas.remove();
-    } else {
-      canvas.style.opacity = "0";
-      setTimeout(() => {
-        canvas.remove();
-      }, FADE_OUT_MS + 40);
-    }
-  };
-
-  const onLoad = () => teardown(false);
-  const onError = () => teardown(true);
-
-  img.addEventListener("load", onLoad, { once: true });
-  img.addEventListener("error", onError, { once: true });
-
-  if (img.complete) {
-    teardown(img.naturalWidth === 0);
+  const radius = readComputedBorderRadius(img);
+  if (radius) {
+    canvas.style.borderRadius = radius;
   }
+
+  const progress = createProgressBar();
+  ensurePositionedContainer(parent);
+  const afterImg = (img.nextSibling as ChildNode | null) ?? null;
+  parent.insertBefore(canvas, afterImg);
+  parent.insertBefore(progress, (canvas.nextSibling as ChildNode | null) ?? null);
+  const stopObserving = observeProgressActivation(img, progress);
+
+  bindDecodeReveal({
+    img,
+    canvas,
+    progress,
+    prevOpacity,
+    stopObserving,
+    onCleanup: () => {
+      canvas.remove();
+    },
+  });
 }
 
 function hydrateInlineImage(img: HTMLImageElement, parent: ParentNode, meta: BlurHashMeta): void {
   const canvas = createOverlayCanvas(meta);
   if (!canvas) return;
 
-  img.dataset.rinBlurhashHydrated = "1";
-
+  const prevOpacity = img.style.opacity ?? "";
   const prevAspectRatio = img.style.aspectRatio;
   const prevWidthStyle = img.style.width;
   let appliedTempAspectRatio = false;
   let appliedTempWidth = false;
+
+  img.dataset.rinBlurhashHydrated = "1";
+  img.style.opacity = "0";
 
   if (meta.width && meta.height) {
     if (!img.style.aspectRatio) {
@@ -162,26 +326,28 @@ function hydrateInlineImage(img: HTMLImageElement, parent: ParentNode, meta: Blu
   const wrapper = document.createElement("span");
   wrapper.className = "rin-blurhash-wrap";
   wrapper.style.position = "relative";
-  wrapper.style.display = "inline-block";
-  wrapper.style.maxWidth = "100%";
-  wrapper.style.lineHeight = "0";
-  wrapper.style.overflow = "hidden";
-  wrapper.style.verticalAlign = "top";
+  const radius = readComputedBorderRadius(img);
+  if (radius) {
+    wrapper.style.borderRadius = radius;
+  }
 
+  const progress = createProgressBar();
   parent.insertBefore(wrapper, img);
   wrapper.appendChild(img);
   wrapper.appendChild(canvas);
+  wrapper.appendChild(progress);
+  const stopObserving = observeProgressActivation(img, progress);
 
-  let cleaned = false;
-  const teardown = (immediate: boolean) => {
-    if (cleaned) return;
-    cleaned = true;
-    img.removeEventListener("load", onLoad);
-    img.removeEventListener("error", onError);
-    if (appliedTempWidth) {
-      img.style.width = prevWidthStyle;
-    }
-    const finish = () => {
+  bindDecodeReveal({
+    img,
+    canvas,
+    progress,
+    prevOpacity,
+    stopObserving,
+    onCleanup: () => {
+      if (appliedTempWidth) {
+        img.style.width = prevWidthStyle;
+      }
       if (appliedTempAspectRatio) {
         img.style.aspectRatio = prevAspectRatio ?? "";
       }
@@ -190,24 +356,8 @@ function hydrateInlineImage(img: HTMLImageElement, parent: ParentNode, meta: Blu
         wrapper.parentNode.insertBefore(img, wrapper);
         wrapper.remove();
       }
-    };
-    if (immediate) {
-      finish();
-    } else {
-      canvas.style.opacity = "0";
-      setTimeout(finish, FADE_OUT_MS + 40);
-    }
-  };
-
-  const onLoad = () => teardown(false);
-  const onError = () => teardown(true);
-
-  img.addEventListener("load", onLoad, { once: true });
-  img.addEventListener("error", onError, { once: true });
-
-  if (img.complete) {
-    teardown(img.naturalWidth === 0);
-  }
+    },
+  });
 }
 
 function hydrateSingleImage(img: HTMLImageElement): void {
@@ -216,6 +366,7 @@ function hydrateSingleImage(img: HTMLImageElement): void {
   if (img.dataset.rinBlurhashHydrated === "1" || img.dataset.rinBlurhash === "1") return;
   if (img.complete && img.naturalWidth > 0) {
     img.dataset.rinBlurhashHydrated = "1";
+    img.dataset.rinBlurhashLoaded = "1";
     return;
   }
 

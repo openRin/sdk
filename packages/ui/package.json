@@ -46,6 +46,7 @@
     "./styles/avatar-upload.less": "./src/styles/avatar-upload.less",
     "./styles/lightbox.less": "./src/styles/lightbox.less",
     "./styles/table-viewer.less": "./src/styles/table-viewer.less",
+    "./styles/blurhash.less": "./src/styles/blurhash.less",
     "./styles/reset.less": "./src/styles/reset.less"
   },
   "scripts": {

@@ -99,6 +99,12 @@ export function wrapBatchContributor(contributor: SsrPageBatchContributor): Fast
       return len;
     },
     async afterBatch(session, ctx, state) {
+      if (!activeContrib) {
+        activeContrib = contributor({
+          db: session as unknown as RinD1Database,
+          params: ctx,
+        });
+      }
       if (activeContrib?.afterBatch) {
         await activeContrib.afterBatch(
           session as unknown as RinD1Database,

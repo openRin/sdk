@@ -489,5 +489,122 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     // Error removes cover overlay immediately
     coverImg.dispatchEvent("error");
     expect(card.children.find((c) => c.tagName === "canvas")).toBeUndefined();
+    expect(
+      card.children.find((c) => c.className.includes("rin-blurhash-progress")),
+    ).toBeUndefined();
+  });
+
+  test("hides img during load, awaits img.decode() before reveal, mounts progress bar, and coordinates retryable fallback errors", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const prose = env.createElement("div");
+    prose.className = "rin-prose";
+    const bhImg = env.createElement("img");
+    bhImg.setAttribute("src", "/blob/_variants/photo/md.webp");
+    bhImg.setAttribute("width", "800");
+    bhImg.setAttribute("height", "600");
+    bhImg.dataset.rinOriginalSrc = "/blob/photo.webp";
+    bhImg.dataset.rinBlurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    bhImg.style.opacity = "0.95";
+
+    let resolveDecode!: () => void;
+    bhImg.decode = () =>
+      new Promise<void>((res) => {
+        resolveDecode = res;
+      });
+
+    // Cached image should be marked loaded immediately with no wrapper
+    const cachedImg = env.createElement("img");
+    cachedImg.setAttribute("src", "/blob/cached.webp");
+    cachedImg.dataset.rinBlurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    cachedImg.complete = true;
+    cachedImg.naturalWidth = 400;
+
+    prose.append(bhImg, cachedImg);
+    env.body.append(prose);
+
+    // Omitting loadBlurhash hydrates synchronously inside enhanceProse()
+    enhanceProse();
+
+    expect(cachedImg.dataset.rinBlurhashHydrated).toBe("1");
+    expect(cachedImg.dataset.rinBlurhashLoaded).toBe("1");
+    expect(cachedImg.parentElement).toBe(prose);
+
+    expect(bhImg.style.opacity).toBe("0");
+    expect(bhImg.dataset.rinBlurhashLoaded).toBeUndefined();
+    const wrapper = bhImg.parentElement!;
+    expect(wrapper.className).toBe("rin-blurhash-wrap");
+    expect(wrapper.style.display).toBeUndefined();
+    const canvas = wrapper.children.find((c) => c.tagName === "canvas")!;
+    expect(canvas.style.zIndex).toBe("2");
+    const progress = wrapper.children.find((c) => c.className.includes("rin-blurhash-progress"))!;
+    expect(progress).toBeDefined();
+    expect(progress.classList.contains("is-loading")).toBe(true);
+
+    // First error while fallback hasn't fired yet must keep BlurHash placeholder active
+    bhImg.dispatchEvent("error");
+    expect(bhImg.parentElement).toBe(wrapper);
+    expect(bhImg.style.opacity).toBe("0");
+    expect(bhImg.dataset.rinBlurhashLoaded).toBeUndefined();
+
+    // Load fires -> still hidden until img.decode() resolves
+    bhImg.naturalWidth = 800;
+    bhImg.dispatchEvent("load");
+    await flushMicrotasks(4);
+    expect(bhImg.style.opacity).toBe("0");
+    expect(bhImg.dataset.rinBlurhashLoaded).toBeUndefined();
+    expect(canvas.style.opacity).toBe("1");
+
+    // Once decode() resolves -> reveals image atomically and fades overlay + progress bar
+    resolveDecode();
+    await flushMicrotasks(4);
+    expect(bhImg.dataset.rinBlurhashLoaded).toBe("1");
+    expect(bhImg.style.opacity).toBe("0.95");
+    expect(canvas.style.opacity).toBe("0");
+    expect(progress.style.opacity).toBe("0");
+    expect(progress.classList.contains("is-complete")).toBe(true);
+    expect(progress.classList.contains("is-fading")).toBe(true);
+
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    expect(bhImg.parentElement).toBe(prose);
+    expect(prose.children.some((c) => c.className.includes("rin-blurhash-wrap"))).toBe(false);
+  });
+
+  test("activates progress bar via IntersectionObserver for loading=lazy images and unobserves on final error", async () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const card = env.createElement("div");
+    const lazyImg = env.createElement("img");
+    lazyImg.setAttribute("src", "/blob/lazy.webp");
+    lazyImg.setAttribute("loading", "lazy");
+    lazyImg.loading = "lazy";
+    lazyImg.dataset.rinOriginalSrc = "/blob/lazy-orig.webp";
+    lazyImg.dataset.rinBlurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    lazyImg.dataset.rinBlurhashMode = "cover";
+    card.append(lazyImg);
+    env.body.append(card);
+
+    hydrateBlurHashImages([lazyImg as unknown as HTMLImageElement]);
+    const progress = card.children.find((c) => c.className.includes("rin-blurhash-progress"))!;
+    expect(progress.classList.contains("is-loading")).toBe(false);
+
+    const io = MockIntersectionObserver.instances[0]!;
+    expect(io.observed.has(lazyImg as unknown as Element)).toBe(true);
+
+    io.trigger([lazyImg], true);
+    expect(progress.classList.contains("is-loading")).toBe(true);
+    expect(io.disconnected).toBe(true);
+
+    // Final error after fallback tears down immediately and restores opacity
+    lazyImg.dataset.rinFellBack = "1";
+    lazyImg.dispatchEvent("error");
+    expect(lazyImg.dataset.rinBlurhashLoaded).toBe("1");
+    expect(lazyImg.style.opacity).toBe("");
+    expect(card.children.find((c) => c.tagName === "canvas")).toBeUndefined();
+    expect(
+      card.children.find((c) => c.className.includes("rin-blurhash-progress")),
+    ).toBeUndefined();
   });
 });
