@@ -3,7 +3,7 @@
   "id": "auth",
   "kind": "plugin",
   "name": "Authentication & Users",
-  "version": "1.2.2",
+  "version": "1.2.3-dev",
   "author": "Rin",
   "description": "Session authentication, API tokens, users, and initial setup",
   "i18n": {
