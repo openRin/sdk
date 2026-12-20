@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: "Target release stage (alpha | rc | release)"
+        description: "Target release stage (rc | release | patch)"
         type: choice
         required: true
         options:
-          - alpha
           - rc
           - release
-        default: rc
+          - patch
+        default: release
       dry_run:
         description: "Validate and build without pushing commit or tag"
         type: boolean
@@ -51,20 +51,6 @@ jobs:
           NEXT_VERSION=""
 
           case "${STAGE}" in
-            alpha)
-              MAX_N=$(git tag --list "v${BASE_VER}-alpha*" | bun -e '
-                const lines = (await Bun.stdin.text()).trim().split("\n").filter(Boolean);
-                let max = 0;
-                for (const t of lines) {
-                  const m = t.match(/-alpha\.?(\d+)$/);
-                  if (m) max = Math.max(max, Number(m[1]));
-                }
-                const cur = process.argv[1].match(/-alpha\.?(\d+)$/);
-                if (cur) max = Math.max(max, Number(cur[1]));
-                console.log(max);
-              ' "${PKG_VER}")
-              NEXT_VERSION="${BASE_VER}-alpha.$((MAX_N + 1))"
-              ;;
             rc)
               MAX_N=$(git tag --list "v${BASE_VER}-rc*" | bun -e '
                 const lines = (await Bun.stdin.text()).trim().split("\n").filter(Boolean);
@@ -82,8 +68,34 @@ jobs:
             release)
               NEXT_VERSION="${BASE_VER}"
               ;;
+            patch)
+              if ! [[ "${BASE_VER}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                echo "::error::Invalid base semver version: ${BASE_VER}"
+                exit 1
+              fi
+              if [[ "${PKG_VER}" == *-* ]]; then
+                echo "::error::stage=patch requires a stable release version on ${BRANCH} (current: ${PKG_VER}). Use stage=release first."
+                exit 1
+              fi
+              MAJOR="${BASH_REMATCH[1]}"
+              MINOR="${BASH_REMATCH[2]}"
+              MAX_PATCH=$(git tag --list "v${MAJOR}.${MINOR}.*" | bun -e '
+                const major = process.argv[1];
+                const minor = process.argv[2];
+                const curPatch = Number(process.argv[3]);
+                const lines = (await Bun.stdin.text()).trim().split("\n").filter(Boolean);
+                const re = new RegExp(`^v${major}\\.${minor}\\.(\\d+)$`);
+                let max = curPatch;
+                for (const t of lines) {
+                  const m = t.match(re);
+                  if (m) max = Math.max(max, Number(m[1]));
+                }
+                console.log(max);
+              ' "${MAJOR}" "${MINOR}" "${BASH_REMATCH[3]}")
+              NEXT_VERSION="${MAJOR}.${MINOR}.$((MAX_PATCH + 1))"
+              ;;
             *)
-              echo "::error::Unsupported stage: ${STAGE}. Expected alpha | rc | release."
+              echo "::error::Unsupported stage: ${STAGE}. Expected rc | release | patch."
               exit 1
               ;;
           esac
