@@ -162,8 +162,8 @@ export function normalizeRinVersionSpec(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 80 || /\s/.test(trimmed)) return null;
   const lower = trimmed.toLowerCase();
-  // Legacy `alpha` channel is merged into `rc` (and kept monotonically synced on npm).
-  if (lower === "alpha") return "rc";
+  // Legacy `rc` and `alpha` channels are merged into `release` (and kept monotonically synced on npm).
+  if (lower === "alpha" || lower === "rc") return "release";
   if (RELEASE_CHANNEL_SET.has(lower)) return lower;
   const withoutV = trimmed.startsWith("v") || trimmed.startsWith("V") ? trimmed.slice(1) : trimmed;
   if (STRICT_SEMVER_RE.test(withoutV)) return withoutV;

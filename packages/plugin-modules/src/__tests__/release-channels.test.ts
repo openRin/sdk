@@ -136,12 +136,12 @@ async function setupRouteHarness(buildInfo?: BuildInfoDTO) {
 }
 
 describe("normalizeRinVersionSpec", () => {
-  test("accepts release channels case-insensitively and maps legacy alpha to rc", () => {
+  test("accepts primary channels case-insensitively and maps legacy rc/alpha to release", () => {
     expect(RELEASE_CHANNELS).toEqual(["release", "rc", "alpha", "nightly", "dev"]);
-    expect(SELECTABLE_RELEASE_CHANNELS).toEqual(["release", "rc", "nightly", "dev"]);
+    expect(SELECTABLE_RELEASE_CHANNELS).toEqual(["release", "nightly", "dev"]);
     expect(normalizeRinVersionSpec("release")).toBe("release");
-    expect(normalizeRinVersionSpec("RC")).toBe("rc");
-    expect(normalizeRinVersionSpec(" Alpha ")).toBe("rc");
+    expect(normalizeRinVersionSpec("RC")).toBe("release");
+    expect(normalizeRinVersionSpec(" Alpha ")).toBe("release");
     expect(normalizeRinVersionSpec("Nightly")).toBe("nightly");
     expect(normalizeRinVersionSpec("dev")).toBe("dev");
     expect(normalizeRinVersionSpec(" DEV ")).toBe("dev");
@@ -270,8 +270,20 @@ describe("npm-dist-tags resolution and caching", () => {
       checkedAt: "2026-12-18T00:00:00.000Z",
     });
     expect(rcUpdate.mode).toBe("channel");
-    expect(rcUpdate.targetVersion).toBe("1.1.0-rc.1");
-    expect(rcUpdate.updateAvailable).toBe(true);
+    expect(rcUpdate.configuredVersion).toBe("release");
+    expect(rcUpdate.targetVersion).toBe("1.0.0");
+    expect(rcUpdate.updateAvailable).toBe(false);
+
+    const nightlyUpdate = buildReleaseChannelsDto({
+      buildInfo,
+      configuredVersion: "nightly",
+      channels: { ...channels, nightly: "1.2.0-nightly.20261220" },
+      checkedAt: "2026-12-18T00:00:00.000Z",
+    });
+    expect(nightlyUpdate.mode).toBe("channel");
+    expect(nightlyUpdate.configuredVersion).toBe("nightly");
+    expect(nightlyUpdate.targetVersion).toBe("1.2.0-nightly.20261220");
+    expect(nightlyUpdate.updateAvailable).toBe(true);
 
     const pinned = buildReleaseChannelsDto({
       buildInfo,
@@ -526,13 +538,13 @@ describe("release-channels & version routes", () => {
       status: PluginDeployStatusDTO;
       releaseChannels: ReleaseChannelsDTO;
     };
-    expect(storedRinVersion).toBe("rc");
+    expect(storedRinVersion).toBe("release");
     expect(dispatchCount).toBe(0);
-    expect(saveBody.status.configuredVersion).toBe("rc");
+    expect(saveBody.status.configuredVersion).toBe("release");
     expect(saveBody.status.hasPendingChanges).toBe(true);
-    expect(saveBody.releaseChannels.configuredVersion).toBe("rc");
-    expect(saveBody.releaseChannels.targetVersion).toBe("1.1.0-rc.2");
-    expect(saveBody.releaseChannels.updateAvailable).toBe(true);
+    expect(saveBody.releaseChannels.configuredVersion).toBe("release");
+    expect(saveBody.releaseChannels.targetVersion).toBe("1.0.0");
+    expect(saveBody.releaseChannels.updateAvailable).toBe(false);
 
     // 3. Save with deploy: true -> triggers dispatch, clears pendingDeploy, updates lastDeploy
     const deployRes = await app.fetch(

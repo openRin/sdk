@@ -73,7 +73,7 @@ export default defineRinAppConfig({
 | `RIN_BUILTIN_PLUGINS` | 若设置，**覆盖** `rin.config.ts` 中的 `plugins` 列表；逗号或换行分隔，支持纯插件 ID（映射到 `plugins/<id>`）或完整 spec |
 | `RIN_PLUGINS` | 追加社区插件或可选插件（`community: true`），支持逗号、分号、空格或换行分隔，忽略 `#` 注释行 |
 | `RIN_FORCE_PLUGINS` | 强制锁定的插件 ID 或插件 spec（若 spec 尚未在列表中会自动加入并标记 `forced: true`） |
-| `RIN_VERSION` | 可选发布通道（`release`、`rc`、`nightly`；历史 `alpha` 自动归一为 `rc`）或锁定语义化版本号，写入 `BUNDLED_BUILD_INFO.releaseChannel`（`main` 分支的 `dev` 仅从源码构建，不发布至 npm） |
+| `RIN_VERSION` | 可选发布通道（`release`、`nightly`；历史 `rc`、`alpha` 自动归一为 `release`）或锁定语义化版本号，写入 `BUNDLED_BUILD_INFO.releaseChannel`（`main` 分支的 `dev` 仅从源码构建，不发布至 npm） |
 | `GITHUB_TOKEN` | 下载私有 GitHub 插件仓库压缩包时使用的认证 Token |
 
 ### 支持的插件 Spec 语法

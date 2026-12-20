@@ -19,10 +19,10 @@ App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versi
 
 ## Branching & Release Train
 
-- **3 primary npm channels** (`release` [`latest` + `release`], `rc`, `nightly`) + **`alpha` backward-compatible alias**: `scripts/lib/dist-tags.ts` enforces monotonic forward-only cascading dist-tags (`release <= rc <= alpha <= nightly`). Publishing to a more stable channel automatically fast-forwards every older downstream tag without ever downgrading a newer one.
-- **`main` (`dev`) is source-only**: pushes to `main` NEVER publish to npm (`*-dev*` tags are rejected). Daily `0 1 * * *` cron publishes `nightly` only when non-doc files changed since the last `v*-nightly.*` tag, and dispatches `sdk-published` to `openRin/Rin` strictly for `nightly` (never for `release/*` tags).
-- **Short-lived release branches**: develop and soak features/fixes on `main` first; cut `release/<major>.<minor>` via `cut-release.yml` only 1–2 days before release directly at `v<X.Y.Z>-rc.1`. Use `promote-release.yml` (`rc` | `release` | `patch`) for RC updates, stable promotion, and post-release patch hotfixes (`X.Y.(Z+1)`). `release-readiness.yml` checks soak gates daily (≥1d soak, green CI, 0 `release-blocker` issues, 0 `fix:` in 48h for `release`).
-- **Branch discipline**: Features land on `main` only. Bugfixes land on `main` first, then cherry-pick to active `release/*` branches only for RC blockers or post-release security/critical patches.
+- **2 primary npm channels** (`release` [`latest` + `release`] and `nightly`) + **`rc`/`alpha` backward-compatible aliases**: `scripts/lib/dist-tags.ts` enforces monotonic forward-only cascading dist-tags (`release <= rc <= alpha <= nightly`). Publishing a stable release automatically fast-forwards `rc`, `alpha`, and any older `nightly` without ever downgrading a newer tag.
+- **`main` (`dev`) is source-only**: pushes to `main` NEVER publish to npm (`*-dev*` tags are rejected). Daily `0 1 * * *` cron publishes `nightly` only when non-doc files changed since the last `v*-nightly.*` tag, and dispatches `sdk-published` to `openRin/Rin` strictly for `nightly`.
+- **Direct-from-`main` releases**: use `.github/workflows/release.yml` (`workflow_dispatch` on `main`, input `version=X.Y.Z`) to bump, verify, tag `vX.Y.Z` (triggering `publish.yml`), and advance `main` to `X.Y.(Z+1)-dev`. Fix issues by shipping patch releases (`X.Y.(Z+1)`).
+- **Branch discipline**: Features and bugfixes land directly on `main` (which stays CI-green and verified on the live demo site).
 
 ## Issue & PR Fix Protocol
 

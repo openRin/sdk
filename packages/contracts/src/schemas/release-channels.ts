@@ -3,10 +3,10 @@ export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number];
 
 /**
  * Primary channels exposed in new UI selectors.
- * Legacy `alpha` remains in `RELEASE_CHANNELS` for backward compatibility
- * and is kept monotonically aligned with `rc` on npm.
+ * Legacy `rc` and `alpha` remain in `RELEASE_CHANNELS` for backward compatibility
+ * and are kept monotonically aligned with `release` on npm.
  */
-export const SELECTABLE_RELEASE_CHANNELS = ["release", "rc", "nightly", "dev"] as const;
+export const SELECTABLE_RELEASE_CHANNELS = ["release", "nightly", "dev"] as const;
 export type SelectableReleaseChannel = (typeof SELECTABLE_RELEASE_CHANNELS)[number];
 
 export interface BuildInfoDTO {
