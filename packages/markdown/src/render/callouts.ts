@@ -35,7 +35,7 @@ const CALLOUT_META: Record<CalloutKind, CalloutMeta> = {
 
 const BLOCKQUOTE_RE = /<blockquote>([\s\S]*?)<\/blockquote>/gi;
 const CALLOUT_HEAD_RE =
-  /^\s*<p>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([^\n<]*?)(?:<br\s*\/?>|\n|<\/p>)/i;
+  /^\s*<p>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]((?:(?!<br\s*\/?>|<\/p>|\n)[\s\S])*?)(?:<br\s*\/?>|\n|<\/p>)/i;
 
 /**
  * Converts GitHub-flavored alert blockquotes (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`,

@@ -329,4 +329,47 @@ describe("settings-form baseline and ensureSettingsSection", () => {
     expect(hasSettingsFormChanges(reactiveForm)).toBe(false);
     expect(hasSettingsFormChanges(rawForm)).toBe(false);
   });
+
+  test("buildSettingsUpdatePayload emits sparse diff when baseline is recorded", () => {
+    const form = reactive(createDefaultSettingsForm());
+    applySettingsToForm(
+      form,
+      makeResponse({
+        corsOrigins: ["https://blog.example.com"],
+        sections: {
+          ai: { apiUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", hasApiKey: false },
+          comments: { moderationMode: "auto" },
+        },
+      }),
+    );
+    recordSettingsBaseline(form);
+
+    // Changing only adminMenu must omit corsOrigins, sections, and untouched fields
+    form.adminMenu = [{ id: "builtin:entries", kind: "item", visible: true }];
+    expect(buildSettingsUpdatePayload(form)).toEqual({
+      adminMenu: [{ id: "builtin:entries", kind: "item", visible: true }],
+    });
+
+    // Changing one section includes only that section
+    recordSettingsBaseline(form);
+    const comments = ensureSettingsSection(form, "comments", { moderationMode: "auto" });
+    comments.moderationMode = "manual";
+    expect(buildSettingsUpdatePayload(form)).toEqual({
+      sections: { comments: { moderationMode: "manual" } },
+    });
+
+    // Changing corsOriginsText includes corsOrigins
+    recordSettingsBaseline(form);
+    form.corsOriginsText = "https://blog.example.com\nhttps://admin.example.com";
+    expect(buildSettingsUpdatePayload(form)).toEqual({
+      corsOrigins: ["https://blog.example.com", "https://admin.example.com"],
+    });
+
+    // Without baseline, full payload is returned for backward compatibility
+    const fresh = createDefaultSettingsForm();
+    const full = buildSettingsUpdatePayload(fresh);
+    expect("corsOrigins" in full).toBe(true);
+    expect("sections" in full).toBe(true);
+    expect("adminMenu" in full).toBe(true);
+  });
 });

@@ -233,33 +233,100 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
 }
 
 export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteSettingsInput {
+  const baseline = settingsBaselines.get(toRaw(form));
   const corsOrigins = form.corsOriginsText
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+  const timezone = form.timezone.trim();
 
-  return {
-    siteName: form.siteName,
-    siteDescription: form.siteDescription,
-    siteAvatar: form.siteAvatar,
-    siteAvatarVariants: { ...form.siteAvatarVariants },
-    siteFavicon: form.siteFavicon,
-    siteFaviconVariants: { ...form.siteFaviconVariants },
-    siteFooter: form.siteFooter,
-    siteHead: form.siteHead,
-    pageSize: form.pageSize,
-    blurhashEnabled: form.blurhashEnabled,
-    i18n: {
+  if (!baseline) {
+    return {
+      siteName: form.siteName,
+      siteDescription: form.siteDescription,
+      siteAvatar: form.siteAvatar,
+      siteAvatarVariants: { ...form.siteAvatarVariants },
+      siteFavicon: form.siteFavicon,
+      siteFaviconVariants: { ...form.siteFaviconVariants },
+      siteFooter: form.siteFooter,
+      siteHead: form.siteHead,
+      pageSize: form.pageSize,
+      blurhashEnabled: form.blurhashEnabled,
+      i18n: {
+        defaultLocale: form.defaultLocale,
+        enabledLocales: form.enabledLocales,
+        showUntranslatedInList: form.showUntranslatedInList,
+        timezone,
+      },
+      corsOrigins,
+      navigation: cloneNavigation(form.navigation),
+      adminMenu: cloneAdminMenu(form.adminMenu),
+      sections: cloneRecord(form.sections) as Record<string, Record<string, unknown>>,
+    };
+  }
+
+  const payload: UpdateSiteSettingsInput = {};
+
+  if (form.siteName !== baseline.siteName) payload.siteName = form.siteName;
+  if (form.siteDescription !== baseline.siteDescription) {
+    payload.siteDescription = form.siteDescription;
+  }
+  if (form.siteAvatar !== baseline.siteAvatar) payload.siteAvatar = form.siteAvatar;
+  if (JSON.stringify(form.siteAvatarVariants) !== JSON.stringify(baseline.siteAvatarVariants)) {
+    payload.siteAvatarVariants = { ...form.siteAvatarVariants };
+  }
+  if (form.siteFavicon !== baseline.siteFavicon) payload.siteFavicon = form.siteFavicon;
+  if (JSON.stringify(form.siteFaviconVariants) !== JSON.stringify(baseline.siteFaviconVariants)) {
+    payload.siteFaviconVariants = { ...form.siteFaviconVariants };
+  }
+  if (form.siteFooter !== baseline.siteFooter) payload.siteFooter = form.siteFooter;
+  if (form.siteHead !== baseline.siteHead) payload.siteHead = form.siteHead;
+  if (form.pageSize !== baseline.pageSize) payload.pageSize = form.pageSize;
+  if (form.blurhashEnabled !== baseline.blurhashEnabled) {
+    payload.blurhashEnabled = form.blurhashEnabled;
+  }
+
+  const baselineTimezone = baseline.timezone.trim();
+  const i18nChanged =
+    form.defaultLocale !== baseline.defaultLocale ||
+    JSON.stringify(form.enabledLocales) !== JSON.stringify(baseline.enabledLocales) ||
+    form.showUntranslatedInList !== baseline.showUntranslatedInList ||
+    timezone !== baselineTimezone;
+  if (i18nChanged) {
+    payload.i18n = {
       defaultLocale: form.defaultLocale,
-      enabledLocales: form.enabledLocales,
+      enabledLocales: [...form.enabledLocales],
       showUntranslatedInList: form.showUntranslatedInList,
-      timezone: form.timezone.trim(),
-    },
-    corsOrigins,
-    navigation: cloneNavigation(form.navigation),
-    adminMenu: cloneAdminMenu(form.adminMenu),
-    sections: cloneRecord(form.sections) as Record<string, Record<string, unknown>>,
-  };
+      timezone,
+    };
+  }
+
+  const baselineCors = baseline.corsOriginsText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (JSON.stringify(corsOrigins) !== JSON.stringify(baselineCors)) {
+    payload.corsOrigins = corsOrigins;
+  }
+
+  if (JSON.stringify(form.navigation) !== JSON.stringify(baseline.navigation)) {
+    payload.navigation = cloneNavigation(form.navigation);
+  }
+  if (JSON.stringify(form.adminMenu) !== JSON.stringify(baseline.adminMenu)) {
+    payload.adminMenu = cloneAdminMenu(form.adminMenu);
+  }
+
+  const changedSections: Record<string, Record<string, unknown>> = {};
+  for (const key of Object.keys(form.sections)) {
+    if (JSON.stringify(form.sections[key]) !== JSON.stringify(baseline.sections[key])) {
+      changedSections[key] = cloneRecord(form.sections[key] ?? {});
+    }
+  }
+  if (Object.keys(changedSections).length > 0) {
+    payload.sections = changedSections;
+  }
+
+  return payload;
 }
 
 const SECRET_FLAG_MAP: ReadonlyArray<[secretKey: string, flagKey: string]> = [

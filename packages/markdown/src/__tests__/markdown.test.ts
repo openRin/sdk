@@ -133,6 +133,24 @@ describe("@openrin/markdown", () => {
     );
   });
 
+  test("transforms callouts with inline formatting in custom title and sanitizes unsafe tags", async () => {
+    const md = [
+      "> [!important] 📥 **资源下载**",
+      "> 正文内容",
+      "",
+      "> [!note] Safe <script>alert(1)</script> Title",
+      "> Body",
+    ].join("\n");
+
+    const compiled = await renderMarkdownEdgeFallback(md);
+    expect(compiled.renderedHtml).toContain('data-callout="important"');
+    expect(compiled.renderedHtml).toContain("<strong>资源下载</strong>");
+    expect(compiled.renderedHtml).not.toContain("[!important]");
+    expect(compiled.renderedHtml).toContain('data-callout="note"');
+    expect(compiled.renderedHtml).not.toContain("<script");
+    expect(compiled.renderedHtml).not.toContain("alert(1)");
+  });
+
   test("edge fallback highlights code blocks safely across languages", async () => {
     const md = [
       "```ts",
