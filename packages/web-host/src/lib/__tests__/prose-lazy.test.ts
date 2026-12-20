@@ -535,6 +535,7 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     expect(bhImg.dataset.rinBlurhashLoaded).toBeUndefined();
     const wrapper = bhImg.parentElement!;
     expect(wrapper.className).toBe("rin-blurhash-wrap");
+    expect(wrapper.style.display).toBeUndefined();
     const canvas = wrapper.children.find((c) => c.tagName === "canvas")!;
     expect(canvas.style.zIndex).toBe("2");
     const progress = wrapper.children.find((c) => c.className.includes("rin-blurhash-progress"))!;

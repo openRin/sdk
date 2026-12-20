@@ -326,11 +326,6 @@ function hydrateInlineImage(img: HTMLImageElement, parent: ParentNode, meta: Blu
   const wrapper = document.createElement("span");
   wrapper.className = "rin-blurhash-wrap";
   wrapper.style.position = "relative";
-  wrapper.style.display = "inline-block";
-  wrapper.style.maxWidth = "100%";
-  wrapper.style.lineHeight = "0";
-  wrapper.style.overflow = "hidden";
-  wrapper.style.verticalAlign = "top";
   const radius = readComputedBorderRadius(img);
   if (radius) {
     wrapper.style.borderRadius = radius;
