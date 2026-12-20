@@ -20,6 +20,7 @@ import {
   type UpdateThemeInput,
   type UserDTO,
 } from "@openrin/contracts";
+import { cloneAdminMenu } from "./admin-menu.ts";
 import { patchAdminBootstrapSite, resetAdminBootstrapState } from "./bootstrap-state.ts";
 import { clearCache, invalidateCache, patchCache, peekCache } from "./cache.ts";
 import { syncDocumentFavicon } from "./favicon.ts";
@@ -80,6 +81,7 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
       ...(input.i18n !== undefined ? { i18n: input.i18n } : {}),
       ...(input.corsOrigins !== undefined ? { corsOrigins: input.corsOrigins } : {}),
       ...(input.navigation !== undefined ? { navigation: cloneNavigation(input.navigation) } : {}),
+      ...(input.adminMenu !== undefined ? { adminMenu: cloneAdminMenu(input.adminMenu) } : {}),
       sections: nextSections,
     };
   });
@@ -138,6 +140,7 @@ function patchSettingsAndSiteAfterUpdate(input: UpdateSiteSettingsInput): void {
     ...(nextBootstrapFaviconVariants !== undefined
       ? { siteFaviconVariants: nextBootstrapFaviconVariants }
       : {}),
+    ...(input.adminMenu !== undefined ? { adminMenu: cloneAdminMenu(input.adminMenu) } : {}),
     ...(input.i18n !== undefined
       ? {
           timezone: resolveEffectiveTimeZone(input.i18n.timezone, input.i18n.defaultLocale),

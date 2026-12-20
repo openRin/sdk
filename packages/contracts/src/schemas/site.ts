@@ -1,4 +1,5 @@
 import type { I18nSettings } from "../i18n/locales.ts";
+import type { AdminMenuItemConfig } from "./admin-menu.ts";
 import type { UserDTO } from "./auth.ts";
 import type { ModuleStateMap } from "./features.ts";
 import type { Permission } from "./roles.ts";
@@ -103,6 +104,7 @@ export interface AdminBootstrapSiteDTO {
   cacheEpoch: number;
   activeThemeId: string | null;
   timezone?: string;
+  adminMenu?: AdminMenuItemConfig[] | null;
 }
 
 export interface AdminBootstrapMigrationsDTO {

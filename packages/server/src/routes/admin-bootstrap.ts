@@ -1,6 +1,7 @@
 import {
   type AdminBootstrapResponse,
   type AdminBootstrapSiteDTO,
+  type AdminMenuItemConfig,
   BUILTIN_FEATURE_MANIFESTS,
   type FeatureManifest,
   type PublicSiteConfig,
@@ -15,12 +16,21 @@ import {
   parseLockedModuleIds,
   parseSiteResult,
   resolveBundledModuleStates,
+  SETTING_KEYS,
   SITE_SQL,
 } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import type { RouterContext } from "../host/router.ts";
 import { resolveRequestLocaleFromContext } from "../infra/errors.ts";
+import { safeJsonParse } from "../infra/utils.ts";
+
+function parseAdminMenuRows(results: unknown[] | undefined): AdminMenuItemConfig[] | null {
+  const row = (results?.[0] as { value_json?: string } | undefined)?.value_json;
+  if (!row) return null;
+  const parsed = safeJsonParse<unknown>(row, null);
+  return Array.isArray(parsed) ? (parsed as AdminMenuItemConfig[]) : null;
+}
 
 export function createAdminBootstrapHandler(
   themes: readonly ThemeMetadata[] = [],
@@ -48,11 +58,15 @@ export function createAdminBootstrapHandler(
 
     let rawSite: PublicSiteConfig;
     let appliedMigrationNames: string[] = [];
+    let adminMenu: AdminMenuItemConfig[] | null = null;
     if (canManageSite) {
       try {
-        const [siteRes, migRes] = await rawDb.batch([
+        const [siteRes, migRes, menuRes] = await rawDb.batch([
           rawDb.prepare(SITE_SQL),
           rawDb.prepare("SELECT name FROM d1_migrations ORDER BY id ASC"),
+          rawDb
+            .prepare("SELECT value_json FROM site_settings WHERE key = ?")
+            .bind(SETTING_KEYS.ADMIN_MENU),
         ]);
         rawSite = parseSiteResult(
           (siteRes?.results ?? []) as Array<{ key: string; value_json: string }>,
@@ -60,6 +74,7 @@ export function createAdminBootstrapHandler(
         appliedMigrationNames = ((migRes?.results ?? []) as Array<{ name: string }>).map(
           (r) => r.name,
         );
+        adminMenu = parseAdminMenuRows(menuRes?.results);
       } catch (err) {
         if (!isMissingTableError(err)) throw err;
         rawSite = await fetchSiteContextFast(rawDb);
@@ -75,6 +90,33 @@ export function createAdminBootstrapHandler(
             appliedMigrationNames = [];
           }
         }
+        try {
+          const menuRes = await rawDb
+            .prepare("SELECT value_json FROM site_settings WHERE key = ?")
+            .bind(SETTING_KEYS.ADMIN_MENU)
+            .all<{ value_json: string }>();
+          adminMenu = parseAdminMenuRows(menuRes.results);
+        } catch (menuErr) {
+          if (!isMissingTableError(menuErr)) throw menuErr;
+          adminMenu = null;
+        }
+      }
+    } else if (hasPanelAccess) {
+      try {
+        const [siteRes, menuRes] = await rawDb.batch([
+          rawDb.prepare(SITE_SQL),
+          rawDb
+            .prepare("SELECT value_json FROM site_settings WHERE key = ?")
+            .bind(SETTING_KEYS.ADMIN_MENU),
+        ]);
+        rawSite = parseSiteResult(
+          (siteRes?.results ?? []) as Array<{ key: string; value_json: string }>,
+        );
+        adminMenu = parseAdminMenuRows(menuRes?.results);
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        rawSite = await fetchSiteContextFast(rawDb);
+        adminMenu = null;
       }
     } else {
       rawSite = await fetchSiteContextFast(rawDb);
@@ -99,6 +141,7 @@ export function createAdminBootstrapHandler(
       cacheEpoch: rawSite.cacheEpoch,
       activeThemeId: effectiveThemeId,
       timezone: resolveEffectiveTimeZone(rawSite.i18n.timezone, rawSite.i18n.defaultLocale),
+      ...(hasPanelAccess ? { adminMenu } : {}),
     };
 
     const payload: AdminBootstrapResponse = {

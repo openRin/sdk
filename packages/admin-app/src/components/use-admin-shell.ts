@@ -1,6 +1,8 @@
 import {
+  type AdminSidebarRenderGroup,
   adminBootstrapState,
   adminNavItems,
+  buildAdminSidebarGroups,
   coreApi,
   ensureAdminPluginMetaLoaded,
   hasAdminPermission,
@@ -39,11 +41,10 @@ import {
   Users,
   Webhook,
 } from "lucide-vue-next";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { pickLocalizedText } from "../pages/resource-helpers.ts";
 import { routeNavigationState } from "../router/index.ts";
-import { groupAdminNavItems } from "./admin-nav-groups.ts";
 
 const PLUGIN_ICON_MAP: Record<string, typeof LayoutDashboard> = {
   activity: Activity,
@@ -256,6 +257,7 @@ export function useAdminShell() {
 
   const navSections = computed(() => {
     const toEntry = (item: (typeof adminNavItems.value)[number]) => ({
+      id: item.id,
       to: item.to,
       label: item.labelKey ? tDynamic(item.labelKey) : (item.label ?? item.id),
       icon: resolveNavIcon(item.icon),
@@ -280,6 +282,7 @@ export function useAdminShell() {
         return !existingPaths.has(targetPath) && !existingPluginIds.has(r.pluginId);
       })
       .map((r) => ({
+        id: `resource:${r.pluginId}:${r.id}`,
         to: `/resources/${r.pluginId}/${r.id}`,
         label: resolveResourceLabel(r),
         icon: resolveNavIcon(r.icon),
@@ -302,12 +305,29 @@ export function useAdminShell() {
     );
   });
 
+  const folderOpenState = reactive<Record<string, boolean>>({});
+
   const navGroups = computed(() =>
-    groupAdminNavItems(
+    buildAdminSidebarGroups(
       navSections.value.filter((item) => canAccessNavItem(item)),
       (pluginId) => !resolveAdminPluginMeta(pluginId, locale.value, tryT).builtin,
+      adminBootstrapState.site?.adminMenu ?? null,
+      locale.value,
+      coreApi.peekSiteBootstrap()?.site.i18n.defaultLocale ?? "zh-CN",
     ),
   );
+
+  function isFolderOpen(group: AdminSidebarRenderGroup<{ to: string }>): boolean {
+    if (group.items.some((item) => isNavActive(item.to))) return true;
+    const explicit = folderOpenState[group.id];
+    if (explicit !== undefined) return explicit;
+    return !group.defaultCollapsed;
+  }
+
+  function toggleFolder(group: AdminSidebarRenderGroup<{ to: string }>): void {
+    const next = !isFolderOpen(group);
+    folderOpenState[group.id] = next;
+  }
 
   return {
     t,
@@ -324,6 +344,8 @@ export function useAdminShell() {
     topbarPublicLink,
     navSections,
     navGroups,
+    isFolderOpen,
+    toggleFolder,
     canAccessNavItem,
     isNavActive,
     toggleDark,

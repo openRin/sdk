@@ -5,6 +5,11 @@ import {
   SupportedLocaleSchema,
 } from "../i18n/locales.ts";
 import * as v from "../validate.ts";
+import {
+  type AdminMenuItemConfig,
+  MAX_ADMIN_MENU_GROUP_CHILDREN,
+  MAX_ADMIN_MENU_ITEMS,
+} from "./admin-menu.ts";
 import type { FeatureManifest, ModuleStateMap } from "./features.ts";
 import { PLUGIN_ID_REGEX } from "./plugins.ts";
 import type { SiteAvatarVariants, SiteFaviconVariants } from "./site.ts";
@@ -73,6 +78,7 @@ export interface AdminSettingsResponse {
   corsOrigins: string[];
   navigation: SiteNavItemConfig[] | null;
   builtinNavItems: BuiltinNavItemDTO[];
+  adminMenu?: AdminMenuItemConfig[] | null;
   sections: Record<string, Record<string, unknown>>;
 }
 
@@ -108,6 +114,29 @@ export const SiteNavItemConfigSchema = v.object({
   ),
 });
 
+export const AdminMenuLeafItemConfigSchema = v.object({
+  id: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  kind: v.literal("item"),
+  visible: v.boolean(),
+});
+
+export const AdminMenuGroupItemConfigSchema = v.object({
+  id: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  kind: v.literal("group"),
+  label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+  labels: v.optional(SiteNavLabelsSchema),
+  visible: v.boolean(),
+  collapsed: v.optional(v.boolean()),
+  children: v.optional(
+    v.pipe(v.array(AdminMenuLeafItemConfigSchema), v.maxLength(MAX_ADMIN_MENU_GROUP_CHILDREN)),
+  ),
+});
+
+export const AdminMenuItemConfigSchema = v.union([
+  AdminMenuLeafItemConfigSchema,
+  AdminMenuGroupItemConfigSchema,
+]);
+
 const VariantUrlSchema = v.pipe(v.string(), v.trim(), v.maxLength(512));
 
 export const SiteFaviconVariantsSchema = v.object({
@@ -135,6 +164,9 @@ export const UpdateSiteSettingsSchema = v.object({
   i18n: v.optional(I18nSettingsSchema),
   corsOrigins: v.optional(v.array(v.pipe(v.string(), v.trim(), v.minLength(1)))),
   navigation: v.optional(v.nullable(v.pipe(v.array(SiteNavItemConfigSchema), v.maxLength(50)))),
+  adminMenu: v.optional(
+    v.nullable(v.pipe(v.array(AdminMenuItemConfigSchema), v.maxLength(MAX_ADMIN_MENU_ITEMS))),
+  ),
   sections: v.optional(v.record(v.string(), v.record(v.string(), v.unknown()))),
 });
 

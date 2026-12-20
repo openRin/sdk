@@ -39,6 +39,11 @@ const KNOWN_SLOT_FALLBACKS: Readonly<Record<string, KnownSlotFallback>> = {
     group: "general",
     keywords: ["nav", "menu", "header", "link"],
   },
+  "admin-menu-settings": {
+    i18nKey: "adminSettings.adminMenuSection",
+    group: "general",
+    keywords: ["admin", "sidebar", "menu", "drag", "group", "folder"],
+  },
   "advanced-settings": {
     i18nKey: "adminSettings.advancedSection",
     group: "general",

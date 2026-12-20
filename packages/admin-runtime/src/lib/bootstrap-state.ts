@@ -1,6 +1,7 @@
 import type { AdminBootstrapMigrationsDTO, AdminBootstrapSiteDTO } from "@openrin/contracts";
 import type { ResourceUiManifest } from "@openrin/edge-core/resources";
 import { reactive } from "vue";
+import { cloneAdminMenu } from "./admin-menu.ts";
 
 export const adminBootstrapState = reactive({
   loaded: false,
@@ -17,6 +18,7 @@ export function patchAdminBootstrapSite(patch: Partial<AdminBootstrapSiteDTO>): 
     ...adminBootstrapState.site,
     ...patch,
     ...(patch.siteFaviconVariants ? { siteFaviconVariants: { ...patch.siteFaviconVariants } } : {}),
+    ...(patch.adminMenu !== undefined ? { adminMenu: cloneAdminMenu(patch.adminMenu) } : {}),
     ...(patch.modules
       ? { modules: { ...adminBootstrapState.site.modules, ...patch.modules } }
       : {}),
