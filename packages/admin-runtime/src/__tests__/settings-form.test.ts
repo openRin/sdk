@@ -171,6 +171,31 @@ describe("settings-form navigation handling", () => {
     expect(snapshotSettingsForm(form)).not.toBe(before);
     expect(buildSettingsUpdatePayload(form).blurhashEnabled).toBe(true);
   });
+
+  test("round-trips adminMenu through apply, snapshot, and update payload", () => {
+    const form = createDefaultSettingsForm();
+    expect(form.adminMenu).toBeNull();
+
+    const menu = [
+      { id: "dashboard", kind: "item" as const, visible: true },
+      {
+        id: "group:ops",
+        kind: "group" as const,
+        label: "运维",
+        visible: true,
+        collapsed: true,
+        children: [{ id: "settings", kind: "item" as const, visible: true }],
+      },
+    ];
+    applySettingsToForm(form, makeResponse({ adminMenu: menu }));
+    expect(form.adminMenu).toEqual(menu);
+    const before = snapshotSettingsForm(form);
+    expect(buildSettingsUpdatePayload(form).adminMenu).toEqual(menu);
+
+    form.adminMenu = null;
+    expect(snapshotSettingsForm(form)).not.toBe(before);
+    expect(buildSettingsUpdatePayload(form).adminMenu).toBeNull();
+  });
 });
 
 describe("settings-form baseline and ensureSettingsSection", () => {

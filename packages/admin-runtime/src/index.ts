@@ -1,4 +1,16 @@
 export {
+  type AdminMenuItemOrigin,
+  type AdminNavGroupCandidate,
+  type AdminSidebarRenderGroup,
+  buildAdminSidebarGroups,
+  buildDefaultAdminNavGroups,
+  classifyAdminNavOrigin,
+  cloneAdminMenu,
+  isLockedAdminMenuItem,
+  resolveAdminMenuGroupLabel,
+  resolveDefaultAdminMenuOrder,
+} from "./lib/admin-menu.ts";
+export {
   type UseBatchSelectionOptions,
   useBatchSelection,
 } from "./composables/useBatchSelection.ts";

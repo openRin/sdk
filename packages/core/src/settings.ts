@@ -25,6 +25,7 @@ export const SETTING_KEYS = {
   SITE_PAGE_SIZE: "site.page_size",
   SITE_BLURHASH_ENABLED: "site.blurhash_enabled",
   SITE_NAVIGATION: "site.navigation",
+  ADMIN_MENU: "admin.menu",
   THEME_ACTIVE: "theme.active",
   THEME_SETTINGS_PREFIX: "theme.settings.",
   I18N_CONFIG: "i18n.config",

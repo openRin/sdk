@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AdminSkeleton, PluginProvenancePopover, PluginSlot } from "@openrin/admin-ui";
 import { RinButton, RinLocaleMenu, RinRow } from "@openrin/ui";
-import { ExternalLink, Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
+import { ChevronRight, ExternalLink, Folder, Globe, Menu, Moon, Sun, X } from "lucide-vue-next";
 import { RouterLink } from "vue-router";
 import { routeNavigationState } from "../router/index.ts";
 import { useAdminShell } from "./use-admin-shell.ts";
@@ -20,6 +20,8 @@ const {
   pageTitle,
   topbarPublicLink,
   navGroups,
+  isFolderOpen,
+  toggleFolder,
   isNavActive,
   toggleDark,
 } = useAdminShell();
@@ -56,30 +58,53 @@ const {
           v-for="(group, groupIdx) in navGroups"
           :key="group.id"
           class="admin-nav-group"
-          :data-has-divider="groupIdx > 0 ? 'true' : undefined"
+          :data-collapsible="group.collapsible ? 'true' : undefined"
+          :data-has-divider="groupIdx > 0 && (group.titleKey || (!group.collapsible && !navGroups[groupIdx - 1]?.collapsible)) ? 'true' : undefined"
         >
-          <span v-if="group.titleKey" class="admin-nav-group-label">{{ t(group.titleKey) }}</span>
-          <div
-            v-for="item in group.items"
-            :key="item.to"
-            class="admin-nav-row"
-            :data-has-provenance="
-              isAdminUser && item.pluginId && item.pluginId !== 'admin-console' ? 'true' : undefined
-            "
+          <button
+            v-if="group.collapsible"
+            type="button"
+            class="admin-nav-folder-toggle"
+            :aria-expanded="isFolderOpen(group) ? 'true' : 'false'"
+            @click="toggleFolder(group)"
           >
-            <RouterLink
-              :to="item.to"
-              class="admin-nav-link"
-              :data-active="isNavActive(item.to) ? 'true' : undefined"
-            >
-              <component :is="item.icon" :size="16" />
-              <span class="admin-nav-label">{{ item.label }}</span>
-            </RouterLink>
+            <Folder :size="15" class="admin-nav-folder-icon" />
+            <span class="admin-nav-label">{{ group.title }}</span>
+            <ChevronRight
+              :size="14"
+              class="admin-nav-folder-chevron"
+              :data-open="isFolderOpen(group) ? 'true' : undefined"
+            />
+          </button>
+          <span v-else-if="group.titleKey" class="admin-nav-group-label">{{ t(group.titleKey) }}</span>
+          <span v-else-if="group.title" class="admin-nav-group-label">{{ group.title }}</span>
+
+          <div
+            v-show="!group.collapsible || isFolderOpen(group)"
+            :class="group.collapsible ? 'admin-nav-folder-children' : 'admin-nav-group-items'"
+          >
             <div
-              v-if="isAdminUser && item.pluginId && item.pluginId !== 'admin-console'"
-              class="admin-nav-provenance"
+              v-for="item in group.items"
+              :key="item.to"
+              class="admin-nav-row"
+              :data-has-provenance="
+                isAdminUser && item.pluginId && item.pluginId !== 'admin-console' ? 'true' : undefined
+              "
             >
-              <PluginProvenancePopover :plugin-id="item.pluginId" :size="13" align="start" />
+              <RouterLink
+                :to="item.to"
+                class="admin-nav-link"
+                :data-active="isNavActive(item.to) ? 'true' : undefined"
+              >
+                <component :is="item.icon" :size="16" />
+                <span class="admin-nav-label">{{ item.label }}</span>
+              </RouterLink>
+              <div
+                v-if="isAdminUser && item.pluginId && item.pluginId !== 'admin-console'"
+                class="admin-nav-provenance"
+              >
+                <PluginProvenancePopover :plugin-id="item.pluginId" :size="13" align="start" />
+              </div>
             </div>
           </div>
         </div>

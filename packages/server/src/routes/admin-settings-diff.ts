@@ -34,6 +34,7 @@ const TOP_LEVEL_SETTING_KEYS = [
   ["i18n", SETTING_KEYS.I18N_CONFIG],
   ["corsOrigins", SETTING_KEYS.ADMIN_CORS_ORIGINS],
   ["navigation", SETTING_KEYS.SITE_NAVIGATION],
+  ["adminMenu", SETTING_KEYS.ADMIN_MENU],
 ] as const;
 
 export function buildChangedSettingsDiff(params: {

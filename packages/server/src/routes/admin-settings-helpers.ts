@@ -1,4 +1,5 @@
 import type {
+  AdminMenuItemConfig,
   AdminSettingsResponse,
   BuiltinNavItemDTO,
   FeatureManifest,
@@ -30,6 +31,7 @@ import {
   validateOriginUrl,
 } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
+import { hashAdminMenuSignature, normalizeAdminMenuConfig } from "./admin-settings-admin-menu.ts";
 import { hashBuiltinNavSignature, normalizeNavigationConfig } from "./admin-settings-nav.ts";
 
 export { renderSiteFooterHtml };
@@ -78,7 +80,11 @@ export function buildAdminSettingsResponse(params: {
   const lockSig = [...lockedIds].sort().join(",");
   const secSig = sectionsList.map((s) => s.id).join(",");
   const navSig = hashBuiltinNavSignature(builtinNavItems);
-  const etag = `W/"admin-settings-e${site.cacheEpoch}-${r2?.bindingName ?? "none"}-${workersAi?.bindingName ?? "none"}-${bundleSig}-${lockSig}-${secSig}-${navSig}"`;
+  const adminMenuRaw = byKey.get(SETTING_KEYS.ADMIN_MENU);
+  const adminMenuParsed = safeJsonParse<AdminMenuItemConfig[] | null>(adminMenuRaw, null);
+  const adminMenu = Array.isArray(adminMenuParsed) ? adminMenuParsed : null;
+  const adminMenuSig = hashAdminMenuSignature(adminMenuRaw);
+  const etag = `W/"admin-settings-e${site.cacheEpoch}-${r2?.bindingName ?? "none"}-${workersAi?.bindingName ?? "none"}-${bundleSig}-${lockSig}-${secSig}-${navSig}-${adminMenuSig}"`;
 
   const corsOrigins = safeJsonParse<string[]>(byKey.get(SETTING_KEYS.ADMIN_CORS_ORIGINS), []);
   const siteFooter = safeJsonParse<StoredSiteFooter>(
@@ -122,6 +128,7 @@ export function buildAdminSettingsResponse(params: {
       corsOrigins,
       navigation: site.navigation ?? null,
       builtinNavItems: [...builtinNavItems],
+      adminMenu,
       sections,
     },
   };
@@ -246,6 +253,13 @@ export async function collectSiteSettingsPatch(params: {
       key: SETTING_KEYS.SITE_NAVIGATION,
       value: input.navigation === null ? null : await normalizeNavigationConfig(input.navigation),
       isPublic: true,
+    });
+  }
+  if (input.adminMenu !== undefined) {
+    updates.push({
+      key: SETTING_KEYS.ADMIN_MENU,
+      value: input.adminMenu === null ? null : normalizeAdminMenuConfig(input.adminMenu),
+      isPublic: false,
     });
   }
 

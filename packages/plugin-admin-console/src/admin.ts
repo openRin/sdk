@@ -13,6 +13,9 @@ const GeneralSettingsSection = defineAsyncComponent(
 const NavigationSettingsSection = defineAsyncComponent(
   () => import("./admin/NavigationSettingsSection.vue"),
 );
+const AdminMenuSettingsSection = defineAsyncComponent(
+  () => import("./admin/AdminMenuSettingsSection.vue"),
+);
 
 export const adminConsoleAdminPlugin = defineAdminPlugin({
   id: "admin-console",
@@ -97,6 +100,16 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         titleKey: "adminSettings.navSection",
         group: "general",
         keywords: ["nav", "menu", "header", "link"],
+      }),
+    );
+    ctx.onDispose(
+      admin.addSlot("settings:sections", {
+        id: "admin-menu-settings",
+        component: AdminMenuSettingsSection,
+        order: 3,
+        titleKey: "adminSettings.adminMenuSection",
+        group: "general",
+        keywords: ["admin", "sidebar", "menu", "drag", "group", "folder", "后台", "侧边栏", "菜单"],
       }),
     );
     ctx.onDispose(

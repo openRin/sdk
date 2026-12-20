@@ -2,6 +2,7 @@ export * from "./i18n/locale-constants.ts";
 export * from "./i18n/localized-meta.ts";
 export type * from "./media/media.ts";
 export * from "./media/media-variants.ts";
+export * from "./schemas/admin-menu.ts";
 export type * from "./schemas/auth.ts";
 export type * from "./schemas/document.ts";
 export type * from "./schemas/errors.ts";

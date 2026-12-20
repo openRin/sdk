@@ -1,4 +1,5 @@
 import type {
+  AdminMenuItemConfig,
   AdminSettingsResponse,
   BuiltinNavItemDTO,
   SiteAvatarVariants,
@@ -8,6 +9,7 @@ import type {
   UpdateSiteSettingsInput,
 } from "@openrin/contracts";
 import { toRaw } from "vue";
+import { cloneAdminMenu } from "./admin-menu.ts";
 
 export interface SettingsFormState {
   siteName: string;
@@ -27,6 +29,7 @@ export interface SettingsFormState {
   corsOriginsText: string;
   navigation: SiteNavItemConfig[] | null;
   builtinNavItems: BuiltinNavItemDTO[];
+  adminMenu: AdminMenuItemConfig[] | null;
   sections: Record<string, Record<string, unknown>>;
 }
 
@@ -146,6 +149,7 @@ export function createDefaultSettingsForm(): SettingsFormState {
     corsOriginsText: "",
     navigation: null,
     builtinNavItems: [],
+    adminMenu: null,
     sections: {},
   };
 }
@@ -168,6 +172,7 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     timezone: form.timezone,
     corsOriginsText: form.corsOriginsText,
     navigation: form.navigation,
+    adminMenu: form.adminMenu,
     sections: form.sections,
   });
 }
@@ -192,6 +197,7 @@ export function recordSettingsBaseline(form: SettingsFormState): string {
     corsOriginsText: raw.corsOriginsText,
     navigation: cloneNavigation(toRaw(raw.navigation)),
     builtinNavItems: [],
+    adminMenu: cloneAdminMenu(toRaw(raw.adminMenu)),
     sections: cloneRecord(toRaw(raw.sections)) as Record<string, Record<string, unknown>>,
   };
   settingsBaselines.set(raw, baseline);
@@ -222,6 +228,7 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
   form.corsOriginsText = s.corsOrigins.join("\n");
   form.navigation = cloneNavigation(s.navigation ?? null);
   form.builtinNavItems = cloneBuiltinNavItems(s.builtinNavItems);
+  form.adminMenu = cloneAdminMenu(s.adminMenu ?? null);
   form.sections = cloneRecord(s.sections ?? {}) as Record<string, Record<string, unknown>>;
 }
 
@@ -250,6 +257,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
     },
     corsOrigins,
     navigation: cloneNavigation(form.navigation),
+    adminMenu: cloneAdminMenu(form.adminMenu),
     sections: cloneRecord(form.sections) as Record<string, Record<string, unknown>>,
   };
 }
