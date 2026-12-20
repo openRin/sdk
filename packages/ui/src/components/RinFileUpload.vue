@@ -65,6 +65,8 @@ function formatSize(bytes: number): string {
       ref="inputRef"
       type="file"
       class="sr-only"
+      tabindex="-1"
+      aria-hidden="true"
       :accept="props.accept"
       :multiple="props.multiple"
       :disabled="props.disabled || props.loading"

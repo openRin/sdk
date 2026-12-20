@@ -167,7 +167,16 @@ const {
         <span class="rin-avatar-upload-overlay" aria-hidden="true"><Upload :size="16" /></span>
       </button>
 
-      <input ref="fileInputRef" type="file" accept="image/*" class="sr-only" :disabled="disabled || busy" @change="handleFileSelect" />
+      <input
+        ref="fileInputRef"
+        type="file"
+        accept="image/*"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        :disabled="disabled || busy"
+        @change="handleFileSelect"
+      />
 
       <RinColumn :gap="2" style="flex: 1 1 14rem; min-width: 0;">
         <RinInput :model-value="modelValue" :placeholder="placeholder || 'https://...'" :disabled="disabled || busy" @update:model-value="handleUrlInput" />

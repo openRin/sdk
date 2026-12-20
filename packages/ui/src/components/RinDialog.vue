@@ -9,6 +9,12 @@ let savedBodyOverflow: string | null = null;
 <script setup lang="ts">
 import { X } from "lucide-vue-next";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
+import {
+  captureActiveElement,
+  type FocusableTarget,
+  restoreFocus,
+  trapDialogFocus,
+} from "../composables/useDialogFocus.ts";
 
 const props = withDefaults(
   defineProps<{
@@ -17,10 +23,12 @@ const props = withDefaults(
     description?: string;
     size?: "sm" | "md" | "lg";
     topLayer?: boolean;
+    closeLabel?: string;
   }>(),
   {
     size: "md",
     topLayer: false,
+    closeLabel: "Close",
   },
 );
 
@@ -32,7 +40,7 @@ const titleId = useId();
 const descId = useId();
 const dialogToken = Symbol("rin-dialog");
 const contentRef = ref<HTMLElement | null>(null);
-let previousActiveElement: HTMLElement | null = null;
+let previousActiveElement: FocusableTarget | null = null;
 
 const zIndex = computed(() =>
   computeDialogZIndex(openDialogStack.indexOf(dialogToken), props.topLayer),
@@ -44,12 +52,19 @@ function close() {
 
 function handleKeydown(event: KeyboardEvent) {
   if (
-    event.key === "Escape" &&
-    props.open &&
-    openDialogStack[openDialogStack.length - 1] === dialogToken
+    event.isComposing ||
+    !props.open ||
+    openDialogStack[openDialogStack.length - 1] !== dialogToken
   ) {
+    return;
+  }
+  if (event.key === "Escape") {
     event.stopPropagation();
     close();
+    return;
+  }
+  if (event.key === "Tab") {
+    trapDialogFocus(event, contentRef.value);
   }
 }
 
@@ -59,10 +74,7 @@ function pushToStack() {
       savedBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
     }
-    previousActiveElement =
-      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    previousActiveElement = captureActiveElement();
     openDialogStack.push(dialogToken);
   }
   window.addEventListener("keydown", handleKeydown);
@@ -81,26 +93,23 @@ function pushToStack() {
 function popFromStack() {
   window.removeEventListener("keydown", handleKeydown);
   const idx = openDialogStack.indexOf(dialogToken);
-  if (idx !== -1) {
-    openDialogStack.splice(idx, 1);
-    if (openDialogStack.length === 0 && typeof document !== "undefined" && savedBodyOverflow !== null) {
-      document.body.style.overflow = savedBodyOverflow;
-      savedBodyOverflow = null;
-    }
+  if (idx === -1) return;
+  openDialogStack.splice(idx, 1);
+  if (openDialogStack.length === 0 && typeof document !== "undefined" && savedBodyOverflow !== null) {
+    document.body.style.overflow = savedBodyOverflow;
+    savedBodyOverflow = null;
   }
-  if (previousActiveElement?.isConnected) {
-    previousActiveElement.focus();
-  }
+  restoreFocus(previousActiveElement);
   previousActiveElement = null;
 }
 
 watch(
   () => props.open,
-  (isOpen) => {
+  (isOpen, wasOpen) => {
     if (typeof window === "undefined") return;
     if (isOpen) {
       pushToStack();
-    } else {
+    } else if (wasOpen) {
       popFromStack();
     }
   },
@@ -142,7 +151,7 @@ onBeforeUnmount(() => {
               {{ props.description }}
             </p>
           </div>
-          <button type="button" class="rin-dialog-close" aria-label="Close" @click="close">
+          <button type="button" class="rin-dialog-close" :aria-label="props.closeLabel" @click="close">
             <X :size="16" />
           </button>
         </div>
