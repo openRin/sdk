@@ -207,6 +207,8 @@ describe("loadAdminBootstrap", () => {
       "utf8",
     );
     expect(shellSrc).toContain("ensureAdminPluginMetaLoaded");
+    expect(shellSrc).toContain("peekSiteBootstrap()?.site?.i18n?.defaultLocale");
+    expect(shellSrc).not.toContain("peekSiteBootstrap()?.site.i18n");
 
     const popoverSrc = readFileSync(
       resolve(import.meta.dir, "../../../admin-ui/src/components/PluginProvenancePopover.vue"),

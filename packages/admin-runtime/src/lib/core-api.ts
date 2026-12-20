@@ -232,7 +232,7 @@ export const coreApi = {
     await setModuleStates(res.modules).catch(() => {});
     if (!res.siteFavicon.trim()) {
       syncDocumentFavicon("");
-    } else if (!this.peekSiteBootstrap()?.site.siteFavicon?.trim()) {
+    } else if (!this.peekSiteBootstrap()?.site?.siteFavicon?.trim()) {
       syncDocumentFavicon(res.siteFavicon, false, res.siteFaviconVariants);
     }
     return res;
@@ -252,14 +252,14 @@ export const coreApi = {
       const latestFavicon =
         input.siteFavicon ??
         this.peekAdminSettings()?.siteFavicon ??
-        this.peekSiteBootstrap()?.site.siteFavicon ??
+        this.peekSiteBootstrap()?.site?.siteFavicon ??
         "";
       const latestVariants =
         input.siteFavicon === ""
           ? {}
           : (input.siteFaviconVariants ??
             this.peekAdminSettings()?.siteFaviconVariants ??
-            this.peekSiteBootstrap()?.site.siteFaviconVariants);
+            this.peekSiteBootstrap()?.site?.siteFaviconVariants);
       syncDocumentFavicon(latestFavicon, true, latestVariants);
     }
     if (

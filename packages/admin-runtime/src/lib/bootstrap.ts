@@ -116,16 +116,16 @@ async function loadLegacyBootstrapFallback(): Promise<AdminBootstrapResponse> {
 
   const user = meRes?.user ?? null;
   const permissions = meRes?.permissions ? [...meRes.permissions] : [];
-  const fallbackVariants = siteRes?.site.siteFaviconVariants;
+  const fallbackVariants = siteRes?.site?.siteFaviconVariants;
   const hasFallbackVariants = fallbackVariants && Object.keys(fallbackVariants).length > 0;
   const site: AdminBootstrapSiteDTO = {
-    siteName: siteRes?.site.siteName ?? "Rin",
-    siteFavicon: siteRes?.site.siteFavicon ?? "",
+    siteName: siteRes?.site?.siteName ?? "Rin",
+    siteFavicon: siteRes?.site?.siteFavicon ?? "",
     ...(hasFallbackVariants ? { siteFaviconVariants: { ...fallbackVariants } } : {}),
-    modules: siteRes?.site.modules ?? { ...moduleStates.value },
-    cacheEpoch: siteRes?.site.cacheEpoch ?? 1,
-    activeThemeId: siteRes?.site.activeThemeId || null,
-    ...(siteRes?.site.i18n
+    modules: siteRes?.site?.modules ?? { ...moduleStates.value },
+    cacheEpoch: siteRes?.site?.cacheEpoch ?? 1,
+    activeThemeId: siteRes?.site?.activeThemeId || null,
+    ...(siteRes?.site?.i18n
       ? {
           timezone: resolveEffectiveTimeZone(
             siteRes.site.i18n.timezone,

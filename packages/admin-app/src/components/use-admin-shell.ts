@@ -313,7 +313,7 @@ export function useAdminShell() {
       (pluginId) => !resolveAdminPluginMeta(pluginId, locale.value, tryT).builtin,
       adminBootstrapState.site?.adminMenu ?? null,
       locale.value,
-      coreApi.peekSiteBootstrap()?.site.i18n.defaultLocale ?? "zh-CN",
+      coreApi.peekSiteBootstrap()?.site?.i18n?.defaultLocale ?? "zh-CN",
     ),
   );
 
