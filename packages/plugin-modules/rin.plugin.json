@@ -18,7 +18,7 @@
       "description": "組み込みモジュール、コミュニティプラグイン、設定、GitHub App デプロイの管理"
     }
   },
-  "version": "1.1.0-alpha.1",
+  "version": "1.1.0-rc.1",
   "author": "Rin",
   "defaultEnabled": true,
   "locked": true,
