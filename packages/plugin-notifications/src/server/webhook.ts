@@ -98,9 +98,17 @@ export async function sendWebhookRequest(
       method: "POST",
       headers,
       body: options.body,
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
     });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {});
+      return {
+        ok: false,
+        status: response.status,
+        error: `Webhook redirect rejected (HTTP ${response.status})`,
+      };
+    }
     const ok = response.ok;
     const status = response.status;
     if (ok || !options.includeErrorBody) {

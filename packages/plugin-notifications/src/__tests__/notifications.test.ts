@@ -133,7 +133,7 @@ describe("notifications built-in providers", () => {
 
     expect(res.ok).toBe(true);
     expect(capturedUrl).toBe("https://hooks.example.com/rin");
-    expect(capturedRedirect).toBe("error");
+    expect(capturedRedirect).toBe("manual");
     expect(capturedHeaders["x-rin-event"]).toBe("test.ping");
     expect(capturedHeaders["x-rin-signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
     expect(capturedHeaders["x-custom"]).toBe("val-1");
@@ -177,8 +177,11 @@ describe("notifications built-in providers", () => {
       _input: RequestInfo | URL,
       init?: RequestInit,
     ): Promise<Response> => {
-      expect(init?.redirect).toBe("error");
-      throw new TypeError("Fetch failed due to redirect");
+      expect(init?.redirect).toBe("manual");
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "http://169.254.169.254/latest/meta-data/" },
+      });
     }) as unknown as typeof fetch;
     const redirectRes = await webhookProvider.send({
       event: "test.ping",

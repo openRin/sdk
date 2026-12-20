@@ -303,7 +303,7 @@ describe("notifications SQL & RTT optimizations", () => {
     expect(seenKeys).toEqual([undefined, undefined]);
   });
 
-  test("dispatchWebhook enforces SSRF host checks, sets redirect: error, and cancels response body", async () => {
+  test("dispatchWebhook enforces SSRF host checks, sets redirect: manual, and cancels response body", async () => {
     const originalFetch = globalThis.fetch;
     let seenUrl = "";
     let seenRedirect: RequestRedirect | undefined;
@@ -325,7 +325,7 @@ describe("notifications SQL & RTT optimizations", () => {
       });
       expect(okRes).toEqual({ ok: true, status: 200 });
       expect(seenUrl).toBe("https://hooks.example.com/hook");
-      expect(seenRedirect).toBe("error");
+      expect(seenRedirect).toBe("manual");
       expect(canceled).toBe(true);
 
       let fetchCalls = 0;
@@ -351,15 +351,18 @@ describe("notifications SQL & RTT optimizations", () => {
         _input: RequestInfo | URL,
         init?: RequestInit,
       ): Promise<Response> => {
-        expect(init?.redirect).toBe("error");
-        throw new TypeError("Fetch failed due to redirect");
+        expect(init?.redirect).toBe("manual");
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "http://169.254.169.254/latest/meta-data/" },
+        });
       }) as unknown as typeof fetch;
       const redirectRes = await dispatchWebhook(
         { url: "https://hooks.example.com/redirect" },
         "test.ping",
         { ok: true },
       );
-      expect(redirectRes).toEqual({ ok: false });
+      expect(redirectRes).toEqual({ ok: false, status: 302 });
 
       let errCanceled = false;
       globalThis.fetch = (async () => {

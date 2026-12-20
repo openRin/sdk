@@ -363,4 +363,46 @@ describe("GenericOAuthProvider", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("uses redirect: manual on token and userinfo fetches and rejects 3xx redirects without following", async () => {
+    const seenRedirects: Record<string, RequestRedirect | undefined> = {};
+    let tokenCalls = 0;
+    const tokenRedirectFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = requestUrl(input);
+      seenRedirects[url] = init?.redirect;
+      tokenCalls += 1;
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "http://169.254.169.254/latest/meta-data/" },
+      });
+    }) as unknown as typeof fetch;
+
+    const tokenRedirectProvider = new GenericOAuthProvider(makeConfig(), tokenRedirectFetch);
+    await expect(
+      tokenRedirectProvider.exchangeCodeForProfile("code-r1", "https://blog.example.com/cb"),
+    ).rejects.toThrow(/unexpected redirect \(302\)/);
+    expect(tokenCalls).toBe(1);
+    expect(seenRedirects["https://idp.example.com/token"]).toBe("manual");
+
+    let userinfoCalls = 0;
+    const userinfoRedirectFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = requestUrl(input);
+      seenRedirects[url] = init?.redirect;
+      if (url === "https://idp.example.com/token") {
+        return new Response(JSON.stringify({ access_token: "tok-1" }), { status: 200 });
+      }
+      userinfoCalls += 1;
+      return new Response(null, {
+        status: 307,
+        headers: { Location: "http://127.0.0.1/internal" },
+      });
+    }) as unknown as typeof fetch;
+
+    const userinfoRedirectProvider = new GenericOAuthProvider(makeConfig(), userinfoRedirectFetch);
+    await expect(
+      userinfoRedirectProvider.exchangeCodeForProfile("code-r2", "https://blog.example.com/cb"),
+    ).rejects.toThrow(/unexpected redirect 307/);
+    expect(userinfoCalls).toBe(1);
+    expect(seenRedirects["https://idp.example.com/userinfo"]).toBe("manual");
+  });
 });

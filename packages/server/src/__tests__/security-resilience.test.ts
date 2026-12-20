@@ -15,6 +15,7 @@ import {
 } from "../infra/utils.ts";
 import { handleQueue } from "../runtime.ts";
 import { buildSafeBlobHeaders } from "../storage/headers.ts";
+import { signAndFetchS3 } from "../storage/s3-signing.ts";
 
 function createFailingDb(message: string): D1Database {
   const err = new Error(message);
@@ -346,6 +347,48 @@ describe("HTTP security headers & CORS CSRF guard", () => {
       expect(result).toEqual({ ok: true, text: "hi", provider: "external-api" });
       expect(seenUrl).toBe("http://127.0.0.1:11434/v1/chat/completions");
       expect(seenRedirect).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("signAndFetchS3 uses redirect: manual and rejects 3xx redirects without following", async () => {
+    const originalFetch = globalThis.fetch;
+    let seenRedirect: RequestRedirect | undefined;
+    let canceled = false;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seenRedirect = init?.redirect;
+      const body = new ReadableStream({
+        cancel() {
+          canceled = true;
+        },
+      });
+      return new Response(body, {
+        status: 302,
+        headers: { Location: "http://169.254.169.254/latest/meta-data/" },
+      });
+    }) as typeof fetch;
+
+    try {
+      await expect(
+        signAndFetchS3(
+          {
+            s3Endpoint: "https://s3.example.com",
+            s3Bucket: "media",
+            s3Region: "auto",
+            s3AccessHost: "https://cdn.example.com",
+            s3AccessKeyId: "AKIAEXAMPLE",
+            s3SecretAccessKey: "SECRETEXAMPLE",
+            s3ForcePathStyle: true,
+          },
+          "PUT",
+          "uploads/test.png",
+          new Uint8Array([1, 2, 3]),
+          "image/png",
+        ),
+      ).rejects.toThrow(/unexpected redirect \(302\)/);
+      expect(seenRedirect).toBe("manual");
+      expect(canceled).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -184,9 +184,13 @@ export async function executeSignedS3(
     method,
     headers: fetchHeaders,
     body: body ? toOwnedArrayBuffer(body) : undefined,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(S3_TIMEOUT_MS),
   });
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`S3 ${method} rejected unexpected redirect (${response.status})`);
+  }
 
   return { response, publicUrl };
 }
