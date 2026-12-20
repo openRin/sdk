@@ -1,7 +1,7 @@
 import {
+  type AdminSidebarRenderGroup,
   adminBootstrapState,
   adminNavItems,
-  type AdminSidebarRenderGroup,
   buildAdminSidebarGroups,
   coreApi,
   ensureAdminPluginMetaLoaded,

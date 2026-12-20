@@ -4,11 +4,11 @@ import {
   resolveAdminMenuGroupLabel,
   resolveDefaultAdminMenuOrder,
 } from "@openrin/admin-runtime";
-import {
-  type AdminMenuGroupItemConfig,
-  type AdminMenuItemConfig,
-  type AdminMenuLeafItemConfig,
-  type SupportedLocale,
+import type {
+  AdminMenuGroupItemConfig,
+  AdminMenuItemConfig,
+  AdminMenuLeafItemConfig,
+  SupportedLocale,
 } from "@openrin/contracts";
 
 export interface AdminMenuCatalogEntry {

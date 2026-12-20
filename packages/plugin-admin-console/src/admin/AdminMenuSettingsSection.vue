@@ -17,6 +17,7 @@ interface ResourceManifestLike {
   label: string | Record<string, string>;
   navOrder?: number;
 }
+
 import { FolderPlus, PanelLeft, RotateCcw } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import AdminMenuGroupDialog from "./AdminMenuGroupDialog.vue";
@@ -78,9 +79,7 @@ const catalog = computed<AdminMenuCatalogEntry[]>(() => {
     const translated = tryT(`adminResource.res_${r.pluginId}_${r.id}`);
     const label =
       translated ??
-      (typeof r.label === "string"
-        ? r.label
-        : (r.label?.[locale.value] ?? r.label?.en ?? r.id));
+      (typeof r.label === "string" ? r.label : (r.label?.[locale.value] ?? r.label?.en ?? r.id));
     navEntries.push({
       id: `resource:${r.pluginId}:${r.id}`,
       to: targetPath,
@@ -88,7 +87,10 @@ const catalog = computed<AdminMenuCatalogEntry[]>(() => {
       section: "content",
       order: r.navOrder ?? 100,
       pluginId: r.pluginId,
-      origin: classifyAdminNavOrigin({ pluginId: r.pluginId, section: "content" }, isExternalPlugin),
+      origin: classifyAdminNavOrigin(
+        { pluginId: r.pluginId, section: "content" },
+        isExternalPlugin,
+      ),
     });
   }
   return navEntries;
@@ -100,7 +102,12 @@ const fullList = computed(() =>
   buildFullAdminMenuList(props.form.adminMenu, catalog.value, isExternalPlugin),
 );
 const displayRows = computed(() =>
-  buildDisplayAdminMenuRows(fullList.value, catalogMap.value, locale.value, props.form.defaultLocale),
+  buildDisplayAdminMenuRows(
+    fullList.value,
+    catalogMap.value,
+    locale.value,
+    props.form.defaultLocale,
+  ),
 );
 const canAddGroup = computed(() => canAddAdminMenuGroup(fullList.value));
 
@@ -176,9 +183,12 @@ function handleDropTarget(target: AdminMenuDropTarget) {
 function handleKeyAction(row: DisplayAdminMenuRow, key: "up" | "down" | "indent" | "outdent") {
   updateMenu((next) => {
     if (row.parentFullIndex !== undefined && row.childIndex !== undefined) {
-      if (key === "up") return reorderAdminChildByKeyboard(next, row.parentFullIndex, row.childIndex, -1);
-      if (key === "down") return reorderAdminChildByKeyboard(next, row.parentFullIndex, row.childIndex, 1);
-      if (key === "outdent") return outdentAdminChildFromGroup(next, row.parentFullIndex, row.childIndex);
+      if (key === "up")
+        return reorderAdminChildByKeyboard(next, row.parentFullIndex, row.childIndex, -1);
+      if (key === "down")
+        return reorderAdminChildByKeyboard(next, row.parentFullIndex, row.childIndex, 1);
+      if (key === "outdent")
+        return outdentAdminChildFromGroup(next, row.parentFullIndex, row.childIndex);
       return next;
     }
     if (key === "up") return reorderAdminTopLevelByKeyboard(next, row.fullIndex, -1);

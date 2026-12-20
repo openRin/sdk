@@ -1,16 +1,4 @@
 export {
-  type AdminMenuItemOrigin,
-  type AdminNavGroupCandidate,
-  type AdminSidebarRenderGroup,
-  buildAdminSidebarGroups,
-  buildDefaultAdminNavGroups,
-  classifyAdminNavOrigin,
-  cloneAdminMenu,
-  isLockedAdminMenuItem,
-  resolveAdminMenuGroupLabel,
-  resolveDefaultAdminMenuOrder,
-} from "./lib/admin-menu.ts";
-export {
   type UseBatchSelectionOptions,
   useBatchSelection,
 } from "./composables/useBatchSelection.ts";
@@ -33,6 +21,18 @@ export {
   type RegisteredAdminSlotItem,
   reconcileAdminPlugins,
 } from "./lib/admin-kernel.ts";
+export {
+  type AdminMenuItemOrigin,
+  type AdminNavGroupCandidate,
+  type AdminSidebarRenderGroup,
+  buildAdminSidebarGroups,
+  buildDefaultAdminNavGroups,
+  classifyAdminNavOrigin,
+  cloneAdminMenu,
+  isLockedAdminMenuItem,
+  resolveAdminMenuGroupLabel,
+  resolveDefaultAdminMenuOrder,
+} from "./lib/admin-menu.ts";
 export { useAvatarUpload, useImageUpload } from "./lib/avatar-upload.ts";
 export {
   adminBootstrapState,

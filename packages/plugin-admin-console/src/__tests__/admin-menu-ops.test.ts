@@ -28,7 +28,14 @@ const CATALOG: AdminMenuCatalogEntry[] = [
     pluginId: "guestbook",
     origin: "plugins",
   },
-  { id: "settings", to: "/settings", label: "站点设置", section: "system", order: 40, origin: "system" },
+  {
+    id: "settings",
+    to: "/settings",
+    label: "站点设置",
+    section: "system",
+    order: 40,
+    origin: "system",
+  },
 ];
 
 const isExternal = (id: string) => id === "guestbook";

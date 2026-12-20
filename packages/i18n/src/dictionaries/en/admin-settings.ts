@@ -105,18 +105,22 @@ export const en_admin_settings = {
     navDialogAddGroupTitle: "Add Navigation Group",
     navDialogEditGroupTitle: "Edit Navigation Group",
     adminMenuSection: "Admin Menu",
-    adminMenuSectionDesc: "Reorder sidebar links, group them into collapsible folders, or hide rarely used items.",
+    adminMenuSectionDesc:
+      "Reorder sidebar links, group them into collapsible folders, or hide rarely used items.",
     adminMenuAddGroup: "New Group",
     adminMenuResetDefault: "Reset Default",
-    adminMenuDragHint: "Drag handles to reorder or nest items; focused rows also support Alt+↑/↓/←/→.",
+    adminMenuDragHint:
+      "Drag handles to reorder or nest items; focused rows also support Alt+↑/↓/←/→.",
     adminMenuEmpty: "No configurable admin menu items found.",
     adminMenuCreateGroupTitle: "New Menu Group",
     adminMenuEditGroupTitle: "Edit Menu Group",
     adminMenuGroupNameLabel: "Group Name",
     adminMenuGroupNamePlaceholder: "e.g. Content Tools / Community",
     adminMenuGroupCollapsedLabel: "Collapsed by default",
-    adminMenuGroupCollapsedHint: "Starts collapsed in the sidebar (auto-expands when visiting a child route).",
-    adminMenuSettingsLockedHint: "Site Settings stays visible so you can always reach this menu editor.",
+    adminMenuGroupCollapsedHint:
+      "Starts collapsed in the sidebar (auto-expands when visiting a child route).",
+    adminMenuSettingsLockedHint:
+      "Site Settings stays visible so you can always reach this menu editor.",
     adminMenuBadgePlugin: "Plugin",
     adminMenuBadgeCollapsed: "Collapsed",
     adminMenuVisibleLabel: "Show in admin sidebar",

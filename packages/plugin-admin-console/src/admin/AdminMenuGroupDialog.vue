@@ -33,9 +33,7 @@ const dialogTitle = computed(() =>
     : t("adminSettings.adminMenuCreateGroupTitle"),
 );
 
-const extraLocales = computed(() =>
-  props.enabledLocales.length > 1 ? props.enabledLocales : [],
-);
+const extraLocales = computed(() => (props.enabledLocales.length > 1 ? props.enabledLocales : []));
 
 watch(
   () => [props.open, props.group] as const,
