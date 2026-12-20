@@ -36,7 +36,12 @@ export interface IsolateCacheBucket {
   setupInitialized?: boolean;
 }
 
+export type AuthCacheInvalidationListener = (d1?: D1Database) => void;
+
 let isolateBuckets = new WeakMap<D1Database, IsolateCacheBucket>();
+let authCacheEpoch = 0;
+const dbAuthCacheEpoch = new WeakMap<D1Database, number>();
+const authCacheListeners = new Set<AuthCacheInvalidationListener>();
 
 function isWeakMapKey(value: unknown): value is D1Database {
   return Boolean(value) && (typeof value === "object" || typeof value === "function");
@@ -60,7 +65,38 @@ export function getIsolateCache(rawDb: D1Database | null | undefined): IsolateCa
   return bucket;
 }
 
+export function getAuthCacheEpoch(rawDb?: D1Database | null): number {
+  if (!isWeakMapKey(rawDb)) {
+    return authCacheEpoch;
+  }
+  return authCacheEpoch + (dbAuthCacheEpoch.get(rawDb) ?? 0);
+}
+
+export function onAuthCacheInvalidated(listener: AuthCacheInvalidationListener): () => void {
+  authCacheListeners.add(listener);
+  return () => {
+    authCacheListeners.delete(listener);
+  };
+}
+
+export function notifyAuthCacheInvalidated(rawDb?: D1Database | null): void {
+  if (rawDb !== undefined) {
+    if (isWeakMapKey(rawDb)) {
+      dbAuthCacheEpoch.set(rawDb, (dbAuthCacheEpoch.get(rawDb) ?? 0) + 1);
+      for (const listener of authCacheListeners) {
+        listener(rawDb);
+      }
+    }
+    return;
+  }
+  authCacheEpoch += 1;
+  for (const listener of authCacheListeners) {
+    listener(undefined);
+  }
+}
+
 export function invalidateIsolateCache(rawDb?: D1Database | null): void {
+  notifyAuthCacheInvalidated(rawDb);
   if (rawDb !== undefined) {
     if (isWeakMapKey(rawDb)) {
       isolateBuckets.delete(rawDb);

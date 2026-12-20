@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import type { Role, UserStatus } from "@openrin/contracts";
 import { getReadSession } from "@openrin/core";
 import type { RinEnv } from "@openrin/server";
+import { getAuthCacheEpoch, onAuthCacheInvalidated } from "@openrin/server/auth";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
@@ -21,6 +22,7 @@ interface CachedMcpAuthEntry {
   readonly status: UserStatus;
   readonly mcpDisabled: boolean;
   readonly cachedUntil: number;
+  readonly epoch: number;
 }
 
 export function invalidateMcpFastAuthCache(d1?: D1Database): void {
@@ -31,6 +33,8 @@ export function invalidateMcpFastAuthCache(d1?: D1Database): void {
   mcpAuthCacheByDb.delete(d1);
 }
 
+onAuthCacheInvalidated(invalidateMcpFastAuthCache);
+
 function getCachedMcpAuth(
   d1: D1Database,
   tokenHash: string,
@@ -40,7 +44,7 @@ function getCachedMcpAuth(
   if (!map) return null;
   const entry = map.get(tokenHash);
   if (!entry) return null;
-  if (entry.cachedUntil <= nowMs) {
+  if (entry.epoch !== getAuthCacheEpoch(d1) || entry.cachedUntil <= nowMs) {
     map.delete(tokenHash);
     return null;
   }
@@ -53,6 +57,9 @@ function setCachedMcpAuth(
   entry: CachedMcpAuthEntry,
   nowMs: number,
 ): void {
+  if (entry.epoch !== getAuthCacheEpoch(d1)) {
+    return;
+  }
   let map = mcpAuthCacheByDb.get(d1);
   if (!map) {
     map = new Map();
@@ -254,6 +261,7 @@ export async function handleMcpFastRequest(
     tokenId = cached.tokenId;
     mcpDisabled = cached.mcpDisabled;
   } else {
+    const authEpoch = getAuthCacheEpoch(env.DB);
     const session = getReadSession(env.DB);
     const [patRes, modRes] = await session.batch([
       session
@@ -299,6 +307,7 @@ export async function handleMcpFastRequest(
         status: hit.status,
         mcpDisabled,
         cachedUntil: nowMs + MCP_AUTH_CACHE_TTL_MS,
+        epoch: authEpoch,
       },
       nowMs,
     );

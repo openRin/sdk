@@ -1,12 +1,21 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
-import type { RinEnv } from "@openrin/server";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Router } from "@openrin/contracts/router";
+import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+import type { RegisteredServerPluginEntry, RinEnv, ServerEnv } from "@openrin/server";
+import { getAuthCacheEpoch, invalidateAuthCache } from "@openrin/server/auth";
+import { cacheScopeMiddleware, getCacheScope } from "@openrin/server/cache-scope";
+import { authServerPlugin } from "../../../../plugin-auth/src/server.ts";
+import { handleApiRequest } from "../../handlers/api.ts";
 import {
   handleMcpFastRequest,
   invalidateMcpFastAuthCache,
   shouldTouchPat,
 } from "../../handlers/mcp-fast.ts";
+import { invalidateIsolateCaches } from "../../lib/isolate-cache.ts";
 import { setWorkerAppConfig } from "../../runtime-config.ts";
 
 describe("mcp-fast PAT last_used throttle cache", () => {
@@ -163,5 +172,432 @@ describe("mcp-fast 15s bounded PAT + modules.states cache", () => {
     } as unknown as RinEnv);
     expect(forcedRes.status).toBe(200);
     expect(getBatchReads()).toBe(4);
+  });
+
+  test("invalidateAuthCache(db) and invalidateIsolateCaches() immediately invalidate mcpAuthCacheByDb", async () => {
+    setWorkerAppConfig({
+      aotDispatch: {
+        resolveRoutePluginIds: () => ["mcp"],
+        eventSubscribers: {},
+        cronPluginIds: [],
+        queuePluginIds: [],
+      },
+    } as never);
+
+    const setupDb = async (token: string) => {
+      const sqlite = new Database(":memory:");
+      sqlite.exec(`
+        CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, status TEXT);
+        CREATE TABLE api_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, token_hash TEXT, expires_at TEXT, last_used_at TEXT);
+        CREATE TABLE site_settings (key TEXT PRIMARY KEY, value_json TEXT);
+      `);
+      sqlite.prepare("INSERT INTO users (id, role, status) VALUES (1, 'admin', 'active')").run();
+      sqlite
+        .prepare(
+          "INSERT INTO api_tokens (id, user_id, token_hash, expires_at) VALUES (1, 1, ?, NULL)",
+        )
+        .run(await sha256(token));
+      sqlite
+        .prepare(
+          "INSERT INTO site_settings (key, value_json) VALUES ('modules.states', '{\"mcp\":true}')",
+        )
+        .run();
+      return { sqlite, ...createMcpMockD1(sqlite) };
+    };
+
+    const tok1 = "rin_pat_auth_invalidate_db1";
+    const tok2 = "rin_pat_auth_invalidate_db2";
+    const s1 = await setupDb(tok1);
+    const s2 = await setupDb(tok2);
+
+    const makeReq = (tok: string) =>
+      new Request("https://example.test/mcp", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+      });
+
+    // Warm both DBs
+    expect(
+      (await handleMcpFastRequest(makeReq(tok1), { DB: s1.db } as unknown as RinEnv)).status,
+    ).toBe(200);
+    expect(
+      (await handleMcpFastRequest(makeReq(tok2), { DB: s2.db } as unknown as RinEnv)).status,
+    ).toBe(200);
+    expect(s1.getBatchReads()).toBe(1);
+    expect(s2.getBatchReads()).toBe(1);
+
+    // Revoke token in DB1 and invalidate via @openrin/server/auth invalidateAuthCache(db1)
+    s1.sqlite.prepare("DELETE FROM api_tokens WHERE id = 1").run();
+    invalidateAuthCache(s1.db);
+
+    // DB1 must immediately reject with 401 (cache cleared), while DB2 stays cached (0 extra reads)
+    expect(
+      (await handleMcpFastRequest(makeReq(tok1), { DB: s1.db } as unknown as RinEnv)).status,
+    ).toBe(401);
+    expect(
+      (await handleMcpFastRequest(makeReq(tok2), { DB: s2.db } as unknown as RinEnv)).status,
+    ).toBe(200);
+    expect(s1.getBatchReads()).toBe(2);
+    expect(s2.getBatchReads()).toBe(1);
+
+    // invalidateIsolateCaches() clears all remaining DBs in mcpAuthCacheByDb
+    s2.sqlite.prepare("UPDATE users SET status = 'disabled' WHERE id = 1").run();
+    invalidateIsolateCaches();
+    expect(
+      (await handleMcpFastRequest(makeReq(tok2), { DB: s2.db } as unknown as RinEnv)).status,
+    ).toBe(401);
+    expect(s2.getBatchReads()).toBe(2);
+  });
+
+  test("in-flight mcp-fast lookup does not populate stale entry if invalidated mid-query", async () => {
+    setWorkerAppConfig({
+      aotDispatch: {
+        resolveRoutePluginIds: () => ["mcp"],
+        eventSubscribers: {},
+        cronPluginIds: [],
+        queuePluginIds: [],
+      },
+    } as never);
+
+    const sqlite = new Database(":memory:");
+    sqlite.exec(`
+      CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, status TEXT);
+      CREATE TABLE api_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, token_hash TEXT, expires_at TEXT, last_used_at TEXT);
+      CREATE TABLE site_settings (key TEXT PRIMARY KEY, value_json TEXT);
+    `);
+    const token = "rin_pat_inflight_race_test";
+    sqlite.prepare("INSERT INTO users (id, role, status) VALUES (1, 'admin', 'active')").run();
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, token_hash, expires_at) VALUES (1, 1, ?, NULL)",
+      )
+      .run(await sha256(token));
+    sqlite
+      .prepare(
+        "INSERT INTO site_settings (key, value_json) VALUES ('modules.states', '{\"mcp\":true}')",
+      )
+      .run();
+
+    const base = createMcpMockD1(sqlite);
+    let racedOnce = false;
+    const racingDb = {
+      ...base.db,
+      batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+        const result = await base.db.batch<T>(stmts);
+        if (!racedOnce) {
+          racedOnce = true;
+          sqlite.prepare("DELETE FROM api_tokens WHERE id = 1").run();
+          invalidateAuthCache(racingDb);
+        }
+        return result;
+      },
+      withSession: () => racingDb,
+    } as unknown as D1Database;
+
+    const makeReq = () =>
+      new Request("https://example.test/mcp", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+      });
+
+    // First request resolves from pre-revocation snapshot, but must NOT cache due to epoch bump
+    expect(
+      (await handleMcpFastRequest(makeReq(), { DB: racingDb } as unknown as RinEnv)).status,
+    ).toBe(200);
+    // Second request must hit DB and observe the revocation (401)
+    expect(
+      (await handleMcpFastRequest(makeReq(), { DB: racingDb } as unknown as RinEnv)).status,
+    ).toBe(401);
+    expect(base.getBatchReads()).toBe(2);
+  });
+});
+
+function createFullD1(sqlite: Database): { db: D1Database; getBatchReads: () => number } {
+  let batchReads = 0;
+  const wrap = (sql: string, params: unknown[] = []): D1PreparedStatement =>
+    ({
+      bind: (...next: unknown[]) => wrap(sql, next),
+      first: async <T = unknown>() =>
+        (sqlite.prepare(sql).get(...(params as [])) as T | undefined) ?? null,
+      run: async () => {
+        sqlite.prepare(sql).run(...(params as []));
+        return { success: true, results: [], meta: { changes: 1 } };
+      },
+      all: async <T = unknown>() => ({
+        success: true,
+        results: sqlite.prepare(sql).all(...(params as [])) as T[],
+        meta: {},
+      }),
+      raw: async () => [],
+    }) as unknown as D1PreparedStatement;
+
+  const db = {
+    prepare: (sql: string) => wrap(sql),
+    dump: async () => new ArrayBuffer(0),
+    batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+      batchReads += 1;
+      return Promise.all(stmts.map((s) => s.all<T>()));
+    },
+    exec: async (sql: string) => {
+      sqlite.exec(sql);
+      return { count: 0, duration: 0 };
+    },
+    withSession: () => db,
+  } as unknown as D1Database;
+  return { db, getBatchReads: () => batchReads };
+}
+
+describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and invalidates mcp-fast", () => {
+  afterEach(() => {
+    invalidateMcpFastAuthCache();
+    invalidateIsolateCaches();
+  });
+
+  test("revoking PAT or disabling/deleting user via API (cacheScope=none) immediately invalidates mcpAuthCacheByDb", async () => {
+    const customPlugin = defineServerPlugin({
+      id: "test-custom-none-mutator",
+      inject: { required: ["router"] },
+      apply(ctx) {
+        const router = ctx.require("router");
+        const sub = new Router<ServerEnv>();
+        sub.use("*", cacheScopeMiddleware("none"));
+        sub.post("/:id", async (c) => {
+          const id = Number(c.req.param("id"));
+          await c.get("db").prepare("DELETE FROM api_tokens WHERE id = ?").bind(id).run();
+          return c.json({ ok: true });
+        });
+        ctx.onDispose(router.route("/v1/custom-revoke", sub));
+      },
+    });
+
+    const authEntry: RegisteredServerPluginEntry = {
+      id: "auth",
+      defaultEnabled: true,
+      locked: false,
+      manifest: {
+        id: "auth",
+        name: "auth",
+        description: "",
+        defaultEnabled: true,
+        locked: false,
+        slots: [],
+      },
+      load: () => authServerPlugin,
+    };
+    const customEntry: RegisteredServerPluginEntry = {
+      id: "test-custom-none-mutator",
+      defaultEnabled: true,
+      locked: false,
+      manifest: {
+        id: "test-custom-none-mutator",
+        name: "test-custom-none-mutator",
+        description: "",
+        defaultEnabled: true,
+        locked: false,
+        slots: [],
+      },
+      load: () => customPlugin,
+    };
+
+    setWorkerAppConfig({
+      themes: [],
+      themeMetadata: [],
+      serverPlugins: [authEntry, customEntry],
+      ssrPlugins: [],
+      featureManifests: [],
+      forcedModuleIds: [],
+      aotDispatch: {
+        resolveRoutePluginIds: () => ["mcp", "auth", "test-custom-none-mutator"],
+        eventSubscribers: {},
+        cronPluginIds: [],
+        queuePluginIds: [],
+      },
+    } as never);
+
+    const sqlite = new Database(":memory:");
+    const { db, getBatchReads } = createFullD1(sqlite);
+    sqlite.exec(
+      readFileSync(resolve(import.meta.dir, "../../../../db/migrations/0000_kernel.sql"), "utf8"),
+    );
+    // Ensure plugin_tables / site_settings have mcp + custom plugin enabled
+    sqlite
+      .prepare(
+        "INSERT OR REPLACE INTO site_settings (key, value_json, is_public, updated_at) VALUES ('modules.states', ?, 1, ?)",
+      )
+      .run(
+        JSON.stringify({ mcp: true, auth: true, "test-custom-none-mutator": true }),
+        new Date().toISOString(),
+      );
+
+    const adminPat = "rin_pat_admin_invalidation_test";
+    const userPat1 = "rin_pat_user_single_revoke";
+    const userPat2 = "rin_pat_user_batch_revoke";
+    const userPat3 = "rin_pat_user_disable_delete";
+    const userPat4 = "rin_pat_user_custom_route";
+
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, username, display_name, role, status) VALUES (1, 'admin', 'Admin', 'admin', 'active')",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, username, display_name, role, status) VALUES (2, 'bob', 'Bob', 'member', 'active')",
+      )
+      .run();
+
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (1, 1, 'admin', ?, 'rin_pat_')",
+      )
+      .run(await sha256(adminPat));
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (2, 2, 'p1', ?, 'rin_pat_')",
+      )
+      .run(await sha256(userPat1));
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (3, 2, 'p2', ?, 'rin_pat_')",
+      )
+      .run(await sha256(userPat2));
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (4, 2, 'p3', ?, 'rin_pat_')",
+      )
+      .run(await sha256(userPat3));
+    sqlite
+      .prepare(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (5, 2, 'p4', ?, 'rin_pat_')",
+      )
+      .run(await sha256(userPat4));
+
+    const env = { DB: db } as unknown as RinEnv;
+    const mcpPing = (tok: string) =>
+      handleMcpFastRequest(
+        new Request("https://example.test/api/mcp", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+        }),
+        env,
+      );
+
+    // 1. Single PAT revocation via DELETE /api/v1/tokens/2
+    expect((await mcpPing(userPat1)).status).toBe(200);
+    const readsBefore1 = getBatchReads();
+    expect((await mcpPing(userPat1)).status).toBe(200);
+    expect(getBatchReads()).toBe(readsBefore1); // confirmed cached
+
+    const delTokenRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/tokens/2", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminPat}` },
+      }),
+      env,
+    );
+    expect(delTokenRes.status).toBe(200);
+    expect(getCacheScope(delTokenRes.headers)).toBe("none");
+    expect((await mcpPing(userPat1)).status).toBe(401);
+
+    // 2. Batch PAT revocation via POST /api/v1/tokens/batch
+    expect((await mcpPing(userPat2)).status).toBe(200);
+    const batchDelRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/tokens/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminPat}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", ids: [3] }),
+      }),
+      env,
+    );
+    expect(batchDelRes.status).toBe(200);
+    expect(getCacheScope(batchDelRes.headers)).toBe("none");
+    expect((await mcpPing(userPat2)).status).toBe(401);
+
+    // 3. Disable user via PATCH /api/v1/users/2
+    expect((await mcpPing(userPat3)).status).toBe(200);
+    const disableRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/users/2", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${adminPat}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "disabled" }),
+      }),
+      env,
+    );
+    expect(disableRes.status).toBe(200);
+    expect(getCacheScope(disableRes.headers)).toBe("none");
+    expect((await mcpPing(userPat3)).status).toBe(401);
+
+    // Re-enable user, re-warm cache, test role change invalidation, then delete user via DELETE /api/v1/users/2
+    const enableRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/users/2", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${adminPat}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "active" }),
+      }),
+      env,
+    );
+    expect(enableRes.status).toBe(200);
+    expect((await mcpPing(userPat3)).status).toBe(200);
+    const readsBeforeRoleChange = getBatchReads();
+    expect((await mcpPing(userPat3)).status).toBe(200);
+    expect(getBatchReads()).toBe(readsBeforeRoleChange); // cached before role change
+
+    const roleRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/users/2", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${adminPat}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "author" }),
+      }),
+      env,
+    );
+    expect(roleRes.status).toBe(200);
+    expect(getCacheScope(roleRes.headers)).toBe("none");
+    const readsAfterRoleChange = getBatchReads();
+    expect((await mcpPing(userPat3)).status).toBe(200);
+    expect(getBatchReads()).toBe(readsAfterRoleChange + 1); // invalidated, re-queried DB
+
+    // Also test custom cacheScope="none" route that doesn't call invalidateAuthCache directly
+    expect((await mcpPing(userPat4)).status).toBe(200);
+    const customRevokeRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/custom-revoke/5", {
+        method: "POST",
+      }),
+      env,
+    );
+    expect(customRevokeRes.status).toBe(200);
+    expect(getCacheScope(customRevokeRes.headers)).toBe("none");
+    expect((await mcpPing(userPat4)).status).toBe(401);
+
+    // Delete user via DELETE /api/v1/users/2
+    expect((await mcpPing(userPat3)).status).toBe(200);
+    const deleteUserRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/users/2", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminPat}` },
+      }),
+      env,
+    );
+    expect(deleteUserRes.status).toBe(200);
+    expect(getCacheScope(deleteUserRes.headers)).toBe("none");
+    expect((await mcpPing(userPat3)).status).toBe(401);
+
+    // Creating a new PAT via POST /api/v1/tokens also bumps auth cache epoch while preserving cacheScope=none
+    const epochBeforeCreate = getAuthCacheEpoch(db);
+    const createTokenRes = await handleApiRequest(
+      new Request("https://example.test/api/v1/tokens", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminPat}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "newly-created-pat" }),
+      }),
+      env,
+    );
+    expect(createTokenRes.status).toBe(201);
+    expect(getCacheScope(createTokenRes.headers)).toBe("none");
+    expect(getAuthCacheEpoch(db)).toBeGreaterThan(epochBeforeCreate);
+    const createdPayload = (await createTokenRes.json()) as { token: string };
+    expect((await mcpPing(createdPayload.token)).status).toBe(200);
   });
 });

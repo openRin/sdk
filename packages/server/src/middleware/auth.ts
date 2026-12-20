@@ -11,15 +11,25 @@ import { getCookie, type MiddlewareHandler } from "../host/router.ts";
 import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
 import { AppError } from "../infra/errors.ts";
 import {
+  type AuthCacheInvalidationListener,
   type CachedAuthHit,
+  getAuthCacheEpoch,
   getIsolateCache,
   invalidateIsolateCache,
+  notifyAuthCacheInvalidated,
+  onAuthCacheInvalidated,
   setBoundedMapEntry,
 } from "../infra/isolate-cache.ts";
 import { toUserDto } from "../infra/utils.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
-export { LOGGED_IN_HINT_COOKIE_NAME, SESSION_COOKIE_NAME };
+export {
+  type AuthCacheInvalidationListener,
+  getAuthCacheEpoch,
+  LOGGED_IN_HINT_COOKIE_NAME,
+  onAuthCacheInvalidated,
+  SESSION_COOKIE_NAME,
+};
 
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
 const AUTH_CACHE_TTL_MS = 15_000;
@@ -31,6 +41,7 @@ export function invalidateAuthCache(d1?: D1Database): void {
     const bucket = getIsolateCache(d1);
     bucket.authHits.clear();
     bucket.patLastUsed.clear();
+    notifyAuthCacheInvalidated(d1);
     return;
   }
   invalidateIsolateCache();
@@ -125,6 +136,7 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
       if (cached) {
         authDesc = "pat-cache";
       } else {
+        const authEpoch = getAuthCacheEpoch(c.env.DB);
         let hit: PatHitRow | null = null;
         try {
           hit = await db
@@ -141,13 +153,15 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
         if (hit && hit.status === "active" && (!hit.expires_at || hit.expires_at > nowIso)) {
           matchedUser = toUserDto(hit);
           matchedTokenId = hit.token_id;
-          setCachedAuth(c.env.DB, cacheKey, {
-            user: matchedUser,
-            sessionId: null,
-            tokenId: hit.token_id,
-            validUntilIso: hit.expires_at,
-            expiresAt: nowMs + AUTH_CACHE_TTL_MS,
-          });
+          if (getAuthCacheEpoch(c.env.DB) === authEpoch) {
+            setCachedAuth(c.env.DB, cacheKey, {
+              user: matchedUser,
+              sessionId: null,
+              tokenId: hit.token_id,
+              validUntilIso: hit.expires_at,
+              expiresAt: nowMs + AUTH_CACHE_TTL_MS,
+            });
+          }
           authDesc = "pat";
         }
       }
@@ -179,6 +193,7 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
           c.set("sessionId", cached.sessionId);
           authDesc = "bearer-cache";
         } else {
+          const authEpoch = getAuthCacheEpoch(c.env.DB);
           let hit: SessionHitRow | null = null;
           try {
             hit = await db
@@ -201,12 +216,14 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
             c.set("user", userDto);
             c.set("authMode", "bearer");
             c.set("sessionId", hit.session_id);
-            setCachedAuth(c.env.DB, cacheKey, {
-              user: userDto,
-              sessionId: hit.session_id,
-              validUntilIso,
-              expiresAt: nowMs + AUTH_CACHE_TTL_MS,
-            });
+            if (getAuthCacheEpoch(c.env.DB) === authEpoch) {
+              setCachedAuth(c.env.DB, cacheKey, {
+                user: userDto,
+                sessionId: hit.session_id,
+                validUntilIso,
+                expiresAt: nowMs + AUTH_CACHE_TTL_MS,
+              });
+            }
             authDesc = "bearer";
           }
         }
@@ -236,6 +253,7 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
       c.set("sessionId", cached.sessionId);
       authDesc = "cookie-cache";
     } else {
+      const authEpoch = getAuthCacheEpoch(c.env.DB);
       let hit: SessionHitRow | null = null;
       let missingAuthTable = false;
       try {
@@ -260,12 +278,14 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
         c.set("user", userDto);
         c.set("authMode", "cookie");
         c.set("sessionId", hit.session_id);
-        setCachedAuth(c.env.DB, cacheKey, {
-          user: userDto,
-          sessionId: hit.session_id,
-          validUntilIso: hit.expires_at,
-          expiresAt: nowMs + AUTH_CACHE_TTL_MS,
-        });
+        if (getAuthCacheEpoch(c.env.DB) === authEpoch) {
+          setCachedAuth(c.env.DB, cacheKey, {
+            user: userDto,
+            sessionId: hit.session_id,
+            validUntilIso: hit.expires_at,
+            expiresAt: nowMs + AUTH_CACHE_TTL_MS,
+          });
+        }
         authDesc = "cookie";
       } else if (!missingAuthTable) {
         clearSessionCookies(c);

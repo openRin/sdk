@@ -1,4 +1,11 @@
-import { createApiApp, type RinEnv, Router, type ServerEnv } from "@openrin/server";
+import {
+  createApiApp,
+  normalizePrimaryD1Env,
+  type RinEnv,
+  Router,
+  type ServerEnv,
+} from "@openrin/server";
+import { invalidateAuthCache } from "@openrin/server/auth";
 import { getCacheScope, MUTATED_HEADER } from "@openrin/server/cache-scope";
 import { invalidateEdgeEpoch } from "../lib/edge-cache.ts";
 import { invalidateIsolateCaches } from "../lib/isolate-cache.ts";
@@ -71,14 +78,19 @@ export async function handleApiRequest(
     pathname.startsWith("/api/v1/auth/") && pathname !== "/api/v1/auth/profile";
   const isNonMutatingPublicWrite = isNonMutatingAuthWrite || isMcpReadOnly;
   const cacheScopeHeader = getCacheScope(res.headers);
-  if (
+  const isMutatingSuccess =
     res.ok &&
     method !== "GET" &&
     method !== "HEAD" &&
     method !== "OPTIONS" &&
-    !isNonMutatingPublicWrite &&
-    cacheScopeHeader !== "none"
-  ) {
+    !isNonMutatingPublicWrite;
+  if (isMutatingSuccess && cacheScopeHeader === "none") {
+    const db = env.DB ?? normalizePrimaryD1Env(env).DB;
+    if (db) {
+      invalidateAuthCache(db);
+    }
+  }
+  if (isMutatingSuccess && cacheScopeHeader !== "none") {
     invalidateIsolateCaches();
     let nextEpoch: number | undefined;
     let parsedBody: Record<string, unknown> | null = null;
