@@ -5,18 +5,23 @@ on:
     - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
-      window_minutes:
-        description: "Batching window in minutes from the first unreleased commit"
+      quiet_minutes:
+        description: "Quiet debounce period in minutes after the latest unreleased commit"
         type: string
         required: false
-        default: "120"
+        default: ""
+      max_wait_minutes:
+        description: "Hard max wait cap in minutes from the oldest unreleased commit"
+        type: string
+        required: false
+        default: ""
       settle_minutes:
-        description: "Quiet settle buffer in minutes after the latest unreleased commit"
+        description: "Short settle buffer in minutes after the latest commit when max wait hits"
         type: string
         required: false
-        default: "10"
+        default: ""
       force:
-        description: "Release immediately without waiting for the batching window"
+        description: "Release immediately without waiting for the debounce window"
         type: boolean
         default: false
       dry_run:
@@ -35,7 +40,7 @@ permissions:
 
 jobs:
   auto-release:
-    name: Evaluate 2h Patch Release Window
+    name: Evaluate Adaptive Patch Release Window
     if: github.repository == 'openRin/sdk' && (github.event_name != 'schedule' || vars.AUTO_RELEASE_ENABLED != 'false')
     runs-on: ubuntu-latest
     steps:
@@ -51,11 +56,16 @@ jobs:
       - name: Evaluate Release Window
         id: window
         env:
-          WINDOW_MINUTES: ${{ inputs.window_minutes || '120' }}
-          SETTLE_MINUTES: ${{ inputs.settle_minutes || '10' }}
+          QUIET_MINUTES: ${{ inputs.quiet_minutes || vars.AUTO_RELEASE_QUIET_MINUTES || '120' }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes || vars.AUTO_RELEASE_MAX_WAIT_MINUTES || '480' }}
+          SETTLE_MINUTES: ${{ inputs.settle_minutes || vars.AUTO_RELEASE_SETTLE_MINUTES || '10' }}
           FORCE: ${{ inputs.force || false }}
         run: |
-          ARGS=(--window-minutes "${WINDOW_MINUTES}" --settle-minutes "${SETTLE_MINUTES}")
+          ARGS=(
+            --quiet-minutes "${QUIET_MINUTES}"
+            --max-wait-minutes "${MAX_WAIT_MINUTES}"
+            --settle-minutes "${SETTLE_MINUTES}"
+          )
           if [ "${FORCE}" = "true" ]; then
             ARGS+=(--force)
           fi
@@ -73,7 +83,7 @@ jobs:
           if [ "${FORCE}" != "true" ]; then
             CHECK_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs")
             CI_STATUS=$(echo "${CHECK_JSON}" | jq -r '
-              [.check_runs[] | select(.name != "Evaluate 2h Patch Release Window")] as $runs |
+              [.check_runs[] | select(.name != "Evaluate Adaptive Patch Release Window")] as $runs |
               if ($runs | any(.status != "completed")) then "pending"
               elif ($runs | any(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")) then "failed"
               elif ($runs | any(.name == "Lint, Type-Check, Test & Verify Tarballs" and .conclusion == "success")) then "ready"
