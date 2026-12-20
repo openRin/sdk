@@ -152,9 +152,16 @@ export class GenericOAuthProvider implements DynamicOAuthProvider {
       method: "POST",
       headers,
       body: body.toString(),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+
+    if (tokenRes.status >= 300 && tokenRes.status < 400) {
+      await cancelResponseBody(tokenRes);
+      throw new Error(
+        `OAuth token exchange failed for "${this.id}": unexpected redirect (${tokenRes.status})`,
+      );
+    }
 
     if (!tokenRes.ok) {
       const errorData = asRecord(
@@ -201,10 +208,17 @@ export class GenericOAuthProvider implements DynamicOAuthProvider {
           Authorization: `Bearer ${accessToken}`,
           "User-Agent": "OpenRin/1.0",
         },
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      if (!userRes.ok) {
+      if (userRes.status >= 300 && userRes.status < 400) {
+        await cancelResponseBody(userRes);
+        if (!idTokenClaims) {
+          throw new Error(
+            `OAuth userinfo fetch failed for "${this.id}" (unexpected redirect ${userRes.status})`,
+          );
+        }
+      } else if (!userRes.ok) {
         await cancelResponseBody(userRes);
         if (!idTokenClaims) {
           throw new Error(`OAuth userinfo fetch failed for "${this.id}" (${userRes.status})`);
