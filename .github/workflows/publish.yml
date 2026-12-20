@@ -9,21 +9,20 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Release channel (nightly | alpha | rc | release)"
+        description: "Release channel (nightly | rc | release)"
         type: choice
         options:
           - nightly
-          - alpha
           - rc
           - release
         default: nightly
       version:
-        description: "Optional explicit semver override (e.g. 1.0.1 or 1.0.1-alpha.1)"
+        description: "Optional explicit semver override (e.g. 1.1.0 or 1.1.0-rc.1)"
         type: string
         required: false
         default: ""
       extra_tags:
-        description: "Optional comma-separated extra npm dist-tags (e.g. release,rc,alpha,nightly)"
+        description: "Optional comma-separated extra npm dist-tags (cascading is automatic by default)"
         type: string
         required: false
         default: ""
@@ -298,7 +297,7 @@ jobs:
         if: |
           steps.resolve.outputs.should_publish == 'true' &&
           !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
-          (steps.resolve.outputs.channel == 'nightly' || steps.resolve.outputs.channel == 'alpha' || steps.resolve.outputs.channel == 'rc' || steps.resolve.outputs.channel == 'release')
+          steps.resolve.outputs.channel == 'nightly'
         env:
           DISPATCH_TOKEN: ${{ secrets.RIN_DISPATCH_TOKEN }}
           CHANNEL: ${{ steps.resolve.outputs.channel }}

@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Plugin, build as viteBuild } from "vite";
+import { computeDistTagUpdates, fetchPackageDistTags } from "./lib/dist-tags.ts";
 import {
   buildPublishManifest,
   type PublishPackageJson,
@@ -205,7 +206,7 @@ function injectChunkCssImports(): Plugin {
 
       for (const [fileName, cssSet] of chunkCss) {
         const item = bundle[fileName];
-        if (!item || item.type !== "chunk") continue;
+        if (item?.type !== "chunk") continue;
         const imports = [...cssSet]
           .sort()
           .map((cssFile) => `import ${JSON.stringify(toPosixRelative(fileName, cssFile))};`);
@@ -612,7 +613,7 @@ function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson
     const src = readFileSync(jsFile, "utf8");
     for (const match of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
       const spec = match[1];
-      if (!spec || !spec.startsWith(".")) continue;
+      if (!spec?.startsWith(".")) continue;
       importedCss.add(resolve(dirname(jsFile), spec));
     }
   }
@@ -727,7 +728,7 @@ import { ResourceRuntimeService } from "@openrin/edge-core/resources";
 import { createTranslator } from "@openrin/i18n";
 import { buildLocalizedPath } from "@openrin/i18n/routing";
 import { renderMarkdownEdgeFallback } from "@openrin/markdown";
-import { renderMarkdownBrowser } from "@openrin/markdown/browser";
+import { renderMarkdownWithHooks } from "@openrin/markdown/browser";
 import { defineTheme } from "@openrin/theme-sdk";
 import { RinButton, type RinDropdownMenuItem } from "@openrin/ui";
 import { Column, Text } from "@openrin/ui/ssr";
@@ -814,7 +815,7 @@ void _uiRefs;
 
 const mdEdge = await renderMarkdownEdgeFallback("# Hello\\n\\n\`\`\`ts\\nconst a = 1;\\n\`\`\`");
 if (!mdEdge.renderedHtml.includes("rin-code")) throw new Error("Markdown edge failed");
-const mdBrowser = await renderMarkdownBrowser("# Hello");
+const mdBrowser = await renderMarkdownWithHooks("# Hello");
 if (!mdBrowser.renderedHtml.includes("Hello")) throw new Error("Markdown browser failed");
 
 console.log("Verified @openrin/* packed SDKs (types + runtime)");
@@ -845,20 +846,15 @@ async function publishAllSdks(args: string[]) {
   const skipBuild = args.includes("--skip-build");
   const skipExisting = args.includes("--skip-existing");
   const provenance = args.includes("--provenance");
+  const noCascade = args.includes("--no-cascade");
   const tagIdx = args.indexOf("--tag");
   const distTag = tagIdx !== -1 && args[tagIdx + 1] ? args[tagIdx + 1]! : "latest";
   const extraTagsIdx = args.indexOf("--extra-tags");
   const rawExtraTags = extraTagsIdx !== -1 && args[extraTagsIdx + 1] ? args[extraTagsIdx + 1]! : "";
-  const extraTags = new Set(
-    rawExtraTags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-  );
-  if (distTag === "latest") {
-    extraTags.add("release");
-  }
-  extraTags.delete(distTag);
+  const extraTags = rawExtraTags
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => Boolean(tag) && tag !== distTag);
 
   if (!skipBuild) {
     await verifyAllSdks();
@@ -902,8 +898,19 @@ async function publishAllSdks(args: string[]) {
       }
     }
 
-    const tagsToAdd = skippedExisting ? new Set([distTag, ...extraTags]) : extraTags;
-    if (publishedOrExists && tagsToAdd.size > 0) {
+    const currentDistTags = fetchPackageDistTags(pkg.name);
+    const { tagsToAdd, skippedNewer } = computeDistTagUpdates({
+      publishedVersion: pkg.version,
+      primaryTag: distTag,
+      alreadyPublished: skippedExisting,
+      currentDistTags,
+      explicitExtraTags: extraTags,
+      cascade: !noCascade,
+    });
+    for (const item of skippedNewer) {
+      console.log(`Keeping ${pkg.name}@${item.tag}=${item.current} (newer than ${pkg.version})`);
+    }
+    if (publishedOrExists && tagsToAdd.length > 0) {
       for (const tag of tagsToAdd) {
         const tagCmd = ["npm", "dist-tag", "add", `${pkg.name}@${pkg.version}`, tag];
         if (dryRun) {
@@ -975,7 +982,7 @@ switch (command) {
     break;
   default:
     console.error(
-      `Unknown sdk command: ${command}. Expected build | pack | verify | publish | version`,
+      `Unknown sdk command: ${command}. Expected build | pack | verify | publish [--tag <tag>] [--extra-tags <csv>] [--no-cascade] [--dry-run] [--skip-build] [--skip-existing] [--provenance] | version <semver>`,
     );
     process.exit(1);
 }
