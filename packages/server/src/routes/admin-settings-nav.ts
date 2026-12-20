@@ -7,7 +7,7 @@ import {
   type SiteNavItemConfig,
   type SupportedLocale,
 } from "@openrin/contracts";
-import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
+import { sanitizeSvg } from "@openrin/markdown/edge";
 import { AppError } from "../infra/errors.ts";
 
 export function hashBuiltinNavSignature(items: readonly BuiltinNavItemDTO[]): string {
@@ -19,6 +19,14 @@ export function hashBuiltinNavSignature(items: readonly BuiltinNavItemDTO[]): st
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(16);
+}
+
+function isSingleSvgDocument(svg: string): boolean {
+  const lower = svg.toLowerCase();
+  const isSingleClosedSvg =
+    lower.endsWith("</svg>") && lower.indexOf("</svg>") === lower.length - 6;
+  const isSelfClosingSvg = lower.endsWith("/>") && lower.indexOf("<", 1) === -1;
+  return /^<svg(?:\s|>|\/)/i.test(svg) && (isSingleClosedSvg || isSelfClosingSvg);
 }
 
 async function sanitizeNavIcon(
@@ -44,16 +52,8 @@ async function sanitizeNavIcon(
   if (classified.kind === "url") {
     return classified.url;
   }
-  const sanitized = (await sanitizeRenderedHtml(classified.svg)).trim();
-  const lower = sanitized.toLowerCase();
-  const isSingleClosedSvg =
-    lower.endsWith("</svg>") && lower.indexOf("</svg>") === lower.length - 6;
-  const isSelfClosingSvg = lower.endsWith("/>") && lower.indexOf("<", 1) === -1;
-  if (
-    !/^<svg(?:\s|>|\/)/i.test(sanitized) ||
-    (!isSingleClosedSvg && !isSelfClosingSvg) ||
-    sanitized.length > MAX_NAV_ICON_LENGTH
-  ) {
+  const sanitized = isSingleSvgDocument(classified.svg) ? sanitizeSvg(classified.svg).trim() : "";
+  if (!isSingleSvgDocument(sanitized) || sanitized.length > MAX_NAV_ICON_LENGTH) {
     throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload", {
       details: [
         {

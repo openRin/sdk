@@ -171,6 +171,40 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     expect(svgText).toContain("<svg");
     expect(svgText).not.toContain("<script");
 
+    // Upload SVG containing div/iframe srcdoc, foreignObject, and CSS-escaped external URL
+    const trickySvgForm = new FormData();
+    trickySvgForm.append(
+      "file",
+      new File(
+        [
+          '<svg xmlns="http://www.w3.org/2000/svg"><div><iframe srcdoc="<script>alert(1)</script>" sandbox="allow-scripts"></iframe></div><foreignObject><p>xss</p></foreignObject><style>.a{background:\\75 rl(https://evil.example/track.png);fill:url(#g)}</style><rect class="a" width="10" height="10"/></svg>',
+        ],
+        "tricky.svg",
+        { type: "image/svg+xml" },
+      ),
+    );
+    const trickyRes = await api.fetch(
+      new Request("https://example.test/v1/admin/assets/upload", {
+        method: "POST",
+        headers: { Authorization: authHeader },
+        body: trickySvgForm,
+      }),
+      env,
+    );
+    expect(trickyRes.status).toBe(200);
+    const { url: trickyUrl } = (await trickyRes.json()) as { url: string };
+    const trickyBlobRes = await meta.fetch(new Request(`https://example.test${trickyUrl}`), env);
+    expect(trickyBlobRes.status).toBe(200);
+    const trickyText = await trickyBlobRes.text();
+    expect(trickyText).toContain('<rect class="a" width="10" height="10"/>');
+    expect(trickyText).toContain("fill:url(#g)");
+    expect(trickyText).not.toContain("<iframe");
+    expect(trickyText).not.toContain("srcdoc");
+    expect(trickyText).not.toContain("allow-scripts");
+    expect(trickyText).not.toContain("foreignObject");
+    expect(trickyText).not.toContain("<div");
+    expect(trickyText).not.toContain("evil.example");
+
     // Reject oversized (>512KB) upload on D1-only env
     const bigPng = new Uint8Array(513 * 1024);
     bigPng.set(TINY_PNG, 0);

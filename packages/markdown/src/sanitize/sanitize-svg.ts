@@ -1,4 +1,9 @@
-import { escapeAttrValue, sanitizeStyleBlockContent } from "./sanitize-rules.ts";
+import {
+  decodeCssEscapes,
+  decodeHtmlEntities,
+  escapeAttrValue,
+  sanitizeStyleBlockContent,
+} from "./sanitize-rules.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -125,23 +130,43 @@ function isLocalFragmentUrl(val: string): boolean {
 }
 
 function stripExternalCssUrls(css: string): string {
-  return css.replace(SAFE_URL_FUNC_RE, (_m, _q: string, target: string) => {
+  const replaced = css.replace(SAFE_URL_FUNC_RE, (_m, _q: string, target: string) => {
     const clean = target.trim();
-    return clean.startsWith("#") ? `url(${clean})` : "none";
+    return isLocalFragmentUrl(clean) ? `url(${clean})` : "none";
+  });
+  if (!/url\s*\(/i.test(replaced)) return replaced;
+  return replaced.replace(/url\s*\([^)]*(?:\)|$)/gi, (match) => {
+    const inner = match
+      .replace(/^url\s*\(\s*['"]?/i, "")
+      .replace(/['"]?\s*\)?$/, "")
+      .trim();
+    return isLocalFragmentUrl(inner) ? `url(${inner})` : "none";
   });
 }
 
 function sanitizeSvgStyleBlock(rawCss: string): string {
-  return stripExternalCssUrls(sanitizeStyleBlockContent(rawCss));
+  const preCleaned = sanitizeStyleBlockContent(rawCss);
+  if (!preCleaned) return "";
+  const decoded = decodeCssEscapes(preCleaned);
+  if (/</.test(decoded)) return "";
+  const cleaned = sanitizeStyleBlockContent(decoded);
+  if (!cleaned) return "";
+  return stripExternalCssUrls(cleaned);
 }
 
 function sanitizeSvgInlineStyle(rawStyle: string): string | null {
-  const cleaned = rawStyle.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "");
-  if (/(?:expression\s*\(|@import\b|(?:javascript|vbscript|data)\s*:)/i.test(cleaned)) {
+  const decoded = decodeCssEscapes(
+    decodeHtmlEntities(rawStyle).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ""),
+  );
+  if (
+    /(?:expression\s*\(|@import\b|(?:javascript|vbscript|data)\s*:|behavior\s*:|-moz-binding\b)/i.test(
+      decoded,
+    )
+  ) {
     return null;
   }
   const kept: string[] = [];
-  for (const decl of cleaned.split(";")) {
+  for (const decl of decoded.split(";")) {
     const colon = decl.indexOf(":");
     if (colon === -1) continue;
     const prop = decl.slice(0, colon).trim();
@@ -155,10 +180,11 @@ function sanitizeSvgInlineStyle(rawStyle: string): string | null {
 }
 
 function isSafeSvgHref(tagLower: string, rawVal: string): boolean {
+  const decoded = decodeHtmlEntities(rawVal);
   let compact = "";
-  for (let i = 0; i < rawVal.length; i += 1) {
-    const code = rawVal.charCodeAt(i);
-    if (code > 32 && code !== 127) compact += rawVal[i];
+  for (let i = 0; i < decoded.length; i += 1) {
+    const code = decoded.charCodeAt(i);
+    if (code > 32 && code !== 127) compact += decoded[i];
   }
   if (!compact) return false;
   if (LOCAL_HREF_ONLY_TAGS.has(tagLower)) return isLocalFragmentUrl(compact);
@@ -191,7 +217,7 @@ function isUnsafeSmilAnimation(attrs: ReadonlyArray<{ name: string; value: strin
   for (const { name, value } of attrs) {
     const lower = name.toLowerCase();
     if (lower === "attributename") {
-      const target = value.trim().toLowerCase();
+      const target = decodeHtmlEntities(value).trim().toLowerCase();
       if (
         !target ||
         target === "href" ||
@@ -205,7 +231,7 @@ function isUnsafeSmilAnimation(attrs: ReadonlyArray<{ name: string; value: strin
       }
     } else if (
       (lower === "from" || lower === "to" || lower === "by" || lower === "values") &&
-      DANGEROUS_VALUE_RE.test(value)
+      DANGEROUS_VALUE_RE.test(decodeCssEscapes(decodeHtmlEntities(value)))
     ) {
       return true;
     }
@@ -229,6 +255,7 @@ export function sanitizeSvg(rawSvg: string): string {
   let inStyle = false;
   let styleBuf = "";
   let rootSvgSeen = false;
+  let svgDepth = 0;
 
   TAG_TOKEN_RE.lastIndex = 0;
   let match: RegExpExecArray | null = TAG_TOKEN_RE.exec(rawSvg);
@@ -239,7 +266,7 @@ export function sanitizeSvg(rawSvg: string): string {
         // drop text inside dangerous container
       } else if (inStyle) {
         styleBuf += textChunk;
-      } else {
+      } else if (svgDepth > 0) {
         out.push(textChunk);
       }
     }
@@ -264,9 +291,12 @@ export function sanitizeSvg(rawSvg: string): string {
         out.push("</style>");
         inStyle = false;
         styleBuf = "";
-      } else {
+      } else if (svgDepth > 0) {
         const canonical = ALLOWED_SVG_TAGS.get(closeName);
-        if (canonical) out.push(`</${canonical}>`);
+        if (canonical) {
+          out.push(`</${canonical}>`);
+          if (closeName === "svg") svgDepth -= 1;
+        }
       }
       match = TAG_TOKEN_RE.exec(rawSvg);
       continue;
@@ -281,6 +311,11 @@ export function sanitizeSvg(rawSvg: string): string {
 
     if (skipTag) {
       if (openLower === skipTag && !selfClosing) skipDepth += 1;
+      match = TAG_TOKEN_RE.exec(rawSvg);
+      continue;
+    }
+
+    if (svgDepth === 0 && (openLower !== "svg" || rootSvgSeen)) {
       match = TAG_TOKEN_RE.exec(rawSvg);
       continue;
     }
@@ -329,7 +364,7 @@ export function sanitizeSvg(rawSvg: string): string {
         continue;
       }
       if (PAINT_REF_ATTRS.has(attrLower)) {
-        const safePaint = stripExternalCssUrls(attr.value);
+        const safePaint = stripExternalCssUrls(decodeCssEscapes(decodeHtmlEntities(attr.value)));
         safeAttrs.push(`${attr.name}="${escapeAttrValue(safePaint, true)}"`);
         continue;
       }
@@ -341,9 +376,12 @@ export function sanitizeSvg(rawSvg: string): string {
       );
     }
 
-    if (openLower === "svg" && !rootSvgSeen) {
-      rootSvgSeen = true;
-      if (!hasXmlns) safeAttrs.unshift(`xmlns="${SVG_NS}"`);
+    if (openLower === "svg") {
+      if (!rootSvgSeen) {
+        rootSvgSeen = true;
+        if (!hasXmlns) safeAttrs.unshift(`xmlns="${SVG_NS}"`);
+      }
+      if (!selfClosing) svgDepth += 1;
     }
 
     const attrStr = safeAttrs.length > 0 ? ` ${safeAttrs.join(" ")}` : "";
@@ -359,6 +397,12 @@ export function sanitizeSvg(rawSvg: string): string {
   }
 
   const tail = rawSvg.slice(lastIndex);
-  if (tail && !skipTag && !inStyle) out.push(tail);
+  if (inStyle) {
+    const safeCss = sanitizeSvgStyleBlock(styleBuf + tail);
+    if (safeCss) out.push(safeCss);
+    out.push("</style>");
+  } else if (tail && !skipTag && svgDepth > 0) {
+    out.push(tail);
+  }
   return out.join("").trim();
 }

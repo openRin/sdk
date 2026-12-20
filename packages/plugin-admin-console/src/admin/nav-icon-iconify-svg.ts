@@ -1,4 +1,5 @@
 import { classifyNavIcon, MAX_NAV_ICON_LENGTH } from "@openrin/contracts";
+import { sanitizeSvg } from "@openrin/markdown/browser";
 
 export const DEFAULT_ICONIFY_PREFIXES = ["ri", "mingcute", "ph"] as const;
 
@@ -117,6 +118,10 @@ function resolvePositiveDimension(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+function isEmptySvgDocument(svg: string): boolean {
+  return /^<svg\b[^>]*>\s*<\/svg>$/i.test(svg) || /^<svg\b[^>]*\/>$/i.test(svg);
+}
+
 export function sanitizeInlineSvg(raw: string): string | null {
   const cleaned = raw
     .replace(/<\?xml[\s\S]*?\?>/gi, "")
@@ -130,7 +135,11 @@ export function sanitizeInlineSvg(raw: string): string | null {
   ) {
     return null;
   }
-  const classified = classifyNavIcon(cleaned);
+  const sanitized = sanitizeSvg(cleaned).trim();
+  if (!sanitized || sanitized.length > MAX_NAV_ICON_LENGTH || isEmptySvgDocument(sanitized)) {
+    return null;
+  }
+  const classified = classifyNavIcon(sanitized);
   return classified?.kind === "svg" ? classified.svg : null;
 }
 
