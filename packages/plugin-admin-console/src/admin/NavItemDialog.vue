@@ -26,6 +26,7 @@ const open = defineModel<boolean>("open", { default: false });
 
 const props = defineProps<{
   item: SiteNavItemConfig | null;
+  mode?: "custom" | "group";
   builtin: BuiltinNavItemDTO | null;
   enabledLocales: SupportedLocale[];
   defaultLocale: SupportedLocale;
@@ -50,10 +51,20 @@ const activeIconTouched = ref(false);
 const submitted = ref(false);
 
 const isBuiltin = computed(() => props.item?.kind === "builtin");
-const isEditing = computed(() => props.item !== null);
-const dialogTitle = computed(() =>
-  isEditing.value ? t("adminSettings.navDialogEditTitle") : t("adminSettings.navDialogAddTitle"),
+const isGroup = computed(
+  () => props.item?.kind === "group" || (!props.item && props.mode === "group"),
 );
+const isEditing = computed(() => props.item !== null);
+const dialogTitle = computed(() => {
+  if (isGroup.value) {
+    return isEditing.value
+      ? t("adminSettings.navDialogEditGroupTitle")
+      : t("adminSettings.navDialogAddGroupTitle");
+  }
+  return isEditing.value
+    ? t("adminSettings.navDialogEditTitle")
+    : t("adminSettings.navDialogAddTitle");
+});
 const builtinPath = computed(() => props.builtin?.path ?? props.item?.target ?? "/");
 const defaultBuiltinLabel = computed(
   () => props.builtin?.labels[props.defaultLocale] || props.builtin?.defaultLabel || "",
@@ -61,7 +72,7 @@ const defaultBuiltinLabel = computed(
 const hasValidIcon = computed(() => classifyNavIcon(icon.value) !== null);
 
 const hrefError = computed(() => {
-  if (isBuiltin.value) return undefined;
+  if (isBuiltin.value || isGroup.value) return undefined;
   const trimmed = href.value.trim();
   if (!trimmed) return submitted.value ? t("adminSettings.navHrefInvalid") : undefined;
   return (hrefTouched.value || submitted.value) && !isSafeNavHref(trimmed)
@@ -118,7 +129,7 @@ watch(open, (isOpen) => {
 });
 
 watch(href, (val) => {
-  if (isBuiltin.value) return;
+  if (isBuiltin.value || isGroup.value) return;
   const trimmed = val.trim();
   if (trimmed.length > 0) hrefTouched.value = true;
   if (!externalTouched.value) external.value = /^https?:\/\//i.test(trimmed);
@@ -146,13 +157,19 @@ function handleSubmit() {
   submitted.value = true;
   if (!isValidNavIconInput(icon.value)) return;
   if (icon.value.trim().length > 0 && !isValidNavIconInput(activeIcon.value)) return;
-  if (!isBuiltin.value && (!isSafeNavHref(href.value.trim()) || !hasVisibleCustomLabel.value)) {
+  if (isGroup.value && !hasVisibleCustomLabel.value) return;
+  if (
+    !isBuiltin.value &&
+    !isGroup.value &&
+    (!isSafeNavHref(href.value.trim()) || !hasVisibleCustomLabel.value)
+  ) {
     return;
   }
   emit(
     "save",
     buildSavedNavItem({
       item: props.item,
+      kind: isGroup.value ? "group" : isBuiltin.value ? "builtin" : "custom",
       builtin: props.builtin,
       href: href.value,
       label: label.value,
@@ -178,7 +195,7 @@ function handleSubmit() {
           <RinCode variant="row" :code="builtinPath" />
         </RinColumn>
 
-        <RinColumn v-else :gap="1">
+        <RinColumn v-else-if="!isGroup" :gap="1">
           <RinInput
             id="nav-item-href"
             v-model="href"
@@ -251,7 +268,7 @@ function handleSubmit() {
             :label="t('adminSettings.navIconOnlyLabel')"
           />
           <RinCheckbox
-            v-if="!isBuiltin"
+            v-if="!isBuiltin && !isGroup"
             id="nav-item-external"
             :model-value="external"
             :label="t('adminSettings.navExternalLabel')"

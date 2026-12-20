@@ -2,6 +2,7 @@ import {
   adminBootstrapState,
   adminNavItems,
   coreApi,
+  ensureAdminPluginMetaLoaded,
   hasAdminPermission,
   hasAnyAdminPermission,
   hasLoadedModuleStates,
@@ -9,6 +10,7 @@ import {
   loadAdminBootstrap,
   moduleStates,
   refreshSystemNotices,
+  resolveAdminPluginMeta,
   sessionState,
   topbarPublicLink,
   useAdminI18n,
@@ -41,6 +43,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { pickLocalizedText } from "../pages/resource-helpers.ts";
 import { routeNavigationState } from "../router/index.ts";
+import { groupAdminNavItems } from "./admin-nav-groups.ts";
 
 const PLUGIN_ICON_MAP: Record<string, typeof LayoutDashboard> = {
   activity: Activity,
@@ -153,6 +156,7 @@ export function useAdminShell() {
       void coreApi.ensureModuleStates();
     }
     void loadResourceManifests();
+    void ensureAdminPluginMetaLoaded();
     void refreshSystemNotices(isAdminUser.value);
     window.addEventListener("keydown", handleEscapeKey);
     desktopMediaQuery = window.matchMedia("(min-width: 768px)");
@@ -260,6 +264,7 @@ export function useAdminShell() {
       anyPermissions: item.anyPermissions,
       order: item.order,
       pluginId: item.pluginId,
+      section: item.section ?? "content",
       ...(item.featureId ? { featureId: item.featureId as FeatureId } : {}),
     });
 
@@ -297,6 +302,13 @@ export function useAdminShell() {
     );
   });
 
+  const navGroups = computed(() =>
+    groupAdminNavItems(
+      navSections.value.filter((item) => canAccessNavItem(item)),
+      (pluginId) => !resolveAdminPluginMeta(pluginId, locale.value, tryT).builtin,
+    ),
+  );
+
   return {
     t,
     localeMenuItems,
@@ -311,6 +323,7 @@ export function useAdminShell() {
     pageTitle,
     topbarPublicLink,
     navSections,
+    navGroups,
     canAccessNavItem,
     isNavActive,
     toggleDark,

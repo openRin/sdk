@@ -149,4 +149,104 @@ describe("buildThemeNavItems", () => {
     });
     expect(zhNav.some((n) => n.href.includes("/tags"))).toBe(false);
   });
+
+  test("resolves groups without duplicating builtin links, skips empty/hidden groups, and marks items after divider as folded", () => {
+    const configuredSite: PublicSiteConfig = {
+      ...BASE_SITE,
+      navigation: [
+        { id: "nav-home", kind: "builtin", target: "/", visible: true },
+        {
+          id: "group:explore",
+          kind: "group",
+          labels: { "zh-CN": "探索", en: "Explore" },
+          visible: true,
+          children: [
+            { id: "nav-tags", kind: "builtin", target: "/tags", visible: true },
+            { id: "custom-about", kind: "custom", href: "/about", label: "About", visible: true },
+          ],
+        },
+        {
+          id: "group:empty",
+          kind: "group",
+          label: "Empty",
+          visible: true,
+          children: [],
+        },
+        {
+          id: "group:hidden",
+          kind: "group",
+          label: "Hidden",
+          visible: false,
+          children: [
+            { id: "custom-hidden", kind: "custom", href: "/hidden", label: "H", visible: true },
+          ],
+        },
+        { id: "divider:fold", kind: "divider", visible: true },
+        { id: "nav-friends", kind: "builtin", target: "/friends", visible: true },
+        {
+          id: "group:more",
+          kind: "group",
+          label: "More",
+          visible: true,
+          children: [
+            { id: "custom-docs", kind: "custom", href: "/docs", label: "Docs", visible: true },
+          ],
+        },
+      ],
+    };
+
+    const pluginNavWithNew = [...PLUGIN_NAV, { id: "search", label: "Search", path: "/search" }];
+    const nav = buildThemeNavItems(
+      configuredSite,
+      "en",
+      "/tags",
+      createTranslator("en"),
+      pluginNavWithNew,
+    );
+
+    expect(nav).toEqual([
+      { label: "Home", href: "/en/", active: false },
+      {
+        label: "Explore",
+        href: "",
+        active: true,
+        children: [
+          { label: "Tags", href: "/en/tags", active: true },
+          { label: "About", href: "/en/about", active: false, external: false },
+        ],
+      },
+      { label: "Friends", href: "/en/friends", active: false, folded: true },
+      {
+        label: "More",
+        href: "",
+        active: false,
+        folded: true,
+        children: [{ label: "Docs", href: "/en/docs", active: false, external: false }],
+      },
+      { label: "Search", href: "/en/search", active: false, folded: true },
+    ]);
+  });
+
+  test("ignores invisible divider and keeps hidden group builtin links from resurrecting", () => {
+    const configuredSite: PublicSiteConfig = {
+      ...BASE_SITE,
+      navigation: [
+        { id: "nav-home", kind: "builtin", target: "/", visible: true },
+        {
+          id: "group:hidden",
+          kind: "group",
+          label: "Hidden",
+          visible: false,
+          children: [{ id: "nav-tags", kind: "builtin", target: "/tags", visible: true }],
+        },
+        { id: "divider:fold", kind: "divider", visible: false },
+        { id: "nav-friends", kind: "builtin", target: "/friends", visible: true },
+      ],
+    };
+    const nav = buildThemeNavItems(configuredSite, "en", "/", createTranslator("en"), PLUGIN_NAV);
+    expect(nav).toEqual([
+      { label: "Home", href: "/en/", active: true },
+      { label: "Friends", href: "/en/friends", active: false },
+    ]);
+  });
 });

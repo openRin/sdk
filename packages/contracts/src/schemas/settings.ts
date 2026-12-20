@@ -10,6 +10,7 @@ import { PLUGIN_ID_REGEX } from "./plugins.ts";
 import type { SiteAvatarVariants, SiteFaviconVariants } from "./site.ts";
 import {
   type BuiltinNavItemDTO,
+  MAX_NAV_GROUP_CHILDREN,
   MAX_NAV_ICON_LENGTH,
   MAX_NAV_TOOLTIP_LENGTH,
   type SiteNavItemConfig,
@@ -80,9 +81,8 @@ const SiteNavLabelsSchema: v.Schema<Partial<Record<SupportedLocale, string>>> = 
   v.pipe(v.string(), v.trim(), v.maxLength(80)),
 ) as v.Schema<Partial<Record<SupportedLocale, string>>>;
 
-export const SiteNavItemConfigSchema = v.object({
+const navItemBaseFields = {
   id: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
-  kind: v.picklist(["builtin", "custom"] as const),
   target: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(120))),
   href: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(512))),
   label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
@@ -93,6 +93,19 @@ export const SiteNavItemConfigSchema = v.object({
   activeIcon: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_ICON_LENGTH))),
   iconOnly: v.optional(v.boolean()),
   tooltip: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAV_TOOLTIP_LENGTH))),
+};
+
+export const SiteNavLeafItemConfigSchema = v.object({
+  ...navItemBaseFields,
+  kind: v.picklist(["builtin", "custom"] as const),
+});
+
+export const SiteNavItemConfigSchema = v.object({
+  ...navItemBaseFields,
+  kind: v.picklist(["builtin", "custom", "group", "divider"] as const),
+  children: v.optional(
+    v.pipe(v.array(SiteNavLeafItemConfigSchema), v.maxLength(MAX_NAV_GROUP_CHILDREN)),
+  ),
 });
 
 const VariantUrlSchema = v.pipe(v.string(), v.trim(), v.maxLength(512));

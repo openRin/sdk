@@ -15,6 +15,8 @@ const _ja_admin_core = {
     bindings: "Cloudflare バインディング",
     tokens: "API トークン",
     publicSite: "サイトを見る",
+    navGroupPlugins: "プラグイン",
+    navGroupSystem: "システム",
   },
   common: {
     save: "保存",

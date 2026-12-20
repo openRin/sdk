@@ -1,12 +1,30 @@
 import type { SupportedLocale } from "../i18n/locale-constants.ts";
 
-export type SiteNavItemKind = "builtin" | "custom";
+export type SiteNavLeafItemKind = "builtin" | "custom";
+export type SiteNavItemKind = SiteNavLeafItemKind | "group" | "divider";
 
+export const NAV_FOLD_DIVIDER_ID = "divider:fold";
+export const MAX_NAV_GROUP_CHILDREN = 20;
 export const MAX_NAV_ICON_LENGTH = 4096;
 export const MAX_NAV_TOOLTIP_LENGTH = 160;
 
 export type ClassifiedNavIcon =
   { readonly kind: "svg"; readonly svg: string } | { readonly kind: "url"; readonly url: string };
+
+export interface SiteNavLeafItemConfig {
+  id: string;
+  kind: SiteNavLeafItemKind;
+  target?: string;
+  href?: string;
+  label?: string;
+  labels?: Partial<Record<SupportedLocale, string>>;
+  visible: boolean;
+  external?: boolean;
+  readonly icon?: string;
+  readonly activeIcon?: string;
+  readonly iconOnly?: boolean;
+  readonly tooltip?: string;
+}
 
 export interface SiteNavItemConfig {
   id: string;
@@ -21,6 +39,7 @@ export interface SiteNavItemConfig {
   readonly activeIcon?: string;
   readonly iconOnly?: boolean;
   readonly tooltip?: string;
+  children?: SiteNavLeafItemConfig[];
 }
 
 export interface BuiltinNavItemDTO {

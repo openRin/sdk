@@ -172,22 +172,22 @@ export function buildThemeNavItems(
 
   const items: ThemeNavItem[] = [];
   const seenBuiltinKeys = new Set<string>();
+  let afterDivider = false;
 
-  for (const entry of site.navigation) {
+  const resolveLeafEntry = (entry: SiteNavItemConfig): ThemeNavItem | null => {
     if (entry.kind === "builtin") {
       const rawKey = entry.target ?? entry.id;
       const key = rawKey.startsWith("/") ? normalizeNavPath(rawKey) : rawKey;
-      if (seenBuiltinKeys.has(key)) continue;
+      if (seenBuiltinKeys.has(key)) return null;
       seenBuiltinKeys.add(key);
-      if (!entry.visible) continue;
+      if (!entry.visible) return null;
       const pluginItem = pluginByKey.get(key);
-      if (!pluginItem) continue;
-      items.push(toBuiltinNavItem(pluginItem, entry));
-      continue;
+      if (!pluginItem) return null;
+      return toBuiltinNavItem(pluginItem, entry);
     }
 
     if (entry.kind === "custom") {
-      if (!entry.visible || !entry.href || !isSafeNavHref(entry.href)) continue;
+      if (!entry.visible || !entry.href || !isSafeNavHref(entry.href)) return null;
       const rawHref = entry.href.trim();
       const label =
         entry.labels?.[locale] || entry.labels?.[defaultLocale] || entry.label || rawHref;
@@ -203,19 +203,52 @@ export function buildThemeNavItems(
           strippedPath === cleanPath ||
           (cleanPath !== "/" && strippedPath.startsWith(`${cleanPath}/`));
         const presentation = resolveNavPresentation(label, entry, active);
-        items.push({ label, href, active, external, ...presentation });
-      } else {
-        const presentation = resolveNavPresentation(label, entry, false);
-        items.push({ label, href: rawHref, active: false, external, ...presentation });
+        return { label, href, active, external, ...presentation };
       }
+      const presentation = resolveNavPresentation(label, entry, false);
+      return { label, href: rawHref, active: false, external, ...presentation };
     }
+
+    return null;
+  };
+
+  for (const entry of site.navigation) {
+    if (entry.kind === "divider") {
+      if (entry.visible !== false) afterDivider = true;
+      continue;
+    }
+
+    if (entry.kind === "group") {
+      const resolvedChildren: ThemeNavItem[] = [];
+      for (const child of entry.children ?? []) {
+        const resolved = resolveLeafEntry(child);
+        if (resolved && entry.visible) resolvedChildren.push(resolved);
+      }
+      if (!entry.visible || resolvedChildren.length === 0) continue;
+      const label =
+        entry.labels?.[locale] || entry.labels?.[defaultLocale] || entry.label || entry.id;
+      const active = resolvedChildren.some((c) => Boolean(c.active));
+      items.push({
+        label,
+        href: "",
+        active,
+        children: resolvedChildren,
+        ...(afterDivider ? { folded: true } : {}),
+        ...resolveNavPresentation(label, entry, active),
+      });
+      continue;
+    }
+
+    const resolved = resolveLeafEntry(entry);
+    if (!resolved) continue;
+    items.push(afterDivider ? { ...resolved, folded: true } : resolved);
   }
 
   for (const { key, item } of pluginOrdered) {
     if (seenBuiltinKeys.has(key)) continue;
     const navItem = toBuiltinNavItem(item);
     if (items.some((existing) => existing.href === navItem.href)) continue;
-    items.push(navItem);
+    items.push(afterDivider ? { ...navItem, folded: true } : navItem);
   }
 
   return items;

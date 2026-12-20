@@ -115,7 +115,12 @@ export function resolveSettingsSections(
     const dynamicKey = inferDynamicSectionKey(slot.id);
     const dynamicTitle = dynamicKey ? tryT(dynamicKey) : undefined;
     const title = explicitTitle ?? fallbackTitle ?? dynamicTitle ?? pluginMeta?.name ?? slot.id;
-    const group: AdminSettingsGroup = slot.group ?? fallback?.group ?? inferFallbackGroup(slot);
+    const isExternalPlugin = Boolean(
+      slot.pluginId && slot.pluginId !== "admin-console" && pluginMeta && !pluginMeta.builtin,
+    );
+    const group: AdminSettingsGroup = isExternalPlugin
+      ? "extensions"
+      : (slot.group ?? fallback?.group ?? inferFallbackGroup(slot));
     const searchTokens = [
       title,
       slot.id,

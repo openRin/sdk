@@ -16,6 +16,8 @@ export interface ThemeNavItem {
   href: string;
   active?: boolean;
   external?: boolean;
+  readonly folded?: boolean;
+  readonly children?: readonly ThemeNavItem[];
   readonly iconSvg?: string;
   readonly iconUrl?: string;
   readonly activeIconSvg?: string;

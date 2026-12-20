@@ -201,12 +201,12 @@ describe("loadAdminBootstrap", () => {
     expect(adminBootstrapState.loaded).toBe(true);
   });
 
-  test("source guards enforce deferred plugins/runtime, deferred auth/roles, and un-gated dashboard widgets", () => {
+  test("source guards enforce shell plugin meta loading, deferred auth/roles, and un-gated dashboard widgets", () => {
     const shellSrc = readFileSync(
       resolve(import.meta.dir, "../../../admin-app/src/components/use-admin-shell.ts"),
       "utf8",
     );
-    expect(shellSrc).not.toContain("ensureAdminPluginMetaLoaded");
+    expect(shellSrc).toContain("ensureAdminPluginMetaLoaded");
 
     const popoverSrc = readFileSync(
       resolve(import.meta.dir, "../../../admin-ui/src/components/PluginProvenancePopover.vue"),
