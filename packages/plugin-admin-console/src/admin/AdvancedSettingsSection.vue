@@ -60,6 +60,12 @@ const advancedExpanded = ref(true);
   background: transparent;
   color: var(--rin-text);
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 4px;
+    border-radius: var(--rin-radius-sm);
+  }
 }
 
 .admin-advanced-heading {

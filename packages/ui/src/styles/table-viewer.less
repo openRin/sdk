@@ -51,6 +51,11 @@
     color: var(--rin-text);
     background: var(--rin-surface, #fff);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
 }
 
 @media (hover: none) {
@@ -147,6 +152,11 @@
   &:focus-visible {
     color: var(--rin-text);
     background: var(--rin-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
   }
 }
 
