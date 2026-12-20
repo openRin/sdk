@@ -1,6 +1,6 @@
 {
   "name": "@openrin/core",
-  "version": "1.2.0-dev",
+  "version": "1.2.0",
   "description": "Domain-agnostic core utilities, RBAC, cache epoch, settings store, and fast site-context reader for Rin.",
   "license": "MIT",
   "repository": {
