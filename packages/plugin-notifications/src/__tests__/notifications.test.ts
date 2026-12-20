@@ -102,14 +102,16 @@ describe("notifications template engine", () => {
 });
 
 describe("notifications built-in providers", () => {
-  test("webhookProvider signs payload and sends custom headers", async () => {
+  test("webhookProvider signs payload, sends custom headers, and enforces SSRF and redirect guards", async () => {
     let capturedUrl = "";
     let capturedHeaders: Record<string, string> = {};
     let capturedBody = "";
+    let capturedRedirect: RequestRedirect | undefined;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       capturedBody = String(init?.body ?? "");
+      capturedRedirect = init?.redirect;
       return new Response("ok", { status: 200 });
     }) as typeof fetch;
 
@@ -131,29 +133,91 @@ describe("notifications built-in providers", () => {
 
     expect(res.ok).toBe(true);
     expect(capturedUrl).toBe("https://hooks.example.com/rin");
+    expect(capturedRedirect).toBe("error");
     expect(capturedHeaders["x-rin-event"]).toBe("test.ping");
     expect(capturedHeaders["x-rin-signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
     expect(capturedHeaders["x-custom"]).toBe("val-1");
     expect(JSON.parse(capturedBody).event).toBe("test.ping");
 
-    // Self-hosted/LAN webhook endpoints must be allowed without redirect: "error"
-    let seenRedirect: RequestRedirect | undefined;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      seenRedirect = init?.redirect;
-      return new Response("ok", { status: 200 });
-    }) as typeof fetch;
-    const lanRes = await webhookProvider.send({
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response("should not be called", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const blockedUrls = [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://127.0.0.1:8080/hook",
+      "http://192.168.1.50:9000/hook",
+      "http://10.0.0.1/hook",
+      "http://[::1]/hook",
+      "http://[::ffff:169.254.169.254]/hook",
+      "http://localhost/hook",
+      "http://metadata.google.internal/computeMetadata/v1/",
+      "http://2130706433/hook",
+      "http://0x7f000001/hook",
+    ];
+    for (const blockedUrl of blockedUrls) {
+      const blockedRes = await webhookProvider.send({
+        event: "test.ping",
+        payload: { message: "blocked" },
+        channelConfig: { url: blockedUrl },
+        rendered: { subject: "s", html: "<p>blocked</p>", text: "blocked" },
+        env: {},
+        db: d1 as never,
+        siteName: "Rin",
+        siteOrigin: "https://blog.example",
+      });
+      expect(blockedRes.ok).toBe(false);
+      expect(blockedRes.error).toBe("Webhook URL host is not allowed");
+    }
+    expect(fetchCalls).toBe(0);
+
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      expect(init?.redirect).toBe("error");
+      throw new TypeError("Fetch failed due to redirect");
+    }) as unknown as typeof fetch;
+    const redirectRes = await webhookProvider.send({
       event: "test.ping",
-      payload: { message: "lan" },
-      channelConfig: { url: "http://192.168.1.50:9000/hook" },
-      rendered: { subject: "s", html: "<p>lan</p>", text: "lan" },
+      payload: { message: "redirect" },
+      channelConfig: { url: "https://hooks.example.com/redirect" },
+      rendered: { subject: "s", html: "<p>redirect</p>", text: "redirect" },
       env: {},
       db: d1 as never,
       siteName: "Rin",
       siteOrigin: "https://blog.example",
     });
-    expect(lanRes.ok).toBe(true);
-    expect(seenRedirect).toBeUndefined();
+    expect(redirectRes.ok).toBe(false);
+    expect(redirectRes.error).toContain("redirect");
+
+    let errCanceled = false;
+    globalThis.fetch = (async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(10 * 1024).fill(65));
+          controller.enqueue(new Uint8Array(10 * 1024).fill(66));
+        },
+        cancel() {
+          errCanceled = true;
+        },
+      });
+      return new Response(body, { status: 502 });
+    }) as unknown as typeof fetch;
+    const errRes = await webhookProvider.send({
+      event: "test.ping",
+      payload: { message: "err" },
+      channelConfig: { url: "https://hooks.example.com/err" },
+      rendered: { subject: "s", html: "<p>err</p>", text: "err" },
+      env: {},
+      db: d1 as never,
+      siteName: "Rin",
+      siteOrigin: "https://blog.example",
+    });
+    expect(errRes).toEqual({ ok: false, status: 502, error: "HTTP 502" });
+    expect(errCanceled).toBe(true);
   });
 
   test("resendEmailProvider sends multi-recipient email via Resend API", async () => {
