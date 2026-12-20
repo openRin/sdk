@@ -18,7 +18,7 @@
       "description": "サイトテーマ切り替え、外観設定とダッシュボード表示"
     }
   },
-  "version": "1.2.1",
+  "version": "1.2.2-dev",
   "author": "Rin",
   "defaultEnabled": true,
   "server": "./src/server.ts",
