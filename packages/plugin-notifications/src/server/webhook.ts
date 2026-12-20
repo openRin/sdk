@@ -1,4 +1,45 @@
-import { isBlockedRemoteHost, readResponseBytesLimited } from "@openrin/server/utils";
+import { isBlockedRemoteHost } from "@openrin/server/utils";
+
+async function readResponseBytesLimited(
+  res: Response,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const contentLength = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.byteLength <= maxBytes ? buf : null;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    return null;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
 
 const MAX_WEBHOOK_ERROR_BYTES = 16 * 1024;
 const textDecoder = new TextDecoder();

@@ -78,6 +78,16 @@ function pushToStack() {
     openDialogStack.push(dialogToken);
   }
   window.addEventListener("keydown", handleKeydown);
+  void nextTick(() => {
+    if (
+      props.open &&
+      contentRef.value &&
+      typeof document !== "undefined" &&
+      !contentRef.value.contains(document.activeElement)
+    ) {
+      contentRef.value.focus({ preventScroll: true });
+    }
+  });
 }
 
 function popFromStack() {
@@ -123,8 +133,10 @@ onBeforeUnmount(() => {
         @click="close"
       />
       <div
+        ref="contentRef"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         :aria-labelledby="titleId"
         :aria-describedby="props.description ? descId : undefined"
         class="rin-dialog-content"
