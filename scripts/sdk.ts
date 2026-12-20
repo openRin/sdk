@@ -206,7 +206,7 @@ function injectChunkCssImports(): Plugin {
 
       for (const [fileName, cssSet] of chunkCss) {
         const item = bundle[fileName];
-        if (item?.type !== "chunk") continue;
+        if (!item || item.type !== "chunk") continue;
         const imports = [...cssSet]
           .sort()
           .map((cssFile) => `import ${JSON.stringify(toPosixRelative(fileName, cssFile))};`);
@@ -613,7 +613,7 @@ function assertCssSideEffectsAndImports(pkgRoot: string, pkg: PublishPackageJson
     const src = readFileSync(jsFile, "utf8");
     for (const match of src.matchAll(/import\s+["']([^"']+\.css)["']/g)) {
       const spec = match[1];
-      if (!spec?.startsWith(".")) continue;
+      if (!spec || !spec.startsWith(".")) continue;
       importedCss.add(resolve(dirname(jsFile), spec));
     }
   }
@@ -728,7 +728,7 @@ import { ResourceRuntimeService } from "@openrin/edge-core/resources";
 import { createTranslator } from "@openrin/i18n";
 import { buildLocalizedPath } from "@openrin/i18n/routing";
 import { renderMarkdownEdgeFallback } from "@openrin/markdown";
-import { renderMarkdownWithHooks } from "@openrin/markdown/browser";
+import { renderMarkdownBrowser } from "@openrin/markdown/browser";
 import { defineTheme } from "@openrin/theme-sdk";
 import { RinButton, type RinDropdownMenuItem } from "@openrin/ui";
 import { Column, Text } from "@openrin/ui/ssr";
@@ -815,7 +815,7 @@ void _uiRefs;
 
 const mdEdge = await renderMarkdownEdgeFallback("# Hello\\n\\n\`\`\`ts\\nconst a = 1;\\n\`\`\`");
 if (!mdEdge.renderedHtml.includes("rin-code")) throw new Error("Markdown edge failed");
-const mdBrowser = await renderMarkdownWithHooks("# Hello");
+const mdBrowser = await renderMarkdownBrowser("# Hello");
 if (!mdBrowser.renderedHtml.includes("Hello")) throw new Error("Markdown browser failed");
 
 console.log("Verified @openrin/* packed SDKs (types + runtime)");
