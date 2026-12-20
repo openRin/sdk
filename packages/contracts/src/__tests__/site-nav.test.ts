@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   isSafeNavHref,
+  MAX_NAV_GROUP_CHILDREN,
   MAX_NAV_ICON_LENGTH,
+  NAV_FOLD_DIVIDER_ID,
   normalizeNavPath,
   SiteNavItemConfigSchema,
   UpdateSiteSettingsSchema,
@@ -88,5 +90,60 @@ describe("site-nav helpers and schemas", () => {
       activeIcon: "a".repeat(MAX_NAV_ICON_LENGTH + 1),
     });
     expect(oversized.success).toBe(false);
+  });
+
+  test("SiteNavItemConfigSchema validates group with leaf children and divider, rejects nested group/divider", () => {
+    const groupRes = v.safeParse(SiteNavItemConfigSchema, {
+      id: "group:more",
+      kind: "group",
+      label: "More",
+      labels: { "zh-CN": "更多", en: "More" },
+      visible: true,
+      children: [
+        { id: "builtin:/tags", kind: "builtin", target: "/tags", visible: true },
+        { id: "custom:about", kind: "custom", href: "/about", label: "About", visible: true },
+      ],
+    });
+    expect(groupRes.success).toBe(true);
+
+    const dividerRes = v.safeParse(SiteNavItemConfigSchema, {
+      id: NAV_FOLD_DIVIDER_ID,
+      kind: "divider",
+      visible: true,
+    });
+    expect(dividerRes.success).toBe(true);
+
+    const nestedGroup = v.safeParse(SiteNavItemConfigSchema, {
+      id: "group:outer",
+      kind: "group",
+      label: "Outer",
+      visible: true,
+      children: [{ id: "group:inner", kind: "group", label: "Inner", visible: true }],
+    });
+    expect(nestedGroup.success).toBe(false);
+
+    const nestedDivider = v.safeParse(SiteNavItemConfigSchema, {
+      id: "group:outer",
+      kind: "group",
+      label: "Outer",
+      visible: true,
+      children: [{ id: NAV_FOLD_DIVIDER_ID, kind: "divider", visible: true }],
+    });
+    expect(nestedDivider.success).toBe(false);
+
+    const tooManyChildren = v.safeParse(SiteNavItemConfigSchema, {
+      id: "group:big",
+      kind: "group",
+      label: "Big",
+      visible: true,
+      children: Array.from({ length: MAX_NAV_GROUP_CHILDREN + 1 }, (_, i) => ({
+        id: `custom:${i}`,
+        kind: "custom" as const,
+        href: `/p-${i}`,
+        label: `P ${i}`,
+        visible: true,
+      })),
+    });
+    expect(tooManyChildren.success).toBe(false);
   });
 });

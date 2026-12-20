@@ -2,18 +2,39 @@ import {
   type BuiltinNavItemDTO,
   classifyNavIcon,
   type SiteNavItemConfig,
+  type SiteNavLeafItemConfig,
   type SupportedLocale,
 } from "@openrin/contracts";
+
+export {
+  countTotalNavItems,
+  extractChildToTopLevel,
+  hasFoldDivider,
+  indentLeafIntoPreviousGroup,
+  insertFoldDivider,
+  moveChildItem,
+  moveChildToGroup,
+  moveTopLevelItem,
+  nestLeafIntoGroup,
+  outdentChildFromGroup,
+  removeFoldDivider,
+  reorderChildByKeyboard,
+  reorderTopLevelByKeyboard,
+  ungroupNavItem,
+} from "./nav-tree-ops.ts";
 
 export const MAX_NAV_ITEMS = 50;
 
 export interface DisplayNavRow {
   item: SiteNavItemConfig;
   fullIndex: number;
+  parentFullIndex?: number;
+  childIndex?: number;
   builtin: BuiltinNavItemDTO | null;
   displayLabel: string;
   pathText: string;
   iconPreviewSrc: string | null;
+  children?: DisplayNavRow[];
 }
 
 export function isValidNavIconInput(raw: string): boolean {
@@ -32,22 +53,46 @@ export function getNavIconPreviewSrc(raw?: string, svgColor = "#71717a"): string
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvg)}`;
 }
 
+function cloneLeafNavEntry(item: SiteNavLeafItemConfig): SiteNavLeafItemConfig {
+  return { ...item, ...(item.labels ? { labels: { ...item.labels } } : {}) };
+}
+
+function cloneNavEntry(item: SiteNavItemConfig): SiteNavItemConfig {
+  return {
+    ...item,
+    ...(item.labels ? { labels: { ...item.labels } } : {}),
+    ...(item.children ? { children: item.children.map(cloneLeafNavEntry) } : {}),
+  };
+}
+
 export function buildFullNavConfigList(
   navigation: readonly SiteNavItemConfig[] | null,
   builtins: readonly BuiltinNavItemDTO[],
 ): SiteNavItemConfig[] {
   const seenTargets = new Set<string>();
   const merged: SiteNavItemConfig[] = [];
+  let hasDivider = false;
+
+  const trackTargets = (item: SiteNavItemConfig) => {
+    if (item.kind === "builtin" && item.target) {
+      seenTargets.add(item.target);
+    } else if (item.kind === "group" && item.children) {
+      for (const child of item.children) {
+        if (child.kind === "builtin" && child.target) {
+          seenTargets.add(child.target);
+        }
+      }
+    }
+  };
 
   if (navigation) {
     for (const item of navigation) {
-      if (item.kind === "builtin" && item.target) {
-        seenTargets.add(item.target);
+      if (item.kind === "divider") {
+        if (hasDivider) continue;
+        hasDivider = true;
       }
-      merged.push({
-        ...item,
-        ...(item.labels ? { labels: { ...item.labels } } : {}),
-      });
+      trackTargets(item);
+      merged.push(cloneNavEntry(item));
     }
   }
 
@@ -92,6 +137,39 @@ export function resolveNavDisplayLabel(
   return item.href || item.id;
 }
 
+function buildLeafRow(
+  item: SiteNavItemConfig,
+  fullIndex: number,
+  map: ReadonlyMap<string, BuiltinNavItemDTO>,
+  activeLocale: SupportedLocale,
+  defaultLocale: SupportedLocale,
+  parentFullIndex?: number,
+  childIndex?: number,
+): DisplayNavRow | null {
+  if (item.kind === "builtin") {
+    const builtin = item.target ? (map.get(item.target) ?? null) : null;
+    if (!builtin) return null;
+    return {
+      item,
+      fullIndex,
+      ...(parentFullIndex !== undefined ? { parentFullIndex, childIndex } : {}),
+      builtin,
+      displayLabel: resolveNavDisplayLabel(item, builtin, activeLocale, defaultLocale),
+      pathText: builtin.path,
+      iconPreviewSrc: getNavIconPreviewSrc(item.icon),
+    };
+  }
+  return {
+    item,
+    fullIndex,
+    ...(parentFullIndex !== undefined ? { parentFullIndex, childIndex } : {}),
+    builtin: null,
+    displayLabel: resolveNavDisplayLabel(item, null, activeLocale, defaultLocale),
+    pathText: item.href ?? "",
+    iconPreviewSrc: getNavIconPreviewSrc(item.icon),
+  };
+}
+
 export function buildDisplayNavRows(
   fullList: readonly SiteNavItemConfig[],
   builtins: readonly BuiltinNavItemDTO[],
@@ -104,41 +182,67 @@ export function buildDisplayNavRows(
   for (let i = 0; i < fullList.length; i += 1) {
     const item = fullList[i];
     if (!item) continue;
-    if (item.kind === "builtin") {
-      const builtin = item.target ? (map.get(item.target) ?? null) : null;
-      if (!builtin) continue;
-      rows.push({
-        item,
-        fullIndex: i,
-        builtin,
-        displayLabel: resolveNavDisplayLabel(item, builtin, activeLocale, defaultLocale),
-        pathText: builtin.path,
-        iconPreviewSrc: getNavIconPreviewSrc(item.icon),
-      });
-    } else {
+    if (item.kind === "divider") {
       rows.push({
         item,
         fullIndex: i,
         builtin: null,
-        displayLabel: resolveNavDisplayLabel(item, null, activeLocale, defaultLocale),
-        pathText: item.href ?? "",
-        iconPreviewSrc: getNavIconPreviewSrc(item.icon),
+        displayLabel: "",
+        pathText: "",
+        iconPreviewSrc: null,
       });
+      continue;
     }
+    if (item.kind === "group") {
+      const childRows: DisplayNavRow[] = [];
+      for (let j = 0; j < (item.children?.length ?? 0); j += 1) {
+        const child = item.children![j];
+        const row = child ? buildLeafRow(child, j, map, activeLocale, defaultLocale, i, j) : null;
+        if (row) childRows.push(row);
+      }
+      rows.push({
+        item,
+        fullIndex: i,
+        builtin: null,
+        pathText: "",
+        displayLabel: resolveNavDisplayLabel(item, null, activeLocale, defaultLocale),
+        iconPreviewSrc: getNavIconPreviewSrc(item.icon),
+        children: childRows,
+      });
+      continue;
+    }
+    const row = buildLeafRow(item, i, map, activeLocale, defaultLocale);
+    if (row) rows.push(row);
   }
   return rows;
 }
 
-export function createCustomNavId(existing: readonly SiteNavItemConfig[]): string {
-  const ids = new Set(existing.map((item) => item.id));
+function collectNavIds(items: readonly SiteNavItemConfig[], ids: Set<string>) {
+  for (const item of items) {
+    ids.add(item.id);
+    if (item.children) collectNavIds(item.children, ids);
+  }
+}
+
+function createPrefixedNavId(existing: readonly SiteNavItemConfig[], prefix: string): string {
+  const ids = new Set<string>();
+  collectNavIds(existing, ids);
   const base =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? `custom:${crypto.randomUUID().slice(0, 8)}`
-      : `custom:${Date.now().toString(36)}`;
+      ? `${prefix}:${crypto.randomUUID().slice(0, 8)}`
+      : `${prefix}:${Date.now().toString(36)}`;
   if (!ids.has(base)) return base;
   let suffix = 2;
   while (ids.has(`${base}-${suffix}`)) suffix += 1;
   return `${base}-${suffix}`;
+}
+
+export function createCustomNavId(existing: readonly SiteNavItemConfig[]): string {
+  return createPrefixedNavId(existing, "custom");
+}
+
+export function createGroupNavId(existing: readonly SiteNavItemConfig[]): string {
+  return createPrefixedNavId(existing, "group");
 }
 
 export function cleanLocaleLabels(
@@ -158,6 +262,7 @@ export function cleanLocaleLabels(
 
 export interface NavItemDraftInput {
   item: SiteNavItemConfig | null;
+  kind?: "builtin" | "custom" | "group";
   builtin: BuiltinNavItemDTO | null;
   href: string;
   label: string;
@@ -171,6 +276,7 @@ export interface NavItemDraftInput {
 }
 
 export function buildSavedNavItem(draft: NavItemDraftInput): SiteNavItemConfig {
+  const effectiveKind = draft.kind ?? draft.item?.kind ?? "custom";
   const trimmedLabel = draft.label.trim();
   const labels = cleanLocaleLabels(draft.localeLabels);
   const trimmedIcon = draft.icon.trim();
@@ -183,11 +289,23 @@ export function buildSavedNavItem(draft: NavItemDraftInput): SiteNavItemConfig {
     ...(trimmedTooltip ? { tooltip: trimmedTooltip } : {}),
   };
 
-  if (draft.item?.kind === "builtin") {
+  if (effectiveKind === "group") {
     return {
-      id: draft.item.id,
+      id: draft.item?.id ?? "",
+      kind: "group",
+      ...(trimmedLabel ? { label: trimmedLabel } : {}),
+      ...(labels ? { labels } : {}),
+      visible: draft.visible,
+      ...presentation,
+      children: draft.item?.children ? draft.item.children.map(cloneLeafNavEntry) : [],
+    };
+  }
+
+  if (effectiveKind === "builtin") {
+    return {
+      id: draft.item?.id ?? "",
       kind: "builtin",
-      target: draft.item.target ?? draft.builtin?.target,
+      target: draft.item?.target ?? draft.builtin?.target,
       ...(trimmedLabel ? { label: trimmedLabel } : {}),
       ...(labels ? { labels } : {}),
       visible: draft.visible,

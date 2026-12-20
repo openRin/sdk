@@ -12,6 +12,8 @@ export const en_admin_core = {
     bindings: "Cloudflare Bindings",
     tokens: "API Tokens",
     publicSite: "View Site",
+    navGroupPlugins: "Plugins",
+    navGroupSystem: "System",
   },
   common: {
     save: "Save",

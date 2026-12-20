@@ -15,6 +15,8 @@ const _zh_CN_admin_core = {
     bindings: "Cloudflare 绑定",
     tokens: "API 令牌",
     publicSite: "访问站点",
+    navGroupPlugins: "扩展插件",
+    navGroupSystem: "系统",
   },
   common: {
     save: "保存",

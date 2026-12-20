@@ -30,14 +30,26 @@ export interface SettingsFormState {
   sections: Record<string, Record<string, unknown>>;
 }
 
+function cloneLeafNavItem(item: NonNullable<SiteNavItemConfig["children"]>[number]) {
+  return {
+    ...item,
+    ...(item.labels ? { labels: { ...item.labels } } : {}),
+  };
+}
+
+function cloneNavItem(item: SiteNavItemConfig): SiteNavItemConfig {
+  return {
+    ...item,
+    ...(item.labels ? { labels: { ...item.labels } } : {}),
+    ...(item.children ? { children: item.children.map(cloneLeafNavItem) } : {}),
+  };
+}
+
 export function cloneNavigation(
   items: readonly SiteNavItemConfig[] | null | undefined,
 ): SiteNavItemConfig[] | null {
   if (!items) return null;
-  return items.map((item) => ({
-    ...item,
-    ...(item.labels ? { labels: { ...item.labels } } : {}),
-  }));
+  return items.map(cloneNavItem);
 }
 
 function cloneBuiltinNavItems(

@@ -15,6 +15,8 @@ const _zh_TW_admin_core = {
     bindings: "Cloudflare 綁定",
     tokens: "API 權杖",
     publicSite: "造訪站點",
+    navGroupPlugins: "擴充外掛",
+    navGroupSystem: "系統",
   },
   common: {
     save: "儲存",

@@ -214,7 +214,12 @@ async function handleSave() {
             </div>
 
             <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
-              <div v-for="group in grouped.groups" :key="group.group" class="settings-nav-group">
+              <div
+                v-for="(group, groupIdx) in grouped.groups"
+                :key="group.group"
+                class="settings-nav-group"
+                :data-plugin-group="group.group === 'extensions' && groupIdx > 0 ? 'true' : undefined"
+              >
                 <span class="settings-nav-group-label">{{ tDynamic(group.titleKey) }}</span>
                 <button
                   v-for="item in group.items"

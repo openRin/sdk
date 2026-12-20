@@ -19,8 +19,7 @@ const {
   isFlushRoute,
   pageTitle,
   topbarPublicLink,
-  navSections,
-  canAccessNavItem,
+  navGroups,
   isNavActive,
   toggleDark,
 } = useAdminShell();
@@ -53,9 +52,16 @@ const {
       </div>
 
       <nav class="admin-nav">
-        <template v-for="item in navSections" :key="item.to">
+        <div
+          v-for="(group, groupIdx) in navGroups"
+          :key="group.id"
+          class="admin-nav-group"
+          :data-has-divider="groupIdx > 0 ? 'true' : undefined"
+        >
+          <span v-if="group.titleKey" class="admin-nav-group-label">{{ t(group.titleKey) }}</span>
           <div
-            v-if="canAccessNavItem(item)"
+            v-for="item in group.items"
+            :key="item.to"
             class="admin-nav-row"
             :data-has-provenance="
               isAdminUser && item.pluginId && item.pluginId !== 'admin-console' ? 'true' : undefined
@@ -76,7 +82,7 @@ const {
               <PluginProvenancePopover :plugin-id="item.pluginId" :size="13" align="start" />
             </div>
           </div>
-        </template>
+        </div>
       </nav>
 
       <PluginSlot

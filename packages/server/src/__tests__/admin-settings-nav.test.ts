@@ -2,11 +2,17 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { AdminSettingsResponse, BuiltinNavItemDTO } from "@openrin/contracts";
+import type {
+  AdminSettingsResponse,
+  BuiltinNavItemDTO,
+  SiteNavItemConfig,
+} from "@openrin/contracts";
+import { NAV_FOLD_DIVIDER_ID } from "@openrin/contracts";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
 import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
+import { normalizeNavigationConfig } from "../routes/admin-settings-nav.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -582,5 +588,100 @@ describe("admin settings navigation API", () => {
     expect(item.activeIcon).not.toContain("<iframe");
     expect(item.activeIcon).not.toContain("srcdoc");
     expect(item.activeIcon).not.toContain("evil.example");
+  });
+
+  test("normalizes group and single deduplicated divider, rejects nested group/divider and over-limit totals", async () => {
+    const normalized = await normalizeNavigationConfig([
+      { id: "builtin:/", kind: "builtin", target: "/", visible: true },
+      { id: "custom-div-1", kind: "divider", visible: true },
+      {
+        id: "group:links",
+        kind: "group",
+        label: "  Links  ",
+        labels: { "zh-CN": "链接", en: "   " },
+        visible: true,
+        children: [
+          { id: "builtin:/friends", kind: "builtin", target: "/friends/", visible: true },
+          { id: "custom:gh", kind: "custom", href: "/about/", label: "About", visible: true },
+        ],
+      },
+      { id: "custom-div-2", kind: "divider", visible: false },
+    ]);
+
+    expect(normalized).toEqual([
+      { id: "builtin:/", kind: "builtin", target: "/", visible: true },
+      { id: NAV_FOLD_DIVIDER_ID, kind: "divider", visible: true },
+      {
+        id: "group:links",
+        kind: "group",
+        label: "Links",
+        labels: { "zh-CN": "链接" },
+        visible: true,
+        children: [
+          { id: "builtin:/friends", kind: "builtin", target: "/friends", visible: true },
+          { id: "custom:gh", kind: "custom", href: "/about", label: "About", visible: true },
+        ],
+      },
+    ]);
+
+    await expect(
+      normalizeNavigationConfig([
+        { id: "group:empty-label", kind: "group", label: "   ", visible: true, children: [] },
+      ]),
+    ).rejects.toThrow();
+
+    await expect(
+      normalizeNavigationConfig([
+        {
+          id: "group:nested",
+          kind: "group",
+          label: "Nested",
+          visible: true,
+          children: [
+            { id: "group:inner", kind: "group", label: "Inner", visible: true },
+          ] as unknown as SiteNavItemConfig["children"],
+        },
+      ]),
+    ).rejects.toThrow();
+
+    await expect(
+      normalizeNavigationConfig([
+        {
+          id: "group:div-child",
+          kind: "group",
+          label: "Bad",
+          visible: true,
+          children: [
+            { id: NAV_FOLD_DIVIDER_ID, kind: "divider", visible: true },
+          ] as unknown as SiteNavItemConfig["children"],
+        },
+      ]),
+    ).rejects.toThrow();
+
+    const makeChildren = (
+      prefix: string,
+      count: number,
+    ): NonNullable<SiteNavItemConfig["children"]> =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-${i}`,
+        kind: "custom" as const,
+        href: `/${prefix}-${i}`,
+        label: `${prefix} ${i}`,
+        visible: true,
+      }));
+
+    await expect(
+      normalizeNavigationConfig([
+        { id: "g1", kind: "group", label: "G1", visible: true, children: makeChildren("a", 21) },
+      ]),
+    ).rejects.toThrow();
+
+    await expect(
+      normalizeNavigationConfig([
+        { id: "g1", kind: "group", label: "G1", visible: true, children: makeChildren("a", 20) },
+        { id: "g2", kind: "group", label: "G2", visible: true, children: makeChildren("b", 20) },
+        { id: "g3", kind: "group", label: "G3", visible: true, children: makeChildren("c", 8) },
+      ]),
+    ).rejects.toThrow();
   });
 });
