@@ -303,23 +303,78 @@ describe("notifications SQL & RTT optimizations", () => {
     expect(seenKeys).toEqual([undefined, undefined]);
   });
 
-  test("dispatchWebhook allows self-hosted/LAN hosts and does not set redirect: error", async () => {
+  test("dispatchWebhook enforces SSRF host checks, sets redirect: error, and cancels response body", async () => {
     const originalFetch = globalThis.fetch;
     let seenUrl = "";
     let seenRedirect: RequestRedirect | undefined;
+    let canceled = false;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       seenUrl = String(input);
       seenRedirect = init?.redirect;
-      return new Response("ok", { status: 200 });
+      const body = new ReadableStream({
+        cancel() {
+          canceled = true;
+        },
+      });
+      return new Response(body, { status: 200 });
     }) as typeof fetch;
 
     try {
-      const res = await dispatchWebhook({ url: "http://127.0.0.1:8080/hook" }, "test.ping", {
+      const okRes = await dispatchWebhook({ url: "https://hooks.example.com/hook" }, "test.ping", {
         ok: true,
       });
-      expect(res.ok).toBe(true);
-      expect(seenUrl).toBe("http://127.0.0.1:8080/hook");
-      expect(seenRedirect).toBeUndefined();
+      expect(okRes).toEqual({ ok: true, status: 200 });
+      expect(seenUrl).toBe("https://hooks.example.com/hook");
+      expect(seenRedirect).toBe("error");
+      expect(canceled).toBe(true);
+
+      let fetchCalls = 0;
+      globalThis.fetch = (async () => {
+        fetchCalls += 1;
+        return new Response("should not be called", { status: 200 });
+      }) as unknown as typeof fetch;
+
+      for (const blockedUrl of [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8080/hook",
+        "http://192.168.1.50:9000/hook",
+        "http://[::1]/hook",
+        "http://localhost/hook",
+        "http://0x7f000001/hook",
+      ]) {
+        const blockedRes = await dispatchWebhook({ url: blockedUrl }, "test.ping", { ok: true });
+        expect(blockedRes).toEqual({ ok: false });
+      }
+      expect(fetchCalls).toBe(0);
+
+      globalThis.fetch = (async (
+        _input: RequestInfo | URL,
+        init?: RequestInit,
+      ): Promise<Response> => {
+        expect(init?.redirect).toBe("error");
+        throw new TypeError("Fetch failed due to redirect");
+      }) as unknown as typeof fetch;
+      const redirectRes = await dispatchWebhook(
+        { url: "https://hooks.example.com/redirect" },
+        "test.ping",
+        { ok: true },
+      );
+      expect(redirectRes).toEqual({ ok: false });
+
+      let errCanceled = false;
+      globalThis.fetch = (async () => {
+        const body = new ReadableStream({
+          cancel() {
+            errCanceled = true;
+          },
+        });
+        return new Response(body, { status: 500 });
+      }) as unknown as typeof fetch;
+      const errRes = await dispatchWebhook({ url: "https://hooks.example.com/err" }, "test.ping", {
+        ok: true,
+      });
+      expect(errRes).toEqual({ ok: false, status: 500 });
+      expect(errCanceled).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
     }
