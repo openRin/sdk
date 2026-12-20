@@ -527,4 +527,60 @@ describe("admin settings navigation API", () => {
       visible: true,
     });
   });
+
+  test("strips <div><iframe srcdoc> and CSS-escaped URLs from navigation icon and activeIcon SVGs", async () => {
+    const { env, authHeader } = await setupTestEnv();
+    const api = createApiApp({
+      getBuiltinNavItems: () => SAMPLE_BUILTINS,
+    });
+
+    const dirtyIcon =
+      '<svg viewBox="0 0 24 24"><div><iframe srcdoc="<script>alert(1)</script>" sandbox="allow-scripts"></iframe></div><style>.a{fill:\\75 rl(https://evil.example/track.png)}</style><path d="M1 1"/></svg>';
+    const dirtyActiveIcon =
+      '<svg viewBox="0 0 24 24"><foreignObject><iframe srcdoc="x" sandbox="allow-scripts"></iframe></foreignObject><path style="background:\\75 rl(https://evil.example/a.png)" d="M2 2"/></svg>';
+
+    const saveRes = await api.fetch(
+      new Request("https://example.test/v1/admin/settings", {
+        method: "PATCH",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          navigation: [
+            {
+              id: "builtin:/",
+              kind: "builtin",
+              target: "/",
+              visible: true,
+              icon: dirtyIcon,
+              activeIcon: dirtyActiveIcon,
+            },
+          ],
+        }),
+      }),
+      env,
+    );
+    expect(saveRes.status).toBe(200);
+
+    const getRes = await api.fetch(
+      new Request("https://example.test/v1/admin/settings", {
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(getRes.status).toBe(200);
+    const body = (await getRes.json()) as AdminSettingsResponse;
+    const item = body.navigation![0]!;
+
+    expect(item.icon).toContain('<path d="M1 1"/>');
+    expect(item.icon).not.toContain("<iframe");
+    expect(item.icon).not.toContain("srcdoc");
+    expect(item.icon).not.toContain("allow-scripts");
+    expect(item.icon).not.toContain("<div");
+    expect(item.icon).not.toContain("evil.example");
+
+    expect(item.activeIcon).toContain('d="M2 2"');
+    expect(item.activeIcon).not.toContain("foreignObject");
+    expect(item.activeIcon).not.toContain("<iframe");
+    expect(item.activeIcon).not.toContain("srcdoc");
+    expect(item.activeIcon).not.toContain("evil.example");
+  });
 });

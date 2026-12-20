@@ -13,6 +13,7 @@ import {
   ICONIFY_API_HOSTS,
   searchIconifyIcons,
 } from "../admin/nav-icon-iconify.ts";
+import { sanitizeInlineSvg } from "../admin/nav-icon-iconify-svg.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -102,6 +103,34 @@ describe("buildSvgFromIconifyJson", () => {
     expect(buildSvgFromIconifyJson({ body: "   " })).toBeNull();
     expect(buildSvgFromIconifyJson({ body: "<script>alert(1)</script>" })).toBeNull();
     expect(buildSvgFromIconifyJson({ body: '<path onload="alert(1)" d="M0 0"/>' })).toBeNull();
+    expect(
+      buildSvgFromIconifyJson({
+        body: "<foreignObject><div>xss</div></foreignObject>",
+      }),
+    ).toBeNull();
+    expect(
+      buildSvgFromIconifyJson({
+        body: '<div><iframe srcdoc="<script>alert(1)</script>" sandbox="allow-scripts"></iframe></div>',
+      }),
+    ).toBeNull();
+
+    const withUnsafeAnimateAndLink = buildSvgFromIconifyJson({
+      body: '<animate attributeName="href" to="javascript:alert(1)"/><a href="javascript:alert(2)"><path fill="currentColor" d="M1 1"/></a>',
+    });
+    expect(withUnsafeAnimateAndLink).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><a><path fill="currentColor" d="M1 1"/></a></svg>',
+    );
+
+    const sanitizedCssEscape = sanitizeInlineSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>.a{background:\\75 rl(https://evil.example/x.png)}</style><path style="fill:\\75 rl(https://evil.example/y.png)" d="M1 1"/></svg>',
+    );
+    expect(sanitizedCssEscape).toBeTruthy();
+    expect(sanitizedCssEscape).not.toContain("evil.example");
+    expect(
+      sanitizeInlineSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><iframe srcdoc="x"></iframe></foreignObject></svg>',
+      ),
+    ).toBeNull();
   });
 });
 

@@ -76,4 +76,47 @@ describe("sanitizeSvg", () => {
     expect(out).not.toContain("hidden comment");
     expect(out).toContain("fill: url(#ok)");
   });
+
+  test("blocks CSS escape and HTML entity bypasses in SVG <style>, inline style, SMIL, and paint attrs", () => {
+    const escaped = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>
+    .ext1 { background: \\75 rl("https://evil.example/track.png"); fill: \\75 rl(#ok); }
+    .ext2 { background: u\\72 l(https://evil.example/track2.png); }
+    .ext3 { background: url(https://evil.example/unclosed; }
+    .imp { \\40 import url("https://evil.example/a.css"); }
+    .expr { width: \\65 xpression(alert(1)); }
+    .break { content: "\\3c /style\\3e<script>alert(1)</script>"; }
+  </style>
+  <rect class="ext1" width="10" height="10" style="background: \\75 rl(https://evil.example/in1.png); fill: \\75 rl(#ok)"/>
+  <rect width="10" height="10" style="background: &#x75;rl(https://evil.example/in2.png)"/>
+  <rect width="10" height="10" style="background: \\75 rl(javascript:alert(1))"/>
+  <rect width="10" height="10" style="width: \\65 xpression(alert(1))"/>
+  <rect width="10" height="10" fill="&#x75;rl(https://evil.example/g.svg#g)"/>
+  <animate attributeName="&#x68;ref" to="javascript:alert(1)"/>
+  <animate attributeName="fill" to="\\75 rl(https://evil.example/anim.png)"/>
+</svg>`;
+
+    const out = sanitizeSvg(escaped);
+    expect(out).not.toContain("evil.example");
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain("expression");
+    expect(out).not.toContain("@import");
+    expect(out).not.toContain("<script");
+    expect(out).not.toContain("<animate");
+    expect(out).toContain("fill: url(#ok)");
+  });
+
+  test("strips <iframe> wrapped in <div>/<foreignObject> and stray content outside root <svg>", () => {
+    const dirty = `leading junk <svg><div><iframe srcdoc="<script>alert(1)</script>" sandbox="allow-scripts"></iframe></div><foreignObject><iframe srcdoc="x" sandbox="allow-scripts"></iframe></foreignObject><path d="M1 1"/></svg><img src="https://evil.example/p.png">trailing`;
+    const out = sanitizeSvg(dirty);
+    expect(out).toBe('<svg xmlns="http://www.w3.org/2000/svg"><path d="M1 1"/></svg>');
+    expect(out).not.toContain("<iframe");
+    expect(out).not.toContain("srcdoc");
+    expect(out).not.toContain("allow-scripts");
+    expect(out).not.toContain("foreignObject");
+    expect(out).not.toContain("<div");
+    expect(out).not.toContain("<img");
+    expect(out).not.toContain("leading junk");
+    expect(out).not.toContain("trailing");
+  });
 });

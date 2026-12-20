@@ -62,7 +62,7 @@ const DANGEROUS_INLINE_CSS_RE =
 const DANGEROUS_STYLE_BLOCK_RE =
   /(?:@import\b|expression\s*\(|(?:javascript|vbscript)\s*:|-moz-binding\b|behavior\s*:|url\s*\(\s*['"]?\s*(?:javascript|vbscript|data)\s*:|<\/\s*style)/i;
 
-function decodeCssEscapes(css: string): string {
+export function decodeCssEscapes(css: string): string {
   if (!css.includes("\\")) return css;
   return css
     .replace(/\\([0-9a-f]{1,6})\s?/gi, (_m, hex: string) => {

@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { SETTING_KEYS } from "@openrin/core";
-import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
+import { sanitizeSvg } from "@openrin/markdown/edge";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
@@ -77,8 +77,8 @@ async function validateAndNormalizeAsset(
     declaredMime === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
   if (isSvgCandidate) {
     const rawSvg = textDecoder.decode(rawBytes);
-    const sanitized = await sanitizeRenderedHtml(rawSvg);
-    if (!/<svg\b/i.test(sanitized)) {
+    const sanitized = sanitizeSvg(rawSvg);
+    if (!/^<svg(?:\s|>|\/)/i.test(sanitized)) {
       throw AppError.raw("VALIDATION_ERROR", 400, "Invalid SVG image");
     }
     return {
