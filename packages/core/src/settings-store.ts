@@ -94,3 +94,41 @@ export async function upsertSiteSettingsWithEpochBump(
   const results = await d1.batch<{ value_json?: string }>(stmts);
   return parseCacheEpochFromBatchResult(results[results.length - 1]);
 }
+
+const UNSET = Symbol("unset");
+
+function safeParseJsonOrUnset(raw: string | undefined): unknown {
+  if (!raw) return UNSET;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return UNSET;
+  }
+}
+
+function jsonValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, idx) => jsonValuesEqual(item, b[idx]));
+  }
+  if (typeof a === "object" && typeof b === "object") {
+    const aRec = a as Record<string, unknown>;
+    const bRec = b as Record<string, unknown>;
+    const aKeys = Object.keys(aRec);
+    if (aKeys.length !== Object.keys(bRec).length) return false;
+    return aKeys.every((k) => Object.hasOwn(bRec, k) && jsonValuesEqual(aRec[k], bRec[k]));
+  }
+  return false;
+}
+
+/** Checks whether a newly serialized JSON setting value matches the stored `value_json` row. */
+export function isStoredJsonUnchanged(prevRaw: string | undefined, nextValue: unknown): boolean {
+  if (prevRaw === undefined) return false;
+  const nextRaw = JSON.stringify(nextValue);
+  if (prevRaw === nextRaw) return true;
+  const prevParsed = safeParseJsonOrUnset(prevRaw);
+  const nextParsed = safeParseJsonOrUnset(nextRaw);
+  return prevParsed !== UNSET && nextParsed !== UNSET && jsonValuesEqual(prevParsed, nextParsed);
+}
