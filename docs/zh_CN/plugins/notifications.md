@@ -2,6 +2,11 @@
 
 `@openrin/plugin-notifications`（插件 ID：`notifications`，可选、默认启用）是 OpenRin 的统一异步通知分发中心，内置 Webhook、Resend 与 Cloudflare Email Sending 渠道，支持模板渲染、Queue 扇出与第三方渠道扩展。
 
+
+## 界面预览
+
+![通知中心：可用服务商与通知渠道配置](/screenshots/plugin-notifications-admin.webp)
+
 ## 快速上手：注册事件并触发通知
 
 在插件的 `rin.plugin.json` 中将 `"notifier"` 加入 `serverCapabilities.services`，然后在 `server.ts` 中注册事件并调用 `notify`：

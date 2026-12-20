@@ -2,6 +2,11 @@
 
 `@openrin/plugin-admin-console`（插件 ID：`admin-console`）是管理后台 SPA 的基础控制台插件，负责注册首页仪表盘、站点常规设置页与待执行迁移提醒，并向所有插件开放 `dashboard:widgets` 与 `settings:sections` 扩展插槽。
 
+
+## 界面预览
+
+![管理后台概览仪表盘与侧边栏导航框架](/screenshots/admin-dashboard.webp)
+
 ## 清单与能力
 
 | 字段 | 值 |

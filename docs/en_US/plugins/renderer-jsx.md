@@ -2,6 +2,13 @@
 
 `@openrin/plugin-renderer-jsx` (plugin ID: `renderer-jsx`) runs inside the SSR plugin kernel, wrapping `@openrin/jsx`'s synchronous Micro-JSX runtime and the active theme's `theme.Layout` to expose the `renderer` service.
 
+
+## Screenshots
+
+![SSR site homepage rendered by renderer-jsx](/screenshots/classic-home.webp)
+
+![SSR article reading page rendered by renderer-jsx](/screenshots/article-reading.webp)
+
 ## Purpose & When to Enable
 
 - **When to enable**: Required for any OpenRin application that serves server-rendered HTML pages with themes.

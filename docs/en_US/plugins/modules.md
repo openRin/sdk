@@ -2,6 +2,11 @@
 
 `@openrin/plugin-modules` (plugin ID: `modules`, locked enabled) powers the 3-tab **Modules & Plugins** console in Admin for toggling modules, schema-driven plugin configuration, orphan data purging, and zero-CLI GitHub App deployments.
 
+
+## Screenshots
+
+![Modules console showing built-in toggles and installed plugins](/screenshots/admin-modules.webp)
+
 ## Manifest & Capabilities
 
 | Field | Value |

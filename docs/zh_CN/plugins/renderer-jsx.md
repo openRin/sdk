@@ -2,6 +2,13 @@
 
 `@openrin/plugin-renderer-jsx`（插件 ID：`renderer-jsx`）是运行在 SSR 内核中的核心渲染插件，封装 `@openrin/jsx` 的同步 Micro-JSX 运行时与当前激活主题的 `theme.Layout`，向 SSR 插件内核提供统一的 `renderer` 服务。
 
+
+## 界面预览
+
+![JSX 服务端渲染生成的站点首页](/screenshots/classic-home.webp)
+
+![JSX 服务端渲染生成的文章详情页](/screenshots/article-reading.webp)
+
 ## 用途与启用时机
 
 - **何时启用**：任何需要向访客输出服务端渲染（SSR）HTML 页面与主题布局的 OpenRin 应用都应启用。

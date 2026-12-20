@@ -9,6 +9,11 @@
 > - Protect plugin routes or register custom RBAC roles → see "Register Custom Roles & RBAC Permissions" below
 > - Inspect all 5 REST API tables and DB schema → expand the reference section at the bottom
 
+
+## Screenshots
+
+![Users and roles management page with account status and role selector](/screenshots/plugin-auth-admin.webp)
+
 ## Manifest & Capabilities
 
 | Field | Value |

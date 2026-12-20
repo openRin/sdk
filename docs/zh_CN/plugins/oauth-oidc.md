@@ -2,6 +2,11 @@
 
 `@openrin/plugin-oauth-oidc` 在管理后台提供开箱即用的多提供商 OAuth2 / OIDC 登录配置（已取代旧版 `oauth-github`），无需数据库迁移或编写胶水代码。
 
+
+## 界面预览
+
+![通用 OAuth2 / OIDC 登录设置页与预设提供商列表](/screenshots/plugin-oauth-admin.webp)
+
 ## 清单与能力
 
 | 字段 | 值 |

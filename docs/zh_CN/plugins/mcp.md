@@ -2,6 +2,11 @@
 
 `@openrin/plugin-mcp`（插件 ID：`mcp`，可选、纯服务端）在 `/api/mcp` 提供 Streamable HTTP 规范的 MCP JSON-RPC 2.0 端点，并允许任意插件向 AI Agent 暴露自定义工具。
 
+
+## 界面预览
+
+![API 令牌管理页：生成 MCP / API 访问令牌与接入指南入口](/screenshots/plugin-mcp-admin.webp)
+
 ## 1. 连接 AI 客户端
 
 先在 **管理后台 → API 令牌（`https://blog.example.com/admin/tokens`）**（由 `plugin-auth` 提供）生成 `rin_pat_*` 令牌，再将以下配置添加到支持 Streamable HTTP 的 MCP 客户端（Claude Code、Cursor、Antigravity 等）：

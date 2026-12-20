@@ -2,6 +2,11 @@
 
 `@openrin/plugin-modules`（插件 ID：`modules`，锁定启用）提供管理后台中的 **功能模块** 三标签工作台，支持模块启停、插件可视化配置、孤立数据清理以及基于 GitHub App Manifest 的社区插件免命令行部署。
 
+
+## 界面预览
+
+![功能模块管理页：内置模块开关与扩展插件列表](/screenshots/admin-modules.webp)
+
 ## 清单与能力
 
 | 字段 | 值 |

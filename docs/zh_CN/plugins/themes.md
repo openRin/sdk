@@ -5,6 +5,11 @@
 > [!TIP]
 > 编写自定义主题（`RinTheme` 契约、插槽与样式规范）请参阅 [主题开发指南](/plugins/theme-development)。
 
+
+## 界面预览
+
+![主题外观管理页：预览、切换与外观配置](/screenshots/admin-appearance.webp)
+
 ## 用途与启用时机
 
 - **何时启用**：应用打包了一个或多个符合 `@openrin/theme-sdk` 契约的主题（`kind: "theme"`），并需要管理员在后台切换主题或调整外观参数时启用。

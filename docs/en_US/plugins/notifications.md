@@ -2,6 +2,11 @@
 
 `@openrin/plugin-notifications` (plugin ID: `notifications`, optional / default on) is OpenRin's unified asynchronous notification hub with built-in Webhook, Resend, and Cloudflare Email Sending providers, templating, Queue fan-out, and third-party provider extensibility.
 
+
+## Screenshots
+
+![Notifications center with built-in providers and delivery channels](/screenshots/plugin-notifications-admin.webp)
+
 ## Quick Start: Register an Event & Notify
 
 Add `"notifier"` to `serverCapabilities.services` in `rin.plugin.json`, then register your event and call `notify` from `server.ts`:

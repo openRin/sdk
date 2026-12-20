@@ -2,6 +2,11 @@
 
 `@openrin/plugin-turnstile`（插件 ID：`turnstile`）以微内核 DI 服务（`turnstile`）的形式提供 Cloudflare Turnstile 服务端 Siteverify 校验与管理后台配置界面，供评论、友链申请、联系表单或任意公开提交接口复用。
 
+
+## 界面预览
+
+![审核与人机验证设置页中的 Cloudflare Turnstile 开关](/screenshots/plugin-turnstile-admin.webp)
+
 ## 用途与启用时机
 
 - **何时启用**：当应用包含公开匿名表单（评论、提交、反馈等）且需要防机器人验证时启用。

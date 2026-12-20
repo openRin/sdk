@@ -2,6 +2,11 @@
 
 `@openrin/plugin-turnstile` (plugin ID: `turnstile`) provides Cloudflare Turnstile server-side Siteverify validation as a micro-kernel DI service (`turnstile`) along with an Admin Settings UI section for any public form or submission plugin.
 
+
+## Screenshots
+
+![Cloudflare Turnstile toggle under Moderation & Bot Protection settings](/screenshots/plugin-turnstile-admin.webp)
+
 ## Purpose & When to Enable
 
 - **When to enable**: Enable when your application exposes public/anonymous forms (comments, friend-link applications, contact forms, etc.) that need bot protection.

@@ -2,6 +2,11 @@
 
 `@openrin/plugin-mcp` (plugin ID: `mcp`, optional / server-only) exposes a Streamable HTTP MCP JSON-RPC 2.0 endpoint at `/api/mcp` so plugins can publish tools to AI agents.
 
+
+## Screenshots
+
+![API tokens page for minting MCP / API access tokens and viewing setup guide](/screenshots/plugin-mcp-admin.webp)
+
 ## 1. Connect an AI Client
 
 Create a `rin_pat_*` token under **Admin → API Tokens (`https://blog.example.com/admin/tokens`)** (provided by `plugin-auth`), then add this configuration to any Streamable HTTP MCP client (Claude Code, Cursor, Antigravity, etc.):

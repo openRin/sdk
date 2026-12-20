@@ -2,6 +2,11 @@
 
 `@openrin/plugin-admin-console` (plugin ID: `admin-console`) is the core Admin SPA console plugin. It registers the admin dashboard, unified site settings page, and pending database migration notices, and exposes the `dashboard:widgets` and `settings:sections` extension slots to other plugins.
 
+
+## Screenshots
+
+![Admin Console overview dashboard and sidebar navigation shell](/screenshots/admin-dashboard.webp)
+
 ## Manifest & Capabilities
 
 | Field | Value |

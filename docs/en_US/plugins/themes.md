@@ -5,6 +5,11 @@
 > [!TIP]
 > To build a custom theme (`RinTheme` contract, slots, and styling rules), see [Theme Development](/en/plugins/theme-development).
 
+
+## Screenshots
+
+![Themes Manager appearance console for previewing and switching themes](/screenshots/admin-appearance.webp)
+
 ## Purpose & When to Enable
 
 - **When to enable**: Enable when your application bundles one or more `@openrin/theme-sdk` themes (`kind: "theme"`) and admins should switch themes or customize appearance parameters from the UI.

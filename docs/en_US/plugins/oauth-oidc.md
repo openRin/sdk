@@ -2,6 +2,11 @@
 
 `@openrin/plugin-oauth-oidc` provides zero-code multi-provider OAuth2 / OIDC login in Admin Settings (replacing legacy `oauth-github`), with no database migrations required.
 
+
+## Screenshots
+
+![Generic OAuth2 / OIDC login settings with preset provider buttons](/screenshots/plugin-oauth-admin.webp)
+
 ## Manifest & Capabilities
 
 | Field | Value |
