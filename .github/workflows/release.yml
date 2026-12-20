@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Target version to release from main (e.g. 1.2.1)"
+        type: string
+        required: true
+      dry_run:
+        description: "Validate and build without pushing commits or tag"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release v<version> directly from main
+    if: github.repository == 'openRin/sdk'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_BOT_TOKEN || github.token }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Validate Branch & Target Version
+        id: plan
+        env:
+          BRANCH: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${BRANCH}" != "main" ]; then
+            echo "::error::release.yml must be run on main (current: ${BRANCH})."
+            exit 1
+          fi
+          VERSION="${INPUT_VERSION#v}"
+          if [[ "${VERSION}" == *-dev* ]]; then
+            echo "::error::dev versions cannot be released to npm."
+            exit 1
+          fi
+          if ! [[ "${VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semver version '${INPUT_VERSION}'. Expected X.Y.Z (e.g. 1.2.1)."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          PRERELEASE="${BASH_REMATCH[4]}"
+          TAG="v${VERSION}"
+          NEXT_DEV=""
+          if [ -z "${PRERELEASE}" ]; then
+            NEXT_DEV="${MAJOR}.${MINOR}.$((PATCH + 1))-dev"
+          fi
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists."
+            exit 1
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "next_dev=${NEXT_DEV}" >> "$GITHUB_OUTPUT"
+          echo "Planned release: tag=${TAG} next_dev=${NEXT_DEV:-<none>}"
+
+      - run: bun install --frozen-lockfile
+
+      - name: Bump Version, Verify, Tag & Bump Dev
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          NEXT_DEV: ${{ steps.plan.outputs.next_dev }}
+        run: |
+          bun run sdk:version "${VERSION}"
+          bun run lint
+          bun run check
+          bun run test
+          bun run sdk:verify
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json packages/*/package.json packages/*/rin.plugin.json
+          git commit -m "chore(release): ${TAG}"
+          git tag -a "${TAG}" -m "Release ${TAG}"
+
+          if [ -n "${NEXT_DEV}" ]; then
+            bun run sdk:version "${NEXT_DEV}"
+            git add package.json packages/*/package.json packages/*/rin.plugin.json
+            git commit -m "chore(release): bump main to ${NEXT_DEV}"
+          fi
+
+      - name: Push Commits & Tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git push origin "HEAD:main" "${TAG}"

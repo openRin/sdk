@@ -73,7 +73,7 @@ export default defineRinAppConfig({
 | `RIN_BUILTIN_PLUGINS` | When set, **replaces** `rin.config.ts`'s `plugins` list; comma/newline separated IDs (mapped to `plugins/<id>`) or full specs |
 | `RIN_PLUGINS` | Appends community or opt-in plugins (`community: true`); comma, semicolon, whitespace, or newline separated (`#` comments ignored) |
 | `RIN_FORCE_PLUGINS` | Forces plugin IDs or specs to be locked enabled (unknown specs are added automatically with `forced: true`) |
-| `RIN_VERSION` | Optional release channel (`release`, `rc`, `nightly`; legacy `alpha` maps to `rc`) or pinned semver version embedded into `BUNDLED_BUILD_INFO.releaseChannel` (`dev` on `main` is source-only and not published to npm) |
+| `RIN_VERSION` | Optional release channel (`release`, `nightly`; legacy `rc`/`alpha` map to `release`) or pinned semver version embedded into `BUNDLED_BUILD_INFO.releaseChannel` (`dev` on `main` is source-only and not published to npm) |
 | `GITHUB_TOKEN` | Optional token used when downloading archives from private GitHub repositories |
 
 ### Supported Plugin Spec Formats

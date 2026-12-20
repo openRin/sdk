@@ -72,7 +72,7 @@ export default defineServerPlugin({
 - **Schema 配置弹窗**：按插件 `configSchema` 动态渲染配置表单，自动脱敏并在留空时保留原有密钥。
 - **安全数据清理**：清理前预览受影响的表行数、KV 键数与迁移记录，二次确认后执行 `onUninstall` 并删除孤立数据。
 - **GitHub App 部署与插件仓库管理**：提供零命令行连接向导、社区插件仓库列表（同步 `RIN_PLUGINS`）与一键触发重新部署，连接配置默认折叠以保持界面清爽。
-- **发布通道与版本管理**：顶部单行摘要默认折叠，展开后可切换 3 个 npm 通道（`release`、`rc`、`nightly`；历史 `alpha` 自动归一为 `rc` 并在 npm 上单调同步）、源码主干 `dev` 通道（弹出风险与 D1 备份确认弹窗）或锁定精确版本号，一键写入 `RIN_VERSION` 并可选触发部署。
+- **发布通道与版本管理**：顶部单行摘要默认折叠，展开后可切换 2 个主 npm 通道（`release`、`nightly`；历史 `rc`、`alpha` 自动归一为 `release` 并在 npm 上单调同步）、源码主干 `dev` 通道（弹出风险与 D1 备份确认弹窗）或锁定精确版本号，一键写入 `RIN_VERSION` 并可选触发部署。
 
 > [!NOTE]
 > **GitHub App 回调地址**：一键创建时会自动按当前后台 Origin 填充；若日后更换自定义域名，请在 GitHub App 设置中同步更新：
@@ -100,8 +100,8 @@ export default defineServerPlugin({
 | `PUT /api/v1/admin/plugins/repos` | 校验并规范化社区插件仓库列表，写入 GitHub 变量 `RIN_PLUGINS` 并标记 `pendingDeploy: true` |
 | `POST /api/v1/admin/plugins/deploy` | 通过 GitHub API 触发 `workflow_dispatch` 重新构建部署 |
 | `GET /api/v1/admin/plugins/deploy-status` | 轮询最近一次 Workflow Run 的执行状态与链接 |
-| `GET /api/v1/admin/plugins/release-channels` | 返回当前构建版本、`RIN_VERSION` 与 npm 通道（`release`、`rc`、`nightly` 及兼容别名 `alpha`）最新版本；`?refresh=1` 强制刷新 5 分钟缓存 |
-| `PUT /api/v1/admin/plugins/version` | 校验通道（`release`、`rc`、`nightly`、`dev`；`alpha` 自动归一为 `rc`）或精确版本号，写入 `RIN_VERSION` 并支持 `deploy: true` 触发重部署 |
+| `GET /api/v1/admin/plugins/release-channels` | 返回当前构建版本、`RIN_VERSION` 与 npm 通道（`release`、`nightly` 及兼容别名 `rc`、`alpha`）最新版本；`?refresh=1` 强制刷新 5 分钟缓存 |
+| `PUT /api/v1/admin/plugins/version` | 校验通道（`release`、`nightly`、`dev`；`rc`、`alpha` 自动归一为 `release`）或精确版本号，写入 `RIN_VERSION` 并支持 `deploy: true` 触发重部署 |
 
 #### 2. 由 `@openrin/server` 宿主协同提供的运行时插件接口
 
