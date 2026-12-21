@@ -7,6 +7,7 @@
     "adminSettings.aiModel",
     "adminSettings.aiSection",
     "adminSettings.aiUseExternalOverride",
+    "adminSettings.moderationSection",
     "adminSettings.r2Bound",
     "adminSettings.r2BoundHint",
     "adminSettings.r2Hint",
@@ -22,8 +23,12 @@
     "adminSettings.s3Region",
     "adminSettings.s3SecretKey",
     "adminSettings.s3Section",
+    "adminSettings.secretSet",
     "adminSettings.siteAvatar",
     "adminSettings.siteFooterPreview",
+    "adminSettings.turnstileEnabled",
+    "adminSettings.turnstileSecretKey",
+    "adminSettings.turnstileSiteKey",
     "adminSettings.workersAiBound",
     "adminSettings.workersAiBoundHint",
     "adminSettings.workersAiHint",
@@ -45,6 +50,9 @@
     "entry.setupBannerAction",
     "entry.setupBannerTitle",
     "nav.admin",
-    "nav.home"
+    "nav.home",
+    "turnstile.failed",
+    "turnstile.required",
+    "turnstile.unavailable"
   ]
 }

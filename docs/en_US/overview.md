@@ -68,7 +68,7 @@ flowchart TD
   L1["Layer 1 · Foundation Capabilities<br/>i18n / markdown / plugin-kernel / ui"]
   L2["Layer 2 · Kernel & Runtime Core<br/>edge-core / core / theme-sdk / admin-runtime"]
   L3["Layer 3 · Admin UI & Empty-Shell Server<br/>admin-ui / server"]
-  L4A["Layer 4 · 9 Platform Core Plugins<br/>plugin-admin-console / plugin-auth / plugin-oauth-oidc /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
+  L4A["Layer 4 · 7 Platform Core Plugins<br/>plugin-admin-console / plugin-auth / plugin-renderer-jsx /<br/>plugin-themes / plugin-notifications / plugin-modules / plugin-mcp"]
   L4B["Layer 4 · Shared Runtime Hosts<br/>web-host / admin-app"]
   L5["Layer 5 · Sync, Build & Deploy Toolchain<br/>cli"]
 
@@ -86,11 +86,11 @@ flowchart TD
 | **Layer 1 · Foundation** | 4 | i18n registries, edge Markdown sanitization, plugin micro-kernel, and Vue/SSR UI |
 | **Layer 2 · Runtime Core** | 4 | Cloudflare empty-shell drivers, dynamic RBAC/settings, theme SDK, and Admin runtime |
 | **Layer 3 · UI & Server** | 2 | Reusable Admin UI components and empty-shell API/Queue/Cron/Email kernel |
-| **Layer 4 · Plugins & Hosts** | 11 | 9 built-in platform core plugins + `web-host` / `admin-app` shared hosts |
+| **Layer 4 · Plugins & Hosts** | 9 | 7 built-in platform core plugins + `web-host` / `admin-app` shared hosts |
 | **Layer 5 · Toolchain** | 1 | `@openrin/cli` sync, AOT codegen, build, dev, and deploy pipeline |
 
 <details>
-<summary>Expand full 25 <code>@openrin/*</code> package matrix</summary>
+<summary>Expand full 23 <code>@openrin/*</code> package matrix</summary>
 
 | Layer | Package | Responsibility |
 | :--- | :--- | :--- |
@@ -109,8 +109,6 @@ flowchart TD
 | **Layer 3** | `@openrin/server` | Empty-shell Worker API and background runtime kernel (`createApiApp`, D1 sessions, dynamic CORS, auth middleware, Queue/Cron/Email dispatch) |
 | **Layer 4** | `@openrin/plugin-admin-console` | Admin dashboard, general site settings, and pending-migration system notices |
 | **Layer 4** | `@openrin/plugin-auth` | Session auth (Cookie/JWT), Personal Access Tokens (PAT), user management, initial setup wizard, and session pruning |
-| **Layer 4** | `@openrin/plugin-oauth-oidc` | Generic OAuth2 / OIDC multi-provider sign-in (with GitHub/Google/Microsoft/Discord/GitLab presets and legacy auto-migration) |
-| **Layer 4** | `@openrin/plugin-turnstile` | Cloudflare Turnstile verification service (`turnstile`) and admin settings section |
 | **Layer 4** | `@openrin/plugin-renderer-jsx` | Synchronous Micro-JSX SSR document renderer service (`renderer`) |
 | **Layer 4** | `@openrin/plugin-themes` | Theme switching API, appearance editor page, and active theme dashboard widget |
 | **Layer 4** | `@openrin/plugin-notifications` | Unified notification hub (Webhook, Resend, Cloudflare Email, and extensible plugin providers) |

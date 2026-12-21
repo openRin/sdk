@@ -16,7 +16,6 @@ import {
   type ServerPluginDefinition,
 } from "@openrin/plugin-kernel/server";
 import { authServerPlugin } from "../../../plugin-auth/src/server.ts";
-import { oauthOidcServerPlugin } from "../../../plugin-oauth-oidc/src/server.ts";
 import type { RinEnv } from "../env.ts";
 import { createJsonSettingsSection } from "../host/host-settings-sections.ts";
 import type { RegisteredServerPluginEntry } from "../host/plugin-host.ts";
@@ -91,11 +90,7 @@ async function setupEnv(extraPlugins: RegisteredServerPluginEntry[] = []) {
 
   const env = { DB: createTestD1(sqlite) } as unknown as RinEnv;
   const api = createApiApp({
-    plugins: [
-      makePluginEntry("auth", authServerPlugin),
-      makePluginEntry("oauth-oidc", oauthOidcServerPlugin),
-      ...extraPlugins,
-    ],
+    plugins: [makePluginEntry("auth", authServerPlugin), ...extraPlugins],
   });
   return { sqlite, env, api, adminAuth: `Bearer ${adminPat}` };
 }
@@ -172,7 +167,32 @@ describe("extensible auth methods, generic OAuth2 engine, and custom roles", () 
       },
     });
 
+    const legacyGithubPlugin = defineServerPlugin({
+      id: "test-legacy-github",
+      inject: { required: ["auth"] },
+      apply(ctx) {
+        const auth = ctx.require("auth");
+        ctx.onDispose(
+          auth.registerOAuthProvider({
+            id: "github",
+            name: "GitHub",
+            kind: "oauth",
+            icon: "github",
+            order: 10,
+            isEnabled: () => true,
+            createProvider: () => ({
+              id: "github",
+              getAuthorizationUrl: (redirectUri, state) =>
+                `https://github.com/login/oauth/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+              exchangeCodeForProfile: async () => nextProfile,
+            }),
+          }),
+        );
+      },
+    });
+
     const { sqlite, env, api, adminAuth } = await setupEnv([
+      makePluginEntry("test-legacy-github", legacyGithubPlugin),
       makePluginEntry("test-acme-auth", acmePlugin),
     ]);
     sqlite
@@ -304,16 +324,8 @@ describe("extensible auth methods, generic OAuth2 engine, and custom roles", () 
     ).json()) as {
       sections: {
         oauth?: { acme?: { clientId: string } };
-        oauthOidc?: {
-          providers?: Array<{ id: string; enabled: boolean; hasClientSecret: boolean }>;
-        };
       };
     };
-    expect(settingsJson.sections.oauthOidc?.providers?.[0]).toMatchObject({
-      id: "github",
-      enabled: true,
-      hasClientSecret: true,
-    });
     expect(settingsJson.sections.oauth?.acme?.clientId).toBe("acme-id");
   });
 

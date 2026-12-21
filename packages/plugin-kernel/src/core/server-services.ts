@@ -275,6 +275,28 @@ export type InternalFetchService = (
   execCtx?: unknown,
 ) => Response | Promise<Response>;
 
+export interface StoredTurnstilePublic {
+  enabled: boolean;
+  siteKey: string;
+}
+
+export interface TurnstileService {
+  verify(
+    db: RinD1Database,
+    token: string | undefined,
+    remoteIp: string | undefined,
+    bypassForAdmin: boolean,
+    fetchFn?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+  ): Promise<void>;
+  verifyWithConfig(
+    pub: StoredTurnstilePublic,
+    secret: string,
+    token: string | undefined,
+    remoteIp: string | undefined,
+    fetchFn?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+  ): Promise<void>;
+}
+
 export interface AnalyticsService {
   recordVisit(input: {
     resourceId?: number;

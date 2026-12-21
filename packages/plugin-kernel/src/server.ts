@@ -31,6 +31,7 @@ import type {
   SearchService,
   SettingsService,
   StorageService,
+  TurnstileService,
 } from "./core/server-services.ts";
 
 export * from "./core/server-services.ts";
@@ -107,6 +108,7 @@ declare module "./types.ts" {
     analytics: AnalyticsService;
     internalFetch: InternalFetchService;
     mcp: McpService;
+    turnstile: TurnstileService;
   }
 
   interface Events {
