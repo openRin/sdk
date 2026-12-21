@@ -1,7 +1,11 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "@openrin/server";
 import { resolveEmailBinding } from "@openrin/server/bindings";
+import { readResponseBytesLimited } from "@openrin/server/utils";
 import { normalizeRecipientList } from "./resend.ts";
+
+const MAX_CF_EMAIL_ERROR_BYTES = 16 * 1024;
+const textDecoder = new TextDecoder();
 
 export const cloudflareEmailProvider: NotificationProviderDefinition = {
   id: "email-cloudflare",
@@ -203,15 +207,21 @@ export const cloudflareEmailProvider: NotificationProviderDefinition = {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(restBody),
+          redirect: "manual",
           signal: AbortSignal.timeout(8000),
         },
       );
       const status = response.status;
+      if (status >= 300 && status < 400) {
+        await response.body?.cancel().catch(() => {});
+        return { ok: false, status, error: `Cloudflare Email redirect rejected (HTTP ${status})` };
+      }
       if (response.ok) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {});
         return { ok: true, status };
       }
-      const errText = (await response.text().catch(() => "")).slice(0, 300);
+      const errBytes = await readResponseBytesLimited(response, MAX_CF_EMAIL_ERROR_BYTES);
+      const errText = errBytes ? textDecoder.decode(errBytes).slice(0, 300) : "";
       return { ok: false, status, error: errText || `Cloudflare Email HTTP ${status}` };
     } catch (err) {
       return {

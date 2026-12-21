@@ -99,8 +99,132 @@ const BLOCKED_EXACT_HOSTNAMES = new Set([
   "localhost",
   "metadata.google.internal",
   "metadata.goog",
+  "metadata.azure.internal",
+  "metadata.ec2.internal",
+  "metadata.oraclecloud.internal",
+  "metadata.tencentyun.com",
   "instance-data",
 ]);
+
+const CLOUD_METADATA_HOSTNAMES = new Set([
+  "metadata.google.internal",
+  "metadata.goog",
+  "metadata.azure.internal",
+  "metadata.ec2.internal",
+  "metadata.oraclecloud.internal",
+  "metadata.tencentyun.com",
+  "instance-data",
+]);
+
+function isCloudMetadataIpv4Octets(a: number, b: number, c: number, d: number): boolean {
+  // Link-local 169.254.0.0/16 (AWS/GCP/Azure/ECS metadata: 169.254.169.254, 169.254.170.2, etc.)
+  if (a === 169 && b === 254) return true;
+  // Alibaba Cloud metadata endpoint
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+  return false;
+}
+
+function parseIpv4IntPart(part: string): number | null {
+  if (/^0x[0-9a-f]+$/i.test(part)) return Number.parseInt(part.slice(2), 16);
+  if (/^0[0-7]+$/.test(part)) return Number.parseInt(part, 8);
+  if (/^(0|[1-9]\d*)$/.test(part)) return Number.parseInt(part, 10);
+  return null;
+}
+
+function parseAnyIpv4Octets(host: string): [number, number, number, number] | null {
+  const strict = parseStrictDecimalIpv4(host);
+  if (strict) return strict;
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const nums: number[] = [];
+  for (const part of parts) {
+    const val = parseIpv4IntPart(part);
+    if (val === null || !Number.isInteger(val) || val < 0) return null;
+    nums.push(val);
+  }
+  const last = nums[nums.length - 1]!;
+  let ip = 0;
+  if (nums.length === 1) {
+    if (last > 0xffffffff) return null;
+    ip = last;
+  } else if (nums.length === 2) {
+    if (nums[0]! > 0xff || last > 0xffffff) return null;
+    ip = nums[0]! * 0x1000000 + last;
+  } else if (nums.length === 3) {
+    if (nums[0]! > 0xff || nums[1]! > 0xff || last > 0xffff) return null;
+    ip = nums[0]! * 0x1000000 + nums[1]! * 0x10000 + last;
+  } else {
+    if (nums.some((n) => n > 0xff)) return null;
+    ip = nums[0]! * 0x1000000 + nums[1]! * 0x10000 + nums[2]! * 0x100 + last;
+  }
+  return [(ip >>> 24) & 0xff, (ip >>> 16) & 0xff, (ip >>> 8) & 0xff, ip & 0xff];
+}
+
+function isCloudMetadataIpv6(rawHost: string): boolean {
+  const stripped = rawHost.replace(/^\[|\]$/g, "").split("%")[0] ?? "";
+  const h = expandIpv6(stripped);
+  if (!h) return true;
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = h as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  // AWS EC2 IPv6 IMDS (fd00:ec2::254 / fd00:ec2::/32)
+  if (h0 === 0xfd00 && h1 === 0x0ec2) return true;
+  // IPv6 link-local fe80::/10
+  if ((h0 & 0xffc0) === 0xfe80) return true;
+
+  const isEmbeddedMetadata = (hi: number, lo: number) =>
+    isCloudMetadataIpv4Octets((hi >>> 8) & 0xff, hi & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+  const zeroPrefix4 = h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0;
+  // ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d
+  if (
+    zeroPrefix4 &&
+    ((h4 === 0 && h5 === 0) || (h4 === 0 && h5 === 0xffff) || (h4 === 0xffff && h5 === 0))
+  ) {
+    if (isEmbeddedMetadata(h6, h7)) return true;
+  }
+  // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+  if (
+    h0 === 0x0064 &&
+    h1 === 0xff9b &&
+    ((h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0) || h2 === 1)
+  ) {
+    if (isEmbeddedMetadata(h6, h7)) return true;
+  }
+  // 6to4 2002:aabb:ccdd::
+  if (h0 === 0x2002 && isEmbeddedMetadata(h1, h2)) return true;
+  return false;
+}
+
+export function isCloudMetadataHost(hostname: string): boolean {
+  const host = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
+  if (!host) return true;
+  if (host.includes(":")) return isCloudMetadataIpv6(host);
+  if (
+    CLOUD_METADATA_HOSTNAMES.has(host) ||
+    host.endsWith(".google.internal") ||
+    host.endsWith(".metadata.goog") ||
+    host.endsWith(".azure.internal") ||
+    host.endsWith(".ec2.internal")
+  ) {
+    return true;
+  }
+  const octets = parseAnyIpv4Octets(host);
+  if (octets && isCloudMetadataIpv4Octets(octets[0], octets[1], octets[2], octets[3])) {
+    return true;
+  }
+  return false;
+}
 
 function isPrivateIpv4Octets(a: number, b: number, c: number): boolean {
   if (a === 0 || a === 10 || a === 127) return true;

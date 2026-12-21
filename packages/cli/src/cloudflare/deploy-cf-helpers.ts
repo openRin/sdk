@@ -182,6 +182,41 @@ export function extractDeployedUrl(wranglerOutput: string, workerName: string): 
   return null;
 }
 
+const MAX_CF_API_ERROR_BYTES = 4 * 1024;
+const cfTextDecoder = new TextDecoder();
+
+async function readErrorSnippet(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          chunks.push(value.subarray(0, Math.max(0, maxBytes - (total - value.byteLength))));
+          total = maxBytes;
+          break;
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    return "";
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return cfTextDecoder.decode(merged).slice(0, 200);
+}
+
 export async function ensureD1ReadReplication(dbId: string): Promise<void> {
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
@@ -193,15 +228,15 @@ export async function ensureD1ReadReplication(dbId: string): Promise<void> {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ read_replication: { mode: "auto" } }),
+        signal: AbortSignal.timeout(15_000),
       },
     );
     if (res.ok) {
+      await res.body?.cancel().catch(() => {});
       console.log(`Enabled D1 global read replication (mode=auto) for "${dbId}".`);
     } else {
-      const detail = await res.text().catch(() => "");
-      console.warn(
-        `Skipped D1 read replication setup (HTTP ${res.status}): ${detail.slice(0, 200)}`,
-      );
+      const detail = await readErrorSnippet(res, MAX_CF_API_ERROR_BYTES);
+      console.warn(`Skipped D1 read replication setup (HTTP ${res.status}): ${detail}`);
     }
   } catch (err) {
     console.warn("Skipped D1 read replication setup due to network error:", err);

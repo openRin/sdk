@@ -54,7 +54,10 @@ async function readS3Config(db: D1Database): Promise<StoredStorageConfig | null>
       .first<{ value_json?: string }>();
     if (!row?.value_json) return null;
     return safeJsonParse<StoredStorageConfig>(row.value_json, DEFAULT_STORAGE_S3);
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error("[admin-assets] failed to read S3 config:", err);
+    }
     return null;
   }
 }

@@ -4,7 +4,7 @@ import {
   SUPPORTED_LOCALES,
   type SupportedLocale,
 } from "@openrin/contracts";
-import { DEFAULT_I18N_SETTINGS, SETTING_KEYS } from "@openrin/core";
+import { DEFAULT_I18N_SETTINGS, isMissingTableError, SETTING_KEYS } from "@openrin/core";
 import type { RinEnv } from "@openrin/server";
 import { safeJsonParse } from "@openrin/server/utils";
 import { resolveEffectiveSiteOrigin } from "./linkify.ts";
@@ -62,8 +62,10 @@ export async function readSiteMeta(
       .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG)
       .all<{ key: string; value_json: string }>();
     rows = res.results ?? [];
-  } catch {
-    // Fall back to defaults when site_settings is unavailable
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error("[notifications] failed to read site meta:", err);
+    }
   }
 
   return parseSiteMetaRows(rows, env, siteOriginOverride);

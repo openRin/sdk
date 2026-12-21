@@ -296,4 +296,50 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
     expect(r2.getCounts()).toEqual({ getCalls: 1, headCalls: 1 });
     expect(edgeCache.putCalls).toBe(1);
   });
+
+  test("resolves fallback image variants in parallel, keeps priority order, and cancels unused bodies", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("CREATE TABLE site_settings (key TEXT PRIMARY KEY, value_json TEXT)");
+
+    const requested: string[] = [];
+    const cancelled: string[] = [];
+    const bucket = {
+      get: async (key: string) => {
+        requested.push(key);
+        if (!key.startsWith("_variants/")) return null;
+        const copy = new Uint8Array(TINY_PNG);
+        return {
+          key,
+          size: copy.byteLength,
+          httpEtag: `"etag-${key}"`,
+          body: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(copy);
+              controller.close();
+            },
+            cancel() {
+              cancelled.push(key);
+            },
+          }),
+          writeHttpMetadata: (headers: Headers) => headers.set("Content-Type", "image/png"),
+          arrayBuffer: async () => copy.buffer,
+        };
+      },
+      head: async () => null,
+      put: async () => null,
+      delete: async () => {},
+    } as unknown as R2Bucket;
+
+    const env = { DB: createCountingD1(sqlite), MEDIA_BUCKET: bucket } as unknown as RinEnv;
+    const meta = createPublicMetaApp();
+
+    const res = await meta.fetch(
+      new Request("https://example.test/blob/photos/hero.png?w=600"),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Rin-Image-Transform")).toMatch(/^pregenerated-/);
+    expect(requested.length).toBeGreaterThan(1);
+    expect(cancelled).toHaveLength(requested.length - 1);
+  });
 });

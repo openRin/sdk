@@ -1,4 +1,8 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
+import { readResponseBytesLimited } from "@openrin/server/utils";
+
+const MAX_RESEND_ERROR_BYTES = 16 * 1024;
+const textDecoder = new TextDecoder();
 
 export function normalizeRecipientList(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -118,14 +122,20 @@ export const resendEmailProvider: NotificationProviderDefinition = {
           ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         },
         body: JSON.stringify(body),
+        redirect: "manual",
         signal: AbortSignal.timeout(8000),
       });
       const status = response.status;
+      if (status >= 300 && status < 400) {
+        await response.body?.cancel().catch(() => {});
+        return { ok: false, status, error: `Resend redirect rejected (HTTP ${status})` };
+      }
       if (response.ok) {
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {});
         return { ok: true, status };
       }
-      const errText = (await response.text().catch(() => "")).slice(0, 300);
+      const errBytes = await readResponseBytesLimited(response, MAX_RESEND_ERROR_BYTES);
+      const errText = errBytes ? textDecoder.decode(errBytes).slice(0, 300) : "";
       return { ok: false, status, error: errText || `Resend HTTP ${status}` };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : "Resend request failed" };

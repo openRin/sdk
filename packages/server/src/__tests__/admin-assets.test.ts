@@ -324,6 +324,75 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     expect(renamed.status).toBe(200);
     expect(renamed.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
+
+  test("PATCH /v1/admin/settings writes only changed keys and skips D1 batch when diff is empty", async () => {
+    const { sqlite, authHeader } = await setupD1OnlyEnv();
+    const writtenKeys: string[] = [];
+    let batchCalls = 0;
+    const baseDb = createTestD1(sqlite);
+    const trackingDb = {
+      ...baseDb,
+      prepare: (query: string) => {
+        const wrap = (bound: unknown[] = []): D1PreparedStatement =>
+          ({
+            bind: (...values: unknown[]) => wrap(values),
+            first: async <T = unknown>() =>
+              (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ??
+              null,
+            run: async () => {
+              sqlite.prepare(query).run(...(bound as SQLQueryBindings[]));
+              return { success: true, results: [], meta: {} };
+            },
+            all: async <T = unknown>() => {
+              if (query.startsWith("INSERT INTO site_settings") && typeof bound[0] === "string") {
+                writtenKeys.push(bound[0]);
+              }
+              return {
+                success: true,
+                results: sqlite.prepare(query).all(...(bound as SQLQueryBindings[])) as T[],
+                meta: {},
+              };
+            },
+            raw: async () => [],
+          }) as unknown as D1PreparedStatement;
+        return wrap();
+      },
+      batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+        batchCalls += 1;
+        return Promise.all(stmts.map((s) => s.all<T>()));
+      },
+      withSession: () => trackingDb,
+    } as unknown as D1Database;
+    const env = { DB: trackingDb } as unknown as RinEnv;
+    const api = createApiApp();
+
+    const patchSettings = (payload: Record<string, unknown>) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/settings", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+        env,
+      );
+
+    await patchSettings({ siteName: "Alpha", corsOrigins: ["https://a.test"] });
+    writtenKeys.length = 0;
+    batchCalls = 0;
+
+    // Only corsOrigins changed: site.name must NOT be rewritten
+    await patchSettings({ siteName: "Alpha", corsOrigins: ["https://b.test"] });
+    expect(batchCalls).toBe(1);
+    expect(writtenKeys).toEqual([SETTING_KEYS.ADMIN_CORS_ORIGINS]);
+
+    writtenKeys.length = 0;
+    batchCalls = 0;
+    // Completely empty diff: zero D1 batch writes and no cache epoch bump
+    await patchSettings({ siteName: "Alpha", corsOrigins: ["https://b.test"] });
+    expect(batchCalls).toBe(0);
+    expect(writtenKeys).toEqual([]);
+    sqlite.close();
+  });
 });
 
 interface MockR2PutRecord {

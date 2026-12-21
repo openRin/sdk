@@ -42,7 +42,10 @@ export function createNotificationsRoutes(notifier: NotifierService) {
         supportsHtml: Boolean(p.supportsHtml),
         configSchema: p.getConfigSchema ? p.getConfigSchema(envRecord) : p.configSchema,
         runtimeStatus: p.getRuntimeStatus
-          ? await Promise.resolve(p.getRuntimeStatus(envRecord)).catch(() => ({ available: false }))
+          ? await Promise.resolve(p.getRuntimeStatus(envRecord)).catch((err) => {
+              console.error(`[notifications] getRuntimeStatus failed for provider "${p.id}":`, err);
+              return { available: false };
+            })
           : { available: true },
       })),
     );

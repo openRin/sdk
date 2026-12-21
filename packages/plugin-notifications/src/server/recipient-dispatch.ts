@@ -1,3 +1,4 @@
+import { isMissingTableError } from "@openrin/core";
 import type {
   NotificationEventDefinition,
   NotificationProviderDefinition,
@@ -136,7 +137,11 @@ export async function dispatchRecipientNotification(input: {
           .prepare("UPDATE notification_channels SET last_sent_at = ? WHERE id = ?")
           .bind(nowIso, targetRow.id)
           .run()
-          .catch(() => {});
+          .catch((err) => {
+            if (!isMissingTableError(err)) {
+              console.error("[notifications] failed to update last_sent_at:", err);
+            }
+          });
         return;
       }
       const hasNext = i + 1 < ordered.length;
@@ -146,8 +151,9 @@ export async function dispatchRecipientNotification(input: {
       if (isExplicit && !shouldFallbackRecipientError(result.error)) {
         return;
       }
-    } catch {
+    } catch (err) {
       // Never let a single visitor email failure throw or poison channel health
+      console.error(`[notifications] recipient delivery failed for channel ${targetRow.id}:`, err);
       if (i + 1 >= ordered.length) return;
     }
   }
