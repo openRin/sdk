@@ -1,20 +1,11 @@
 .nav-tree-row {
   position: relative;
   border-bottom: 1px solid var(--rin-border);
-  transition: background var(--rin-motion-fast), opacity var(--rin-motion-fast);
+  transition: opacity var(--rin-motion-fast);
 
   &:last-child { border-bottom: none; }
-  &:hover { background: color-mix(in srgb, var(--rin-surface-muted) 50%, transparent); }
-  &:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: -2px; }
   &[data-hidden="true"] .nav-row-info { opacity: 0.55; }
   &[data-dragging="true"] { opacity: 0.45; }
-  &[data-drop="before"] { box-shadow: inset 0 2px 0 var(--rin-accent); }
-  &[data-drop="after"] { box-shadow: inset 0 -2px 0 var(--rin-accent); }
-  &[data-drop="inside"] {
-    background: color-mix(in srgb, var(--rin-accent) 8%, transparent);
-    outline: 1px dashed var(--rin-accent);
-    outline-offset: -2px;
-  }
 }
 
 .nav-tree-row--inner { padding: 0.5625rem 0.75rem; }
@@ -25,6 +16,21 @@
 .nav-tree-row--divider {
   padding: 0.4375rem 0.75rem;
   background: color-mix(in srgb, var(--rin-surface-subtle) 45%, var(--rin-surface));
+}
+
+.nav-tree-row--inner,
+.nav-tree-row--divider {
+  transition: background var(--rin-motion-fast), opacity var(--rin-motion-fast);
+
+  &:hover { background: color-mix(in srgb, var(--rin-surface-muted) 50%, transparent); }
+  &:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: -2px; }
+  &[data-drop="before"] { box-shadow: inset 0 2px 0 var(--rin-accent); }
+  &[data-drop="after"] { box-shadow: inset 0 -2px 0 var(--rin-accent); }
+  &[data-drop="inside"] {
+    background: color-mix(in srgb, var(--rin-accent) 8%, transparent);
+    outline: 1px dashed var(--rin-accent);
+    outline-offset: -2px;
+  }
 }
 
 .nav-group-children {
@@ -43,6 +49,15 @@
     background: color-mix(in srgb, var(--rin-accent) 8%, transparent);
     outline: 1px dashed var(--rin-accent);
     outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-tree-row,
+  .nav-tree-row--inner,
+  .nav-tree-row--divider,
+  .nav-group-empty {
+    transition: none;
   }
 }
 
