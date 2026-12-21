@@ -6,8 +6,9 @@ import {
   stripSqlCommentsAndLiterals,
 } from "./input-provenance-sql.ts";
 import {
-  GLOBAL_STRUCTURAL_SETTINGS,
   IGNORED_SETTING_KEYS,
+  isGlobalStructuralSetting,
+  isIgnoredProvenanceTable,
   recordWriteForStatement,
   SITE_PUBLIC_FIELD_MAP,
   type WriteProvenanceSnapshot,
@@ -116,6 +117,7 @@ export function recordSettingDiffTags(
     const siteField = SITE_PUBLIC_FIELD_MAP[key];
     if (siteField) {
       tracker.mutatedTags.add(`site:${siteField}`);
+      if (key === "site.footer") tracker.mutatedTags.add("site:footerHtml");
       diffJsonValues(`site:${siteField}`, prevParsed, nextValue, tracker.mutatedTags);
     } else {
       tracker.mutatedTags.add(`setting:${key}`);
@@ -124,7 +126,7 @@ export function recordSettingDiffTags(
   } else {
     diffJsonValues(`setting:${key}`, prevParsed, nextValue, tracker.mutatedTags);
   }
-  if (GLOBAL_STRUCTURAL_SETTINGS.has(key)) {
+  if (isGlobalStructuralSetting(key)) {
     tracker.structuralTables.add(`setting:${key}`);
   }
 }
@@ -147,6 +149,7 @@ export function recordReadForStatement(
   const { stripped, stringLiterals } = stripSqlCommentsAndLiterals(sql);
   if (!/^\s*(?:WITH\b|SELECT\b)/i.test(stripped)) return;
   for (const table of extractReadTables(stripped)) {
+    if (isIgnoredProvenanceTable(table)) continue;
     if (table === "site_settings") {
       const key = readWhereEqualityValue(stripped, "key", params, stringLiterals);
       if (typeof key === "string" && key.trim() && !IGNORED_SETTING_KEYS.has(key.trim())) {
@@ -226,6 +229,7 @@ export {
   isPublicFallbackTag,
   type LookupAffectedPagesResult,
   lookupAffectedPages,
+  normalizePageInputDepTags,
   type PageInputDepsEntry,
   replacePageInputDeps,
 } from "./page-input-deps.ts";

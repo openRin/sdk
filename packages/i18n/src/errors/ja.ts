@@ -3,6 +3,8 @@ import type { CoreServerErrorKey, EN_SERVER_ERRORS } from "./en.ts";
 
 const _JA_SERVER_ERRORS = {
   "common.internalError": "サーバー内部エラーが発生しました",
+  "common.d1QuotaExceeded":
+    "データベースの1日あたりの書き込み上限（Cloudflare D1 制限）に達しました。プランをアップグレードするか、UTC 00:00 のリセット後に再試行してください",
   "common.endpointNotFound": "API エンドポイントが見つかりません",
   "common.requestFailed": "リクエストに失敗しました（{{status}}）",
   "common.moduleDisabled": "機能モジュール「{{featureId}}」は無効です",

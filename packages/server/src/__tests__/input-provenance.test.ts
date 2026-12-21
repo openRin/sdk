@@ -6,6 +6,7 @@ import {
   deletePageInputDeps,
   isPublicFallbackTag,
   lookupAffectedPages,
+  normalizePageInputDepTags,
   recordReadForStatement,
   recordSettingDiffTags,
   recordWriteForStatement,
@@ -248,5 +249,179 @@ describe("input provenance engine", () => {
     await deletePageInputDeps(db, ["/custom"]);
     const afterDelete = await lookupAffectedPages(db, ["table:plugin_custom_items"]);
     expect(afterDelete).toEqual({ paths: [], overflow: false, hasIndex: true });
+  });
+
+  test("replacePageInputDeps normalizes tags and performs diff-based writes (0 writes on unchanged)", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec(`
+      CREATE TABLE page_input_deps (tag TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (tag, path));
+      CREATE INDEX idx_page_input_deps_path ON page_input_deps (path);
+    `);
+
+    const writeSqls: string[] = [];
+    const baseDb = createSqliteD1(sqlite);
+    const countingDb = {
+      prepare: (sql: string) => {
+        const wrapStmt = (inner: D1PreparedStatement): D1PreparedStatement =>
+          ({
+            bind: (...values: unknown[]) => wrapStmt(inner.bind(...values)),
+            all: async () => {
+              if (/^\s*(INSERT|DELETE|UPDATE|REPLACE)\b/i.test(sql)) writeSqls.push(sql);
+              return inner.all();
+            },
+            first: () => inner.first(),
+            run: async () => {
+              if (/^\s*(INSERT|DELETE|UPDATE|REPLACE)\b/i.test(sql)) writeSqls.push(sql);
+              return inner.run();
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrapStmt(baseDb.prepare(sql));
+      },
+      batch: (stmts: D1PreparedStatement[]) => baseDb.batch(stmts),
+      exec: (sql: string) => baseDb.exec(sql),
+    } as unknown as D1Database;
+
+    const rawTags = [
+      "site:siteName",
+      "site:siteFaviconVariants.sm",
+      "site:siteFaviconVariants.md",
+      "site:siteAvatarVariants.lg",
+      "site:modules.friends",
+      "site:modules.entries",
+      "site:themeSettings.accentColor",
+      "site:i18n.defaultLocale",
+      "site:cacheEpoch",
+      "site:initialized",
+      "site:activeThemeId",
+      "table:entry_stats",
+      "table:analytics_events",
+      "table:audit_logs",
+      "entry:42",
+    ];
+    expect(normalizePageInputDepTags(rawTags).sort()).toEqual([
+      "entry:42",
+      "site:siteAvatarVariants",
+      "site:siteFaviconVariants",
+      "site:siteName",
+    ]);
+
+    // First write inserts only normalized tags
+    await replacePageInputDeps(countingDb, [{ path: "/post/hello", tags: rawTags }]);
+    const firstRows = sqlite
+      .prepare("SELECT tag FROM page_input_deps WHERE path = ? ORDER BY tag")
+      .all("/post/hello") as Array<{ tag: string }>;
+    expect(firstRows.map((r) => r.tag)).toEqual([
+      "entry:42",
+      "site:siteAvatarVariants",
+      "site:siteFaviconVariants",
+      "site:siteName",
+    ]);
+    expect(writeSqls.length).toBe(1);
+
+    // Second identical write performs ZERO write statements
+    writeSqls.length = 0;
+    await replacePageInputDeps(countingDb, [{ path: "/post/hello", tags: rawTags }]);
+    expect(writeSqls.length).toBe(0);
+
+    // Third write changing 1 tag (remove site:siteAvatarVariants, add entry:99) emits exact 1 DELETE + 1 INSERT
+    writeSqls.length = 0;
+    await replacePageInputDeps(countingDb, [
+      {
+        path: "/post/hello",
+        tags: ["site:siteName", "site:siteFaviconVariants.sm", "entry:42", "entry:99"],
+      },
+    ]);
+    expect(writeSqls.length).toBe(2);
+    expect(writeSqls.some((s) => s.startsWith("DELETE"))).toBe(true);
+    expect(writeSqls.some((s) => s.startsWith("INSERT"))).toBe(true);
+    const finalRows = sqlite
+      .prepare("SELECT tag FROM page_input_deps WHERE path = ? ORDER BY tag")
+      .all("/post/hello") as Array<{ tag: string }>;
+    expect(finalRows.map((r) => r.tag)).toEqual([
+      "entry:42",
+      "entry:99",
+      "site:siteFaviconVariants",
+      "site:siteName",
+    ]);
+  });
+
+  test("ignores telemetry tables while preserving auth table tracking and theme/footer tags", () => {
+    const readDeps = new Set<string>();
+    for (const sql of [
+      "SELECT pv, hll_data FROM entry_stats WHERE entry_id = 1",
+      "SELECT * FROM analytics_events ORDER BY ts DESC LIMIT 10",
+      "SELECT * FROM analytics_buckets LIMIT 10",
+      "SELECT * FROM analytics_rollups LIMIT 10",
+      "SELECT * FROM audit_logs LIMIT 10",
+    ]) {
+      recordReadForStatement(sql, [], [], readDeps);
+    }
+    expect([...readDeps]).toEqual([]);
+
+    const writeTracker = createWriteProvenanceTracker();
+    for (const sql of [
+      "UPDATE entry_stats SET pv = pv + 1 WHERE entry_id = 1",
+      "INSERT INTO analytics_events (ts, metric, path, region, ip) VALUES (1, 1, '/', '', '')",
+      "INSERT INTO analytics_buckets (tier, dimension, bucket_ts, metric, dim_key, count) VALUES (1, 1, 1, 1, '/', 1)",
+      "INSERT INTO analytics_rollups (tier, bucket_ts, visits, comments, payload) VALUES (1, 1, 1, 0, X'00')",
+      "INSERT INTO audit_logs (action) VALUES ('login')",
+    ]) {
+      recordWriteForStatement(sql, [], [], writeTracker);
+    }
+    expect([...writeTracker.mutatedTags]).toEqual([]);
+    expect([...writeTracker.structuralTables]).toEqual([]);
+
+    // Auth tables remain tracked for touchesAuthTables()
+    const authTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO sessions (id, user_id) VALUES ('a', 1)",
+      [],
+      [],
+      authTracker,
+    );
+    recordWriteForStatement(
+      "UPDATE api_tokens SET revoked_at = 'now' WHERE id = 1",
+      [],
+      [],
+      authTracker,
+    );
+    recordWriteForStatement("DELETE FROM oauth_accounts WHERE user_id = 1", [], [], authTracker);
+    expect(authTracker.mutatedTags.has("table:sessions")).toBe(true);
+    expect(authTracker.mutatedTags.has("table:api_tokens")).toBe(true);
+    expect(authTracker.mutatedTags.has("table:oauth_accounts")).toBe(true);
+
+    // theme.settings.* marks structural & site.footer emits site:footerHtml
+    const themeTracker = createWriteProvenanceTracker();
+    recordSettingDiffTags(
+      "theme.settings.classic",
+      JSON.stringify({ accentColor: "#111" }),
+      { accentColor: "#222" },
+      true,
+      themeTracker,
+    );
+    expect(themeTracker.structuralTables.has("setting:theme.settings.classic")).toBe(true);
+
+    const footerTracker = createWriteProvenanceTracker();
+    recordSettingDiffTags(
+      "site.footer",
+      JSON.stringify({ footerHtml: "old" }),
+      { footerHtml: "new" },
+      true,
+      footerTracker,
+    );
+    expect(footerTracker.mutatedTags.has("site:siteFooter")).toBe(true);
+    expect(footerTracker.mutatedTags.has("site:footerHtml")).toBe(true);
+
+    const rawFooterTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "UPDATE site_settings SET value_json = '{}' WHERE key = ?",
+      ["site.footer"],
+      [],
+      rawFooterTracker,
+    );
+    expect(rawFooterTracker.mutatedTags.has("site:siteFooter")).toBe(true);
+    expect(rawFooterTracker.mutatedTags.has("site:footerHtml")).toBe(true);
+
+    expect(isPublicFallbackTag("table:entry_stats")).toBe(false);
   });
 });

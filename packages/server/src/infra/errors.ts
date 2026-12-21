@@ -116,6 +116,14 @@ export function validateJson<TIn, TOut>(
   };
 }
 
+const D1_QUOTA_ERROR_RE =
+  /\bD1_ERROR\b.*(?:daily row (?:write|read) limit|exceeded.*(?:quota|limit)|storage limit|free tier)/i;
+
+export function isD1QuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return D1_QUOTA_ERROR_RE.test(msg);
+}
+
 export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Promise<Response> {
   const { isServerErrorKey, translateServerError } = await import("@openrin/i18n/errors");
   const locale = resolveRequestLocaleFromContext(c);
@@ -128,6 +136,18 @@ export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Pro
 
   const errDetail =
     err instanceof Error ? `${err.name}: ${err.message}\n${err.stack ?? ""}` : String(err);
+  if (isD1QuotaError(err)) {
+    console.error("D1 quota limit exceeded:", errDetail);
+    return c.json(
+      errorPayload(
+        "SERVICE_UNAVAILABLE",
+        translateServerError(locale, "common.d1QuotaExceeded"),
+        undefined,
+        "common.d1QuotaExceeded",
+      ),
+      503,
+    );
+  }
   console.error("Unhandled server error:", errDetail);
   return c.json(
     errorPayload(
