@@ -92,6 +92,7 @@ export type LoadedRoute = Awaited<ReturnType<typeof loadRoute>>;
 
 export interface LoadRouteOptions {
   preloadedSite?: PublicSiteConfig;
+  traceDeps?: Set<string>;
 }
 
 export async function loadRoute(
@@ -103,7 +104,10 @@ export async function loadRoute(
 ) {
   const cacheVer = captureCacheVersion();
   const preloadedSite = options?.preloadedSite;
-  const warmSite = preloadedSite || d1Bookmark ? undefined : (getFreshWarmSite() ?? undefined);
+  const warmSite =
+    preloadedSite || d1Bookmark || options?.traceDeps
+      ? undefined
+      : (getFreshWarmSite() ?? undefined);
   const db =
     d1Bookmark && typeof workerEnv.DB.withSession === "function"
       ? (workerEnv.DB.withSession(d1Bookmark) as unknown as D1Database)

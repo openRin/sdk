@@ -108,7 +108,6 @@ describe("admin settings favicon & avatar variants", () => {
       env,
     );
     expect(saveRes.status).toBe(200);
-    expect(saveRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     // Admin settings, public site, and admin bootstrap all expose variants
     const adminRes = await api.fetch(
@@ -206,7 +205,6 @@ describe("admin settings favicon & avatar variants", () => {
       env,
     );
     expect(saveRes.status).toBe(200);
-    expect(saveRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     const row = sqlite
       .prepare("SELECT value_json, is_public FROM site_settings WHERE key = ?")

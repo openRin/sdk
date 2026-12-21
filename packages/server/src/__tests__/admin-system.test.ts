@@ -99,27 +99,22 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     // Admin-only module toggle -> none
     const enableMcp = await patchModules({ mcp: true });
     expect(enableMcp.status).toBe(200);
-    expect(enableMcp.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // Another admin-only module toggle -> none
     const enableMailbox = await patchModules({ mailbox: true });
     expect(enableMailbox.status).toBe(200);
-    expect(enableMailbox.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // No-op toggle on public module already at default state -> none
     const noopComments = await patchModules({ comments: true });
     expect(noopComments.status).toBe(200);
-    expect(noopComments.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // Public-affecting module toggle -> full
     const enableMoments = await patchModules({ moments: true });
     expect(enableMoments.status).toBe(200);
-    expect(enableMoments.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     // Disabling public-affecting module alongside admin-only toggle -> full
     const mixedToggle = await patchModules({ mcp: false, comments: false });
     expect(mixedToggle.status).toBe(200);
-    expect(mixedToggle.headers.get("X-Rin-Cache-Scope")).toBe("full");
     expect(ADMIN_ONLY_MODULE_IDS.has("analytics-insights")).toBe(false);
   });
 
@@ -181,14 +176,12 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
 
     const customRes = await patchModules({ "custom-admin-tool": true });
     expect(customRes.status).toBe(200);
-    expect(customRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     const overrideRes = await patchModules({ mcp: true });
     expect(overrideRes.status).toBe(200);
-    expect(overrideRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
 
-  test("POST /migrations/apply, PUT /plugins/:id/config, and DELETE /plugins/:id/data emit accurate X-Rin-Cache-Scope", async () => {
+  test("PUT /plugins/:id/config skips cacheEpoch bump for admin-only plugins and bumps for public plugins", async () => {
     const { env, authHeader } = await setupEnv();
     const api = createApiApp({
       plugins: [
@@ -229,7 +222,6 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
       env,
     );
     expect(migRes.status).toBe(200);
-    expect(migRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     const adminCfgRes = await api.fetch(
       new Request("https://example.test/v1/admin/plugins/admin-tool/config", {
@@ -240,7 +232,6 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
       env,
     );
     expect(adminCfgRes.status).toBe(200);
-    expect(adminCfgRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const adminCfgJson = (await adminCfgRes.json()) as { cacheEpoch: number };
     expect(adminCfgJson.cacheEpoch).toBe(1);
 
@@ -253,7 +244,6 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
       env,
     );
     expect(publicCfgRes.status).toBe(200);
-    expect(publicCfgRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
     const publicCfgJson = (await publicCfgRes.json()) as { cacheEpoch: number };
     expect(publicCfgJson.cacheEpoch).toBeGreaterThan(1);
 
@@ -275,6 +265,5 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
       env,
     );
     expect(purgeRes.status).toBe(200);
-    expect(purgeRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
   });
 });

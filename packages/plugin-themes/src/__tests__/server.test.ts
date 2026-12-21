@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import type { ThemeMetadata } from "@openrin/contracts";
 import { SETTING_KEYS } from "@openrin/core";
 import { Router, type ServerEnv } from "@openrin/server";
-import { CACHE_SCOPE_HEADER } from "@openrin/server/cache-scope";
 import { handleAppError } from "@openrin/server/errors";
 import { ServerTiming } from "@openrin/server/timing";
 import { createAdminThemeRoutes } from "../server.ts";
@@ -142,7 +141,6 @@ describe("PATCH /v1/admin/theme incremental skip", () => {
       themeSettings: { accentColor: "#2563eb", showToc: true },
     });
     expect(firstRes.status).toBe(200);
-    expect(firstRes.headers.get(CACHE_SCOPE_HEADER)).toBe("full");
     const firstBody = (await firstRes.json()) as {
       ok: boolean;
       activeThemeId: string;
@@ -169,7 +167,6 @@ describe("PATCH /v1/admin/theme incremental skip", () => {
       themeSettings: { showToc: true, accentColor: "#2563eb", unknownKey: "ignored" },
     });
     expect(sameRes.status).toBe(200);
-    expect(sameRes.headers.get(CACHE_SCOPE_HEADER)).toBe("none");
     const sameBody = (await sameRes.json()) as typeof firstBody;
     expect(sameBody).toEqual({
       ok: true,
@@ -199,7 +196,6 @@ describe("PATCH /v1/admin/theme incremental skip", () => {
       themeSettings: { accentColor: "#dc2626", showToc: true },
     });
     expect(updateSettingsRes.status).toBe(200);
-    expect(updateSettingsRes.headers.get(CACHE_SCOPE_HEADER)).toBe("full");
     const body = (await updateSettingsRes.json()) as {
       ok: boolean;
       activeThemeId: string;
@@ -241,7 +237,6 @@ describe("PATCH /v1/admin/theme incremental skip", () => {
       themeSettings: { accentColor: "#111827", compactMode: false },
     });
     expect(switchRes.status).toBe(200);
-    expect(switchRes.headers.get(CACHE_SCOPE_HEADER)).toBe("full");
     const body = (await switchRes.json()) as {
       ok: boolean;
       activeThemeId: string;
@@ -275,7 +270,6 @@ describe("PATCH /v1/admin/theme incremental skip", () => {
       themeSettings: { accentColor: "#111827", compactMode: false },
     });
     expect(switchRes.status).toBe(200);
-    expect(switchRes.headers.get(CACHE_SCOPE_HEADER)).toBe("full");
     const body = (await switchRes.json()) as { cacheEpoch: number };
     expect(body.cacheEpoch).toBe(3);
     expect(tracked.batchCalls.length).toBe(1);

@@ -1,6 +1,7 @@
 import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import { renderHtmlDocument } from "@openrin/jsx";
 import type { RinEnv } from "@openrin/server";
+import { createFieldTraceProxy, wrapD1ForReadTrace } from "@openrin/server/input-provenance";
 import { applyPublicPageHeaders } from "../lib/render-context.ts";
 import { loadRoute, tryLoadRawPluginPage } from "../lib/route-loader.ts";
 import { getWorkerAppConfig } from "../runtime-config.ts";
@@ -28,6 +29,7 @@ function readD1BookmarkCookie(request: Request): string | undefined {
 
 export interface SsrRequestOptions {
   preloadedSite?: PublicSiteConfig;
+  traceDeps?: Set<string>;
 }
 
 export async function handleSsrRequest(
@@ -67,8 +69,18 @@ export async function handleSsrRequest(
     });
   }
   let route: Awaited<ReturnType<typeof loadRoute>>;
+  const tracedEnv = options?.traceDeps
+    ? { ...env, DB: wrapD1ForReadTrace(env.DB, options.traceDeps) }
+    : env;
+  const loadOpts =
+    options?.traceDeps && options.preloadedSite
+      ? {
+          ...options,
+          preloadedSite: createFieldTraceProxy(options.preloadedSite, "site", options.traceDeps),
+        }
+      : options;
   try {
-    route = await loadRoute(url, env, bookmark, undefined, options);
+    route = await loadRoute(url, tracedEnv, bookmark, undefined, loadOpts);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (

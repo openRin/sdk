@@ -7,7 +7,6 @@ import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
-import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 import { createPublicMetaApp } from "../routes/meta.ts";
 
 const originalFetch = globalThis.fetch;
@@ -131,7 +130,6 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
       env,
     );
     expect(uploadRes.status).toBe(200);
-    expect(uploadRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const { url: pngUrl } = (await uploadRes.json()) as { url: string };
     expect(pngUrl).toMatch(/^\/blob\/_site\/[0-9a-f]{16}\.png$/);
 
@@ -248,20 +246,6 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     expect(res.status).toBe(404);
   });
 
-  test("resolveSettingsCacheScope scopes full, friends, and none patches", () => {
-    expect(resolveSettingsCacheScope({ siteName: "Rin" })).toBe("full");
-    expect(resolveSettingsCacheScope({ sections: { r2Cache: {} } })).toBe("full");
-    expect(resolveSettingsCacheScope({ sections: { turnstile: { enabled: true } } })).toBe("full");
-    expect(resolveSettingsCacheScope({ sections: { friends: { noticeMd: "Hi" } } })).toBe(
-      "friends",
-    );
-    expect(resolveSettingsCacheScope({ sections: { friends: { autoAccept: true } } })).toBe("none");
-    expect(resolveSettingsCacheScope({ corsOrigins: ["https://a.test"] })).toBe("none");
-    expect(resolveSettingsCacheScope({ sections: { ai: { model: "x" }, storage: {} } })).toBe(
-      "none",
-    );
-  });
-
   test("rejects member role with 403 and allows author/admin roles on POST /v1/admin/assets/upload", async () => {
     const { env, authHeader, authorAuthHeader, memberAuthHeader } = await setupD1OnlyEnv();
     const api = createApiApp({ declaredBindings: ["db", "queue"] });
@@ -306,7 +290,6 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
     // Initial write for brand-new siteName key triggers full scope
     const first = await patchSettings({ siteName: "My Blog" });
     expect(first.status).toBe(200);
-    expect(first.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     // Re-submitting unchanged siteName while updating corsOrigins triggers none
     const unchangedWithCors = await patchSettings({
@@ -314,7 +297,6 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
       corsOrigins: ["https://admin.example.test"],
     });
     expect(unchangedWithCors.status).toBe(200);
-    expect(unchangedWithCors.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // Changing siteName triggers full
     const renamed = await patchSettings({
@@ -322,7 +304,6 @@ describe("built-in site asset upload & D1 /blob/_site/* fallback", () => {
       corsOrigins: ["https://admin.example.test"],
     });
     expect(renamed.status).toBe(200);
-    expect(renamed.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
 
   test("PATCH /v1/admin/settings writes only changed keys and skips D1 batch when diff is empty", async () => {

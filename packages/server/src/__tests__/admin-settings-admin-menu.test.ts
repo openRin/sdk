@@ -10,7 +10,6 @@ import type {
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 import { normalizeAdminMenuConfig } from "../routes/admin-settings-admin-menu.ts";
 
 function createTestD1(sqlite: Database): D1Database {
@@ -72,11 +71,6 @@ async function setupTestEnv(): Promise<{ env: RinEnv; authHeader: string }> {
 }
 
 describe("admin settings adminMenu API", () => {
-  test("resolveSettingsCacheScope returns none for adminMenu updates and null reset", () => {
-    expect(resolveSettingsCacheScope({ adminMenu: [] })).toBe("none");
-    expect(resolveSettingsCacheScope({ adminMenu: null })).toBe("none");
-  });
-
   test("normalizeAdminMenuConfig enforces settings visibility, dedupes ids, and requires group labels", () => {
     const normalized = normalizeAdminMenuConfig([
       { id: "dashboard", kind: "item", visible: true },
@@ -167,7 +161,6 @@ describe("admin settings adminMenu API", () => {
       env,
     );
     expect(saveRes.status).toBe(200);
-    expect(saveRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // GET with old ETag must NOT return 304
     const afterRes = await app.fetch(
@@ -219,7 +212,6 @@ describe("admin settings adminMenu API", () => {
       env,
     );
     expect(resetRes.status).toBe(200);
-    expect(resetRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     const finalRes = await app.fetch(
       new Request("https://example.com/v1/admin/settings", {

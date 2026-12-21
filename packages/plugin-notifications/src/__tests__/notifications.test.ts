@@ -544,7 +544,6 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
       env as never,
     );
     expect(updateRes.status).toBe(200);
-    expect(updateRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const storedRow = sqlite
       .prepare("SELECT config_json FROM notification_channels WHERE id = ?")
       .get(created.item.id) as { config_json: string };

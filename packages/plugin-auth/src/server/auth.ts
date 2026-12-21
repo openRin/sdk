@@ -17,7 +17,6 @@ import { findOne, prepUpdate, type TableRow, updateRow } from "@openrin/db";
 import type { AuthService } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { clearSessionCookies, invalidateAuthCache, requireAuth } from "@openrin/server/auth";
-import { setCacheScope } from "@openrin/server/cache-scope";
 import {
   generateOpaqueToken,
   getOrCreateSigningSecret,
@@ -94,7 +93,6 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         preloadedSecret,
       });
 
-      setCacheScope(c, "none");
       return c.json(responseBody);
     },
   );
@@ -158,7 +156,6 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         refreshToken: nextRefresh,
         expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       };
-      setCacheScope(c, "none");
       return c.json(body);
     },
   );
@@ -175,7 +172,6 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
     }
     invalidateAuthCache(c.env.DB);
     clearSessionCookies(c);
-    setCacheScope(c, "none");
     return c.json({ ok: true });
   });
 
@@ -261,7 +257,6 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         ? parseCacheEpochFromBatchResult(updateResults[1])
         : undefined;
 
-      setCacheScope(c, shouldBumpEpoch ? "full" : "none");
       return c.json({ user: toUserDto(row), cacheEpoch });
     },
   );

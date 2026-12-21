@@ -1,0 +1,232 @@
+import { getActiveReadTraceDeps, wrapD1WithRecorder } from "./input-provenance-d1.ts";
+import {
+  extractReadTables,
+  extractSelectColumnsForTable,
+  readWhereEqualityValue,
+  stripSqlCommentsAndLiterals,
+} from "./input-provenance-sql.ts";
+import {
+  GLOBAL_STRUCTURAL_SETTINGS,
+  IGNORED_SETTING_KEYS,
+  recordWriteForStatement,
+  SITE_PUBLIC_FIELD_MAP,
+  type WriteProvenanceSnapshot,
+  type WriteProvenanceTracker,
+} from "./input-provenance-write.ts";
+
+export type { WriteProvenanceSnapshot, WriteProvenanceTracker };
+export { recordWriteForStatement };
+
+const RESPONSE_PROVENANCE = new WeakMap<Response, WriteProvenanceSnapshot>();
+
+export function createWriteProvenanceTracker(): WriteProvenanceTracker {
+  return { mutatedTags: new Set<string>(), structuralTables: new Set<string>() };
+}
+
+export function snapshotWriteProvenance(tracker: WriteProvenanceTracker): WriteProvenanceSnapshot {
+  return {
+    mutatedTags: [...tracker.mutatedTags],
+    structuralTables: [...tracker.structuralTables],
+  };
+}
+
+export function attachWriteProvenance(res: Response, tracker: WriteProvenanceTracker): void {
+  RESPONSE_PROVENANCE.set(res, snapshotWriteProvenance(tracker));
+}
+
+export function consumeWriteProvenance(res: Response): WriteProvenanceSnapshot | null {
+  return RESPONSE_PROVENANCE.get(res) ?? null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Recursively trace property accesses on plain objects (`site:i18n.defaultLocale`, `setting:comments.config.gravatarEnabled`). */
+export function createFieldTraceProxy<T>(target: T, prefix: string, deps: Set<string>): T {
+  if (!isPlainObject(target)) return target;
+  const sep = prefix.includes(":") ? "." : ":";
+  const childCache = new Map<PropertyKey, unknown>();
+  return new Proxy(target, {
+    get(obj, prop, receiver) {
+      if (typeof prop === "symbol" || prop === "toJSON" || prop === "then") {
+        return Reflect.get(obj, prop, receiver);
+      }
+      const key = String(prop);
+      if (key.startsWith("__")) return Reflect.get(obj, prop, receiver);
+      const value = Reflect.get(obj, prop, receiver);
+      if (typeof value === "function") return value.bind(obj);
+      const path = `${prefix}${sep}${key}`;
+      if (isPlainObject(value)) {
+        let nested = childCache.get(prop);
+        if (!nested) {
+          nested = createFieldTraceProxy(value, path, deps);
+          childCache.set(prop, nested);
+        }
+        return nested;
+      }
+      deps.add(path);
+      return value;
+    },
+  });
+}
+
+/** Replace coarse `setting:<key>` tag with field-level Proxy tracking for a parsed JSON setting object. */
+export function traceJsonSettingRead<T>(key: string, value: T, deps?: Set<string>): T {
+  if (!deps || !isPlainObject(value)) return value;
+  deps.delete(`setting:${key}`);
+  return createFieldTraceProxy(value, `setting:${key}`, deps);
+}
+
+function diffJsonValues(
+  prefix: string,
+  prevVal: unknown,
+  nextVal: unknown,
+  out: Set<string>,
+): void {
+  if (Object.is(prevVal, nextVal)) return;
+  if (isPlainObject(prevVal) && isPlainObject(nextVal)) {
+    const keys = new Set([...Object.keys(prevVal), ...Object.keys(nextVal)]);
+    for (const k of keys) diffJsonValues(`${prefix}.${k}`, prevVal[k], nextVal[k], out);
+    return;
+  }
+  if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) out.add(prefix);
+}
+
+export function recordSettingDiffTags(
+  key: string,
+  prevRaw: string | undefined,
+  nextValue: unknown,
+  isPublic: boolean,
+  tracker: WriteProvenanceTracker,
+): void {
+  if (IGNORED_SETTING_KEYS.has(key)) return;
+  tracker.settingsDiffRecorded = true;
+  let prevParsed: unknown;
+  if (prevRaw !== undefined) {
+    try {
+      prevParsed = JSON.parse(prevRaw);
+    } catch {
+      prevParsed = undefined;
+    }
+  }
+  if (isPublic) {
+    const siteField = SITE_PUBLIC_FIELD_MAP[key];
+    if (siteField) {
+      tracker.mutatedTags.add(`site:${siteField}`);
+      diffJsonValues(`site:${siteField}`, prevParsed, nextValue, tracker.mutatedTags);
+    } else {
+      tracker.mutatedTags.add(`setting:${key}`);
+      diffJsonValues(`setting:${key}`, prevParsed, nextValue, tracker.mutatedTags);
+    }
+  } else {
+    diffJsonValues(`setting:${key}`, prevParsed, nextValue, tracker.mutatedTags);
+  }
+  if (GLOBAL_STRUCTURAL_SETTINGS.has(key)) {
+    tracker.structuralTables.add(`setting:${key}`);
+  }
+}
+
+function parsePositiveId(value: unknown): number | null {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const n = Number(value.trim());
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  }
+  return null;
+}
+
+export function recordReadForStatement(
+  sql: string,
+  params: readonly unknown[],
+  rows: readonly unknown[] | null,
+  deps: Set<string>,
+): void {
+  const { stripped, stringLiterals } = stripSqlCommentsAndLiterals(sql);
+  if (!/^\s*(?:WITH\b|SELECT\b)/i.test(stripped)) return;
+  for (const table of extractReadTables(stripped)) {
+    if (table === "site_settings") {
+      const key = readWhereEqualityValue(stripped, "key", params, stringLiterals);
+      if (typeof key === "string" && key.trim() && !IGNORED_SETTING_KEYS.has(key.trim())) {
+        deps.add(`setting:${key.trim()}`);
+      }
+      continue;
+    }
+    if (table === "entries" || table === "entry_translations" || table === "entry_embeds") {
+      const idVal = parsePositiveId(
+        readWhereEqualityValue(stripped, "id", params, stringLiterals) ??
+          readWhereEqualityValue(stripped, "entry_id", params, stringLiterals),
+      );
+      if (idVal !== null) {
+        deps.add(`entry:${idVal}`);
+        continue;
+      }
+      if (/\bslug\s*=/i.test(stripped) && rows && rows.length > 0) {
+        let found = false;
+        for (const r of rows) {
+          const rid =
+            r && typeof r === "object"
+              ? parsePositiveId(
+                  (r as Record<string, unknown>).entry_id ?? (r as Record<string, unknown>).id,
+                )
+              : null;
+          if (rid !== null) {
+            deps.add(`entry:${rid}`);
+            found = true;
+          }
+        }
+        if (found) continue;
+      }
+      deps.add("entries:list");
+      continue;
+    }
+    if (table === "comments") {
+      const eid = parsePositiveId(
+        readWhereEqualityValue(stripped, "entry_id", params, stringLiterals),
+      );
+      deps.add(eid !== null ? `comments:entry:${eid}` : "table:comments");
+      continue;
+    }
+    if (table === "plugin_kv") {
+      const pid = readWhereEqualityValue(stripped, "plugin_id", params, stringLiterals);
+      const key = readWhereEqualityValue(stripped, "key", params, stringLiterals);
+      deps.add(
+        typeof pid === "string" && typeof key === "string" ? `kv:${pid}:${key}` : "table:plugin_kv",
+      );
+      continue;
+    }
+    if (table === "users") {
+      const cols = extractSelectColumnsForTable(stripped, "users");
+      if (cols) for (const c of cols) deps.add(`table:users.${c}`);
+      else deps.add("table:users");
+      continue;
+    }
+    deps.add(`table:${table}`);
+  }
+}
+
+export function wrapD1ForReadTrace(db: D1Database, deps: Set<string>): D1Database {
+  return wrapD1WithRecorder(
+    db,
+    (sql, params, rows) => recordReadForStatement(sql, params, rows, deps),
+    deps,
+  );
+}
+
+export function wrapD1ForWriteTrace(db: D1Database, tracker: WriteProvenanceTracker): D1Database {
+  return wrapD1WithRecorder(db, (sql, params, rows) =>
+    recordWriteForStatement(sql, params, rows, tracker),
+  );
+}
+
+export {
+  deletePageInputDeps,
+  isPublicFallbackTag,
+  type LookupAffectedPagesResult,
+  lookupAffectedPages,
+  type PageInputDepsEntry,
+  replacePageInputDeps,
+} from "./page-input-deps.ts";
+export { getActiveReadTraceDeps };

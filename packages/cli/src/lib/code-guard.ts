@@ -68,73 +68,6 @@ function extractVueBlocks(
   return blocks;
 }
 
-function extractBalancedBraceBody(source: string, openBraceIdx: number): string {
-  let depth = 0;
-  for (let i = openBraceIdx; i < source.length; i += 1) {
-    const ch = source[i]!;
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(openBraceIdx + 1, i);
-    }
-  }
-  return source.slice(openBraceIdx + 1);
-}
-
-const SETTINGS_SECTION_CALL_RE = /\bcreateJsonSettingsSection\s*(?:<[^>{]+>)?\s*\(\s*\{/g;
-const SETTINGS_SCOPE_DECL_RE = /\b(?:cacheScope|resolveCacheScope|affectsPublicSite)\s*(?::|\()/;
-const NEW_ROUTER_RE = /\bnew\s+Router\b/;
-const MUTATING_ROUTE_RE = /\b(?:app|router|sub|authed)\.(?:post|put|patch|delete)\s*\(\s*["'`][/*]/;
-const ROUTE_SCOPE_DECL_RE = /\b(?:cacheScopeMiddleware|setCacheScope)\s*\(/;
-
-function checkStructuralGuards(
-  file: string,
-  keepStrings: string,
-  stripStrings: string,
-  fullLines: readonly string[],
-  startLine: number,
-  out: CodeGuardViolation[],
-): void {
-  SETTINGS_SECTION_CALL_RE.lastIndex = 0;
-  for (
-    let m = SETTINGS_SECTION_CALL_RE.exec(keepStrings);
-    m;
-    m = SETTINGS_SECTION_CALL_RE.exec(keepStrings)
-  ) {
-    const openBraceIdx = m.index + m[0].length - 1;
-    const body = extractBalancedBraceBody(stripStrings, openBraceIdx);
-    if (!SETTINGS_SCOPE_DECL_RE.test(body)) {
-      const line = startLine + lineNumberAt(keepStrings, m.index) - 1;
-      if (hasAllowGuardComment(fullLines, line, "require-settings-cache-scope")) continue;
-      out.push({
-        file,
-        line,
-        rule: "require-settings-cache-scope",
-        snippet: firstLineSnippet(fullLines, line),
-        message:
-          'createJsonSettingsSection() must declare cacheScope ("none" | "full" | ...), affectsPublicSite, or resolveCacheScope().',
-      });
-    }
-  }
-
-  if (NEW_ROUTER_RE.test(stripStrings) && !ROUTE_SCOPE_DECL_RE.test(stripStrings)) {
-    const routeMatch = MUTATING_ROUTE_RE.exec(keepStrings);
-    if (routeMatch) {
-      const line = startLine + lineNumberAt(keepStrings, routeMatch.index) - 1;
-      if (!hasAllowGuardComment(fullLines, line, "require-route-cache-scope")) {
-        out.push({
-          file,
-          line,
-          rule: "require-route-cache-scope",
-          snippet: firstLineSnippet(fullLines, line),
-          message:
-            "Routers with mutating routes (post/put/patch/delete) must declare cacheScopeMiddleware() or setCacheScope().",
-        });
-      }
-    }
-  }
-}
-
 function checkCodeBlock(
   file: string,
   blockSource: string,
@@ -167,10 +100,6 @@ function checkCodeBlock(
         message: rule.message,
       });
     }
-  }
-
-  if (options.includeEmptyCatchAndRuntime) {
-    checkStructuralGuards(file, keepStrings, stripStrings, fullLines, startLine, options.out);
   }
 }
 

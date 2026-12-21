@@ -27,7 +27,6 @@ import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
-import { setCacheScope } from "../middleware/cache-scope.ts";
 import {
   collectOrphanPluginData,
   getPluginPurgePreview,
@@ -286,7 +285,6 @@ export function createAdminPluginRuntimeRoutes(
       invalidateServerPluginSnapshot(c.env.DB);
       await host.reconcile(c.env, c.get("db"));
 
-      setCacheScope(c, adminOnly ? "none" : "full");
       return c.json({
         ok: true,
         pluginId: id,
@@ -309,7 +307,6 @@ export function createAdminPluginRuntimeRoutes(
     if (!PLUGIN_ID_REGEX.test(id)) {
       throw AppError.raw("VALIDATION_ERROR", 400, "Invalid plugin id");
     }
-    setCacheScope(c, "none");
     return c.json(await purgePluginDataById(host, c.env, c.get("rawDb"), c.get("db"), id));
   });
 

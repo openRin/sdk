@@ -3,7 +3,6 @@ import { Router } from "@openrin/contracts/router";
 import type { NotificationEventTemplate, NotifierService } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "@openrin/server";
 import { requirePermission } from "@openrin/server/auth";
-import { cacheScopeMiddleware } from "@openrin/server/cache-scope";
 import { AppError, validateJson } from "@openrin/server/errors";
 import { parseIdParam, safeJsonParse } from "@openrin/server/utils";
 import {
@@ -26,7 +25,6 @@ import { resolveBuiltinEventTemplate } from "./templates.ts";
 export function createNotificationsRoutes(notifier: NotifierService) {
   const app = new Router<ServerEnv>();
   app.use("*", requirePermission("site:manage"));
-  app.use("*", cacheScopeMiddleware("none"));
 
   app.get("/meta", async (c) => {
     const providers = notifier.listProviders?.() ?? [];

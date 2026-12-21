@@ -1,5 +1,6 @@
 import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import type { RinEnv } from "@openrin/server";
+import { wrapD1ForReadTrace } from "@openrin/server/input-provenance";
 import { createPublicMetaAppAsync } from "@openrin/server/meta";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 
@@ -7,13 +8,14 @@ let metaAppPromise: ReturnType<typeof createPublicMetaAppAsync> | null = null;
 
 export interface MetaRequestOptions {
   preloadedSite?: PublicSiteConfig;
+  traceDeps?: Set<string>;
 }
 
 export async function handleMetaRequest(
   request: Request,
   env: RinEnv,
   ctx?: ExecutionContext,
-  _options?: MetaRequestOptions,
+  options?: MetaRequestOptions,
 ): Promise<Response> {
   if (!metaAppPromise) {
     metaAppPromise = createPublicMetaAppAsync({
@@ -24,5 +26,9 @@ export async function handleMetaRequest(
     });
   }
   const metaApp = await metaAppPromise;
-  return metaApp.fetch(request, env, ctx);
+  const tracedEnv =
+    options?.traceDeps && env?.DB
+      ? { ...env, DB: wrapD1ForReadTrace(env.DB, options.traceDeps) }
+      : env;
+  return metaApp.fetch(request, tracedEnv, ctx);
 }

@@ -3,38 +3,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "@openrin/server";
-import {
-  DEFAULT_NON_MUTATING_API_ROUTES,
-  handleApiRequest,
-  matchesNonMutatingApiRoute,
-} from "../../handlers/api.ts";
+import { handleApiRequest } from "../../handlers/api.ts";
 import { createMcpFastHandler, invalidateMcpFastAuthCache } from "../../handlers/mcp-fast.ts";
 import { setWorkerAppConfig } from "../../runtime-config.ts";
 import { buildWorkerRoutes } from "../../worker-routes.ts";
 
-describe("web-host generic route and non-mutating write contracts", () => {
+describe("web-host generic route and provenance-driven invalidation contracts", () => {
   afterEach(() => {
     invalidateMcpFastAuthCache();
-  });
-
-  test("matchesNonMutatingApiRoute honors default and custom rules", () => {
-    const plainRes = new Response("ok");
-    const mutatedRes = new Response("ok", { headers: { "X-Rin-Mutated": "1" } });
-
-    expect(matchesNonMutatingApiRoute("/api/mcp", plainRes)).toBe(true);
-    expect(matchesNonMutatingApiRoute("/api/mcp", mutatedRes)).toBe(false);
-    expect(matchesNonMutatingApiRoute("/api/v1/auth/login", plainRes)).toBe(true);
-    expect(matchesNonMutatingApiRoute("/api/v1/auth/profile", plainRes)).toBe(false);
-
-    const rules = [
-      ...DEFAULT_NON_MUTATING_API_ROUTES,
-      { path: "/api/v1/custom/query", unlessMutatedHeader: true },
-      { path: "/api/v1/custom/", exclude: ["/api/v1/custom/update"] },
-    ];
-    expect(matchesNonMutatingApiRoute("/api/v1/custom/query", plainRes, rules)).toBe(true);
-    expect(matchesNonMutatingApiRoute("/api/v1/custom/query", mutatedRes, rules)).toBe(false);
-    expect(matchesNonMutatingApiRoute("/api/v1/custom/read", plainRes, rules)).toBe(true);
-    expect(matchesNonMutatingApiRoute("/api/v1/custom/update", plainRes, rules)).toBe(false);
   });
 
   test("buildWorkerRoutes places fastRoutes before api and extraRoutes before ssr", () => {
@@ -47,7 +23,7 @@ describe("web-host generic route and non-mutating write contracts", () => {
     expect(names.indexOf("custom-extra")).toBeGreaterThan(names.indexOf("api"));
   });
 
-  test("handleApiRequest honors hooks.nonMutatingApiRoutes", async () => {
+  test("handleApiRequest triggers onAfterApiMutation only when D1 writes mutate public tags", async () => {
     let afterMutationCalls = 0;
     const sqlite = new Database(":memory:");
     const mockDb = {
@@ -73,8 +49,8 @@ describe("web-host generic route and non-mutating write contracts", () => {
           const { Router } = await import("@openrin/server");
           const sub = new Router();
           sub.post("/query", (c) => c.json({ ok: true }));
-          sub.post("/mutate", (c) => {
-            c.header("X-Rin-Mutated", "1");
+          sub.post("/mutate", async (c) => {
+            await c.get("db").prepare("INSERT INTO moments (content) VALUES (?)").bind("hi").run();
             return c.json({ ok: true });
           });
           return sub as never;
@@ -110,7 +86,6 @@ describe("web-host generic route and non-mutating write contracts", () => {
         queuePluginIds: [],
       },
       hooks: {
-        nonMutatingApiRoutes: [{ path: "/api/v1/custom-rpc/", unlessMutatedHeader: true }],
         onAfterApiMutation: async (ctx) => {
           afterMutationCalls += 1;
           return ctx.response;

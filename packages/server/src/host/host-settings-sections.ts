@@ -1,30 +1,26 @@
-import type {
-  AdminSettingsSection,
-  PreserveSecretEntry,
-  SectionCacheScopeDeclaration,
-} from "@openrin/plugin-kernel/server";
+import type { AdminSettingsSection, PreserveSecretEntry } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 
-export type JsonSectionSpec<T extends object> = {
+export interface JsonSectionSpec<T extends object> {
   id: string;
   key: string;
   defaults: T;
   isPublic?: boolean;
+  cacheScope?: string;
+  affectsPublicSite?: boolean;
+  resolveCacheScope?: (changedInput: Record<string, unknown>) => string;
   secretField?: keyof T & string;
   toAdmin?: (stored: T, env: RinEnv) => Record<string, unknown>;
   fromInput?: (input: Record<string, unknown>, env: RinEnv, reqUrl: string) => T | null | undefined;
   afterWrite?: (ctx: { env: Record<string, unknown>; db: unknown }) => void;
-} & SectionCacheScopeDeclaration;
+}
 
 export function createJsonSettingsSection<T extends object>(
   spec: JsonSectionSpec<T>,
 ): AdminSettingsSection {
   return {
     id: spec.id,
-    ...(spec.cacheScope !== undefined ? { cacheScope: spec.cacheScope } : {}),
-    ...(spec.affectsPublicSite !== undefined ? { affectsPublicSite: spec.affectsPublicSite } : {}),
-    ...(spec.resolveCacheScope ? { resolveCacheScope: spec.resolveCacheScope } : {}),
     read({ byKey, env }) {
       const stored = safeJsonParse<T>(byKey.get(spec.key), spec.defaults);
       if (spec.toAdmin) return spec.toAdmin(stored, env as unknown as RinEnv);

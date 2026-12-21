@@ -9,6 +9,12 @@ import {
   ServerPluginHost,
 } from "./host/plugin-host.ts";
 import { Router } from "./host/router.ts";
+import {
+  createWriteProvenanceTracker,
+  isPublicFallbackTag,
+  lookupAffectedPages,
+  wrapD1ForWriteTrace,
+} from "./infra/input-provenance.ts";
 import { getIsolateCache, invalidateIsolateCache } from "./infra/isolate-cache.ts";
 import {
   advanceJobProgress,
@@ -36,7 +42,8 @@ async function readCacheEpoch(db: D1Database): Promise<number> {
 export interface HandleScheduledResult {
   invalidated: boolean;
   cacheEpoch?: number;
-  cacheScopes?: string[];
+  mutatedTags?: string[];
+  structuralTables?: string[];
 }
 
 function createBackgroundHost(
@@ -69,17 +76,30 @@ export async function handleScheduled(
   const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
   const epochBefore = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
 
+  const tracker = createWriteProvenanceTracker();
+  const tracedDb = wrapD1ForWriteTrace(db, tracker);
   await host.runCronAll({
-    db: db as unknown as RinD1Database,
-    env: resolvedEnv as unknown as Record<string, unknown>,
+    db: tracedDb as unknown as RinD1Database,
+    env: { ...resolvedEnv, DB: tracedDb } as unknown as Record<string, unknown>,
     controller,
     execCtx: ctx,
   });
 
   const epochAfter = await readCacheEpoch(db);
-  if (epochAfter > epochBefore) {
+  if (
+    epochAfter > epochBefore ||
+    tracker.mutatedTags.size > 0 ||
+    tracker.structuralTables.size > 0
+  ) {
     invalidateIsolateCache(db);
-    return { invalidated: true, cacheEpoch: epochAfter };
+    return {
+      invalidated: true,
+      cacheEpoch: epochAfter,
+      ...(tracker.mutatedTags.size > 0 ? { mutatedTags: [...tracker.mutatedTags] } : {}),
+      ...(tracker.structuralTables.size > 0
+        ? { structuralTables: [...tracker.structuralTables] }
+        : {}),
+    };
   }
 
   return { invalidated: false };
@@ -105,17 +125,9 @@ export async function handleQueue(
   const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
   const prevEpoch = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
 
-  const collectedCacheScopes = new Set<string>();
-  const resolveMetaCacheScope = (
-    taskType: string,
-    data: Record<string, unknown>,
-  ): string | null => {
-    const meta = host.state?.queueTaskMeta?.get(taskType);
-    if (!meta?.cacheScope) return null;
-    const raw = typeof meta.cacheScope === "function" ? meta.cacheScope(data) : meta.cacheScope;
-    const trimmed = typeof raw === "string" ? raw.trim() : "";
-    return trimmed && trimmed !== "none" ? trimmed : null;
-  };
+  const tracker = createWriteProvenanceTracker();
+  const tracedDb = wrapD1ForWriteTrace(db, tracker);
+  const tracedEnv = { ...resolvedEnv, DB: tracedDb };
 
   for (const message of batch.messages) {
     const task = message.body as BackgroundTaskPayload | null;
@@ -179,7 +191,7 @@ export async function handleQueue(
             status: "running",
             retryable: taskMeta?.retryable,
             retryPayload: taskMeta?.retryable ? taskData : null,
-            cacheScope: resolveMetaCacheScope(taskType, taskData),
+            cacheScope: null,
           });
           if (created) {
             trackedJobId = created.id;
@@ -198,8 +210,8 @@ export async function handleQueue(
           : undefined;
 
         const handled = await host.dispatchQueueTask(taskType, taskData, {
-          db: db as unknown as RinD1Database,
-          env: resolvedEnv as unknown as Record<string, unknown>,
+          db: tracedDb as unknown as RinD1Database,
+          env: tracedEnv as unknown as Record<string, unknown>,
           attempts,
           isFinalAttempt,
           ...(jobHandle ? { job: jobHandle } : {}),
@@ -216,10 +228,6 @@ export async function handleQueue(
         } else {
           if (trackedJobId && !handlerUpdatedJob && (autoCreatedJob || !envJob?.managed)) {
             await finishJob(db, trackedJobId, "completed");
-          }
-          const scope = resolveMetaCacheScope(taskType, taskData) ?? jobCacheScopeOverride;
-          if (scope && scope !== "none") {
-            collectedCacheScopes.add(scope);
           }
         }
       }
@@ -240,15 +248,27 @@ export async function handleQueue(
   }
 
   let nextEpoch = await readCacheEpoch(db);
-  if (collectedCacheScopes.size > 0 && nextEpoch <= prevEpoch) {
+  const mutatedTags = [...tracker.mutatedTags];
+  const structuralTables = [...tracker.structuralTables];
+  let shouldInvalidate = nextEpoch > prevEpoch;
+  if (!shouldInvalidate && (mutatedTags.length > 0 || structuralTables.length > 0)) {
+    const lookup = await lookupAffectedPages(db, mutatedTags);
+    shouldInvalidate =
+      lookup.paths.length > 0 ||
+      lookup.overflow ||
+      structuralTables.length > 0 ||
+      (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+  }
+  if (shouldInvalidate && nextEpoch <= prevEpoch) {
     nextEpoch = await bumpCacheEpoch(db);
   }
-  if (nextEpoch > prevEpoch || collectedCacheScopes.size > 0) {
+  if (shouldInvalidate) {
     invalidateIsolateCache();
     return {
       invalidated: true,
       cacheEpoch: nextEpoch,
-      ...(collectedCacheScopes.size > 0 ? { cacheScopes: [...collectedCacheScopes] } : {}),
+      ...(mutatedTags.length > 0 ? { mutatedTags } : {}),
+      ...(structuralTables.length > 0 ? { structuralTables } : {}),
     };
   }
   return { invalidated: false };

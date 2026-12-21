@@ -1,8 +1,4 @@
 export {
-  DEFAULT_NON_MUTATING_API_ROUTES,
-  matchesNonMutatingApiRoute,
-} from "./handlers/api.ts";
-export {
   createMcpFastHandler,
   DEFAULT_MCP_PLUGIN_ID,
   DEFAULT_MCP_ROUTE_PATH,
@@ -19,7 +15,6 @@ export {
   type WorkerAfterApiMutationContext,
   type WorkerAppConfig,
   type WorkerLifecycleHooks,
-  type WorkerNonMutatingRouteRule,
 } from "./runtime-config.ts";
 export { handleSsrRequest, type SsrRequestOptions } from "./ssr/render-page.tsx";
 export { createWorkerHandler } from "./worker.ts";

@@ -114,7 +114,6 @@ describe("admin settings siteFooter API", () => {
       env,
     );
     expect(patchRes.status).toBe(200);
-    expect(patchRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     const stored = readStoredFooter(sqlite);
     expect(stored.footerMd).toBe(rawHtmlFooter);

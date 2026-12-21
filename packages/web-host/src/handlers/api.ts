@@ -6,7 +6,11 @@ import {
   type ServerEnv,
 } from "@openrin/server";
 import { invalidateAuthCache } from "@openrin/server/auth";
-import { getCacheScope, MUTATED_HEADER } from "@openrin/server/cache-scope";
+import {
+  consumeWriteProvenance,
+  isPublicFallbackTag,
+  lookupAffectedPages,
+} from "@openrin/server/input-provenance";
 import { invalidateEdgeEpoch } from "../lib/edge-cache.ts";
 import { invalidateIsolateCaches } from "../lib/isolate-cache.ts";
 import { resolveBuiltinNavItems } from "../lib/render-context.ts";
@@ -15,37 +19,7 @@ import {
   loadFeatureManifestsFromConfig,
   loadThemeMetadataFromConfig,
   type WorkerAppConfig,
-  type WorkerNonMutatingRouteRule,
 } from "../runtime-config.ts";
-
-/**
- * Default non-mutating API write rules kept for backward compatibility with
- * bundled `@openrin/plugin-mcp` and `@openrin/plugin-auth`.
- */
-export const DEFAULT_NON_MUTATING_API_ROUTES: readonly WorkerNonMutatingRouteRule[] = [
-  { path: "/api/mcp", unlessMutatedHeader: true },
-  { path: "/api/v1/auth/", exclude: ["/api/v1/auth/profile"] },
-];
-
-export function matchesNonMutatingApiRoute(
-  pathname: string,
-  response: Response,
-  rules: readonly WorkerNonMutatingRouteRule[] = DEFAULT_NON_MUTATING_API_ROUTES,
-): boolean {
-  const isMutated = response.headers.get(MUTATED_HEADER) === "1";
-  // Evaluate exact rules first so they can refine broader prefix rules.
-  for (const rule of rules) {
-    if (rule.path.endsWith("/") || pathname !== rule.path) continue;
-    return !(rule.unlessMutatedHeader && isMutated);
-  }
-  for (const rule of rules) {
-    if (!rule.path.endsWith("/") || !pathname.startsWith(rule.path)) continue;
-    if (rule.exclude?.includes(pathname)) continue;
-    if (rule.unlessMutatedHeader && isMutated) continue;
-    return true;
-  }
-  return false;
-}
 
 const apiRouterCache = new WeakMap<WorkerAppConfig, Promise<Router<ServerEnv>>>();
 
@@ -86,13 +60,26 @@ async function getApiRouter(): Promise<{ router: Router<ServerEnv>; bootMs: numb
   return { router, bootMs: 0 };
 }
 
+function touchesAuthTables(tags: readonly string[]): boolean {
+  return tags.some(
+    (t) =>
+      t === "table:users" ||
+      t.startsWith("table:users.") ||
+      t === "table:sessions" ||
+      t === "table:api_tokens" ||
+      t === "table:oauth_accounts",
+  );
+}
+
 export async function handleApiRequest(
   request: Request,
   env: RinEnv,
   ctx?: ExecutionContext,
 ): Promise<Response> {
   const { router, bootMs } = await getApiRouter();
-  let res = await router.fetch(request, env, ctx);
+  const rawRes = await router.fetch(request, env, ctx);
+  const provenance = consumeWriteProvenance(rawRes);
+  let res = rawRes;
   if (bootMs > 0) {
     const headers = new Headers(res.headers);
     headers.append("Server-Timing", `api_boot;dur=${bootMs}`);
@@ -103,61 +90,62 @@ export async function handleApiRequest(
     });
   }
   const method = request.method;
-  const { pathname } = new URL(request.url);
-  const hooks = getWorkerAppConfig().hooks;
-  const customRules = hooks?.nonMutatingApiRoutes;
-  const rules = customRules?.length
-    ? [...DEFAULT_NON_MUTATING_API_ROUTES, ...customRules]
-    : DEFAULT_NON_MUTATING_API_ROUTES;
-  const isNonMutatingPublicWrite = hooks?.shouldSkipApiInvalidation
-    ? hooks.shouldSkipApiInvalidation({ request, response: res, pathname, method })
-    : matchesNonMutatingApiRoute(pathname, res, rules);
-  const cacheScopeHeader = getCacheScope(res.headers);
-  const isMutatingSuccess =
-    res.ok &&
-    method !== "GET" &&
-    method !== "HEAD" &&
-    method !== "OPTIONS" &&
-    !isNonMutatingPublicWrite;
-  if (isMutatingSuccess && cacheScopeHeader === "none") {
-    const db = env.DB ?? normalizePrimaryD1Env(env).DB;
-    if (db) {
-      invalidateAuthCache(db);
+  const isMutatingSuccess = res.ok && method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+  if (!isMutatingSuccess || !provenance) return res;
+
+  const { mutatedTags, structuralTables } = provenance;
+  const db = env.DB ?? normalizePrimaryD1Env(env).DB;
+  if (db && touchesAuthTables(mutatedTags)) {
+    invalidateAuthCache(db);
+  }
+  if (mutatedTags.length === 0 && structuralTables.length === 0) return res;
+
+  const lookup = db
+    ? await lookupAffectedPages(db, mutatedTags)
+    : { paths: [], overflow: false, hasIndex: false };
+  const shouldInvalidate =
+    lookup.paths.length > 0 ||
+    lookup.overflow ||
+    structuralTables.length > 0 ||
+    (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+
+  if (!shouldInvalidate) return res;
+
+  invalidateIsolateCaches();
+  let nextEpoch: number | undefined;
+  let parsedBody: Record<string, unknown> | null = null;
+  if (res.headers.get("content-type")?.includes("application/json")) {
+    try {
+      parsedBody = (await res.clone().json()) as Record<string, unknown>;
+      if (typeof parsedBody?.cacheEpoch === "number" && Number.isFinite(parsedBody.cacheEpoch)) {
+        nextEpoch = parsedBody.cacheEpoch;
+      }
+    } catch {
+      // Ignore non-JSON bodies
     }
   }
-  if (isMutatingSuccess && cacheScopeHeader !== "none") {
-    invalidateIsolateCaches();
-    let nextEpoch: number | undefined;
-    let parsedBody: Record<string, unknown> | null = null;
-    if (res.headers.get("content-type")?.includes("application/json")) {
-      try {
-        parsedBody = (await res.clone().json()) as Record<string, unknown>;
-        if (typeof parsedBody?.cacheEpoch === "number" && Number.isFinite(parsedBody.cacheEpoch)) {
-          nextEpoch = parsedBody.cacheEpoch;
-        }
-      } catch {
-        // Ignore non-JSON bodies
-      }
-    }
-    const requestOrigin = new URL(request.url).origin;
-    const origin = env.SITE_ORIGIN?.trim() || requestOrigin;
-    await invalidateEdgeEpoch(requestOrigin, nextEpoch);
-    if (origin !== requestOrigin) {
-      await invalidateEdgeEpoch(origin, nextEpoch);
-    }
-    const afterHook = getWorkerAppConfig().hooks?.onAfterApiMutation;
-    if (afterHook) {
-      res = await afterHook({
-        request,
-        response: res,
-        env,
-        pathname,
-        method,
-        origin,
-        cacheScopeHeader,
-        parsedBody,
-      });
-    }
+  const { pathname } = new URL(request.url);
+  const requestOrigin = new URL(request.url).origin;
+  const origin = env.SITE_ORIGIN?.trim() || requestOrigin;
+  await invalidateEdgeEpoch(requestOrigin, nextEpoch);
+  if (origin !== requestOrigin) {
+    await invalidateEdgeEpoch(origin, nextEpoch);
+  }
+  const afterHook = getWorkerAppConfig().hooks?.onAfterApiMutation;
+  if (afterHook) {
+    res = await afterHook({
+      request,
+      response: res,
+      env,
+      pathname,
+      method,
+      origin,
+      parsedBody,
+      mutatedTags,
+      affectedPaths: lookup.paths,
+      overflow: lookup.overflow,
+      structuralTables,
+    });
   }
   return res;
 }

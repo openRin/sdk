@@ -359,12 +359,17 @@ describe("task-manager core invariants", () => {
     const executed: string[] = [];
     host.state.queueHandlers.set("plugin:sync", async (data, qCtx) => {
       executed.push(String(data.id ?? "none"));
+      await (qCtx.db as unknown as D1Database)
+        .prepare(
+          "INSERT INTO plugin_kv (plugin_id, key, value_json) VALUES (?, ?, ?) ON CONFLICT(plugin_id, key) DO UPDATE SET value_json = excluded.value_json",
+        )
+        .bind("friend-circle", "last", JSON.stringify({ id: data.id }))
+        .run();
       await qCtx.job?.advance("completed");
     });
     host.state.queueTaskMeta.set("plugin:sync", {
       pluginId: "friend-circle",
       permission: "site:manage",
-      cacheScope: "plugin:friend-circle",
     });
 
     const cancelledJob = await createBackgroundJob(db, {
@@ -433,6 +438,6 @@ describe("task-manager core invariants", () => {
     expect(acks).toBe(3);
     expect(executed).toEqual(["auto"]);
     expect(result.invalidated).toBe(true);
-    expect(result.cacheScopes).toEqual(["plugin:friend-circle"]);
+    expect(result.mutatedTags).toContain("kv:friend-circle:last");
   });
 });
