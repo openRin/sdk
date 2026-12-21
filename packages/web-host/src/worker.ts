@@ -43,7 +43,7 @@ async function ensurePrimaryD1Env(env: RinEnv): Promise<RinEnv> {
 
 export function createWorkerHandler(config: WorkerAppConfig): ExportedHandler<RinEnv> {
   setWorkerAppConfig(config);
-  const routes = buildWorkerRoutes(config.hooks?.extraRoutes);
+  const routes = buildWorkerRoutes(config.hooks?.extraRoutes, config.hooks?.fastRoutes);
 
   return {
     async fetch(request: Request, env: RinEnv, ctx?: ExecutionContext): Promise<Response> {

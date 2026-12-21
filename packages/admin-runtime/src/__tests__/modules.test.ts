@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { useAvatarUpload } from "../lib/avatar-upload.ts";
+import { initAdminPluginHost } from "../lib/admin-kernel.ts";
+import {
+  getRegisteredAvatarUploader,
+  registerAvatarUploader,
+  useAvatarUpload,
+} from "../lib/avatar-upload.ts";
 import {
   hasLoadedModuleStates,
   isModuleEnabled,
@@ -78,5 +83,31 @@ describe("useAvatarUpload", () => {
     const url = await uploadAvatar(file);
     expect(capturedUrl).toBe("/api/v1/admin/media/upload");
     expect(url).toBe("/blob/media/avatar.webp");
+  });
+
+  test("registerAvatarUploader overrides fallback and disposer restores cleanly", async () => {
+    await setModuleStates({ auth: true, media: true });
+    const dispose1 = registerAvatarUploader(async (f) => `/custom-1/${f.name}`);
+    expect(getRegisteredAvatarUploader()).not.toBeNull();
+    expect(await useAvatarUpload().uploadAvatar(new File(["x"], "a.png"))).toBe("/custom-1/a.png");
+
+    // Replacing uploader: old disposer must not clear the new uploader
+    const dispose2 = registerAvatarUploader(async (f) => `/custom-2/${f.name}`);
+    dispose1();
+    expect(await useAvatarUpload().uploadAvatar(new File(["x"], "b.png"))).toBe("/custom-2/b.png");
+
+    dispose2();
+    expect(getRegisteredAvatarUploader()).toBeNull();
+  });
+
+  test("kernel avatarUploader service overrides default upload when registered", async () => {
+    await setModuleStates({ auth: true });
+    const host = initAdminPluginHost([]);
+    const dispose = host.kernel.provide("avatarUploader", async (f) => `/kernel/${f.name}`);
+    try {
+      expect(await useAvatarUpload().uploadAvatar(new File(["x"], "k.png"))).toBe("/kernel/k.png");
+    } finally {
+      dispose();
+    }
   });
 });

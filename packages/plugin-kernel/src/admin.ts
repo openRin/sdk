@@ -36,6 +36,8 @@ export interface AdminNavItemDefinition {
   readonly permission?: Permission;
   readonly anyPermissions?: readonly Permission[];
   readonly featureId?: string;
+  /** Whether to show plugin provenance badge in the admin sidebar (defaults to `true` for non-core plugins). */
+  readonly showProvenance?: boolean;
 }
 
 export interface AdminRouteDefinition {

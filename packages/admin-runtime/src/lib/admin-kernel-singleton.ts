@@ -23,6 +23,10 @@ export function getAdminPluginHost() {
   return hostInstance;
 }
 
+export function peekAdminPluginHost() {
+  return hostInstance;
+}
+
 export function attachAdminRouter(router: Router): void {
   boundRouter = router;
   getAdminPluginHost().attachRouter(router);

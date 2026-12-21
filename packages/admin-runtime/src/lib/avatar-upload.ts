@@ -2,11 +2,43 @@ import type { MediaAssetDTO } from "@openrin/contracts";
 import type { RinAvatarUploadLabels } from "@openrin/ui";
 import { encodeImageFileBlurHash } from "@openrin/ui/blurhash";
 import { computed } from "vue";
+import { peekAdminPluginHost } from "./admin-kernel-singleton.ts";
 import { invalidateCache } from "./cache.ts";
 import { apiRequest } from "./http.ts";
 import { useAdminI18n } from "./i18n.ts";
 import { compressBlobToVariants } from "./image-compressor.ts";
 import { isModuleEnabled } from "./modules.ts";
+
+export type AvatarUploader = (file: File) => Promise<string>;
+
+let registeredAvatarUploader: AvatarUploader | null = null;
+
+/**
+ * Registers a custom avatar/image uploader (e.g. from a media library plugin).
+ * Returns a disposer that clears the registration if it is still active.
+ */
+export function registerAvatarUploader(uploader: AvatarUploader): () => void {
+  registeredAvatarUploader = uploader;
+  return () => {
+    if (registeredAvatarUploader === uploader) {
+      registeredAvatarUploader = null;
+    }
+  };
+}
+
+export function getRegisteredAvatarUploader(): AvatarUploader | null {
+  return registeredAvatarUploader;
+}
+
+export async function uploadAvatarToDefaultAssets(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiRequest<{ url: string }>("/api/v1/admin/assets/upload", {
+    method: "POST",
+    body: form,
+  });
+  return res.url;
+}
 
 export interface UploadMetadataDeps {
   compress?: typeof compressBlobToVariants;
@@ -44,15 +76,19 @@ export function useAvatarUpload() {
   const { t } = useAdminI18n();
 
   async function uploadAvatar(file: File): Promise<string> {
+    if (registeredAvatarUploader) {
+      return registeredAvatarUploader(file);
+    }
+    const kernelUploader = peekAdminPluginHost()?.kernel.service("avatarUploader");
+    if (kernelUploader) {
+      return kernelUploader(file);
+    }
+    // Deprecated compat fallback until media plugin registers `avatarUploader`
+    if (!isModuleEnabled("media")) {
+      return uploadAvatarToDefaultAssets(file);
+    }
     const form = new FormData();
     form.append("file", file);
-    if (!isModuleEnabled("media")) {
-      const res = await apiRequest<{ url: string }>("/api/v1/admin/assets/upload", {
-        method: "POST",
-        body: form,
-      });
-      return res.url;
-    }
     await appendImageUploadMetadata(form, file);
     const { item } = await apiRequest<{ item: MediaAssetDTO }>("/api/v1/admin/media/upload", {
       method: "POST",

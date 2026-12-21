@@ -25,6 +25,7 @@
     }
   },
   "defaultEnabled": true,
+  "affectsPublicSite": false,
   "server": "./src/server.ts",
   "admin": "./src/admin.ts",
   "serverCapabilities": {

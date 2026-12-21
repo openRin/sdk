@@ -32,6 +32,7 @@ import {
 } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { hashAdminMenuSignature, normalizeAdminMenuConfig } from "./admin-settings-admin-menu.ts";
+import { dispatchSettingsBeforeSave } from "./admin-settings-cache.ts";
 import { hashBuiltinNavSignature, normalizeNavigationConfig } from "./admin-settings-nav.ts";
 
 export { renderSiteFooterHtml };
@@ -173,6 +174,8 @@ export async function collectSiteSettingsPatch(params: {
   preserveSecrets: PreserveSecretEntry[];
   touchedSections: AdminSettingsSection[];
   sectionKeys: Map<string, string[]>;
+  sectionsList: readonly AdminSettingsSection[];
+  effectiveSections?: Record<string, Record<string, unknown>>;
 }> {
   const { input, env, reqUrl, host, prevByKey } = params;
   const updates: SiteSettingBatchEntry[] = [];
@@ -266,9 +269,22 @@ export async function collectSiteSettingsPatch(params: {
   const envRecord = env as unknown as Record<string, unknown>;
   const touchedSections: AdminSettingsSection[] = [];
   const sectionKeys = new Map<string, string[]>();
-  const sectionEntries = Object.entries(input.sections ?? {});
-  if (sectionEntries.length > 0) {
-    const sectionsList = await collectSettingsSections(host);
+  let sectionsList: readonly AdminSettingsSection[] = [];
+  let effectiveSections: Record<string, Record<string, unknown>> | undefined;
+  const rawSections = input.sections;
+  if (rawSections && Object.keys(rawSections).length > 0) {
+    const clonedSections: Record<string, Record<string, unknown>> = {};
+    for (const [k, v] of Object.entries(rawSections)) {
+      clonedSections[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...v } : (v as never);
+    }
+    effectiveSections = await dispatchSettingsBeforeSave(host, {
+      sections: clonedSections,
+      env: envRecord,
+      reqUrl,
+      prevByKey: prevByKey ?? new Map(),
+    });
+    const sectionEntries = Object.entries(effectiveSections);
+    sectionsList = await collectSettingsSections(host);
     const byId = new Map<string, AdminSettingsSection[]>();
     for (const sec of sectionsList) {
       const list = byId.get(sec.id);
@@ -304,5 +320,12 @@ export async function collectSiteSettingsPatch(params: {
     }
   }
 
-  return { updates, preserveSecrets, touchedSections, sectionKeys };
+  return {
+    updates,
+    preserveSecrets,
+    touchedSections,
+    sectionKeys,
+    sectionsList,
+    effectiveSections,
+  };
 }

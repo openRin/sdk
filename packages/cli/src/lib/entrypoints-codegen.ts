@@ -2,7 +2,11 @@ import { rmSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import type { RinAppConfig } from "../config.ts";
 
-const PROSE_PLUGIN_IDS = new Set(["entries", "moments", "comments"]);
+/**
+ * @deprecated Legacy fallback for pre-migration plugins whose `rin.plugin.json`
+ * omits `usesProseEnhancer`. New plugins should declare `"usesProseEnhancer": true`.
+ */
+const LEGACY_PROSE_PLUGIN_IDS = new Set(["entries", "moments", "comments"]);
 
 function toImportPath(fromDir: string, targetPath: string): string {
   const rel = relative(fromDir, targetPath).replaceAll("\\", "/");
@@ -61,7 +65,7 @@ export async function writeGeneratedEntrypoints(
   workspaceRoot: string,
   generatedDir: string,
   appConfig: RinAppConfig,
-  bundledPlugins: readonly { readonly id: string }[] = [],
+  bundledPlugins: readonly { readonly id: string; readonly usesProseEnhancer?: boolean }[] = [],
 ): Promise<void> {
   const title = appConfig.adminTitle ?? "Rin Admin";
   const adminIndexHtml = `<!doctype html>
@@ -150,7 +154,12 @@ ${hooksSpread}});
 `;
 
   const enableProse =
-    appConfig.proseEnhancer ?? bundledPlugins.some((p) => PROSE_PLUGIN_IDS.has(p.id));
+    appConfig.proseEnhancer ??
+    bundledPlugins.some((p) =>
+      p.usesProseEnhancer !== undefined
+        ? p.usesProseEnhancer === true
+        : LEGACY_PROSE_PLUGIN_IDS.has(p.id),
+    );
   const enhancerImport = enableProse
     ? "@openrin/web-host/client/enhancer"
     : "@openrin/web-host/client/enhancer-core";

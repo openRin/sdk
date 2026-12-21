@@ -14,18 +14,47 @@ import {
   getWorkerAppConfig,
   loadFeatureManifestsFromConfig,
   loadThemeMetadataFromConfig,
+  type WorkerAppConfig,
+  type WorkerNonMutatingRouteRule,
 } from "../runtime-config.ts";
 
-let apiRouterPromise: Promise<Router<ServerEnv>> | null = null;
+/**
+ * Default non-mutating API write rules kept for backward compatibility with
+ * bundled `@openrin/plugin-mcp` and `@openrin/plugin-auth`.
+ */
+export const DEFAULT_NON_MUTATING_API_ROUTES: readonly WorkerNonMutatingRouteRule[] = [
+  { path: "/api/mcp", unlessMutatedHeader: true },
+  { path: "/api/v1/auth/", exclude: ["/api/v1/auth/profile"] },
+];
+
+export function matchesNonMutatingApiRoute(
+  pathname: string,
+  response: Response,
+  rules: readonly WorkerNonMutatingRouteRule[] = DEFAULT_NON_MUTATING_API_ROUTES,
+): boolean {
+  const isMutated = response.headers.get(MUTATED_HEADER) === "1";
+  // Evaluate exact rules first so they can refine broader prefix rules.
+  for (const rule of rules) {
+    if (rule.path.endsWith("/") || pathname !== rule.path) continue;
+    return !(rule.unlessMutatedHeader && isMutated);
+  }
+  for (const rule of rules) {
+    if (!rule.path.endsWith("/") || !pathname.startsWith(rule.path)) continue;
+    if (rule.exclude?.includes(pathname)) continue;
+    if (rule.unlessMutatedHeader && isMutated) continue;
+    return true;
+  }
+  return false;
+}
+
+const apiRouterCache = new WeakMap<WorkerAppConfig, Promise<Router<ServerEnv>>>();
 
 async function getApiRouter(): Promise<{ router: Router<ServerEnv>; bootMs: number }> {
-  if (!apiRouterPromise) {
+  const config = getWorkerAppConfig();
+  let pending = apiRouterCache.get(config);
+  if (!pending) {
     const t0 = performance.now();
-    const config = getWorkerAppConfig();
-    apiRouterPromise = Promise.all([
-      loadThemeMetadataFromConfig(),
-      loadFeatureManifestsFromConfig(),
-    ])
+    pending = Promise.all([loadThemeMetadataFromConfig(), loadFeatureManifestsFromConfig()])
       .then(([themeMetadata, featureManifests]) => {
         const root = new Router<ServerEnv>();
         root.route(
@@ -45,13 +74,14 @@ async function getApiRouter(): Promise<{ router: Router<ServerEnv>; bootMs: numb
         return root;
       })
       .catch((err) => {
-        apiRouterPromise = null;
+        apiRouterCache.delete(config);
         throw err;
       });
-    const router = await apiRouterPromise;
+    apiRouterCache.set(config, pending);
+    const router = await pending;
     return { router, bootMs: Math.round((performance.now() - t0) * 10) / 10 };
   }
-  const router = await apiRouterPromise;
+  const router = await pending;
   return { router, bootMs: 0 };
 }
 
@@ -73,10 +103,14 @@ export async function handleApiRequest(
   }
   const method = request.method;
   const { pathname } = new URL(request.url);
-  const isMcpReadOnly = pathname === "/api/mcp" && res.headers.get(MUTATED_HEADER) !== "1";
-  const isNonMutatingAuthWrite =
-    pathname.startsWith("/api/v1/auth/") && pathname !== "/api/v1/auth/profile";
-  const isNonMutatingPublicWrite = isNonMutatingAuthWrite || isMcpReadOnly;
+  const hooks = getWorkerAppConfig().hooks;
+  const customRules = hooks?.nonMutatingApiRoutes;
+  const rules = customRules?.length
+    ? [...DEFAULT_NON_MUTATING_API_ROUTES, ...customRules]
+    : DEFAULT_NON_MUTATING_API_ROUTES;
+  const isNonMutatingPublicWrite = hooks?.shouldSkipApiInvalidation
+    ? hooks.shouldSkipApiInvalidation({ request, response: res, pathname, method })
+    : matchesNonMutatingApiRoute(pathname, res, rules);
   const cacheScopeHeader = getCacheScope(res.headers);
   const isMutatingSuccess =
     res.ok &&

@@ -23,6 +23,8 @@ declare module "@openrin/plugin-kernel" {
 
 const turnstileSettingsSection: AdminSettingsSection = {
   id: "turnstile",
+  cacheScope: "full",
+  affectsPublicSite: true,
   read({ byKey }) {
     const pub = safeJsonParse<StoredTurnstilePublic>(byKey.get(SETTING_KEYS.TURNSTILE_PUBLIC), {
       enabled: false,
