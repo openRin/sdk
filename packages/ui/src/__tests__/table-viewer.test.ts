@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   enhanceProseTables,
   openTableViewer,
@@ -275,5 +277,25 @@ describe("table-viewer", () => {
     expect(dom.body.querySelector(".rin-table-dialog")).toBeTruthy();
     handle.close();
     expect(dom.body.querySelector(".rin-table-dialog")).toBeNull();
+  });
+
+  test("table-viewer styles show expand button only on hover, focus-visible, or touch devices", () => {
+    const css = readFileSync(resolve(import.meta.dir, "../styles/table-viewer.less"), "utf8");
+    const blockMatch = css.match(/\.rin-table-block\s*\{([\s\S]*?)\n\}/);
+    expect(blockMatch).not.toBeNull();
+    expect(blockMatch?.[1]).toContain("&:hover .rin-table-expand-btn");
+    expect(blockMatch?.[1]).not.toContain(":focus-within");
+
+    const btnMatch = css.match(/^\.rin-table-expand-btn\s*\{([\s\S]*?)\n\}/m);
+    expect(btnMatch).not.toBeNull();
+    expect(btnMatch?.[1]).toContain("opacity: 0;");
+    expect(btnMatch?.[1]).toContain("pointer-events: none;");
+    expect(btnMatch?.[1]).toMatch(
+      /&:hover,\s*&:focus-visible\s*\{[^}]*opacity:\s*1;[^}]*pointer-events:\s*auto;/,
+    );
+
+    expect(css).toMatch(
+      /@media\s*\(hover:\s*none\),\s*\(pointer:\s*coarse\)\s*\{\s*\.rin-table-expand-btn\s*\{[^}]*opacity:\s*1;[^}]*pointer-events:\s*auto;/,
+    );
   });
 });
