@@ -103,7 +103,6 @@ describe("admin settings siteHead API", () => {
       env,
     );
     expect(patchRes.status).toBe(200);
-    expect(patchRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     const stored = readStoredHead(sqlite);
     expect(stored.value).toBe(headSnippet);
@@ -119,7 +118,6 @@ describe("admin settings siteHead API", () => {
       env,
     );
     expect(unchangedRes.status).toBe(200);
-    expect(unchangedRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
 
     // Admin settings returns siteHead verbatim
     const adminRes = await api.fetch(
@@ -148,7 +146,6 @@ describe("admin settings siteHead API", () => {
       env,
     );
     expect(clearRes.status).toBe(200);
-    expect(clearRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
     expect(readStoredHead(sqlite).value).toBe("");
   });
 
@@ -183,7 +180,6 @@ describe("admin settings siteHead API", () => {
       env,
     );
     expect(okRes.status).toBe(200);
-    expect(okRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
     expect(readStoredHead(sqlite).value).toBe(maxLenHead);
   });
 });

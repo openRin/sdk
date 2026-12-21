@@ -183,7 +183,6 @@ export class ResourceRuntimeService {
       return c.json({ ...data, page, pageSize });
     });
 
-    // allow-guard:require-route-cache-scope: generic resource router delegates cache scope to plugin/mirror classifier
     app.post("/:pluginId/:resourceId", async (c) => {
       const entry = await resolveEntry(c);
       if (!entry) return c.json({ error: "Resource not found" }, 404);

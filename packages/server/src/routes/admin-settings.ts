@@ -17,13 +17,12 @@ import type { RinEnv, ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
+import { lookupAffectedPages, recordSettingDiffTags } from "../infra/input-provenance.ts";
 import { DEFAULT_STORAGE_S3, type StoredStorageConfig } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
-import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
 import { normalizeHttpUrl } from "../storage/headers.ts";
-import { resolveSettingsCacheScope } from "./admin-settings-cache.ts";
 import { buildChangedSettingsDiff } from "./admin-settings-diff.ts";
 import {
   buildAdminSettingsResponse,
@@ -32,8 +31,6 @@ import {
   type RawSettingRow,
 } from "./admin-settings-helpers.ts";
 import { invalidateMetaSettingCaches, matchesIfNoneMatch } from "./meta-blob.ts";
-
-export { resolveSettingsCacheScope };
 
 export function createAdminSettingsRoutes(
   themes: readonly ThemeMetadata[] = [],
@@ -118,20 +115,14 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      const {
-        updates,
-        preserveSecrets,
-        touchedSections,
-        sectionKeys,
-        sectionsList,
-        effectiveSections,
-      } = await collectSiteSettingsPatch({
-        input,
-        env: c.env,
-        reqUrl: c.req.url,
-        host,
-        prevByKey,
-      });
+      const { updates, preserveSecrets, touchedSections, sectionKeys, effectiveSections } =
+        await collectSiteSettingsPatch({
+          input,
+          env: c.env,
+          reqUrl: c.req.url,
+          host,
+          prevByKey,
+        });
 
       const effectiveInput = effectiveSections ? { ...input, sections: effectiveSections } : input;
       let prevAccessHost: string | undefined;
@@ -152,8 +143,21 @@ export function createAdminSettingsRoutes(
       });
       const changedUpdates = updates.filter((entry) => changedKeys.has(entry.key));
       const changedPreserveSecrets = preserveSecrets.filter((entry) => changedKeys.has(entry.key));
-      const resolvedScope = resolveSettingsCacheScope(changedInput, sectionsList);
-      const cacheScope = resolvedScope === "none" && hasPublicChanges ? "full" : resolvedScope;
+      const tracker = c.get("writeProvenance");
+      if (tracker) {
+        for (const entry of changedUpdates) {
+          recordSettingDiffTags(
+            entry.key,
+            prevByKey.get(entry.key),
+            entry.value,
+            entry.isPublic,
+            tracker,
+          );
+        }
+        for (const entry of changedPreserveSecrets) {
+          recordSettingDiffTags(entry.key, prevByKey.get(entry.key), entry.value, false, tracker);
+        }
+      }
       const hasAnyChanges =
         changedUpdates.length > 0 ||
         changedPreserveSecrets.length > 0 ||
@@ -164,13 +168,17 @@ export function createAdminSettingsRoutes(
       const currentEpoch =
         Number.isFinite(prevEpochParsed) && prevEpochParsed > 0 ? prevEpochParsed : 1;
 
+      let shouldBumpEpoch = hasPublicChanges;
+      if (!shouldBumpEpoch && hasAnyChanges && tracker && tracker.mutatedTags.size > 0) {
+        const hit = await lookupAffectedPages(rawDb, [...tracker.mutatedTags], 1);
+        shouldBumpEpoch = hit.paths.length > 0 || hit.overflow;
+      }
       const cacheEpoch = !hasAnyChanges
         ? currentEpoch
         : await timing.time(
             "settings_write",
             async () => {
               const nowIso = new Date().toISOString();
-              const shouldBumpEpoch = cacheScope !== "none";
               const stmts = [
                 ...changedUpdates.map((entry) =>
                   rawDb
@@ -232,7 +240,7 @@ export function createAdminSettingsRoutes(
               db: rawDb,
               reqUrl: c.req.url,
               cacheEpoch,
-              cacheScope,
+              cacheScope: hasPublicChanges ? "full" : "none",
               responseMeta,
             });
           } catch (err) {
@@ -275,7 +283,6 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      setCacheScope(c, cacheScope);
       return c.json({
         ...responseMeta,
         ok: true,

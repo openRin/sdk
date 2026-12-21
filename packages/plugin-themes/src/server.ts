@@ -8,7 +8,6 @@ import {
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
 import { Router, type ServerEnv } from "@openrin/server";
 import { requirePermission } from "@openrin/server/auth";
-import { setCacheScope } from "@openrin/server/cache-scope";
 import { AppError, validateJson } from "@openrin/server/errors";
 import { safeJsonParse } from "@openrin/server/utils";
 import { resolveThemeSettings } from "@openrin/theme-sdk";
@@ -64,7 +63,6 @@ export function createAdminThemeRoutes(getThemes: () => readonly ThemeMetadata[]
         Number.isFinite(prevEpochParsed) && prevEpochParsed > 0 ? prevEpochParsed : 1;
 
       if (entries.length === 0) {
-        setCacheScope(c, "none");
         return c.json({
           ok: true,
           activeThemeId: matched.id,
@@ -78,8 +76,6 @@ export function createAdminThemeRoutes(getThemes: () => readonly ThemeMetadata[]
         () => upsertSiteSettingsWithEpochBump(rawDb, entries),
         `${entries.length} keys`,
       );
-      setCacheScope(c, "full");
-
       return c.json({
         ok: true,
         activeThemeId: matched.id,

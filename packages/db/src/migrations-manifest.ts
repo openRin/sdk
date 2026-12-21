@@ -138,6 +138,15 @@ CREATE INDEX IF NOT EXISTS background_jobs_created_at_idx ON background_jobs (cr
 CREATE UNIQUE INDEX IF NOT EXISTS background_jobs_active_dedupe_idx ON background_jobs (dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('scheduled', 'queued', 'running');
 `;
 
+const PAGE_INPUT_DEPS_SQL = `-- Reverse dependency index for automatic static-page input provenance
+CREATE TABLE IF NOT EXISTS page_input_deps (
+  tag TEXT NOT NULL,
+  path TEXT NOT NULL,
+  PRIMARY KEY (tag, path)
+);
+CREATE INDEX IF NOT EXISTS idx_page_input_deps_path ON page_input_deps (path);
+`;
+
 export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0000_kernel.sql",
@@ -154,6 +163,10 @@ export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0003_background_jobs.sql",
     sql: BACKGROUND_JOBS_SQL,
+  },
+  {
+    name: "0004_page_input_deps.sql",
+    sql: PAGE_INPUT_DEPS_SQL,
   },
 ];
 

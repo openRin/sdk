@@ -3,16 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SETTING_KEYS } from "@openrin/core";
-import {
-  type AdminSettingsSection,
-  defineServerPlugin,
-  type SettingsUpdatedPayload,
-} from "@openrin/plugin-kernel/server";
+import { defineServerPlugin, type SettingsUpdatedPayload } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
 import { createJsonSettingsSection } from "../host/host-settings-sections.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -74,60 +69,6 @@ async function setupEnv(): Promise<{ env: RinEnv; authHeader: string; sqlite: Da
 }
 
 describe("settings section metadata and lifecycle hooks", () => {
-  test("resolveSettingsCacheScope uses section metadata over legacy fallbacks", () => {
-    const customSections: AdminSettingsSection[] = [
-      createJsonSettingsSection({
-        id: "customPublic",
-        key: "custom.public",
-        defaults: { enabled: false },
-        affectsPublicSite: true,
-      }),
-      createJsonSettingsSection({
-        id: "customDynamic",
-        key: "custom.dynamic",
-        defaults: { title: "", internalFlag: false },
-        resolveCacheScope: (input) => (Object.hasOwn(input, "title") ? "custom-scope" : "none"),
-      }),
-      createJsonSettingsSection({
-        id: "turnstile",
-        key: "turnstile.override",
-        defaults: { debug: false },
-        cacheScope: "none",
-      }),
-    ];
-
-    expect(
-      resolveSettingsCacheScope({ sections: { customPublic: { enabled: true } } }, customSections),
-    ).toBe("full");
-    expect(
-      resolveSettingsCacheScope({ sections: { customDynamic: { title: "Hi" } } }, customSections),
-    ).toBe("custom-scope");
-    expect(
-      resolveSettingsCacheScope(
-        { sections: { customDynamic: { internalFlag: true } } },
-        customSections,
-      ),
-    ).toBe("none");
-    expect(
-      resolveSettingsCacheScope(
-        { sections: { customDynamic: { title: "Hi" }, customPublic: { enabled: true } } },
-        customSections,
-      ),
-    ).toBe("full");
-    // Explicit metadata overrides legacy SITE_WIDE_SETTINGS_SECTIONS fallback
-    expect(
-      resolveSettingsCacheScope({ sections: { turnstile: { debug: true } } }, customSections),
-    ).toBe("none");
-    // Two distinct custom scopes escalate to full
-    const dualSections: AdminSettingsSection[] = [
-      { ...customSections[1]!, id: "secA", resolveCacheScope: () => "scope-a" },
-      { ...customSections[1]!, id: "secB", resolveCacheScope: () => "scope-b" },
-    ];
-    expect(
-      resolveSettingsCacheScope({ sections: { secA: { a: 1 }, secB: { b: 2 } } }, dualSections),
-    ).toBe("full");
-  });
-
   test("dispatches settings:before-save and settings:updated with responseMeta and suppresses legacy rewrite fallback", async () => {
     const { env, authHeader, sqlite } = await setupEnv();
     sqlite
@@ -226,7 +167,6 @@ describe("settings section metadata and lifecycle hooks", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const json = (await res.json()) as Record<string, unknown>;
     expect(json.ok).toBe(true);
     expect(typeof json.cacheEpoch).toBe("number");

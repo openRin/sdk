@@ -32,8 +32,26 @@ import {
 } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { hashAdminMenuSignature, normalizeAdminMenuConfig } from "./admin-settings-admin-menu.ts";
-import { dispatchSettingsBeforeSave } from "./admin-settings-cache.ts";
 import { hashBuiltinNavSignature, normalizeNavigationConfig } from "./admin-settings-nav.ts";
+
+async function dispatchSettingsBeforeSave(
+  host: ServerPluginHost | undefined,
+  payload: {
+    sections: Record<string, Record<string, unknown>>;
+    env: Record<string, unknown>;
+    reqUrl: string;
+    prevByKey: ReadonlyMap<string, string>;
+  },
+): Promise<Record<string, Record<string, unknown>>> {
+  if (!host) return payload.sections;
+  try {
+    const out = await host.kernel.events.waterfall("settings:before-save", payload);
+    return (out?.sections ?? payload.sections) as Record<string, Record<string, unknown>>;
+  } catch (err) {
+    console.error("[settings] settings:before-save hook failed:", err);
+    return payload.sections;
+  }
+}
 
 export { renderSiteFooterHtml };
 
@@ -277,13 +295,14 @@ export async function collectSiteSettingsPatch(params: {
     for (const [k, v] of Object.entries(rawSections)) {
       clonedSections[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...v } : (v as never);
     }
-    effectiveSections = await dispatchSettingsBeforeSave(host, {
+    const nextSections = await dispatchSettingsBeforeSave(host, {
       sections: clonedSections,
       env: envRecord,
       reqUrl,
       prevByKey: prevByKey ?? new Map(),
     });
-    const sectionEntries = Object.entries(effectiveSections);
+    effectiveSections = nextSections;
+    const sectionEntries = Object.entries(nextSections);
     sectionsList = await collectSettingsSections(host);
     const byId = new Map<string, AdminSettingsSection[]>();
     for (const sec of sectionsList) {

@@ -6,7 +6,6 @@ import { type AdminSettingsSection, defineServerPlugin } from "@openrin/plugin-k
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -141,13 +140,7 @@ async function setupEnvWithCustomPlugin() {
   };
 }
 
-describe("admin settings cacheEpoch and cacheScope for plugin sections", () => {
-  test("resolveSettingsCacheScope treats entries section as full", () => {
-    expect(
-      resolveSettingsCacheScope({ sections: { entries: { postPermalinkFormat: "id" } } }),
-    ).toBe("full");
-  });
-
+describe("admin settings cacheEpoch for plugin sections", () => {
   test("bumps cacheEpoch for isPublic: true plugin sections and skips it for private-only settings", async () => {
     const { api, env, authHeader } = await setupEnvWithCustomPlugin();
 
@@ -164,7 +157,6 @@ describe("admin settings cacheEpoch and cacheScope for plugin sections", () => {
     // 1) Public custom plugin section must bump cacheEpoch and return non-"none" scope
     const pubRes = await patch({ sections: { publicDemo: { label: "Hello" } } });
     expect(pubRes.status).toBe(200);
-    expect(pubRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
     const pubBody = (await pubRes.json()) as { ok: boolean; cacheEpoch: number };
     expect(pubBody.cacheEpoch).toBe(2);
 
@@ -177,14 +169,12 @@ describe("admin settings cacheEpoch and cacheScope for plugin sections", () => {
     // 3) Private-only plugin section must keep cacheScope "none" and skip cacheEpoch bump
     const privRes = await patch({ sections: { privateDemo: { token: "secret-1" } } });
     expect(privRes.status).toBe(200);
-    expect(privRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const privBody = (await privRes.json()) as { ok: boolean; cacheEpoch: number };
     expect(privBody.cacheEpoch).toBe(2);
 
     // 4) entries.postPermalinkFormat bumps cacheEpoch and returns "full"
     const entriesRes = await patch({ sections: { entries: { postPermalinkFormat: "date-slug" } } });
     expect(entriesRes.status).toBe(200);
-    expect(entriesRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
     const entriesBody = (await entriesRes.json()) as { ok: boolean; cacheEpoch: number };
     expect(entriesBody.cacheEpoch).toBe(3);
   });

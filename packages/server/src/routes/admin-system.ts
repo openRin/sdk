@@ -18,7 +18,6 @@ import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
-import { setCacheScope } from "../middleware/cache-scope.ts";
 import { createAdminBootstrapHandler } from "./admin-bootstrap.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
@@ -159,13 +158,6 @@ export function createAdminSystemRoutes(
         host.primeSnapshotFromSettingsMap(c.env, c.get("db"), nextSettings);
         await host.reconcile(c.env, c.get("db"));
       }
-      const changedIds = Object.keys(merged).filter((id) => merged[id] !== prevResolved[id]);
-      const cacheScope =
-        changedIds.length === 0 ||
-        changedIds.every((id) => isModuleAdminOnly(id, manifestById.get(id)))
-          ? "none"
-          : "full";
-      setCacheScope(c, cacheScope);
       return c.json({ ok: true, modules: merged, cacheEpoch });
     },
   );
@@ -185,7 +177,6 @@ export function createAdminSystemRoutes(
     const result = await applyPendingMigrations(rawDb, enabledMigrations);
     invalidateServerPluginSnapshot(c.env.DB);
     invalidateMetaSettingCaches(c.env.DB);
-    setCacheScope(c, "none");
     return c.json(result);
   });
 

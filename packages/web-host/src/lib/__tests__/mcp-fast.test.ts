@@ -7,7 +7,6 @@ import { Router } from "@openrin/contracts/router";
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
 import type { RegisteredServerPluginEntry, RinEnv, ServerEnv } from "@openrin/server";
 import { getAuthCacheEpoch, invalidateAuthCache } from "@openrin/server/auth";
-import { cacheScopeMiddleware, getCacheScope } from "@openrin/server/cache-scope";
 import { authServerPlugin } from "../../../../plugin-auth/src/server.ts";
 import { handleApiRequest } from "../../handlers/api.ts";
 import {
@@ -362,7 +361,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       apply(ctx) {
         const router = ctx.require("router");
         const sub = new Router<ServerEnv>();
-        sub.use("*", cacheScopeMiddleware("none"));
         sub.post("/:id", async (c) => {
           const id = Number(c.req.param("id"));
           await c.get("db").prepare("DELETE FROM api_tokens WHERE id = ?").bind(id).run();
@@ -499,7 +497,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(delTokenRes.status).toBe(200);
-    expect(getCacheScope(delTokenRes.headers)).toBe("none");
     expect((await mcpPing(userPat1)).status).toBe(401);
 
     // 2. Batch PAT revocation via POST /api/v1/tokens/batch
@@ -513,7 +510,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(batchDelRes.status).toBe(200);
-    expect(getCacheScope(batchDelRes.headers)).toBe("none");
     expect((await mcpPing(userPat2)).status).toBe(401);
 
     // 3. Disable user via PATCH /api/v1/users/2
@@ -527,7 +523,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(disableRes.status).toBe(200);
-    expect(getCacheScope(disableRes.headers)).toBe("none");
     expect((await mcpPing(userPat3)).status).toBe(401);
 
     // Re-enable user, re-warm cache, test role change invalidation, then delete user via DELETE /api/v1/users/2
@@ -554,7 +549,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(roleRes.status).toBe(200);
-    expect(getCacheScope(roleRes.headers)).toBe("none");
     const readsAfterRoleChange = getBatchReads();
     expect((await mcpPing(userPat3)).status).toBe(200);
     expect(getBatchReads()).toBe(readsAfterRoleChange + 1); // invalidated, re-queried DB
@@ -568,7 +562,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(customRevokeRes.status).toBe(200);
-    expect(getCacheScope(customRevokeRes.headers)).toBe("none");
     expect((await mcpPing(userPat4)).status).toBe(401);
 
     // Delete user via DELETE /api/v1/users/2
@@ -581,7 +574,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(deleteUserRes.status).toBe(200);
-    expect(getCacheScope(deleteUserRes.headers)).toBe("none");
     expect((await mcpPing(userPat3)).status).toBe(401);
 
     // Creating a new PAT via POST /api/v1/tokens also bumps auth cache epoch while preserving cacheScope=none
@@ -595,7 +587,6 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
       env,
     );
     expect(createTokenRes.status).toBe(201);
-    expect(getCacheScope(createTokenRes.headers)).toBe("none");
     expect(getAuthCacheEpoch(db)).toBeGreaterThan(epochBeforeCreate);
     const createdPayload = (await createTokenRes.json()) as { token: string };
     expect((await mcpPing(createdPayload.token)).status).toBe(200);

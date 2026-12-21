@@ -1,5 +1,6 @@
 import type { UserDTO } from "@openrin/contracts";
 import type { ServerPluginHost } from "./host/plugin-host.ts";
+import type { WriteProvenanceTracker } from "./infra/input-provenance.ts";
 import type { ServerTiming } from "./infra/timing.ts";
 
 export interface RinEnv {
@@ -47,6 +48,7 @@ export interface ServerVariables {
   authMode: "cookie" | "bearer" | "pat" | null;
   sessionId: string | null;
   pluginHost?: ServerPluginHost;
+  writeProvenance?: WriteProvenanceTracker;
 }
 
 export type ServerEnv = {

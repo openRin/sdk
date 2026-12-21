@@ -1,7 +1,6 @@
 export type CodeGuardRuleId =
   | "no-wait-until"
   | "no-node-api-in-worker"
-  | "no-raw-cache-scope-header"
   | "no-island-inner-html"
   | "no-password-name-attr"
   | "no-svg-html-sanitizer"
@@ -9,9 +8,7 @@ export type CodeGuardRuleId =
   | "no-dummy-rate-limit-env"
   | "no-bare-ui-style-import"
   | "no-tailwind-import"
-  | "no-mjs-files"
-  | "require-settings-cache-scope"
-  | "require-route-cache-scope";
+  | "no-mjs-files";
 
 export interface CodeGuardViolation {
   readonly file: string;
@@ -47,7 +44,6 @@ const NODE_FORBIDDEN_SPEC =
   "(?:node:(?:fs|child_process|os|net|tls|http|https|worker_threads|dgram|cluster)(?:/[^\"']+)?|bun:sqlite)";
 
 const ISLAND_FILE_RE = /(?:^|\/)island[^/]*\.(?:ts|js)$|\/islands\/[^/]+\.(?:ts|js)$/;
-const CACHE_SCOPE_EXEMPT_RE = /(?:^|\/)packages\/server\/src\/middleware\/cache-scope\.ts$/;
 
 export const CODE_PATTERN_RULES: readonly PatternGuardRule[] = [
   {
@@ -68,16 +64,6 @@ export const CODE_PATTERN_RULES: readonly PatternGuardRule[] = [
     allowOptOut: true,
     message:
       "Node-only APIs and bun:sqlite are forbidden in Worker runtime code; use Workers-native APIs or move to CLI/scripts/tests.",
-  },
-  {
-    id: "no-raw-cache-scope-header",
-    regex:
-      /["'](?:X-Rin-Cache-Scope|X-Rin-Cache-Defer-Sync|X-Rin-Skip-D1-Bookmark|X-Rin-Mirror-Deferred)["']/gi,
-    mode: "keep-strings",
-    allowOptOut: true,
-    appliesTo: (file) => !CACHE_SCOPE_EXEMPT_RE.test(file),
-    message:
-      "Use typed helpers from @openrin/server/cache-scope instead of hardcoding raw X-Rin-* cache headers.",
   },
   {
     id: "no-island-inner-html",

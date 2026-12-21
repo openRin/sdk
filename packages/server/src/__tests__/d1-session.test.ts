@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { UserDTO } from "@openrin/contracts";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
-import { resourceCacheScope, setCacheScope, skipD1Bookmark } from "../middleware/cache-scope.ts";
 import {
   D1_BOOKMARK_COOKIE,
   D1_BOOKMARK_HEADER,
   D1_SKIP_BOOKMARK_HEADER,
   d1SessionMiddleware,
+  skipD1Bookmark,
 } from "../middleware/d1-session.ts";
 
 function createBookmarkD1(bookmark: string): D1Database {
@@ -64,18 +64,15 @@ function createTestApp(bookmark: string): { app: Router<ServerEnv>; env: RinEnv 
   });
 
   app.post("/telemetry", (c) => {
-    setCacheScope(c, "none");
     return c.json({ ok: true });
   });
 
   app.post("/skip-header", (c) => {
-    setCacheScope(c, "full");
     skipD1Bookmark(c);
     return c.json({ ok: true });
   });
 
   app.post("/comment", (c) => {
-    setCacheScope(c, resourceCacheScope("comment", 1));
     return c.json({ ok: true });
   });
 
@@ -83,7 +80,7 @@ function createTestApp(bookmark: string): { app: Router<ServerEnv>; env: RinEnv 
 }
 
 describe("d1SessionMiddleware bookmark cookie suppression", () => {
-  test("skips rin_d1_bm cookie on unauthenticated POST with X-Rin-Cache-Scope: none", async () => {
+  test("emits rin_d1_bm cookie on unauthenticated POST unless skipD1Bookmark is called", async () => {
     const { app, env } = createTestApp("bm-telemetry-1");
     const res = await app.fetch(
       new Request("https://example.test/telemetry", { method: "POST" }),
@@ -92,7 +89,7 @@ describe("d1SessionMiddleware bookmark cookie suppression", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get(D1_BOOKMARK_HEADER)).toBe("bm-telemetry-1");
-    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("set-cookie")).toContain("rin_d1_bm=bm-telemetry-1");
   });
 
   test("skips rin_d1_bm cookie and strips X-Rin-Skip-D1-Bookmark header", async () => {

@@ -14,7 +14,6 @@ import { findMany, prepUpdate, type TableRow } from "@openrin/db";
 import type { AuthService } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { invalidateAuthCache, requirePermission } from "@openrin/server/auth";
-import { cacheScopeMiddleware, setCacheScope } from "@openrin/server/cache-scope";
 import { hashPassword } from "@openrin/server/crypto";
 import { AppError, type ServerErrorKey, validateJson } from "@openrin/server/errors";
 import { parseIdParam, toUserDto } from "@openrin/server/utils";
@@ -32,7 +31,6 @@ interface DeleteUserDiagnosticRow {
 export function createUserRoutes(providedAuthService?: AuthService) {
   const app = new Router<ServerEnv>();
   app.use("*", requirePermission("users:manage"));
-  app.use("*", cacheScopeMiddleware("none"));
 
   const checkRoleRegistered = (
     role: string,
@@ -209,7 +207,6 @@ export function createUserRoutes(providedAuthService?: AuthService) {
       ? parseCacheEpochFromBatchResult(batchResults[1])
       : undefined;
 
-    setCacheScope(c, shouldBumpEpoch ? "full" : "none");
     return c.json({ user: toUserDto(updated), cacheEpoch });
   });
 

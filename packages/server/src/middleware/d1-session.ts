@@ -5,16 +5,29 @@ import {
   type RouterContext,
   setCookie,
 } from "../host/router.ts";
-import { D1_SKIP_BOOKMARK_HEADER, getCacheScope } from "./cache-scope.ts";
+import {
+  attachWriteProvenance,
+  createWriteProvenanceTracker,
+  wrapD1ForWriteTrace,
+} from "../infra/input-provenance.ts";
 import { peekInternalContext } from "./internal-context.ts";
 
-export { D1_SKIP_BOOKMARK_HEADER };
+export const D1_SKIP_BOOKMARK_HEADER = "X-Rin-Skip-D1-Bookmark";
 export const D1_BOOKMARK_COOKIE = "rin_d1_bm";
 export const D1_BOOKMARK_HEADER = "X-D1-Bookmark";
+export const MUTATED_HEADER = "X-Rin-Mutated";
 
 const BOOKMARK_TTL_SECONDS = 60;
 const BOOKMARK_PATTERN = /^[A-Za-z0-9._:-]{1,256}$/;
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export interface HeaderWriterContext {
+  header(name: string, value: string): void;
+}
+
+export function skipD1Bookmark(c: HeaderWriterContext): void {
+  c.header(D1_SKIP_BOOKMARK_HEADER, "1");
+}
 
 function normalizeBookmark(raw: string | undefined): string | null {
   if (!raw) return null;
@@ -92,8 +105,13 @@ export const d1SessionMiddleware: MiddlewareHandler<ServerEnv> = async (c, next)
   if (typeof baseDb.withSession === "function") {
     session = baseDb.withSession(incomingBookmark ?? "first-unconstrained");
     scopedDb = createSessionScopedD1(baseDb, session);
-    c.set("rawDb", scopedDb);
   }
+  const tracker = isMutating ? createWriteProvenanceTracker() : null;
+  if (tracker) {
+    scopedDb = wrapD1ForWriteTrace(scopedDb, tracker);
+    c.set("writeProvenance", tracker);
+  }
+  c.set("rawDb", scopedDb);
   c.set("db", scopedDb);
   const host = c.get("pluginHost");
   if (host) {
@@ -103,30 +121,29 @@ export const d1SessionMiddleware: MiddlewareHandler<ServerEnv> = async (c, next)
   await next();
 
   const skipBookmarkCookie = consumeSkipD1BookmarkHeader(c);
-
-  if (!session) return;
-
-  let nextBookmark: string | null = null;
-  try {
-    nextBookmark = normalizeBookmark(session.getBookmark() ?? undefined);
-  } catch {
-    nextBookmark = null;
+  if (session) {
+    let nextBookmark: string | null = null;
+    try {
+      nextBookmark = normalizeBookmark(session.getBookmark() ?? undefined);
+    } catch {
+      nextBookmark = null;
+    }
+    if (nextBookmark) {
+      c.header(D1_BOOKMARK_HEADER, nextBookmark);
+      if (isMutating && c.res.status < 500 && !skipBookmarkCookie) {
+        const isHttps = new URL(c.req.url).protocol === "https:";
+        setCookie(c, D1_BOOKMARK_COOKIE, nextBookmark, {
+          path: "/",
+          httpOnly: true,
+          secure: isHttps,
+          sameSite: "Lax",
+          maxAge: BOOKMARK_TTL_SECONDS,
+        });
+      }
+    }
   }
-  if (!nextBookmark) return;
 
-  c.header(D1_BOOKMARK_HEADER, nextBookmark);
-
-  const cacheScope = getCacheScope(c.res.headers)?.toLowerCase();
-  const isUnauthNoCacheWrite = cacheScope === "none" && !c.get("user");
-
-  if (isMutating && c.res.status < 500 && !skipBookmarkCookie && !isUnauthNoCacheWrite) {
-    const isHttps = new URL(c.req.url).protocol === "https:";
-    setCookie(c, D1_BOOKMARK_COOKIE, nextBookmark, {
-      path: "/",
-      httpOnly: true,
-      secure: isHttps,
-      sameSite: "Lax",
-      maxAge: BOOKMARK_TTL_SECONDS,
-    });
+  if (tracker) {
+    attachWriteProvenance(c.res, tracker);
   }
 };

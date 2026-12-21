@@ -11,7 +11,6 @@ import { NAV_FOLD_DIVIDER_ID } from "@openrin/contracts";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { resolveSettingsCacheScope } from "../routes/admin-settings.ts";
 import { normalizeNavigationConfig } from "../routes/admin-settings-nav.ts";
 
 function createTestD1(sqlite: Database): D1Database {
@@ -83,11 +82,6 @@ const SAMPLE_BUILTINS: BuiltinNavItemDTO[] = [
 ];
 
 describe("admin settings navigation API", () => {
-  test("resolveSettingsCacheScope returns full for navigation updates and null reset", () => {
-    expect(resolveSettingsCacheScope({ navigation: [] })).toBe("full");
-    expect(resolveSettingsCacheScope({ navigation: null })).toBe("full");
-  });
-
   test("reads builtinNavItems, saves normalized navigation, rejects unsafe/empty items, and resets to null", async () => {
     const { env, authHeader } = await setupTestEnv();
     const api = createApiApp({
@@ -206,7 +200,6 @@ describe("admin settings navigation API", () => {
       env,
     );
     expect(saveRes.status).toBe(200);
-    expect(saveRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     const getSaved = await api.fetch(
       new Request("https://example.test/v1/admin/settings", {
@@ -252,7 +245,6 @@ describe("admin settings navigation API", () => {
       env,
     );
     expect(resetRes.status).toBe(200);
-    expect(resetRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
 
     const getReset = await api.fetch(
       new Request("https://example.test/v1/admin/settings", {
