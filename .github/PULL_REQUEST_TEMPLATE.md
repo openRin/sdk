@@ -12,9 +12,15 @@ Fixes #
 
 <!-- Concise summary of what changed and why. -->
 
+## Implicit Assumptions & Blind-Spot Check
+
+- **Explicit assumptions**: <!-- What unstated constraints did this change rely on? -->
+- **Non-goals / trade-offs**: <!-- What was intentionally left out or traded off? -->
+- **Top pre-mortem failure mode**: <!-- If this breaks in production next week, what is the most likely cause and how is it mitigated? -->
+
 ## Verification Evidence
 
-- [ ] `bun run lint`
+- [ ] `bun run lint` (includes `check-styles` and `check-guards`)
 - [ ] `bun run check` (including `openrin check-i18n --sdk`)
 - [ ] `bun run test`
 - [ ] `bun run sdk:verify`
