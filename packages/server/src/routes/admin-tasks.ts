@@ -170,16 +170,17 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
     if (!canAccessJob(user, permissions, existing)) {
       throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
     }
+    if (existing.status !== "failed") {
+      return c.json({ ok: false, job: existing } satisfies TaskActionResponse, 409);
+    }
     if (!existing.retryable) {
       throw AppError.raw("BAD_REQUEST", 400, "Task is not safely retryable");
-    }
-    if (existing.status !== "failed" && existing.status !== "cancelled") {
-      return c.json({ ok: false, job: existing } satisfies TaskActionResponse, 409);
     }
     const job = await retryBackgroundJob(db, c.env, id, user.id);
     if (!job) {
       throw AppError.raw("BAD_REQUEST", 400, "Task has no retry payload");
     }
+    c.header("X-Rin-Task-Queued", "1");
     return c.json({ ok: true, job } satisfies TaskActionResponse, 202);
   });
 
@@ -231,6 +232,7 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
       await restoreScheduledJob(db, id, promoted.prevGeneration, promoted.prevRunAfter);
       throw err;
     }
+    c.header("X-Rin-Task-Queued", "1");
     return c.json({ ok: true, job: promoted.job } satisfies TaskActionResponse, 202);
   });
 

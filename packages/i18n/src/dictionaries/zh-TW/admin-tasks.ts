@@ -3,17 +3,11 @@ import type { en_admin_tasks } from "../en/admin-tasks.ts";
 
 const _zh_TW_admin_tasks = {
   adminTasks: {
-    overlayTitle: "背景任務",
     pillActive: "{{count}} 項進行中",
     pillAttention: "{{count}} 項待處理",
-    minimize: "收合",
-    expand: "展開",
-    viewAll: "檢視全部",
-    moreCount: "另有 {{count}} 項",
     runNow: "立即執行",
     cancel: "取消",
     retry: "重試",
-    dismiss: "忽略",
     refresh: "重新整理",
     clearHistory: "清理歷史",
     clearHistoryConfirm: "清理目前權限範圍內所有已完成、失敗與已取消的歷史任務？",
@@ -22,7 +16,7 @@ const _zh_TW_admin_tasks = {
     progressLabel: "{{done}} / {{total}}",
     tabTasks: "任務列表",
     tabCache: "快取與鏡像",
-    filterAllStatuses: "全部狀態",
+    filterAllStatuses: "全部",
     statusScheduled: "等待防抖",
     statusQueued: "排隊中",
     statusRunning: "執行中",
@@ -47,6 +41,9 @@ const _zh_TW_admin_tasks = {
     runNowToast: "已立即觸發執行",
     historyClearedToast: "已清理 {{count}} 筆歷史紀錄",
     actionFailed: "操作失敗",
+    errSuperseded: "已被新任務取代",
+    errCancelledByUser: "已由使用者取消",
+    errTimedOut: "任務逾時或已中斷",
     close: "關閉",
   },
 } as const;

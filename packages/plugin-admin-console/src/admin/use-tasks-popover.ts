@@ -1,5 +1,4 @@
 import {
-  type AdminTranslateFn,
   acquireTaskLivePolling,
   cancelTask,
   clearTaskHistory,
@@ -17,103 +16,49 @@ import {
   useAdminI18n,
 } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
-import type { RinBadgeTone } from "@openrin/ui";
 import { confirmDialog } from "@openrin/ui";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { buildActiveJobSig, isSameLiveJob, type TaskStatusFilter } from "./tasks-helpers.ts";
 
-export type TaskStatusFilter = BackgroundJobStatus | "";
+export {
+  canRetryTask,
+  formatJobDuration,
+  jobDisplayTitle,
+  jobProgressPercent,
+  statusBadgeTone,
+  type TaskStatusFilter,
+  translateTaskError,
+  translateTaskText,
+} from "./tasks-helpers.ts";
 
-const STATUS_BADGE_TONES: Record<BackgroundJobStatus, RinBadgeTone> = {
-  running: "accent",
-  scheduled: "warning",
-  queued: "warning",
-  completed: "success",
-  failed: "danger",
-  cancelled: "muted",
-};
-
-export function statusBadgeTone(status: BackgroundJobStatus): RinBadgeTone {
-  return STATUS_BADGE_TONES[status] ?? "muted";
-}
-
-export function translateTaskText(
-  raw: string | null | undefined,
-  t: AdminTranslateFn,
-  params?: Record<string, string | number>,
-): string {
-  const trimmed = raw?.trim() ?? "";
-  if (!trimmed) return "";
-  if (trimmed.includes(".")) {
-    const translated = t(
-      trimmed as Parameters<AdminTranslateFn>[0],
-      params as Parameters<AdminTranslateFn>[1],
-    );
-    if (translated && translated !== trimmed) return translated;
-  }
-  return trimmed;
-}
-
-export function jobDisplayTitle(job: BackgroundJobDTO, t: AdminTranslateFn): string {
-  return translateTaskText(job.title?.trim() || job.type, t);
-}
-
-export function jobProgressPercent(job: BackgroundJobDTO): number {
-  if (job.total <= 0) return 0;
-  const done = job.completed + job.skipped + job.failed;
-  return Math.min(100, Math.round((done / job.total) * 100));
-}
-
-export function formatJobDuration(job: BackgroundJobDTO): string {
-  if (!job.startedAt || !job.finishedAt) return "—";
-  const ms = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
-  if (!Number.isFinite(ms) || ms < 0) return "—";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-function buildActiveJobSig(j: BackgroundJobDTO): string {
-  return `${j.id}:${j.status}:${j.completed}:${j.skipped}:${j.failed}:${j.total}:${j.phase}:${j.updatedAt}`;
-}
-
-function isSameLiveJob(a: BackgroundJobDTO, b: BackgroundJobDTO): boolean {
-  return (
-    a.updatedAt === b.updatedAt &&
-    a.completed === b.completed &&
-    a.skipped === b.skipped &&
-    a.failed === b.failed &&
-    a.status === b.status &&
-    a.total === b.total &&
-    a.phase === b.phase
-  );
-}
-
-export function useTasksPage() {
+export function useTasksPopover() {
   const { locale, t, tryT } = useAdminI18n();
-  let releaseLivePolling: (() => void) | null = null;
-  let prevActiveIds = new Set(taskSummaryState.activeJobs.map((j) => j.id));
-
-  onMounted(() => {
-    releaseLivePolling = acquireTaskLivePolling();
-  });
-
-  onBeforeUnmount(() => {
-    releaseLivePolling?.();
-    releaseLivePolling = null;
-  });
-
-  function pluginDisplayName(pluginId: string): string {
-    return resolveAdminPluginMeta(pluginId, locale.value, tryT).name;
-  }
-
+  const popoverOpen = ref(false);
   const activeTab = ref<"tasks" | "cache">("tasks");
   const statusFilter = ref<TaskStatusFilter>("");
   const page = ref(1);
-  const pageSize = 20;
+  const pageSize = 10;
   const total = ref(0);
   const items = ref<BackgroundJobDTO[]>([]);
   const loading = ref(false);
   const busyJobId = ref<string | null>(null);
   const selectedJob = ref<BackgroundJobDTO | null>(null);
+
+  let releaseLivePolling: (() => void) | null = null;
+  let prevActiveIds = new Set(taskSummaryState.activeJobs.map((j) => j.id));
+
+  function stopLivePolling() {
+    releaseLivePolling?.();
+    releaseLivePolling = null;
+  }
+
+  onBeforeUnmount(() => {
+    stopLivePolling();
+  });
+
+  function pluginDisplayName(pluginId: string): string {
+    return resolveAdminPluginMeta(pluginId, locale.value, tryT).name;
+  }
 
   const canManageCache = computed(
     () => sessionState.user?.role === "admin" || hasAdminPermission("site:manage"),
@@ -140,13 +85,13 @@ export function useTasksPage() {
       : []),
   ]);
 
-  const statusOptions = computed(() => [
+  const statusOptions = computed<Array<{ value: TaskStatusFilter; label: string }>>(() => [
     { value: "", label: t("adminTasks.filterAllStatuses") },
+    { value: "running", label: t("adminTasks.statusRunning") },
     { value: "scheduled", label: t("adminTasks.statusScheduled") },
     { value: "queued", label: t("adminTasks.statusQueued") },
-    { value: "running", label: t("adminTasks.statusRunning") },
-    { value: "completed", label: t("adminTasks.statusCompleted") },
     { value: "failed", label: t("adminTasks.statusFailed") },
+    { value: "completed", label: t("adminTasks.statusCompleted") },
     { value: "cancelled", label: t("adminTasks.statusCancelled") },
   ]);
 
@@ -172,11 +117,7 @@ export function useTasksPage() {
   async function loadList(silent = false) {
     if (!silent) loading.value = true;
     try {
-      const res = await listTasks({
-        status: statusFilter.value,
-        page: page.value,
-        pageSize,
-      });
+      const res = await listTasks({ status: statusFilter.value, page: page.value, pageSize });
       items.value = res.items;
       total.value = res.total;
       page.value = res.page;
@@ -198,30 +139,10 @@ export function useTasksPage() {
     await loadList();
   }
 
-  async function handleRunNow(jobId: string) {
+  async function runJobAction(jobId: string, fn: (id: string) => Promise<unknown>) {
     busyJobId.value = jobId;
     try {
-      await runTaskNow(jobId);
-      await loadList();
-    } finally {
-      busyJobId.value = null;
-    }
-  }
-
-  async function handleCancel(jobId: string) {
-    busyJobId.value = jobId;
-    try {
-      await cancelTask(jobId);
-      await loadList();
-    } finally {
-      busyJobId.value = null;
-    }
-  }
-
-  async function handleRetry(jobId: string) {
-    busyJobId.value = jobId;
-    try {
-      await retryTask(jobId);
+      await fn(jobId);
       await loadList();
     } finally {
       busyJobId.value = null;
@@ -241,9 +162,30 @@ export function useTasksPage() {
     await loadList();
   }
 
+  function openJobDetails(job: BackgroundJobDTO) {
+    selectedJob.value = job;
+    popoverOpen.value = false;
+  }
+
+  watch(popoverOpen, (open) => {
+    if (open) {
+      if (!releaseLivePolling) releaseLivePolling = acquireTaskLivePolling();
+      if (
+        taskSummaryState.activeJobs.length === 0 &&
+        taskSummaryState.cacheNotices.length > 0 &&
+        showCacheTab.value
+      ) {
+        activeTab.value = "cache";
+      }
+      void refreshAll();
+    } else {
+      stopLivePolling();
+    }
+  });
+
   watch(statusFilter, () => {
     page.value = 1;
-    void loadList();
+    if (popoverOpen.value) void loadList();
   });
 
   watch(
@@ -265,11 +207,11 @@ export function useTasksPage() {
         const liveSelected = activeMap.get(selectedJob.value.id);
         if (liveSelected) selectedJob.value = liveSelected;
       }
-
       const currentIds = new Set(activeMap.keys());
       const disappeared = [...prevActiveIds].some((id) => !currentIds.has(id));
       const existingIds = new Set(items.value.map((j) => j.id));
       const hasMissingNew =
+        popoverOpen.value &&
         activeTab.value === "tasks" &&
         page.value === 1 &&
         taskSummaryState.activeJobs.some(
@@ -277,7 +219,7 @@ export function useTasksPage() {
             !existingIds.has(job.id) && (!statusFilter.value || statusFilter.value === job.status),
         );
       prevActiveIds = currentIds;
-      if ((disappeared || hasMissingNew) && activeTab.value === "tasks") {
+      if ((disappeared || hasMissingNew) && popoverOpen.value && activeTab.value === "tasks") {
         void loadList(true);
       }
     },
@@ -285,6 +227,7 @@ export function useTasksPage() {
 
   return {
     t,
+    popoverOpen,
     activeTab,
     statusFilter,
     page,
@@ -303,9 +246,10 @@ export function useTasksPage() {
     loadList,
     refreshAll,
     handlePageChange,
-    handleRunNow,
-    handleCancel,
-    handleRetry,
+    handleRunNow: (id: string) => runJobAction(id, runTaskNow),
+    handleCancel: (id: string) => runJobAction(id, cancelTask),
+    handleRetry: (id: string) => runJobAction(id, retryTask),
     handleClearHistory,
+    openJobDetails,
   };
 }

@@ -3,17 +3,11 @@ import type { en_admin_tasks } from "../en/admin-tasks.ts";
 
 const _ja_admin_tasks = {
   adminTasks: {
-    overlayTitle: "バックグラウンドタスク",
     pillActive: "{{count}} 件実行中",
     pillAttention: "{{count}} 件の通知",
-    minimize: "最小化",
-    expand: "展開",
-    viewAll: "すべて表示",
-    moreCount: "他 {{count}} 件",
     runNow: "今すぐ実行",
     cancel: "キャンセル",
     retry: "再試行",
-    dismiss: "閉じる",
     refresh: "更新",
     clearHistory: "履歴を削除",
     clearHistoryConfirm: "表示可能な完了・失敗・キャンセル済みの履歴を削除しますか？",
@@ -22,7 +16,7 @@ const _ja_admin_tasks = {
     progressLabel: "{{done}} / {{total}}",
     tabTasks: "タスク一覧",
     tabCache: "キャッシュとミラー",
-    filterAllStatuses: "すべての状態",
+    filterAllStatuses: "すべて",
     statusScheduled: "待機中",
     statusQueued: "キュー待ち",
     statusRunning: "実行中",
@@ -47,6 +41,9 @@ const _ja_admin_tasks = {
     runNowToast: "即時実行を開始しました",
     historyClearedToast: "{{count}} 件の履歴を削除しました",
     actionFailed: "操作に失敗しました",
+    errSuperseded: "新しいタスクに置き換えられました",
+    errCancelledByUser: "ユーザーによってキャンセルされました",
+    errTimedOut: "タスクがタイムアウトまたは中断されました",
     close: "閉じる",
   },
 } as const;

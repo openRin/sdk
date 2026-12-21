@@ -8,7 +8,7 @@ import { defineServerPlugin } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { createBackgroundJob } from "../infra/task-manager.ts";
+import { cancelBackgroundJob, createBackgroundJob, finishJob } from "../infra/task-manager.ts";
 
 registerRolePermissions({
   author: ["entries:write"],
@@ -206,8 +206,44 @@ describe("admin tasks API routes", () => {
       env,
     );
     expect(runNowRes.status).toBe(202);
+    expect(runNowRes.headers.get("X-Rin-Task-Queued")).toBe("1");
     expect(runNowRes.headers.get("X-Rin-Skip-D1-Bookmark")).toBeNull();
     expect(runNowRes.headers.get("Set-Cookie")).toContain("rin_d1_bm=bm-tasks-1");
     expect(runNowEvents).toEqual([adminJob!.id]);
+
+    const cancelledJob = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      permission: "site:manage",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      status: "queued",
+    });
+    await cancelBackgroundJob(db, cancelledJob!.id);
+    const retryCancelledRes = await app.fetch(
+      new Request(`https://example.com/v1/admin/tasks/${cancelledJob!.id}/retry`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminPat}` },
+      }),
+      env,
+    );
+    expect(retryCancelledRes.status).toBe(409);
+
+    const failedJob = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      permission: "site:manage",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      status: "running",
+    });
+    await finishJob(db, failedJob!.id, "failed", { error: "boom" });
+    const retryFailedRes = await app.fetch(
+      new Request(`https://example.com/v1/admin/tasks/${failedJob!.id}/retry`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminPat}` },
+      }),
+      env,
+    );
+    expect(retryFailedRes.status).toBe(202);
+    expect(retryFailedRes.headers.get("X-Rin-Task-Queued")).toBe("1");
   });
 });

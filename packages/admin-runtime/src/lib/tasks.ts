@@ -153,17 +153,7 @@ function bindLifecycleListeners() {
       if (meta.method === "GET" || meta.method === "HEAD" || meta.method === "OPTIONS") return;
       if (meta.path.startsWith(TASKS_BASE_PATH) || meta.path.startsWith("/api/v1/auth/")) return;
       if (!taskSummaryState.loaded) return;
-      // allow-guard:no-raw-cache-scope-header: browser runtime reads server response header without importing @openrin/server
-      const cacheScope = res.headers.get("X-Rin-Cache-Scope")?.trim().toLowerCase();
-      const taskQueued = res.headers.get("X-Rin-Task-Queued")?.trim() === "1";
-      if (
-        cacheScope === "none" &&
-        res.status !== 202 &&
-        !taskQueued &&
-        !/(?:^|\/)(?:sync|rerender|translate-batch|compress-batch|blurhash-batch|rewrite-urls)(?:$|\?)/.test(
-          meta.path,
-        )
-      ) {
+      if (res.status !== 202 && res.headers.get("X-Rin-Task-Queued")?.trim() !== "1") {
         return;
       }
       if (mutationRefreshTimer !== null) clearTimeout(mutationRefreshTimer);

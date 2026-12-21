@@ -3,17 +3,11 @@ import type { en_admin_tasks } from "../en/admin-tasks.ts";
 
 const _zh_CN_admin_tasks = {
   adminTasks: {
-    overlayTitle: "后台任务",
     pillActive: "{{count}} 项进行中",
     pillAttention: "{{count}} 项待处理",
-    minimize: "收起",
-    expand: "展开",
-    viewAll: "查看全部",
-    moreCount: "另有 {{count}} 项",
     runNow: "立即执行",
     cancel: "取消",
     retry: "重试",
-    dismiss: "忽略",
     refresh: "刷新",
     clearHistory: "清理历史",
     clearHistoryConfirm: "清理当前权限范围内所有已完成、失败和已取消的历史任务？",
@@ -22,7 +16,7 @@ const _zh_CN_admin_tasks = {
     progressLabel: "{{done}} / {{total}}",
     tabTasks: "任务列表",
     tabCache: "缓存与镜像",
-    filterAllStatuses: "全部状态",
+    filterAllStatuses: "全部",
     statusScheduled: "等待防抖",
     statusQueued: "排队中",
     statusRunning: "运行中",
@@ -47,6 +41,9 @@ const _zh_CN_admin_tasks = {
     runNowToast: "已立即触发执行",
     historyClearedToast: "已清理 {{count}} 条历史记录",
     actionFailed: "操作失败",
+    errSuperseded: "已被新任务替代",
+    errCancelledByUser: "已由用户取消",
+    errTimedOut: "任务超时或被中断",
     close: "关闭",
   },
 } as const;
