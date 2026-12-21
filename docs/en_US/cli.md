@@ -56,6 +56,7 @@ export default defineRinAppConfig({
 | `lockedPlugins` | `readonly string[]` | `[]` | Plugin IDs forced enabled regardless of database state |
 | `bindings` | `readonly HealthBindingKey[]` | — | Additional Cloudflare binding keys (`db`, `r2`, `siteMirror`, `queue`, `images`, `rateLimiter`, `ai`, `analyticsEngine`) merged into `DECLARED_BINDINGS` |
 | `adminTitle` | `string` | `"Rin Admin"` | `<title>` for the embedded Admin SPA HTML |
+| `admin` | `boolean` | auto-detect | Build and serve the embedded Admin SPA; defaults to `true` only when a bundled plugin declares an `admin` entry. Set `false` to skip Admin SPA generation, omit `/admin/` assets & `_headers`, and return `404` on `/admin/` |
 | `extraIslandTriggerSelector` | `string` | — | Additional CSS selector forwarded to `bootIslands` for click-to-hydrate triggers |
 | `workerHooksModule` | `string` | — | Relative path to a module exporting `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
 | `postDeployHookModule` | `string` | — | Relative path to a module exporting `prepareConfig(ctx)` and/or `postDeploy(ctx)` |

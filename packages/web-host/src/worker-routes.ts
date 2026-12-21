@@ -36,6 +36,7 @@ export const BASE_ROUTES: readonly WorkerRoute[] = [
         request.method === "HEAD",
         config.declaredBindings,
         config.buildInfo?.appVersion ?? config.buildInfo?.sdkVersion,
+        config.hasAdmin !== false,
       );
     },
   },

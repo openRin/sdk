@@ -3,7 +3,17 @@ import type { RinEnv } from "@openrin/server";
 import { createWorkerHandler } from "../../worker.ts";
 
 const worker = createWorkerHandler({
-  themes: [],
+  themes: [
+    {
+      id: "stub",
+      name: "Stub",
+      version: "1.0.0",
+      description: "",
+      settingsSchema: [],
+      Layout: ({ children }) => children,
+      pages: { NotFound: () => "Not Found" },
+    },
+  ],
   themeMetadata: [],
   serverPlugins: [],
   ssrPlugins: [],

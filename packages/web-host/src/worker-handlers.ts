@@ -6,6 +6,7 @@ import {
   storeEdgePage,
 } from "./lib/edge-cache.ts";
 import type { WorkerContext } from "./lib/router.ts";
+import { getWorkerAppConfig } from "./runtime-config.ts";
 
 export function isLocalizedFeedPath(pathname: string): boolean {
   if (pathname.charCodeAt(0) !== 47) return false;
@@ -84,7 +85,11 @@ async function serveAdminHtmlWithFavicon(
 }
 
 export async function serveEmbeddedAdmin({ request, url, env }: WorkerContext): Promise<Response> {
-  if (env.RIN_DISABLE_EMBEDDED_ADMIN === "true" || !env.ASSETS) {
+  if (
+    getWorkerAppConfig().hasAdmin === false ||
+    env.RIN_DISABLE_EMBEDDED_ADMIN === "true" ||
+    !env.ASSETS
+  ) {
     return new Response("Not Found", { status: 404 });
   }
 

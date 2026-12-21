@@ -12,6 +12,8 @@ export interface RinAppConfig {
   readonly bindings?: readonly HealthBindingKey[];
   /** Title for the embedded Admin SPA HTML. */
   readonly adminTitle?: string;
+  /** Build and serve the embedded Admin SPA. Defaults to auto-detection from bundled plugins declaring an `admin` entry. */
+  readonly admin?: boolean;
   /** Extra CSS selector for island click-to-hydrate triggers (e.g. "[data-rin-new-comment]"). */
   readonly extraIslandTriggerSelector?: string;
   /** Enable prose enhancer (Shiki/KaTeX/Mermaid/lightbox). Auto-detected from bundled plugins when omitted. */

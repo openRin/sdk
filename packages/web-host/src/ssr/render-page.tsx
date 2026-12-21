@@ -2,7 +2,8 @@ import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import { renderHtmlDocument } from "@openrin/jsx";
 import type { RinEnv } from "@openrin/server";
 import { applyPublicPageHeaders } from "../lib/render-context.ts";
-import { loadRoute } from "../lib/route-loader.ts";
+import { loadRoute, tryLoadRawPluginPage } from "../lib/route-loader.ts";
+import { getWorkerAppConfig } from "../runtime-config.ts";
 import { renderThemeRoute } from "./page-registry.tsx";
 
 const BOOKMARK_COOKIE_RE = /^[a-zA-Z0-9._:-]{1,256}$/;
@@ -46,12 +47,35 @@ export async function handleSsrRequest(
   }
   const url = new URL(request.url);
   const bookmark = readD1BookmarkCookie(request);
+  const config = getWorkerAppConfig();
+  if (config.themes.length === 0) {
+    if (config.ssrPlugins.length > 0) {
+      try {
+        const rawRes = await tryLoadRawPluginPage(url, env, bookmark);
+        if (rawRes) return rawRes;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/no such table/i.test(msg)) throw err;
+      }
+    }
+    return new Response("Not Found", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   let route: Awaited<ReturnType<typeof loadRoute>>;
   try {
     route = await loadRoute(url, env, bookmark, undefined, options);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/no such table/i.test(msg) && env.RIN_DISABLE_EMBEDDED_ADMIN !== "true") {
+    if (
+      /no such table/i.test(msg) &&
+      config.hasAdmin !== false &&
+      env.RIN_DISABLE_EMBEDDED_ADMIN !== "true"
+    ) {
       return new Response(null, {
         status: 302,
         headers: {

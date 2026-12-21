@@ -117,8 +117,9 @@ export async function resolveBuiltinNavItems(
   ssrHost: SsrPluginHost = getSsrPluginHost(),
 ): Promise<BuiltinNavItemDTO[]> {
   const effectiveSite = await resolveEffectiveSite(site, workerEnv, ssrHost);
-  const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
+  const embeddedAdminEnabled =
+    config.hasAdmin !== false && workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const appVersion = formatPublicAppVersion(config.buildInfo);
   const translators = await Promise.all(
     SUPPORTED_LOCALES.map(async (locale) => {
@@ -224,8 +225,9 @@ export async function buildRenderContextFromSite(
     alreadyResolved ? site : resolveEffectiveSite(site, workerEnv, ssrHost),
   ]);
   const themeSettings = resolveThemeSettings(theme.settingsSchema, effectiveSite.themeSettings);
-  const embeddedAdminEnabled = workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const config = getWorkerAppConfig();
+  const embeddedAdminEnabled =
+    config.hasAdmin !== false && workerEnv.RIN_DISABLE_EMBEDDED_ADMIN !== "true";
   const appVersion = formatPublicAppVersion(config.buildInfo);
 
   const baseViewModel: ThemeSiteViewModel = {

@@ -56,6 +56,7 @@ export default defineRinAppConfig({
 | `lockedPlugins` | `readonly string[]` | `[]` | 强制锁定启用的插件 ID，后台无法禁用或清理 |
 | `bindings` | `readonly HealthBindingKey[]` | — | 额外声明的 Cloudflare 绑定键（`db`、`r2`、`siteMirror`、`queue`、`images`、`rateLimiter`、`ai`、`analyticsEngine`），合并至 `DECLARED_BINDINGS` |
 | `adminTitle` | `string` | `"Rin Admin"` | 内嵌管理后台 HTML 的 `<title>` |
+| `admin` | `boolean` | 自动检测 | 是否构建并提供内嵌管理后台 SPA；默认仅在存在声明 `admin` 入口的插件时启用。设为 `false` 可跳过 Admin SPA 构建、移除 `/admin/` 产物与 `_headers` 规则，并对 `/admin/` 返回 `404` |
 | `extraIslandTriggerSelector` | `string` | — | 传递给 `bootIslands` 的额外点击水合 CSS 选择器 |
 | `workerHooksModule` | `string` | — | 相对路径模块，导出 `{ hooks?, siteContextFetcher?, queryParamCacheRoutes? }` |
 | `postDeployHookModule` | `string` | — | 相对路径模块，导出 `prepareConfig(ctx)` 与 `postDeploy(ctx)` 自定义部署钩子 |
