@@ -10,6 +10,7 @@ interface CachedOAuthOidcConfig {
 
 const OAUTH_OIDC_CONFIG_CACHE_TTL_MS = 30_000;
 const configCache = new WeakMap<object, CachedOAuthOidcConfig>();
+const inFlight = new WeakMap<object, Promise<StoredGenericOAuthConfig>>();
 
 function toWeakMapKey(candidate: unknown): object | null {
   return candidate !== null && typeof candidate === "object" ? candidate : null;
@@ -19,6 +20,7 @@ export function invalidateOAuthOidcConfigCache(db?: unknown): void {
   const key = toWeakMapKey(db);
   if (key) {
     configCache.delete(key);
+    inFlight.delete(key);
   }
 }
 
@@ -66,14 +68,30 @@ export async function readCachedOAuthOidcConfig(
     if (cached && cached.expiresAt > now) {
       return cached.value;
     }
+    const existing = inFlight.get(key);
+    if (existing) {
+      return existing;
+    }
   }
 
-  const value = await loadOAuthOidcConfigWithLegacyFallback(db);
-  if (key) {
-    configCache.set(key, {
-      value,
-      expiresAt: now + OAUTH_OIDC_CONFIG_CACHE_TTL_MS,
-    });
+  const load = loadOAuthOidcConfigWithLegacyFallback(db);
+  if (!key) {
+    return load;
   }
-  return value;
+
+  inFlight.set(key, load);
+  try {
+    const value = await load;
+    if (inFlight.get(key) === load) {
+      configCache.set(key, {
+        value,
+        expiresAt: Date.now() + OAUTH_OIDC_CONFIG_CACHE_TTL_MS,
+      });
+    }
+    return value;
+  } finally {
+    if (inFlight.get(key) === load) {
+      inFlight.delete(key);
+    }
+  }
 }

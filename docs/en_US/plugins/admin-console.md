@@ -123,7 +123,7 @@ export default defineServerPlugin({
 - **`GET /v1/admin/settings`**: returns `navigation: SiteNavItemConfig[] | null` (`null` means use SSR plugin registration order) together with host-resolved `builtinNavItems: BuiltinNavItemDTO[]` containing all enabled SSR plugin nav items and their localized labels.
 - **`PATCH /v1/admin/settings`**: accepts `navigation: SiteNavItemConfig[] | null` (up to 50 items; `null` resets to defaults), persists to the public key `site.navigation`, and responds with `X-Rin-Cache-Scope: full` to invalidate site-wide caches. Server validation rules:
   - **Custom links**: must have a non-empty label (or localized labels) and use a safe internal path (`/` rejecting `//`) or `https://` / `http://` / `mailto:`.
-  - **Icon (`icon`)**: inline `<svg>` (sanitized via `sanitizeRenderedHtml`) or safe `/` / `http://` / `https://` image URL, max `4096` chars.
+  - **Icon (`icon`)**: inline `<svg>` (sanitized via `sanitizeSvg` from `@openrin/markdown/edge`) or safe `/` / `http://` / `https://` image URL, max `4096` chars.
   - **Icon-only (`iconOnly`)**: enabled only when a valid icon is present.
   - **Tooltip (`tooltip`)**: max `160` chars (auto-falls back to the item's label when `iconOnly` is enabled).
 - **Rendering resolution**: `buildThemeNavItems` in `@openrin/theme-sdk` follows `site.navigation` in order when configured, omits built-in entries whose plugins are disabled, and automatically appends newly installed or enabled plugin nav items at the end.

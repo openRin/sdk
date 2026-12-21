@@ -9,6 +9,9 @@ on:
     - cron: "30 2 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   stress:
     name: Large-Scale SQL & Runtime Stress Suite

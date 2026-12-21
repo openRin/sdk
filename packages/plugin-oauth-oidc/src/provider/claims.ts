@@ -77,14 +77,10 @@ function normalizeAvatarUrl(
   const trimmed = rawAvatar.trim();
   if (!trimmed || trimmed.length > MAX_AVATAR_URL_CHARS) return null;
 
-  if (/^https?:\/\//i.test(trimmed)) {
+  if (/^https:\/\//i.test(trimmed)) {
     try {
       const parsed = new URL(trimmed);
-      if (
-        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-        !parsed.username &&
-        !parsed.password
-      ) {
+      if (parsed.protocol === "https:" && !parsed.username && !parsed.password) {
         return parsed.toString();
       }
     } catch {
@@ -136,9 +132,26 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+export function normalizeIssuerForComparison(rawIssuer: string): string | null {
+  const trimmed = rawIssuer.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    const path = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${path}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isEntraMultiTenantIssuer(rawIssuer: string): boolean {
+  return ENTRA_MULTI_TENANT_ISSUER_RE.test(rawIssuer.trim().replace(/\/+$/, ""));
+}
+
 const ID_TOKEN_CLOCK_SKEW_SECONDS = 60;
 const ENTRA_MULTI_TENANT_ISSUER_RE =
-  /^https:\/\/login\.microsoftonline\.com\/(?:common|organizations|consumers|\{tenantid\})\/v2\.0$/i;
+  /^https:\/\/login\.microsoftonline\.com\/(?:common|organizations|consumers|\{tenantid\}|%7btenantid%7d)\/v2\.0$/i;
 const ENTRA_TENANT_ISSUER_RE = /^https:\/\/login\.microsoftonline\.com\/([0-9a-zA-Z-]+)\/v2\.0$/i;
 
 function issuerMatches(
@@ -146,9 +159,12 @@ function issuerMatches(
   expectedIssuer: string,
   claims: Record<string, unknown>,
 ): boolean {
-  if (actualIssuer === expectedIssuer) return true;
-  if (ENTRA_MULTI_TENANT_ISSUER_RE.test(expectedIssuer)) {
-    const match = ENTRA_TENANT_ISSUER_RE.exec(actualIssuer);
+  const normalizedExpected = normalizeIssuerForComparison(expectedIssuer);
+  const normalizedActual = normalizeIssuerForComparison(actualIssuer);
+  if (!normalizedExpected || !normalizedActual) return false;
+  if (normalizedActual === normalizedExpected) return true;
+  if (ENTRA_MULTI_TENANT_ISSUER_RE.test(normalizedExpected)) {
+    const match = ENTRA_TENANT_ISSUER_RE.exec(normalizedActual);
     if (!match) return false;
     const tenantId = match[1]!;
     if (claims.tid !== undefined) {
@@ -170,7 +186,7 @@ export function validateIdTokenClaims(
   if (
     typeof exp !== "number" ||
     !Number.isFinite(exp) ||
-    exp + ID_TOKEN_CLOCK_SKEW_SECONDS < nowSeconds
+    exp + ID_TOKEN_CLOCK_SKEW_SECONDS <= nowSeconds
   ) {
     throw new Error("OAuth id_token has expired or has an invalid exp claim");
   }

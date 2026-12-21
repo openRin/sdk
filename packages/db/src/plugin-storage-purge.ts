@@ -5,6 +5,11 @@ import {
   SAFE_TABLE_IDENT_RE,
 } from "./plugin-storage.ts";
 
+function isMissingTableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /no such (?:table|column)/i.test(msg);
+}
+
 export async function inspectPluginData(
   db: D1Database,
   pluginId: string,
@@ -42,8 +47,10 @@ export async function inspectPluginData(
       tables.push({ name: tableNames[i]!, rowCount: Number(row?.cnt ?? 0) });
     }
     return { pluginId, tables, kvCount, hasConfig, migrationNames };
-  } catch {
-    // Fall back to individual fault-tolerant queries if a table or metadata table is missing
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
   }
 
   for (const name of tableNames) {
@@ -52,8 +59,10 @@ export async function inspectPluginData(
         .prepare(`SELECT COUNT(*) AS cnt FROM "${name}"`)
         .first<{ cnt?: number }>();
       tables.push({ name, rowCount: Number(row?.cnt ?? 0) });
-    } catch {
-      // Table might already be dropped
+    } catch (err) {
+      if (!isMissingTableError(err)) {
+        throw err;
+      }
     }
   }
 
@@ -63,7 +72,10 @@ export async function inspectPluginData(
       .bind(pluginId)
       .first<{ cnt?: number }>();
     kvCount = Number(kvRow?.cnt ?? 0);
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
     kvCount = 0;
   }
 
@@ -73,7 +85,10 @@ export async function inspectPluginData(
       .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
       .all<{ name: string }>();
     migrationNames = (migRes.results ?? []).map((r) => r.name);
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
     migrationNames = [];
   }
 
@@ -114,8 +129,10 @@ export async function listOrphanedPluginIds(
       for (const r of tblRes.results ?? []) {
         if (!knownPluginIds.has(r.plugin_id)) candidates.add(r.plugin_id);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      if (!isMissingTableError(err)) {
+        throw err;
+      }
     }
   }
 
@@ -131,8 +148,10 @@ export async function listOrphanedPluginIds(
       for (const r of kvRes.results ?? []) {
         if (!knownPluginIds.has(r.plugin_id)) candidates.add(r.plugin_id);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      if (!isMissingTableError(err)) {
+        throw err;
+      }
     }
   }
 
@@ -152,8 +171,10 @@ export async function listOrphanedPluginIds(
         const pid = parts[1];
         if (pid && !knownPluginIds.has(pid)) candidates.add(pid);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      if (!isMissingTableError(err)) {
+        throw err;
+      }
     }
   }
   return [...candidates].sort();
@@ -164,6 +185,7 @@ export async function purgePluginStorage(
   pluginId: string,
 ): Promise<{
   droppedTables: string[];
+  failedTables: string[];
   deletedKvRows: number;
   clearedMigrations: number;
 }> {
@@ -180,12 +202,23 @@ export async function purgePluginStorage(
       try {
         await db.prepare(`DROP TABLE IF EXISTS "${name}"`).run();
         droppedTables.push(name);
-      } catch {
+      } catch (err) {
+        console.warn(`[db] Failed to drop plugin table "${name}" for "${pluginId}":`, err);
         failed.push(name);
       }
     }
-    if (failed.length === remaining.length) break;
+    if (failed.length === remaining.length) {
+      remaining = failed;
+      break;
+    }
     remaining = failed;
+  }
+
+  const failedTables = remaining;
+  if (failedTables.length > 0) {
+    console.warn(
+      `[db] purgePluginStorage left ${failedTables.length} table(s) undropped for "${pluginId}": ${failedTables.join(", ")}`,
+    );
   }
 
   let deletedKvRows = 0;
@@ -200,21 +233,28 @@ export async function purgePluginStorage(
     ]);
     deletedKvRows = delKv?.results?.length ?? 0;
     clearedMigrations = delMig?.results?.length ?? 0;
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err;
+    }
     try {
       const delKv = await db
         .prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1")
         .bind(pluginId)
         .all();
       deletedKvRows = delKv.results?.length ?? 0;
-    } catch {
-      // ignore
+    } catch (kvErr) {
+      if (!isMissingTableError(kvErr)) {
+        throw kvErr;
+      }
     }
 
     try {
       await db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId).run();
-    } catch {
-      // ignore
+    } catch (tblErr) {
+      if (!isMissingTableError(tblErr)) {
+        throw tblErr;
+      }
     }
 
     try {
@@ -223,13 +263,16 @@ export async function purgePluginStorage(
         .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
         .all();
       clearedMigrations = delMig.results?.length ?? 0;
-    } catch {
-      // ignore
+    } catch (migErr) {
+      if (!isMissingTableError(migErr)) {
+        throw migErr;
+      }
     }
   }
 
   return {
     droppedTables,
+    failedTables,
     deletedKvRows,
     clearedMigrations,
   };

@@ -19,6 +19,8 @@ function isPrivateIpv4Octets(a: number, b: number, c: number): boolean {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  // 192.88.99.0/24 (6to4 relay anycast, RFC 3068 / RFC 7526)
+  if (a === 192 && b === 88 && c === 99) return true;
   if (a === 192 && b === 168) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
   if (a === 198 && b === 51 && c === 100) return true;
@@ -70,7 +72,9 @@ function parseHextetGroup(raw: string): number[] | null {
   return out;
 }
 
-function expandIpv6(rawHost: string): number[] | null {
+type Ipv6Hextets = [number, number, number, number, number, number, number, number];
+
+function expandIpv6(rawHost: string): Ipv6Hextets | null {
   const host = (
     rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost
   ).toLowerCase();
@@ -90,17 +94,29 @@ function expandIpv6(rawHost: string): number[] | null {
   const halves = normalized.split("::");
   if (halves.length > 2) return null;
 
-  if (halves.length === 1) {
-    const groups = parseHextetGroup(halves[0]!);
-    return groups && groups.length === 8 ? groups : null;
-  }
+  const groups =
+    halves.length === 1
+      ? parseHextetGroup(halves[0]!)
+      : (() => {
+          const left = parseHextetGroup(halves[0]!);
+          const right = parseHextetGroup(halves[1]!);
+          if (!left || !right) return null;
+          const missing = 8 - left.length - right.length;
+          if (missing < 1) return null;
+          return [...left, ...new Array<number>(missing).fill(0), ...right];
+        })();
 
-  const left = parseHextetGroup(halves[0]!);
-  const right = parseHextetGroup(halves[1]!);
-  if (!left || !right) return null;
-  const missing = 8 - left.length - right.length;
-  if (missing < 1) return null;
-  return [...left, ...new Array<number>(missing).fill(0), ...right];
+  if (groups?.length !== 8) return null;
+  return [
+    groups[0]!,
+    groups[1]!,
+    groups[2]!,
+    groups[3]!,
+    groups[4]!,
+    groups[5]!,
+    groups[6]!,
+    groups[7]!,
+  ];
 }
 
 function isBlockedIpv6(rawHost: string): boolean {

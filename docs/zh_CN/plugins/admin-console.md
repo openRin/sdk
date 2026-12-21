@@ -123,7 +123,7 @@ export default defineServerPlugin({
 - **`GET /v1/admin/settings`**：返回持久化的 `navigation: SiteNavItemConfig[] | null`（`null` 表示沿用 SSR 插件默认注册顺序）以及由宿主动态解析的 `builtinNavItems: BuiltinNavItemDTO[]`（包含所有已启用 SSR 插件注册的内置导航项及其全语言标签）。
 - **`PATCH /v1/admin/settings`**：接受 `navigation: SiteNavItemConfig[] | null`（最多 50 项；传 `null` 恢复默认），写入公开键 `site.navigation` 并返回 `X-Rin-Cache-Scope: full` 触发全站缓存失效。服务端校验规则如下：
   - **自定义链接**：必须为站内路径（`/`，拒绝 `//`）或 `https://` / `http://` / `mailto:`，且具备非空显示名称。
-  - **图标（`icon`）**：支持内联 `<svg>`（经 `sanitizeRenderedHtml` 净化）或安全的 `/` / `http://` / `https://` 图片地址，最长 `4096` 字符。
+  - **图标（`icon`）**：支持内联 `<svg>`（经 `@openrin/markdown/edge` 的 `sanitizeSvg` 净化）或安全的 `/` / `http://` / `https://` 图片地址，最长 `4096` 字符。
   - **仅图标模式（`iconOnly`）**：仅在存在有效图标时生效。
   - **悬停提示（`tooltip`）**：最长 `160` 字符（启用 `iconOnly` 且未填写提示时自动回退为显示名称）。
 - **渲染解析**：`@openrin/theme-sdk` 的 `buildThemeNavItems` 在 `site.navigation` 为数组时按配置顺序渲染，自动跳过未启用插件对应的内置项，并将后续新安装或新启用的插件导航项自动追加到末尾。
