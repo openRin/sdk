@@ -372,4 +372,41 @@ describe("settings-form baseline and ensureSettingsSection", () => {
     expect("sections" in full).toBe(true);
     expect("adminMenu" in full).toBe(true);
   });
+
+  test("ignores whitespace-only edits to timezone and corsOriginsText without dirtying or sending empty PATCH", () => {
+    const form = reactive(createDefaultSettingsForm());
+    applySettingsToForm(
+      form,
+      makeResponse({
+        corsOrigins: ["https://blog.example.com", "https://admin.example.com"],
+        i18n: {
+          defaultLocale: "zh-CN",
+          enabledLocales: ["zh-CN", "en"],
+          showUntranslatedInList: true,
+          timezone: "Asia/Tokyo",
+        },
+      }),
+    );
+    const baselineSnap = recordSettingsBaseline(form);
+    expect(hasSettingsFormChanges(form)).toBe(false);
+
+    // Leading/trailing spaces and blank lines should NOT mark the form dirty or emit a payload
+    form.timezone = "  Asia/Tokyo  ";
+    form.corsOriginsText = "  https://blog.example.com  \n\n  https://admin.example.com\r\n   ";
+    expect(snapshotSettingsForm(form)).toBe(baselineSnap);
+    expect(hasSettingsFormChanges(form)).toBe(false);
+    expect(buildSettingsUpdatePayload(form)).toEqual({});
+
+    // Actual value change still marks dirty and emits only the changed field
+    form.timezone = "UTC";
+    expect(hasSettingsFormChanges(form)).toBe(true);
+    expect(buildSettingsUpdatePayload(form)).toEqual({
+      i18n: {
+        defaultLocale: "zh-CN",
+        enabledLocales: ["zh-CN", "en"],
+        showUntranslatedInList: true,
+        timezone: "UTC",
+      },
+    });
+  });
 });

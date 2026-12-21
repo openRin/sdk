@@ -202,4 +202,10 @@ const { t } = useAdminI18n();
     color: var(--rin-success);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-step-card {
+    transition: none;
+  }
+}
 </style>

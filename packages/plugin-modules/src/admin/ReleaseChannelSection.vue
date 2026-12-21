@@ -24,16 +24,20 @@ import { ref, toRef } from "vue";
 import DevChannelWarningDialog from "../plugin-deploy/DevChannelWarningDialog.vue";
 import { useReleaseChannel } from "./use-release-channel.ts";
 
-const props = defineProps<{
-  connected: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    connected: boolean;
+    embedded?: boolean;
+  }>(),
+  { embedded: false },
+);
 
 const emit = defineEmits<{
   saved: [status: PluginDeployStatusDTO];
   deployed: [status: PluginDeployStatusDTO];
 }>();
 
-const expanded = ref(false);
+const expanded = ref(props.embedded);
 
 const {
   t,
@@ -72,12 +76,16 @@ const {
 </script>
 
 <template>
-  <RinCard v-if="!loading && (info || props.connected)" variant="elevated" padding="md">
+  <component
+    :is="props.embedded ? 'div' : RinCard"
+    v-if="!loading && (info || props.connected)"
+    v-bind="props.embedded ? {} : { variant: 'elevated', padding: 'md' }"
+  >
     <RinColumn :gap="3">
       <div class="release-header">
         <div class="release-header-left">
-          <Tag :size="16" class="release-icon" />
-          <h2 class="rin-text release-title" data-size="sm" data-weight="semibold">
+          <Tag v-if="!props.embedded" :size="16" class="release-icon" />
+          <h2 v-if="!props.embedded" class="rin-text release-title" data-size="sm" data-weight="semibold">
             {{ t("adminPlugins.versionTitle") }}
           </h2>
           <RinBadge v-if="info?.currentVersion" tone="muted">v{{ info.currentVersion }}</RinBadge>
@@ -101,6 +109,7 @@ const {
             }}</span>
           </RinButton>
           <RinButton
+            v-if="!props.embedded"
             size="sm"
             variant="secondary"
             :aria-expanded="expanded"
@@ -119,7 +128,7 @@ const {
         {{ t("adminPlugins.versionFetchError", { error: info.fetchError }) }}
       </span>
 
-      <div v-if="expanded" class="release-body">
+      <div v-if="props.embedded || expanded" class="release-body">
         <RinColumn :gap="3">
           <RinRow :gap="2" align="start" wrap>
             <div class="release-mode-wrap">
@@ -191,7 +200,7 @@ const {
         </RinColumn>
       </div>
     </RinColumn>
-  </RinCard>
+  </component>
 
   <DevChannelWarningDialog v-model:open="devWarningOpen" @confirm="confirmDevChannel" />
 </template>
@@ -289,5 +298,11 @@ const {
 
 .release-spin {
   animation: release-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .release-spin {
+    animation: none;
+  }
 }
 </style>

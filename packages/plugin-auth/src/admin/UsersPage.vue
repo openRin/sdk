@@ -158,29 +158,28 @@ const {
       <div
         v-for="u in users"
         :key="u.id"
-        class="admin-list-row"
-        style="padding: 0.875rem 1.25rem; flex-wrap: wrap;"
+        class="admin-list-row user-list-row"
       >
-        <RinRow :gap="3" align="center">
-          <span class="rin-avatar" data-size="sm">
+        <RinRow :gap="3" align="center" class="user-row-identity">
+          <span class="rin-avatar user-row-avatar" data-size="sm">
             <RinImage v-if="u.avatarUrl" :src="u.avatarUrl" :alt="u.displayName" size="xs" />
             <span v-else>{{ (u.displayName || u.username).slice(0, 1).toUpperCase() }}</span>
           </span>
-          <RinColumn :gap="1">
+          <RinColumn :gap="1" class="user-row-info">
             <RinRow :gap="2" align="center" wrap>
-              <span class="rin-text" data-size="sm" data-weight="medium">{{ u.displayName }}</span>
-              <span class="rin-text" data-size="xs" data-tone="muted">@{{ u.username }}</span>
-              <RinBadge :tone="u.status === 'active' ? 'success' : 'warning'">
+              <span class="rin-text user-row-name" data-size="sm" data-weight="medium">{{ u.displayName }}</span>
+              <span class="rin-text user-row-handle" data-size="xs" data-tone="muted">@{{ u.username }}</span>
+              <RinBadge class="user-row-badge" :tone="u.status === 'active' ? 'success' : 'warning'">
                 {{ u.status === "active" ? t("adminUsers.status_active") : t("adminUsers.status_disabled") }}
               </RinBadge>
             </RinRow>
-            <span class="rin-text" data-size="xs" data-tone="muted">
+            <span class="rin-text user-row-meta" data-size="xs" data-tone="muted">
               {{ u.email || t("adminUsers.noEmail") }} · {{ t("adminUsers.createdAt", { date: formatIsoDate(u.createdAt) }) }}
             </span>
           </RinColumn>
         </RinRow>
 
-        <RinRow :gap="2" align="center" wrap>
+        <RinRow :gap="2" align="center" wrap class="user-row-actions">
           <div class="admin-select-inline">
             <RinSelect
               :model-value="u.role"
@@ -209,3 +208,51 @@ const {
     />
   </RinColumn>
 </template>
+
+<style scoped lang="less">
+.user-list-row {
+  padding: 0.875rem 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.user-row-identity {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.user-row-avatar {
+  flex-shrink: 0;
+}
+
+.user-row-info {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.user-row-name,
+.user-row-handle,
+.user-row-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-row-badge {
+  flex-shrink: 0;
+}
+
+.user-row-actions {
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .user-row-identity {
+    flex-basis: 100%;
+  }
+
+  .user-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+</style>

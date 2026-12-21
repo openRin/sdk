@@ -144,13 +144,12 @@ const {
       <div
         v-for="item in tokens"
         :key="item.id"
-        class="admin-list-row admin-selectable-row"
+        class="admin-list-row admin-selectable-row token-list-row"
         :data-selecting="batch.selecting.value ? 'true' : 'false'"
         :data-selected="batch.isSelected(item.id) ? 'true' : 'false'"
-        style="padding: 0.875rem 1.25rem;"
         @click="batch.handleItemClick(item.id, $event)"
       >
-        <RinRow :gap="3" align="start" style="min-width: 0; flex: 1 1 0%;">
+        <RinRow :gap="3" align="start" class="token-row-main">
           <RinCheckbox
             v-if="batch.selecting.value"
             class="admin-select-checkbox"
@@ -159,12 +158,12 @@ const {
             :aria-label="t('adminBatch.selectItem', { label: item.name })"
             @select="(checked, ev) => batch.toggleItem(item.id, checked, ev)"
           />
-          <RinColumn :gap="1" style="min-width: 0; flex: 1 1 0%;">
-            <RinRow :gap="2" align="center">
-              <span class="rin-text" data-size="sm" data-weight="medium">{{ item.name }}</span>
-              <RinBadge tone="muted">{{ item.prefix }}...</RinBadge>
+          <RinColumn :gap="1" class="token-row-content">
+            <RinRow :gap="2" align="center" wrap>
+              <span class="rin-text token-row-name" data-size="sm" data-weight="medium">{{ item.name }}</span>
+              <RinBadge tone="muted" class="token-row-badge">{{ item.prefix }}...</RinBadge>
             </RinRow>
-            <span class="rin-text" data-size="xs" data-tone="muted">
+            <span class="rin-text token-row-meta" data-size="xs" data-tone="muted">
               {{ t("adminTokens.createdAt", { date: formatIsoDate(item.createdAt) }) }} ·
               {{
                 t("adminTokens.lastUsed", {
@@ -174,7 +173,9 @@ const {
             </span>
           </RinColumn>
         </RinRow>
-        <RinDropdownMenu :items="getTokenMenuItems(item)" :aria-label="t('common.moreActions')" />
+        <div class="token-row-actions">
+          <RinDropdownMenu :items="getTokenMenuItems(item)" :aria-label="t('common.moreActions')" />
+        </div>
       </div>
     </AdminListState>
 
@@ -207,3 +208,35 @@ const {
     </AdminBatchBar>
   </RinColumn>
 </template>
+
+<style scoped lang="less">
+.token-list-row {
+  padding: 0.875rem 1.25rem;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.token-row-main,
+.token-row-content {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.token-row-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.token-row-badge {
+  flex-shrink: 0;
+}
+
+.token-row-meta {
+  overflow-wrap: anywhere;
+}
+
+.token-row-actions {
+  flex-shrink: 0;
+}
+</style>

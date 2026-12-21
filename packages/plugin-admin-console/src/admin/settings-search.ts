@@ -18,7 +18,6 @@ const DIRECT_FIELD_CANDIDATE_SELECTOR = [
   ".rin-upload-wrap",
   ".admin-setting-row",
   ".admin-field-row",
-  ".nav-row",
   ".r2-cache-rule-card",
   ".schema-group",
   '.rin-column[data-gap="1"]',

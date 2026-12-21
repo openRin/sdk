@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { RegisteredAdminSlotItem } from "@openrin/admin-runtime";
 import {
   groupSettingsSections,
@@ -390,5 +392,19 @@ describe("settings-search", () => {
     expect(resolveLastVisibleSectionId(resolved, true, "a", new Set(["a", "b"]))).toBe("b");
     expect(resolveLastVisibleSectionId(resolved, false, "a", new Set(["a", "b"]))).toBe("a");
     expect(resolveLastVisibleSectionId(resolved, true, "a", new Set())).toBe("");
+  });
+
+  test("removes stale .nav-row selector and avoids opacity dimming on locale tags", () => {
+    const searchSrc = readFileSync(resolve(import.meta.dir, "../admin/settings-search.ts"), "utf8");
+    const lessSrc = readFileSync(resolve(import.meta.dir, "../admin/settings-page.less"), "utf8");
+    const generalSrc = readFileSync(
+      resolve(import.meta.dir, "../admin/GeneralSettingsSection.vue"),
+      "utf8",
+    );
+
+    expect(searchSrc).not.toContain('".nav-row"');
+    expect(lessSrc).not.toContain(".nav-row");
+    expect(generalSrc).not.toContain("opacity: 0.6");
+    expect(generalSrc).toContain(":aria-pressed=");
   });
 });

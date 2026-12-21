@@ -113,7 +113,23 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-nav-folder-chevron { transition: none; }
+  .admin-nav-folder-toggle,
+  .admin-nav-folder-chevron,
+  .admin-nav-link,
+  .admin-nav-provenance,
+  .admin-nav-row .admin-nav-provenance,
+  .admin-nav-row:hover .admin-nav-provenance,
+  .admin-nav-row .admin-nav-provenance:focus-within,
+  .admin-nav-row .admin-nav-provenance:has([data-open="true"]),
+  .admin-profile-trigger {
+    transition: none;
+  }
+
+  .admin-nav-progress::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
 }
 
 .admin-nav-row {
