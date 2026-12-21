@@ -13,6 +13,7 @@ import {
   ICONIFY_API_HOSTS,
   searchIconifyIcons,
 } from "../admin/nav-icon-iconify.ts";
+import { BoundedLruCache, readResponseTextLimited } from "../admin/nav-icon-iconify-cache.ts";
 import { sanitizeInlineSvg } from "../admin/nav-icon-iconify-svg.ts";
 
 const originalFetch = globalThis.fetch;
@@ -559,5 +560,39 @@ describe("buildSavedNavItem activeIcon handling", () => {
     expect(withoutIcon.icon).toBeUndefined();
     expect(withoutIcon.activeIcon).toBeUndefined();
     expect(withoutIcon.iconOnly).toBeUndefined();
+  });
+});
+
+describe("BoundedLruCache & readResponseTextLimited", () => {
+  test("evicts least-recently-used entry when maxEntries is exceeded and expires past TTL", async () => {
+    const cache = new BoundedLruCache<string>(2, 40);
+    cache.set("a", "1");
+    cache.set("b", "2");
+    expect(cache.get("a")).toBe("1");
+    cache.set("c", "3");
+    expect(cache.has("b")).toBe(false);
+    expect(cache.get("a")).toBe("1");
+    expect(cache.get("c")).toBe("3");
+    expect(cache.size).toBe(2);
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cache.has("a")).toBe(false);
+    expect(cache.get("c")).toBeUndefined();
+  });
+
+  test("cancels oversized response stream and returns null", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(100));
+        controller.enqueue(new Uint8Array(100));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const out = await readResponseTextLimited(new Response(stream), 120);
+    expect(out).toBeNull();
+    expect(cancelled).toBe(true);
   });
 });

@@ -144,24 +144,49 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
       if (rawW) {
         const w = Number.parseInt(rawW, 10);
         if (Number.isFinite(w) && w >= 16 && w <= 4096) {
-          for (const preset of getFallbackPresetsForWidth(w)) {
-            const variantKey = buildVariantStorageKey(key, preset);
-            const variantRes = await serveBlobKey(
-              variantKey,
-              "GET",
-              c.env,
-              mediaCacheControl,
-              s3,
-              ifNoneMatch,
+          const presets = getFallbackPresetsForWidth(w);
+          if (presets.length > 0) {
+            const settled = await Promise.allSettled(
+              presets.map(async (preset) => ({
+                preset,
+                res: await serveBlobKey(
+                  buildVariantStorageKey(key, preset),
+                  "GET",
+                  c.env,
+                  mediaCacheControl,
+                  s3,
+                  ifNoneMatch,
+                ),
+              })),
             );
-            if (variantRes) {
-              const headers = new Headers(variantRes.headers);
-              headers.set("X-Rin-Image-Transform", `pregenerated-${preset}`);
-              return new Response(variantRes.body, {
-                status: variantRes.status,
-                statusText: variantRes.statusText,
+            let winner: { preset: (typeof presets)[number]; res: Response } | null = null;
+            let firstError: unknown;
+            let hasError = false;
+            for (const entry of settled) {
+              if (entry.status === "fulfilled") {
+                if (entry.value.res) {
+                  if (!winner) {
+                    winner = { preset: entry.value.preset, res: entry.value.res };
+                  } else {
+                    void entry.value.res.body?.cancel().catch(() => {});
+                  }
+                }
+              } else if (!hasError && !winner) {
+                firstError = entry.reason;
+                hasError = true;
+              }
+            }
+            if (winner) {
+              const headers = new Headers(winner.res.headers);
+              headers.set("X-Rin-Image-Transform", `pregenerated-${winner.preset}`);
+              return new Response(winner.res.body, {
+                status: winner.res.status,
+                statusText: winner.res.statusText,
                 headers,
               });
+            }
+            if (hasError) {
+              throw firstError;
             }
           }
         }

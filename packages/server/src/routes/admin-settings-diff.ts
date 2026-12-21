@@ -46,6 +46,7 @@ export function buildChangedSettingsDiff(params: {
 }): {
   changedInput: InferOutput<typeof UpdateSiteSettingsSchema>;
   hasPublicChanges: boolean;
+  changedKeys: ReadonlySet<string>;
 } {
   const { input, updates, preserveSecrets, sectionKeys, prevByKey } = params;
   const changedKeys = new Set<string>();
@@ -77,15 +78,6 @@ export function buildChangedSettingsDiff(params: {
   return {
     changedInput: changed as InferOutput<typeof UpdateSiteSettingsSchema>,
     hasPublicChanges,
+    changedKeys,
   };
-}
-
-export function buildChangedSettingsInput(params: {
-  input: InferOutput<typeof UpdateSiteSettingsSchema>;
-  updates: readonly SiteSettingBatchEntry[];
-  preserveSecrets: readonly PreserveSecretEntry[];
-  sectionKeys: ReadonlyMap<string, readonly string[]>;
-  prevByKey: ReadonlyMap<string, string>;
-}): InferOutput<typeof UpdateSiteSettingsSchema> {
-  return buildChangedSettingsDiff(params).changedInput;
 }

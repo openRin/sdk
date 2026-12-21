@@ -756,4 +756,75 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     // Full static configSchema still retains apiToken for secret masking/preservation
     expect(cloudflareEmailProvider.configSchema.map((f) => f.key)).toContain("apiToken");
   });
+
+  test("email providers reject 3xx redirects and cap oversized error response streams", async () => {
+    const originalFetch = globalThis.fetch;
+    const { resendEmailProvider } = await import("../providers/resend.ts");
+    const seen: { redirect?: RequestRedirect; canceled: boolean } = { canceled: false };
+
+    const makeStreamRes = (status: number, bytes: number) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(bytes));
+            controller.enqueue(new Uint8Array(bytes));
+          },
+          cancel() {
+            seen.canceled = true;
+          },
+        }),
+        { status },
+      );
+
+    try {
+      globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seen.redirect = init?.redirect;
+        return makeStreamRes(302, 16);
+      }) as typeof fetch;
+
+      const cfRedirect = await cloudflareEmailProvider.send({
+        event: "test.ping",
+        payload: {},
+        channelConfig: {
+          from: "a@example.com",
+          to: ["b@example.com"],
+          accountId: "acc1",
+          apiToken: "tok1",
+        },
+        rendered: { subject: "s", html: "<p>h</p>", text: "t" },
+        env: {},
+        db: {} as never,
+        siteName: "Rin",
+        siteOrigin: "https://example.com",
+      });
+      expect(cfRedirect.ok).toBe(false);
+      expect(cfRedirect.status).toBe(302);
+      expect(seen.redirect).toBe("manual");
+      expect(seen.canceled).toBe(true);
+
+      const resendSeen: { redirect?: RequestRedirect } = {};
+      seen.canceled = false;
+      globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        resendSeen.redirect = init?.redirect;
+        return makeStreamRes(500, 12 * 1024);
+      }) as typeof fetch;
+
+      const resendOversize = await resendEmailProvider.send({
+        event: "test.ping",
+        payload: {},
+        channelConfig: { apiKey: "re_test", from: "a@example.com", to: ["b@example.com"] },
+        rendered: { subject: "s", html: "<p>h</p>", text: "t" },
+        env: {},
+        db: {} as never,
+        siteName: "Rin",
+        siteOrigin: "https://example.com",
+      });
+      expect(resendOversize.ok).toBe(false);
+      expect(resendOversize.status).toBe(500);
+      expect(resendSeen.redirect).toBe("manual");
+      expect(seen.canceled).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

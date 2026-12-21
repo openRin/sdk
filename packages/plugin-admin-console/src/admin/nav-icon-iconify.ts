@@ -1,4 +1,10 @@
 import {
+  BoundedLruCache,
+  fetchIconifyHostWithFallback,
+  isAbortError,
+  readResponseTextLimited,
+} from "./nav-icon-iconify-cache.ts";
+import {
   buildSvgFromIconifyJson,
   DEFAULT_ICONIFY_PREFIXES,
   DEFAULT_SUGGESTED_ICONS,
@@ -34,14 +40,22 @@ export const ICONIFY_API_BASE = ICONIFY_API_HOSTS[0];
 
 const BATCH_CHUNK_SIZE = 40;
 const PREFIX_QUERY_RE = /^([a-z0-9-]+):(.*)$/i;
+const ICONIFY_TIMEOUT_MS = 8_000;
+const MAX_SEARCH_JSON_BYTES = 256 * 1024;
+const MAX_BATCH_JSON_BYTES = 512 * 1024;
+const MAX_SINGLE_SVG_BYTES = 64 * 1024;
+const SVG_CACHE_MAX_ENTRIES = 500;
+const SVG_CACHE_TTL_MS = 30 * 60 * 1000;
+const SEARCH_CACHE_MAX_ENTRIES = 100;
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export interface IconifyIconPair {
   readonly icon: string;
   readonly activeIcon?: string;
 }
 
-const svgCache = new Map<string, string | null>();
-const searchCache = new Map<string, string[]>();
+const svgCache = new BoundedLruCache<string | null>(SVG_CACHE_MAX_ENTRIES, SVG_CACHE_TTL_MS);
+const searchCache = new BoundedLruCache<string[]>(SEARCH_CACHE_MAX_ENTRIES, SEARCH_CACHE_TTL_MS);
 let preferredHostIndex = 0;
 
 export function clearIconifyCaches(): void {
@@ -56,38 +70,19 @@ export function getIconifyPreviewUrl(iconName: string, color = "#71717a"): strin
   return `${ICONIFY_API_BASE}/${parsed.prefix}/${parsed.name}.svg?width=20&height=20&color=${encodeURIComponent(color)}`;
 }
 
-function isAbortError(err: unknown, signal?: AbortSignal): boolean {
-  return Boolean(signal?.aborted) || (err instanceof Error && err.name === "AbortError");
-}
-
 async function fetchIconifyWithFallback(
   pathAndQuery: string,
   signal?: AbortSignal,
 ): Promise<Response> {
-  let lastResponse: Response | null = null;
-  let lastError: unknown = null;
-  const total = ICONIFY_API_HOSTS.length;
-  const start = preferredHostIndex;
-
-  for (let offset = 0; offset < total; offset += 1) {
-    const index = (start + offset) % total;
-    const host = ICONIFY_API_HOSTS[index]!;
-    try {
-      const res = await fetch(`${host}${pathAndQuery}`, { signal });
-      if (res.status === 429 || res.status >= 500) {
-        lastResponse = res;
-        continue;
-      }
-      preferredHostIndex = index;
-      return res;
-    } catch (err) {
-      if (isAbortError(err, signal)) throw err;
-      lastError = err;
-    }
-  }
-
-  if (lastResponse) return lastResponse;
-  throw lastError ?? new Error("Iconify request failed");
+  const { response, hostIndex } = await fetchIconifyHostWithFallback(
+    ICONIFY_API_HOSTS,
+    preferredHostIndex,
+    pathAndQuery,
+    ICONIFY_TIMEOUT_MS,
+    signal,
+  );
+  preferredHostIndex = hostIndex;
+  return response;
 }
 
 export async function searchIconifyIcons(query: string, signal?: AbortSignal): Promise<string[]> {
@@ -114,11 +109,17 @@ export async function searchIconifyIcons(query: string, signal?: AbortSignal): P
 
   const res = await fetchIconifyWithFallback(pathAndQuery, signal);
   if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
     if (exactName) return [exactName];
     throw new Error(`Iconify search failed with status ${res.status}`);
   }
 
-  const payload = (await res.json()) as { icons?: unknown };
+  const rawText = await readResponseTextLimited(res, MAX_SEARCH_JSON_BYTES);
+  if (rawText === null) {
+    if (exactName) return [exactName];
+    throw new Error("Iconify search response exceeded size limit");
+  }
+  const payload = JSON.parse(rawText) as { icons?: unknown };
   const rawIcons = Array.isArray(payload.icons)
     ? payload.icons.filter((item): item is string => typeof item === "string")
     : [];
@@ -171,16 +172,23 @@ async function fetchBatchInternal(
           try {
             const res = await fetchIconifyWithFallback(pathAndQuery, signal);
             if (res.status === 404) {
+              await res.body?.cancel().catch(() => {});
               for (const name of chunk) svgCache.set(`${prefix}:${name}`, null);
               return;
             }
             if (!res.ok) {
+              await res.body?.cancel().catch(() => {});
               if (res.status !== 429) {
                 for (const name of chunk) unexpectedFailures.add(`${prefix}:${name}`);
               }
               return;
             }
-            const payload = (await res.json()) as IconifyJsonPayload;
+            const rawText = await readResponseTextLimited(res, MAX_BATCH_JSON_BYTES);
+            if (rawText === null) {
+              for (const name of chunk) unexpectedFailures.add(`${prefix}:${name}`);
+              return;
+            }
+            const payload = JSON.parse(rawText) as IconifyJsonPayload;
             if (!payload || typeof payload !== "object") {
               for (const name of chunk) unexpectedFailures.add(`${prefix}:${name}`);
               return;
@@ -227,11 +235,17 @@ async function fetchSingleIconifySvgFallback(
       signal,
     );
     if (res.status === 404) {
+      await res.body?.cancel().catch(() => {});
       svgCache.set(normalized, null);
       return null;
     }
-    if (!res.ok) return null;
-    const svg = sanitizeInlineSvg(await res.text());
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
+    const rawSvg = await readResponseTextLimited(res, MAX_SINGLE_SVG_BYTES);
+    if (rawSvg === null) return null;
+    const svg = sanitizeInlineSvg(rawSvg);
     svgCache.set(normalized, svg);
     return svg;
   } catch {

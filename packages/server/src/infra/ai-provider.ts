@@ -5,7 +5,7 @@ import { translateServerError } from "@openrin/i18n/errors";
 import { resolveWorkersAi } from "../bindings/cf-bindings.ts";
 import type { RinEnv } from "../env.ts";
 import type { StoredAiConfig } from "./settings-store.ts";
-import { readResponseBytesLimited } from "./utils.ts";
+import { isCloudMetadataHost, readResponseBytesLimited } from "./utils.ts";
 
 const MAX_AI_JSON_BYTES = 256 * 1024;
 const textDecoder = new TextDecoder();
@@ -122,7 +122,8 @@ async function callExternalOpenAi(
     if (
       (parsedEndpoint.protocol !== "https:" && parsedEndpoint.protocol !== "http:") ||
       parsedEndpoint.username ||
-      parsedEndpoint.password
+      parsedEndpoint.password ||
+      isCloudMetadataHost(parsedEndpoint.hostname)
     ) {
       return { ok: false, reason: translateServerError(uiLocale, "ai.summaryFailed") };
     }
@@ -142,8 +143,17 @@ async function callExternalOpenAi(
         Authorization: `Bearer ${aiConfig.apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "manual",
       signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
     });
+
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {});
+      return {
+        ok: false,
+        reason: translateServerError(uiLocale, "ai.providerHttpError", { status: response.status }),
+      };
+    }
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});

@@ -4,7 +4,12 @@ import {
   normalizeR2CacheConfig,
   type SiteFaviconVariants,
 } from "@openrin/contracts";
-import { getReadSession, normalizeSiteFaviconVariants, SETTING_KEYS } from "@openrin/core";
+import {
+  getReadSession,
+  isMissingTableError,
+  normalizeSiteFaviconVariants,
+  SETTING_KEYS,
+} from "@openrin/core";
 import { resolveR2Bucket } from "../bindings/cf-bindings.ts";
 import type { ServerEnv } from "../env.ts";
 import { getIsolateCache, invalidateIsolateCache } from "../infra/isolate-cache.ts";
@@ -56,7 +61,10 @@ async function readCachedS3Config(d1: D1Database): Promise<StoredStorageConfig |
       : null;
     bucket.metaSettings = { ...entry, s3: { value, expiresAt: now + META_SETTING_TTL_MS } };
     return value;
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error("[meta-blob] failed to read S3 config:", err);
+    }
     return null;
   }
 }
@@ -118,7 +126,10 @@ export async function readCachedFaviconAndOptionalS3(
     };
     bucket.metaSettings = nextEntry;
     return { favicon, variants, s3: nextEntry.s3?.value };
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error("[meta-blob] failed to read favicon settings:", err);
+    }
     return { favicon: "", variants: {}, s3: null };
   }
 }
@@ -194,7 +205,10 @@ export async function readCachedMediaAndOptionalS3(
     };
     bucket.metaSettings = nextEntry;
     return { mediaCacheControl, s3: nextEntry.s3?.value };
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error("[meta-blob] failed to read media cache settings:", err);
+    }
     return {
       mediaCacheControl: mediaFresh ? entry!.mediaCacheControl!.value : DEFAULT_MEDIA_CACHE_CONTROL,
       s3: s3Fresh ? entry?.s3?.value : null,
@@ -264,7 +278,10 @@ async function serveSiteAssetFromD1(
       )
       .bind(key)
       .first<{ content_type: string; data_base64?: string; size_bytes: number }>();
-  } catch {
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      console.error(`[meta-blob] failed to read site asset "${key}":`, err);
+    }
     return null;
   }
   if (!row) {

@@ -10,6 +10,7 @@ import { runAiChatCompletion } from "../infra/ai-provider.ts";
 import { getOrCreateSigningSecret } from "../infra/crypto.ts";
 import {
   isBlockedRemoteHost,
+  isCloudMetadataHost,
   readResponseBytesLimited,
   safeFetchRemoteBytes,
 } from "../infra/utils.ts";
@@ -290,6 +291,40 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     );
     expect(forwardedHostAllowed.status).toBe(401);
 
+    // Spoofed X-Forwarded-Host on non-loopback origin must be rejected with 403
+    const spoofedFwdHost = await app.fetch(
+      new Request("https://blog.example/v1/admin/settings", {
+        method: "PATCH",
+        headers: {
+          Origin: "https://evil.example",
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "evil.example",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(spoofedFwdHost.status).toBe(403);
+
+    // Malformed X-Forwarded-Host values must be rejected even on loopback
+    for (const badHost of ["user@evil.example", "evil.example/path", "evil.example:99999"]) {
+      const malformedRes = await app.fetch(
+        new Request("http://127.0.0.1:3000/v1/admin/settings", {
+          method: "PATCH",
+          headers: {
+            Origin: "https://evil.example",
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": badHost,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        }),
+        env,
+      );
+      expect(malformedRes.status).toBe(403);
+    }
+
     // SITE_ORIGIN env matches Origin: https://blog.example
     const envWithSiteOrigin = { DB: db, SITE_ORIGIN: "https://blog.example" } as unknown as RinEnv;
     const siteOriginAllowed = await app.fetch(
@@ -321,13 +356,72 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     expect(allowedWithBearer.status).toBe(401);
   });
 
-  test("runAiChatCompletion allows self-hosted/LAN endpoints and does not set redirect: error", async () => {
+  test("isCloudMetadataHost blocks cloud metadata ranges while allowing loopback and private LAN", () => {
+    for (const host of [
+      "169.254.169.254",
+      "169.254.170.2",
+      "169.254.0.1",
+      "100.100.100.200",
+      "0xa9fea9fe",
+      "2852039166",
+      "0251.0376.0251.0376",
+      "169.254.43518",
+      "[fd00:ec2::254]",
+      "fd00:ec2::254",
+      "[fe80::1]",
+      "fe80::1%eth0",
+      "[::ffff:169.254.169.254]",
+      "[64:ff9b::169.254.169.254]",
+      "[2002:a9fe:a9fe::1]",
+      "metadata.google.internal",
+      "metadata.google.internal.",
+      "sub.google.internal",
+      "metadata.goog",
+      "metadata.azure.internal",
+      "metadata.ec2.internal",
+      "metadata.tencentyun.com",
+      "instance-data",
+    ]) {
+      expect(isCloudMetadataHost(host)).toBe(true);
+    }
+
+    for (const host of [
+      "127.0.0.1",
+      "localhost",
+      "[::1]",
+      "10.0.0.5",
+      "172.16.0.10",
+      "192.168.1.50",
+      "api.openai.com",
+      "ollama.internal",
+      "host.docker.internal",
+      "[2606:4700:4700::1111]",
+    ]) {
+      expect(isCloudMetadataHost(host)).toBe(false);
+    }
+  });
+
+  test("runAiChatCompletion allows self-hosted/LAN endpoints, uses redirect: manual, rejects 3xx, and blocks cloud metadata", async () => {
     const originalFetch = globalThis.fetch;
     let seenUrl = "";
     let seenRedirect: RequestRedirect | undefined;
+    let fetchCalls = 0;
+    let redirectCanceled = false;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      fetchCalls += 1;
       seenUrl = String(input);
       seenRedirect = init?.redirect;
+      if (seenUrl.includes("redirect.example")) {
+        const body = new ReadableStream({
+          cancel() {
+            redirectCanceled = true;
+          },
+        });
+        return new Response(body, {
+          status: 302,
+          headers: { Location: "https://evil.example/steal" },
+        });
+      }
       return new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -335,6 +429,7 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     }) as typeof fetch;
 
     try {
+      // 1) Local Ollama 127.0.0.1 allowed with redirect: "manual"
       const result = await runAiChatCompletion(createFailingDb("unused"), undefined, {
         messages: [{ role: "user", content: "ping" }],
         preloadedAiConfig: {
@@ -346,7 +441,54 @@ describe("HTTP security headers & CORS CSRF guard", () => {
       });
       expect(result).toEqual({ ok: true, text: "hi", provider: "external-api" });
       expect(seenUrl).toBe("http://127.0.0.1:11434/v1/chat/completions");
-      expect(seenRedirect).toBeUndefined();
+      expect(seenRedirect).toBe("manual");
+
+      // 2) Private LAN vLLM allowed
+      const lanResult = await runAiChatCompletion(createFailingDb("unused"), undefined, {
+        messages: [{ role: "user", content: "ping" }],
+        preloadedAiConfig: {
+          apiUrl: "http://192.168.1.42:8000/v1",
+          apiKey: "local-key",
+          model: "qwen",
+          prompt: "test",
+        },
+      });
+      expect(lanResult).toEqual({ ok: true, text: "hi", provider: "external-api" });
+
+      // 3) 3xx redirect rejected without following and body cancelled
+      const redirectResult = await runAiChatCompletion(createFailingDb("unused"), undefined, {
+        messages: [{ role: "user", content: "ping" }],
+        preloadedAiConfig: {
+          apiUrl: "https://redirect.example/v1",
+          apiKey: "sk-secret",
+          model: "gpt-4o-mini",
+          prompt: "test",
+        },
+      });
+      expect(redirectResult.ok).toBe(false);
+      expect(redirectCanceled).toBe(true);
+      expect(fetchCalls).toBe(3);
+
+      // 4) Cloud metadata endpoints blocked before fetch is invoked
+      for (const apiUrl of [
+        "http://169.254.169.254/latest/meta-data",
+        "http://169.254.170.2/v2/credentials",
+        "http://metadata.google.internal/computeMetadata/v1",
+        "http://[fd00:ec2::254]/latest/meta-data",
+        "http://metadata.azure.internal/metadata/instance",
+      ]) {
+        const metaRes = await runAiChatCompletion(createFailingDb("unused"), undefined, {
+          messages: [{ role: "user", content: "ping" }],
+          preloadedAiConfig: {
+            apiUrl,
+            apiKey: "sk-secret",
+            model: "gpt-4o-mini",
+            prompt: "test",
+          },
+        });
+        expect(metaRes.ok).toBe(false);
+      }
+      expect(fetchCalls).toBe(3);
     } finally {
       globalThis.fetch = originalFetch;
     }

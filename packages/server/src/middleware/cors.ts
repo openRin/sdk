@@ -31,6 +31,24 @@ async function getAllowedOrigins(
   return { origins, cacheHit: false };
 }
 
+const SAFE_HOST_RE =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i;
+
+function isSafeHost(rawHost: string): boolean {
+  const match = SAFE_HOST_RE.exec(rawHost);
+  if (!match) return false;
+  if (match[1] !== undefined) {
+    const port = Number(match[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
+  }
+  return true;
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return clean === "127.0.0.1" || clean === "localhost" || clean === "::1";
+}
+
 function isSameOriginRequest(
   origin: string,
   requestUrl: URL,
@@ -39,35 +57,40 @@ function isSameOriginRequest(
 ): boolean {
   if (origin === requestUrl.origin) return true;
 
+  let siteOriginUrl: URL | null = null;
+  const rawSiteOrigin = siteOriginEnv?.trim();
+  if (rawSiteOrigin) {
+    try {
+      const parsed = new URL(rawSiteOrigin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        siteOriginUrl = parsed;
+        if (parsed.origin === origin) {
+          return true;
+        }
+      }
+    } catch {
+      // ignore malformed SITE_ORIGIN
+    }
+  }
+
   const rawFwdProto = getHeader("X-Forwarded-Proto")?.split(",")[0]?.trim().toLowerCase();
   if (rawFwdProto === "http" || rawFwdProto === "https") {
-    const rawHost =
-      getHeader("X-Forwarded-Host")?.split(",")[0]?.trim() ||
-      getHeader("Host")?.trim() ||
-      requestUrl.host;
-    if (rawHost) {
+    const rawFwdHost = getHeader("X-Forwarded-Host")?.split(",")[0]?.trim();
+    const rawHeaderHost = getHeader("Host")?.trim();
+    const candidateHost = rawFwdHost || rawHeaderHost || requestUrl.host;
+    if (candidateHost && isSafeHost(candidateHost)) {
       try {
-        if (new URL(`${rawFwdProto}://${rawHost}`).origin === origin) {
+        const parsedForwarded = new URL(`${rawFwdProto}://${candidateHost}`);
+        const trustedHost =
+          isLoopbackHostname(requestUrl.hostname) ||
+          parsedForwarded.host === requestUrl.host.toLowerCase() ||
+          (siteOriginUrl !== null && parsedForwarded.host === siteOriginUrl.host.toLowerCase());
+        if (trustedHost && parsedForwarded.origin === origin) {
           return true;
         }
       } catch {
         // ignore malformed forwarded headers
       }
-    }
-  }
-
-  const rawSiteOrigin = siteOriginEnv?.trim();
-  if (rawSiteOrigin) {
-    try {
-      const parsed = new URL(rawSiteOrigin);
-      if (
-        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-        parsed.origin === origin
-      ) {
-        return true;
-      }
-    } catch {
-      // ignore malformed SITE_ORIGIN
     }
   }
 

@@ -6,6 +6,7 @@ import {
 } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
+import { matchesIfNoneMatch } from "./meta-blob.ts";
 
 export function createPublicSiteRoutes(
   themes: readonly ThemeMetadata[] = [],
@@ -34,7 +35,7 @@ export function createPublicSiteRoutes(
     const lockSig = [...lockedIds].sort().join(",");
     const etag = `W/"site-e${site.cacheEpoch}-${site.initialized ? 1 : 0}-${themeSig}-${lockSig}"`;
     c.header("ETag", etag);
-    if (c.req.header("If-None-Match") === etag) {
+    if (matchesIfNoneMatch(c.req.header("If-None-Match"), etag)) {
       return c.body(null, 304);
     }
     const payload: SiteBootstrapResponse = {

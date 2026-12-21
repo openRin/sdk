@@ -155,9 +155,17 @@ async function recordChannelStatusBatch(
       ),
   );
   if (stmts.length === 1) {
-    await stmts[0]!.run().catch(() => {});
+    await stmts[0]!.run().catch((err) => {
+      if (!isMissingTableError(err)) {
+        console.error("[notifications] failed to update channel status:", err);
+      }
+    });
   } else {
-    await db.batch(stmts).catch(() => {});
+    await db.batch(stmts).catch((err) => {
+      if (!isMissingTableError(err)) {
+        console.error("[notifications] failed to batch-update channel statuses:", err);
+      }
+    });
   }
 }
 
@@ -190,7 +198,10 @@ export async function dispatchNotificationEvent(
         .bind(SETTING_KEYS.SITE_NAME, SETTING_KEYS.I18N_CONFIG, SETTING_KEYS.WEBHOOK_CONFIG)
         .all<{ key: string; value_json: string }>();
       settingsRows = settingsRes.results ?? [];
-    } catch {
+    } catch (settingsErr) {
+      if (!isMissingTableError(settingsErr)) {
+        console.error("[notifications] failed to read fallback site settings:", settingsErr);
+      }
       settingsRows = [];
     }
   }

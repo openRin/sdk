@@ -30,7 +30,7 @@ import {
   collectSiteSettingsPatch,
   type RawSettingRow,
 } from "./admin-settings-helpers.ts";
-import { invalidateMetaSettingCaches } from "./meta.ts";
+import { invalidateMetaSettingCaches, matchesIfNoneMatch } from "./meta-blob.ts";
 
 const SITE_WIDE_SETTINGS_SECTIONS = new Set(["r2Cache", "turnstile", "entries"]);
 
@@ -120,7 +120,7 @@ export function createAdminSettingsRoutes(
 
     c.header("ETag", etag);
     c.header("Cache-Control", "private, no-cache");
-    if (c.req.header("If-None-Match") === etag) {
+    if (matchesIfNoneMatch(c.req.header("If-None-Match"), etag)) {
       return c.body(null, 304);
     }
     return c.json(payload);
@@ -167,17 +167,22 @@ export function createAdminSettingsRoutes(
         prevAccessHost = normalizeHttpUrl(prevCfg.s3AccessHost ?? "");
       }
 
-      const { changedInput, hasPublicChanges } = buildChangedSettingsDiff({
+      const { changedInput, hasPublicChanges, changedKeys } = buildChangedSettingsDiff({
         input,
         updates,
         preserveSecrets,
         sectionKeys,
         prevByKey,
       });
+      const changedUpdates = updates.filter((entry) => changedKeys.has(entry.key));
+      const changedPreserveSecrets = preserveSecrets.filter((entry) => changedKeys.has(entry.key));
       const resolvedScope = resolveSettingsCacheScope(changedInput);
       const cacheScope: "full" | "friends" | "none" =
         resolvedScope === "none" && hasPublicChanges ? "full" : resolvedScope;
-      const hasAnyChanges = Object.keys(changedInput).length > 0;
+      const hasAnyChanges =
+        changedUpdates.length > 0 ||
+        changedPreserveSecrets.length > 0 ||
+        Object.keys(changedInput).length > 0;
       const prevEpochRaw = prevByKey.get(SETTING_KEYS.CACHE_EPOCH);
       const prevEpochParsed =
         prevEpochRaw !== undefined ? Number(safeJsonParse<unknown>(prevEpochRaw, 1)) : 1;
@@ -192,14 +197,14 @@ export function createAdminSettingsRoutes(
               const nowIso = new Date().toISOString();
               const shouldBumpEpoch = cacheScope !== "none";
               const stmts = [
-                ...updates.map((entry) =>
+                ...changedUpdates.map((entry) =>
                   rawDb
                     .prepare(
                       "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = excluded.is_public, updated_at = excluded.updated_at",
                     )
                     .bind(entry.key, JSON.stringify(entry.value), entry.isPublic ? 1 : 0, nowIso),
                 ),
-                ...preserveSecrets.map((entry) => {
+                ...changedPreserveSecrets.map((entry) => {
                   if (!/^[a-zA-Z0-9_]+$/.test(entry.secretField)) {
                     throw new AppError("VALIDATION_ERROR", 400, "settings.invalidPayload");
                   }
@@ -217,15 +222,15 @@ export function createAdminSettingsRoutes(
                 ? parseCacheEpochFromBatchResult(results[results.length - 1])
                 : currentEpoch;
             },
-            `${updates.length + preserveSecrets.length} keys`,
+            `${changedUpdates.length + changedPreserveSecrets.length} keys`,
           );
 
-      if (hasAnyChanges && input.corsOrigins !== undefined) {
+      if (changedInput.corsOrigins !== undefined) {
         invalidateCorsOriginsCache(c.env.DB);
       }
       if (
-        hasAnyChanges &&
-        (input.siteFavicon !== undefined || input.siteFaviconVariants !== undefined)
+        changedInput.siteFavicon !== undefined ||
+        changedInput.siteFaviconVariants !== undefined
       ) {
         invalidateMetaSettingCaches(c.env.DB);
       }
@@ -240,10 +245,10 @@ export function createAdminSettingsRoutes(
       }
 
       let mediaUrlRewriteQueued = false;
-      if (hasAnyChanges && input.sections?.storage !== undefined) {
+      if (changedInput.sections?.storage !== undefined) {
         const storageUpdate =
-          updates.find((u) => u.key === SETTING_KEYS.STORAGE_S3)?.value ??
-          preserveSecrets.find((p) => p.key === SETTING_KEYS.STORAGE_S3)?.value;
+          changedUpdates.find((u) => u.key === SETTING_KEYS.STORAGE_S3)?.value ??
+          changedPreserveSecrets.find((p) => p.key === SETTING_KEYS.STORAGE_S3)?.value;
         const nextAccessHost = normalizeHttpUrl(
           String((storageUpdate as { s3AccessHost?: unknown } | undefined)?.s3AccessHost ?? ""),
         );
