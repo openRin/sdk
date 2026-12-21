@@ -5,6 +5,7 @@ export interface RinSegmentedOption {
   value: string;
   label: string;
   count?: number;
+  countTone?: "muted" | "warning" | "danger" | "accent";
   disabled?: boolean;
 }
 
@@ -94,7 +95,11 @@ function handleKeydown(event: KeyboardEvent, index: number) {
       @keydown="handleKeydown($event, index)"
     >
       <span>{{ option.label }}</span>
-      <span v-if="option.count !== undefined" class="rin-segmented-count">
+      <span
+        v-if="option.count !== undefined"
+        class="rin-segmented-count"
+        :data-tone="option.countTone"
+      >
         {{ option.count }}
       </span>
     </button>

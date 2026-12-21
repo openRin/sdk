@@ -61,7 +61,7 @@ const _ja_admin_core = {
     s3Fallback: "S3 代替",
     siteMirrorFallback: "標準 Worker モード",
     imagesFallback: "パススルー代替",
-    rateLimiterFallback: "メモリ制限代替",
+    rateLimiterFallback: "未バインド・無効",
     aiFallback: "外部 API 代替",
     analyticsEngineFallback: "D1 代替",
     emailFallback: "REST API 代替",

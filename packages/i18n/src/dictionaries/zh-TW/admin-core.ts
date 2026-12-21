@@ -61,7 +61,7 @@ const _zh_TW_admin_core = {
     s3Fallback: "S3 備援",
     siteMirrorFallback: "標準 Worker 模式",
     imagesFallback: "原圖直出回退",
-    rateLimiterFallback: "記憶體限流回退",
+    rateLimiterFallback: "未綁定 · 已停用",
     aiFallback: "外部 API 回退",
     analyticsEngineFallback: "D1 統計回退",
     emailFallback: "REST API 回退",

@@ -61,7 +61,7 @@ const _zh_CN_admin_core = {
     s3Fallback: "S3 备用",
     siteMirrorFallback: "标准 Worker 模式",
     imagesFallback: "原图直出回退",
-    rateLimiterFallback: "内存限流回退",
+    rateLimiterFallback: "未绑定 · 已禁用",
     aiFallback: "外部 API 回退",
     analyticsEngineFallback: "D1 统计回退",
     emailFallback: "REST API 回退",
