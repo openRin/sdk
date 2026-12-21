@@ -193,7 +193,9 @@ const hasDangerAttention = computed(
               </RinColumn>
             </div>
           </div>
-          <RinEmptyState v-else-if="!loading" :title="t('adminTasks.emptyTitle')" :description="t('adminTasks.emptyDesc')" />
+          <div v-else-if="!loading" class="rin-task-pop__empty">
+            <RinEmptyState :title="t('adminTasks.emptyTitle')" :description="t('adminTasks.emptyDesc')" />
+          </div>
         </div>
 
         <div v-if="total > pageSize" class="rin-task-pop__pagination">
