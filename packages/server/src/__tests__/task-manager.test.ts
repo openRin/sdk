@@ -1,0 +1,438 @@
+import { Database, type SQLQueryBindings } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { RinEnv } from "../env.ts";
+import { ServerPluginHost } from "../host/plugin-host.ts";
+import { Router } from "../host/router.ts";
+import {
+  advanceJobProgress,
+  canAccessJob,
+  cancelBackgroundJob,
+  createBackgroundJob,
+  getJobById,
+  pruneOldJobs,
+  reapStaleJobs,
+  retryBackgroundJob,
+  scheduleDebouncedBackgroundJob,
+} from "../infra/task-manager.ts";
+import { handleQueue } from "../runtime.ts";
+
+function createTestD1(sqlite: Database): D1Database {
+  const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
+    ({
+      bind: (...values: unknown[]) => wrapStmt(query, values),
+      first: async <T = unknown>() =>
+        (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null,
+      run: async () => {
+        const res = sqlite.prepare(query).run(...(bound as SQLQueryBindings[]));
+        return { success: true, results: [], meta: { changes: res.changes } };
+      },
+      all: async <T = unknown>() => ({
+        success: true,
+        results: sqlite.prepare(query).all(...(bound as SQLQueryBindings[])) as T[],
+        meta: {},
+      }),
+      raw: async () => [],
+    }) as unknown as D1PreparedStatement;
+
+  return {
+    prepare: (query: string) => wrapStmt(query),
+    dump: async () => new ArrayBuffer(0),
+    batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
+      const out = [];
+      for (const s of stmts) {
+        if (String(s).length >= 0) out.push(await s.all<T>());
+      }
+      return out;
+    },
+    exec: async (query: string) => {
+      sqlite.exec(query);
+      return { count: 0, duration: 0 };
+    },
+    withSession: () => createTestD1(sqlite),
+  } as unknown as D1Database;
+}
+
+function setupDb(withJobsTable = true) {
+  const sqlite = new Database(":memory:");
+  sqlite.exec(
+    readFileSync(resolve(import.meta.dir, "../../../db/migrations/0000_kernel.sql"), "utf8"),
+  );
+  if (withJobsTable) {
+    sqlite.exec(
+      readFileSync(
+        resolve(import.meta.dir, "../../../db/migrations/0003_background_jobs.sql"),
+        "utf8",
+      ),
+    );
+  }
+  const sent: Array<{ body: unknown; opts?: { delaySeconds?: number } }> = [];
+  const queue = {
+    send: async (body: unknown, opts?: { delaySeconds?: number }) => {
+      sent.push({ body, opts });
+    },
+  };
+  const db = createTestD1(sqlite);
+  const env = { DB: db, TASK_QUEUE: queue } as unknown as RinEnv;
+  return { sqlite, db, env, sent };
+}
+
+describe("task-manager core invariants", () => {
+  test("atomic batch progress transitions to completed or failed and caps error list", async () => {
+    const { db } = setupDb();
+    const job = await createBackgroundJob(db, {
+      type: "test:batch",
+      pluginId: "test",
+      title: "Batch Test",
+      permission: "site:manage",
+      total: 3,
+    });
+    expect(job).not.toBeNull();
+    await advanceJobProgress(db, job!.id, "completed");
+    let current = await getJobById(db, job!.id);
+    expect(current?.status).toBe("running");
+    expect(current?.completed).toBe(1);
+
+    await advanceJobProgress(db, job!.id, "failed", { error: "x".repeat(400), item: "item-2" });
+    await advanceJobProgress(db, job!.id, "skipped");
+    current = await getJobById(db, job!.id);
+    expect(current?.status).toBe("completed");
+    expect(current?.failed).toBe(1);
+    expect(current?.skipped).toBe(1);
+    expect(current?.errors[0]?.message.length).toBeLessThanOrEqual(240);
+    expect(current?.errors[0]?.item).toBe("item-2");
+    expect(current?.finishedAt).not.toBeNull();
+  });
+
+  test("scheduleDebouncedBackgroundJob coalesces generation and passes delaySeconds", async () => {
+    const { db, env, sent } = setupDb();
+    const first = await scheduleDebouncedBackgroundJob(db, env, {
+      type: "mirror:sync",
+      data: { scope: "tail", entryIds: [1] },
+      dedupeKey: "mirror:tail",
+      delaySeconds: 20,
+      meta: { entryIds: [1] },
+      mergeMeta: (prev, next) => ({
+        entryIds: [
+          ...new Set([
+            ...((prev.entryIds as number[]) ?? []),
+            ...((next.entryIds as number[]) ?? []),
+          ]),
+        ],
+      }),
+    });
+    const second = await scheduleDebouncedBackgroundJob(db, env, {
+      type: "mirror:sync",
+      data: { scope: "tail", entryIds: [2] },
+      dedupeKey: "mirror:tail",
+      delaySeconds: 20,
+      meta: { entryIds: [2] },
+      mergeMeta: (prev, next) => ({
+        entryIds: [
+          ...new Set([
+            ...((prev.entryIds as number[]) ?? []),
+            ...((next.entryIds as number[]) ?? []),
+          ]),
+        ],
+      }),
+    });
+
+    expect(first.job?.id).toBe(second.job?.id);
+    expect(second.job?.generation).toBe(2);
+    expect(second.job?.meta.entryIds).toEqual([1, 2]);
+    expect(sent.length).toBe(2);
+    expect(sent[0]?.opts?.delaySeconds).toBe(20);
+    expect(
+      (sent[1]?.body as { _job?: { generation?: number } } | undefined)?._job?.generation,
+    ).toBe(2);
+  });
+
+  test("scheduleDebouncedBackgroundJob resets stale progress when superseding running job", async () => {
+    const { db, env } = setupDb();
+    const running = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      dedupeKey: "mirror:full",
+      status: "running",
+      total: 10,
+      phase: "render",
+    });
+    await advanceJobProgress(db, running!.id, "completed");
+    const rescheduled = await scheduleDebouncedBackgroundJob(db, env, {
+      type: "mirror:sync",
+      data: { scope: "full" },
+      dedupeKey: "mirror:full",
+      delaySeconds: 20,
+    });
+    expect(rescheduled.job?.id).toBe(running!.id);
+    expect(rescheduled.job?.status).toBe("scheduled");
+    expect(rescheduled.job?.total).toBe(1);
+    expect(rescheduled.job?.completed).toBe(0);
+    expect(rescheduled.job?.phase).toBe("");
+    expect(rescheduled.job?.startedAt).toBeNull();
+  });
+
+  test("handleQueue advances managed batch job to failed on final attempt crash", async () => {
+    const { db, env } = setupDb();
+    const host = new ServerPluginHost(new Router(), db, []);
+    host.state.queueHandlers.set("batch:boom", async () => {
+      throw new Error("boom");
+    });
+    const job = await createBackgroundJob(db, {
+      type: "batch:boom",
+      total: 1,
+      status: "running",
+    });
+    let retried = false;
+    const batch = {
+      queue: "test",
+      messages: [
+        {
+          id: "boom-1",
+          timestamp: new Date(),
+          attempts: 3,
+          body: { type: "batch:boom", data: {}, _job: { id: job!.id, managed: true } },
+          ack: () => {},
+          retry: () => {
+            retried = true;
+          },
+        },
+      ],
+      ackAll: () => {},
+      retryAll: () => {},
+    } as unknown as MessageBatch<unknown>;
+    await handleQueue(batch, env, {} as ExecutionContext, [], [], host);
+    expect(retried).toBe(true);
+    const after = await getJobById(db, job!.id);
+    expect(after?.status).toBe("failed");
+    expect(after?.failed).toBe(1);
+    expect(after?.lastError).toBe("boom");
+  });
+
+  test("handleQueue skips completed job and records crash after non-terminal advance()", async () => {
+    const { db, env } = setupDb();
+    const host = new ServerPluginHost(new Router(), db, []);
+    let completedRuns = 0;
+    host.state.queueHandlers.set("batch:done", async () => {
+      completedRuns += 1;
+    });
+    host.state.queueHandlers.set("batch:partial-boom", async (_d, qCtx) => {
+      await qCtx.job?.advance("completed");
+      throw new Error("second-item-failed");
+    });
+    const doneJob = await createBackgroundJob(db, { type: "batch:done", status: "running" });
+    await advanceJobProgress(db, doneJob!.id, "completed");
+
+    const partialJob = await createBackgroundJob(db, {
+      type: "batch:partial-boom",
+      total: 2,
+      status: "running",
+    });
+    const batch = {
+      queue: "test",
+      messages: [
+        {
+          id: "d1",
+          timestamp: new Date(),
+          attempts: 1,
+          body: { type: "batch:done", data: {}, _job: { id: doneJob!.id, managed: true } },
+          ack: () => {},
+          retry: () => {},
+        },
+        {
+          id: "p1",
+          timestamp: new Date(),
+          attempts: 3,
+          body: {
+            type: "batch:partial-boom",
+            data: {},
+            _job: { id: partialJob!.id, managed: true },
+          },
+          ack: () => {},
+          retry: () => {},
+        },
+      ],
+      ackAll: () => {},
+      retryAll: () => {},
+    } as unknown as MessageBatch<unknown>;
+    await handleQueue(batch, env, {} as ExecutionContext, [], [], host);
+    expect(completedRuns).toBe(0);
+    const partialAfter = await getJobById(db, partialJob!.id);
+    expect(partialAfter?.status).toBe("completed");
+    expect(partialAfter?.completed).toBe(1);
+    expect(partialAfter?.failed).toBe(1);
+    expect(partialAfter?.lastError).toBe("second-item-failed");
+  });
+
+  test("promoteScheduledJobForRunNow elects exactly one winner under concurrency", async () => {
+    const { db } = setupDb();
+    const { promoteScheduledJobForRunNow } = await import("../infra/task-manager.ts");
+    const job = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      status: "scheduled",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      runAfter: new Date(Date.now() + 20_000).toISOString(),
+    });
+    const [r1, r2] = await Promise.all([
+      promoteScheduledJobForRunNow(db, job!.id),
+      promoteScheduledJobForRunNow(db, job!.id),
+    ]);
+    const winners = [r1, r2].filter(Boolean);
+    expect(winners.length).toBe(1);
+    expect(winners[0]?.job.status).toBe("queued");
+    expect(winners[0]?.prevGeneration).toBe(1);
+  });
+
+  test("missing background_jobs table degrades gracefully without throwing", async () => {
+    const { db } = setupDb(false);
+    const created = await createBackgroundJob(db, { type: "test:noop" });
+    expect(created).toBeNull();
+    expect(await getJobById(db, "missing")).toBeNull();
+    expect(await reapStaleJobs(db)).toBe(0);
+    expect(await pruneOldJobs(db)).toBe(0);
+  });
+
+  test("reapStaleJobs marks expired running/scheduled jobs failed and retry respects retryable flag", async () => {
+    const { db, env, sent } = setupDb();
+    const job = await createBackgroundJob(db, {
+      type: "entries:compile",
+      permission: "entries:write",
+      retryable: true,
+      retryPayload: { entryId: 42 },
+      status: "running",
+    });
+    const nonRetryable = await createBackgroundJob(db, {
+      type: "webhook:send",
+      retryable: false,
+      retryPayload: { url: "https://example.com" },
+      status: "running",
+    });
+
+    const future = Date.now() + 15 * 60_000;
+    expect(await reapStaleJobs(db, future)).toBe(2);
+    expect((await getJobById(db, job!.id))?.status).toBe("failed");
+    expect(await retryBackgroundJob(db, env, nonRetryable!.id)).toBeNull();
+
+    const retried = await retryBackgroundJob(db, env, job!.id, 7);
+    expect(retried).not.toBeNull();
+    expect(retried?.createdBy).toBe(7);
+    expect(sent.length).toBe(1);
+  });
+
+  test("canAccessJob enforces RBAC permission boundaries", () => {
+    const admin = {
+      id: 1,
+      username: "a",
+      displayName: "A",
+      email: null,
+      avatarUrl: null,
+      role: "admin" as const,
+      status: "active" as const,
+      createdAt: "",
+    };
+    const author = { ...admin, id: 2, role: "author" as const };
+    const otherAuthor = { ...admin, id: 3, role: "author" as const };
+    expect(
+      canAccessJob(admin, ["site:manage"], { permission: "entries:write", createdBy: 2 }),
+    ).toBe(true);
+    expect(
+      canAccessJob(author, ["entries:write"], { permission: "entries:write", createdBy: 2 }),
+    ).toBe(true);
+    expect(
+      canAccessJob(author, ["entries:write"], { permission: "entries:write", createdBy: null }),
+    ).toBe(true);
+    expect(
+      canAccessJob(otherAuthor, ["entries:write"], { permission: "entries:write", createdBy: 2 }),
+    ).toBe(false);
+    expect(
+      canAccessJob(author, ["entries:write"], { permission: "site:manage", createdBy: 2 }),
+    ).toBe(false);
+    expect(
+      canAccessJob(null, ["site:manage"], { permission: "site:manage", createdBy: null }),
+    ).toBe(false);
+  });
+
+  test("handleQueue skips cancelled/stale generations and propagates cacheScopes", async () => {
+    const { db, env } = setupDb();
+    const host = new ServerPluginHost(new Router(), db, []);
+    const executed: string[] = [];
+    host.state.queueHandlers.set("plugin:sync", async (data, qCtx) => {
+      executed.push(String(data.id ?? "none"));
+      await qCtx.job?.advance("completed");
+    });
+    host.state.queueTaskMeta.set("plugin:sync", {
+      pluginId: "friend-circle",
+      permission: "site:manage",
+      cacheScope: "plugin:friend-circle",
+    });
+
+    const cancelledJob = await createBackgroundJob(db, {
+      type: "plugin:sync",
+      dedupeKey: "fc:1",
+      status: "scheduled",
+    });
+    await cancelBackgroundJob(db, cancelledJob!.id);
+
+    const staleJob = await createBackgroundJob(db, {
+      type: "plugin:sync",
+      dedupeKey: "fc:2",
+      status: "scheduled",
+    });
+    await scheduleDebouncedBackgroundJob(db, env, {
+      type: "plugin:sync",
+      data: { id: "fresh" },
+      dedupeKey: "fc:2",
+      delaySeconds: 10,
+    });
+
+    let acks = 0;
+    const batch = {
+      queue: "test",
+      messages: [
+        {
+          id: "m1",
+          timestamp: new Date(),
+          attempts: 1,
+          body: { type: "plugin:sync", data: { id: "cancelled" }, _job: { id: cancelledJob!.id } },
+          ack: () => {
+            acks += 1;
+          },
+          retry: () => {},
+        },
+        {
+          id: "m2",
+          timestamp: new Date(),
+          attempts: 1,
+          body: {
+            type: "plugin:sync",
+            data: { id: "stale" },
+            _job: { id: staleJob!.id, generation: 1 },
+          },
+          ack: () => {
+            acks += 1;
+          },
+          retry: () => {},
+        },
+        {
+          id: "m3",
+          timestamp: new Date(),
+          attempts: 1,
+          body: { type: "plugin:sync", data: { id: "auto" } },
+          ack: () => {
+            acks += 1;
+          },
+          retry: () => {},
+        },
+      ],
+      ackAll: () => {},
+      retryAll: () => {},
+    } as unknown as MessageBatch<unknown>;
+
+    const result = await handleQueue(batch, env, {} as ExecutionContext, [], [], host);
+    expect(acks).toBe(3);
+    expect(executed).toEqual(["auto"]);
+    expect(result.invalidated).toBe(true);
+    expect(result.cacheScopes).toEqual(["plugin:friend-circle"]);
+  });
+});

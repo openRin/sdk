@@ -91,6 +91,7 @@ export class ServerPluginHost {
       cronHandlers: new Map(),
       emailHandlers: new Map(),
       queueHandlers: new Map(),
+      queueTaskMeta: new Map(),
       preParsers: [],
       postRenderers: [],
       bumpCacheEpoch: async () => {
@@ -106,6 +107,12 @@ export class ServerPluginHost {
       },
     };
 
+    this.state.cronHandlers.set("core:prune-background-jobs", async (cronCtx) => {
+      const { pruneOldJobs, reapStaleJobs } = await import("../infra/task-manager.ts");
+      const targetDb = cronCtx.db as unknown as D1Database;
+      await reapStaleJobs(targetDb);
+      await pruneOldJobs(targetDb);
+    });
     const services = createHostServices(app, this.state);
     for (const [key, service] of Object.entries(services)) {
       this.kernel.provide(key as never, service as never);

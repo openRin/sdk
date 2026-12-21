@@ -1,0 +1,289 @@
+import type {
+  BackgroundJobDTO,
+  BackgroundJobStatus,
+  CacheNoticeDTO,
+  TaskActionResponse,
+  TaskHistoryClearResponse,
+  TaskListResponse,
+  TaskSummaryResponse,
+} from "@openrin/contracts";
+import { toast } from "@openrin/ui";
+import { computed, reactive } from "vue";
+import { apiRequest, mutateJson, onApiResponse } from "./http.ts";
+import { useAdminI18n } from "./i18n.ts";
+import { toastApiError } from "./ui-utils.ts";
+
+const SUMMARY_PATH = "/api/v1/admin/tasks/summary";
+const TASKS_BASE_PATH = "/api/v1/admin/tasks";
+const POLL_INTERVAL_MS = 1800;
+const MUTATION_REFRESH_DEBOUNCE_MS = 250;
+
+export const taskSummaryState = reactive({
+  activeJobs: [] as BackgroundJobDTO[],
+  recentFailures: [] as BackgroundJobDTO[],
+  cacheNotices: [] as CacheNoticeDTO[],
+  serverTime: "",
+  loaded: false,
+  loading: false,
+  minimized: false,
+  dismissedFailureIds: [] as string[],
+});
+
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let mutationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+let inflightSummary: Promise<TaskSummaryResponse | null> | null = null;
+let summarySeq = 0;
+let visibilityBound = false;
+let mutationHookUnregister: (() => void) | null = null;
+let currentNowTick = 0;
+
+export const taskNowMs = reactive({ value: Date.now() });
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function ensureCountdownTimer() {
+  if (typeof window === "undefined") return;
+  const needsTick =
+    taskSummaryState.activeJobs.some((j) => j.status === "scheduled" && Boolean(j.runAfter)) ||
+    taskSummaryState.cacheNotices.some((n) => Boolean(n.runAfter));
+  if (needsTick && countdownTimer === null) {
+    taskNowMs.value = Date.now();
+    countdownTimer = setInterval(() => {
+      taskNowMs.value = Date.now();
+    }, 1000);
+  } else if (!needsTick && countdownTimer !== null) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
+export const visibleRecentFailures = computed(() => {
+  const dismissed = new Set(taskSummaryState.dismissedFailureIds);
+  return taskSummaryState.recentFailures.filter((f) => !dismissed.has(f.id));
+});
+
+export const hasActiveTaskActivity = computed(
+  () =>
+    taskSummaryState.activeJobs.length > 0 ||
+    taskSummaryState.cacheNotices.some((n) => Boolean(n.progress) || Boolean(n.runAfter)),
+);
+
+export const hasOverlayContent = computed(
+  () =>
+    taskSummaryState.activeJobs.length > 0 ||
+    taskSummaryState.cacheNotices.length > 0 ||
+    visibleRecentFailures.value.length > 0,
+);
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function isDocumentVisible(): boolean {
+  if (typeof document === "undefined") return true;
+  return document.visibilityState !== "hidden";
+}
+
+function scheduleNextPoll() {
+  stopPolling();
+  if (!hasActiveTaskActivity.value || !isDocumentVisible()) return;
+  pollTimer = setTimeout(() => {
+    void refreshTaskSummary(true);
+  }, POLL_INTERVAL_MS);
+}
+
+function handleVisibilityChange() {
+  if (isDocumentVisible() && hasActiveTaskActivity.value) {
+    void refreshTaskSummary(true);
+  } else if (!isDocumentVisible()) {
+    stopPolling();
+  }
+}
+
+function bindLifecycleListeners() {
+  if (typeof document !== "undefined" && !visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  if (!mutationHookUnregister) {
+    mutationHookUnregister = onApiResponse((_res, meta) => {
+      if (meta.method === "GET" || meta.method === "HEAD" || meta.method === "OPTIONS") return;
+      if (meta.path.startsWith(TASKS_BASE_PATH) || meta.path.startsWith("/api/v1/auth/")) return;
+      if (!taskSummaryState.loaded) return;
+      if (mutationRefreshTimer !== null) clearTimeout(mutationRefreshTimer);
+      mutationRefreshTimer = setTimeout(() => {
+        mutationRefreshTimer = null;
+        void refreshTaskSummary(true);
+      }, MUTATION_REFRESH_DEBOUNCE_MS);
+    });
+  }
+}
+
+export async function refreshTaskSummary(force = false): Promise<TaskSummaryResponse | null> {
+  bindLifecycleListeners();
+  if (inflightSummary && !force) return inflightSummary;
+  const seq = ++summarySeq;
+  taskSummaryState.loading = true;
+  const req = (async () => {
+    try {
+      const res = await apiRequest<TaskSummaryResponse>(SUMMARY_PATH);
+      if (seq !== summarySeq) return null;
+      taskSummaryState.activeJobs = res.activeJobs;
+      taskSummaryState.recentFailures = res.recentFailures;
+      taskSummaryState.cacheNotices = res.cacheNotices;
+      taskSummaryState.serverTime = res.serverTime;
+      taskSummaryState.loaded = true;
+      currentNowTick += 1;
+      if (currentNowTick > 0) taskNowMs.value = Date.now();
+      ensureCountdownTimer();
+      scheduleNextPoll();
+      return res;
+    } catch {
+      if (seq === summarySeq) stopPolling();
+      return null;
+    } finally {
+      if (seq === summarySeq) {
+        taskSummaryState.loading = false;
+        inflightSummary = null;
+      }
+    }
+  })();
+  inflightSummary = req;
+  return req;
+}
+
+export async function listTasks(params: {
+  status?: BackgroundJobStatus | "";
+  type?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<TaskListResponse> {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.type?.trim()) qs.set("type", params.type.trim());
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+  const suffix = qs.toString();
+  return apiRequest<TaskListResponse>(`${TASKS_BASE_PATH}${suffix ? `?${suffix}` : ""}`);
+}
+
+export async function cancelTask(jobId: string): Promise<TaskActionResponse | null> {
+  const { t } = useAdminI18n();
+  try {
+    const res = await mutateJson<TaskActionResponse>(
+      "POST",
+      `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}/cancel`,
+    );
+    toast.success(t("adminTasks.cancelledToast"));
+    await refreshTaskSummary(true);
+    return res;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return null;
+  }
+}
+
+export async function retryTask(jobId: string): Promise<TaskActionResponse | null> {
+  const { t } = useAdminI18n();
+  try {
+    const res = await mutateJson<TaskActionResponse>(
+      "POST",
+      `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}/retry`,
+    );
+    toast.success(t("adminTasks.retriedToast"));
+    await refreshTaskSummary(true);
+    return res;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return null;
+  }
+}
+
+export async function runTaskNow(jobId: string): Promise<TaskActionResponse | null> {
+  const { t } = useAdminI18n();
+  try {
+    const res = await mutateJson<TaskActionResponse>(
+      "POST",
+      `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}/run-now`,
+    );
+    toast.info(t("adminTasks.runNowToast"));
+    await refreshTaskSummary(true);
+    return res;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return null;
+  }
+}
+
+export async function clearTaskHistory(): Promise<number> {
+  const { t } = useAdminI18n();
+  try {
+    const res = await mutateJson<TaskHistoryClearResponse>("DELETE", `${TASKS_BASE_PATH}/history`);
+    toast.success(t("adminTasks.historyClearedToast", { count: res.deleted }));
+    await refreshTaskSummary(true);
+    return res.deleted;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return 0;
+  }
+}
+
+export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<boolean> {
+  if (!notice.action) return false;
+  const endpoint = notice.action.endpoint?.trim() ?? "";
+  if (!endpoint.startsWith("/api/") || endpoint.startsWith("//")) return false;
+  const method = notice.action.method === "DELETE" ? "DELETE" : "POST";
+  const { t } = useAdminI18n();
+  try {
+    await mutateJson(method, endpoint, notice.action.body);
+    if (notice.action.kind === "run-now") {
+      toast.info(t("adminTasks.runNowToast"));
+    }
+    await refreshTaskSummary(true);
+    return true;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return false;
+  }
+}
+
+export function dismissTaskFailure(jobId: string): void {
+  if (!taskSummaryState.dismissedFailureIds.includes(jobId)) {
+    taskSummaryState.dismissedFailureIds = [...taskSummaryState.dismissedFailureIds, jobId];
+  }
+}
+
+export function formatRemainingSeconds(runAfter: string | null | undefined, nowMs: number): number {
+  if (!runAfter) return 0;
+  const target = Date.parse(runAfter);
+  if (!Number.isFinite(target)) return 0;
+  return Math.max(0, Math.ceil((target - nowMs) / 1000));
+}
+
+export function clearTasksState(): void {
+  summarySeq += 1;
+  inflightSummary = null;
+  stopPolling();
+  if (mutationRefreshTimer !== null) {
+    clearTimeout(mutationRefreshTimer);
+    mutationRefreshTimer = null;
+  }
+  if (countdownTimer !== null) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+  taskSummaryState.activeJobs = [];
+  taskSummaryState.recentFailures = [];
+  taskSummaryState.cacheNotices = [];
+  taskSummaryState.serverTime = "";
+  taskSummaryState.loaded = false;
+  taskSummaryState.loading = false;
+  taskSummaryState.minimized = false;
+  taskSummaryState.dismissedFailureIds = [];
+}
+
+export function resetTasksStateForTest(): void {
+  clearTasksState();
+}

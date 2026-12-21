@@ -1,4 +1,10 @@
-import type { RinD1Database } from "@openrin/contracts";
+import type {
+  BackgroundJobDTO,
+  CacheNoticeDTO,
+  Permission,
+  RinD1Database,
+  UserDTO,
+} from "@openrin/contracts";
 import type { PluginConfigSchema } from "./schema.ts";
 import type { InjectSpec, PluginDefinition, PluginRuntimeContext } from "./types.ts";
 
@@ -127,6 +133,20 @@ declare module "./types.ts" {
     "admin:settings-sections": (
       sections: AdminSettingsSection[],
     ) => AdminSettingsSection[] | Promise<AdminSettingsSection[]>;
+    "admin:cache-notices": (payload: {
+      readonly db: RinD1Database;
+      readonly env: Record<string, unknown>;
+      readonly user: UserDTO | null;
+      readonly permissions: readonly Permission[];
+      readonly origin: string;
+      readonly notices: CacheNoticeDTO[];
+    }) => void | Promise<void>;
+    "tasks:run-now": (payload: {
+      readonly db: RinD1Database;
+      readonly env: Record<string, unknown>;
+      readonly job: BackgroundJobDTO;
+      readonly origin: string;
+    }) => boolean | undefined | Promise<boolean | undefined>;
     "cache:invalidated": (payload: { epoch: number }) => void | Promise<void>;
     "plugin:activated": (payload: { pluginId: string }) => void | Promise<void>;
     "plugin:deactivated": (payload: { pluginId: string }) => void | Promise<void>;

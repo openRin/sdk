@@ -1,0 +1,353 @@
+import type { BackgroundJobDTO } from "@openrin/contracts";
+import type {
+  ScheduleDebouncedJobSpec,
+  StartBackgroundJobSpec,
+} from "@openrin/plugin-kernel/server";
+import type { RinEnv } from "../env.ts";
+import { finishJob } from "./task-manager-progress.ts";
+import {
+  findActiveJobByDedupeKey,
+  getJobById,
+  getRawJobById,
+  handleMissingJobsTable,
+  mapJobRow,
+  PRUNE_KEEP_LIMIT,
+  PRUNE_MAX_AGE_MS,
+  parseJobMeta,
+  STALE_RUNNING_JOB_MS,
+  STALE_SCHEDULED_GRACE_MS,
+  safeSerializeMeta,
+  safeSerializeRetryPayload,
+} from "./task-manager-queries.ts";
+import { enqueueTask } from "./task-queue.ts";
+import { safeJsonParse } from "./utils.ts";
+
+export {
+  advanceJobProgress,
+  createQueueTaskJobHandle,
+  finishJob,
+  markJobRunning,
+  updateJobPhase,
+  updateJobTotal,
+} from "./task-manager-progress.ts";
+export {
+  buildJobScopeWhere,
+  canAccessJob,
+  clearTerminalJobs,
+  findActiveJobByDedupeKey,
+  getJobById,
+  hasFullJobVisibility,
+  listJobsPaginated,
+  listSummaryJobs,
+} from "./task-manager-queries.ts";
+
+function isUniqueDedupeError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /UNIQUE constraint failed.*dedupe_key/i.test(msg);
+}
+
+export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise<number> {
+  const nowIso = new Date(nowMs).toISOString();
+  const runningCutoff = new Date(nowMs - STALE_RUNNING_JOB_MS).toISOString();
+  const scheduledCutoff = new Date(nowMs - STALE_SCHEDULED_GRACE_MS).toISOString();
+  try {
+    const res = await db
+      .prepare(
+        "UPDATE background_jobs SET status = 'failed', finished_at = ?, updated_at = ?, " +
+          "last_error = COALESCE(last_error, 'Task timed out or was interrupted') " +
+          "WHERE (status IN ('running', 'queued') AND updated_at < ?) " +
+          "OR (status = 'scheduled' AND run_after IS NOT NULL AND run_after < ?)",
+      )
+      .bind(nowIso, nowIso, runningCutoff, scheduledCutoff)
+      .run();
+    return Number(res.meta?.changes ?? 0);
+  } catch (err) {
+    if (handleMissingJobsTable(db, err)) return 0;
+    throw err;
+  }
+}
+
+export async function pruneOldJobs(db: D1Database, nowMs = Date.now()): Promise<number> {
+  const cutoffIso = new Date(nowMs - PRUNE_MAX_AGE_MS).toISOString();
+  try {
+    const [ageRes, limitRes] = await db.batch([
+      db
+        .prepare(
+          "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ?",
+        )
+        .bind(cutoffIso),
+      db
+        .prepare(
+          "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
+            "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?)",
+        )
+        .bind(PRUNE_KEEP_LIMIT),
+    ]);
+    return Number(ageRes?.meta?.changes ?? 0) + Number(limitRes?.meta?.changes ?? 0);
+  } catch (err) {
+    if (handleMissingJobsTable(db, err)) return 0;
+    throw err;
+  }
+}
+
+export async function createBackgroundJob(
+  db: D1Database,
+  spec: StartBackgroundJobSpec,
+): Promise<BackgroundJobDTO | null> {
+  const id = spec.id?.trim() || crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const status = spec.status ?? "queued";
+  const rawTotal = Number(spec.total ?? 1);
+  const total = Number.isFinite(rawTotal) ? Math.max(1, Math.trunc(rawTotal)) : 1;
+  const retryPayloadJson = spec.retryable ? safeSerializeRetryPayload(spec.retryPayload) : null;
+  const retryableFlag = spec.retryable && retryPayloadJson !== null ? 1 : 0;
+  const dedupeKey = spec.dedupeKey?.trim() || null;
+
+  const insertStmt = db
+    .prepare(
+      "INSERT INTO background_jobs (id, type, plugin_id, title, status, phase, permission, created_by, " +
+        "dedupe_key, generation, total, completed, skipped, failed, retryable, retry_payload_json, " +
+        "meta_json, errors_json, last_error, cache_scope, run_after, started_at, finished_at, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, 0, ?, ?, ?, '[]', NULL, ?, ?, ?, NULL, ?, ?)",
+    )
+    .bind(
+      id,
+      spec.type,
+      spec.pluginId ?? "core",
+      spec.title ?? spec.type,
+      status,
+      spec.phase ?? "",
+      spec.permission ?? "site:manage",
+      spec.createdBy ?? null,
+      dedupeKey,
+      total,
+      retryableFlag,
+      retryPayloadJson,
+      safeSerializeMeta(spec.meta ?? {}),
+      spec.cacheScope ?? null,
+      spec.runAfter ?? null,
+      status === "running" ? nowIso : null,
+      nowIso,
+      nowIso,
+    );
+
+  try {
+    if (dedupeKey && spec.supersedeActive) {
+      await db.batch([
+        db
+          .prepare(
+            "UPDATE background_jobs SET status = 'cancelled', finished_at = ?, updated_at = ?, " +
+              "last_error = 'Superseded by newer job' " +
+              "WHERE dedupe_key = ? AND status IN ('scheduled', 'queued', 'running')",
+          )
+          .bind(nowIso, nowIso, dedupeKey),
+        insertStmt,
+      ]);
+    } else {
+      await insertStmt.run();
+    }
+    return await getJobById(db, id);
+  } catch (err) {
+    if (handleMissingJobsTable(db, err)) return null;
+    if (dedupeKey && isUniqueDedupeError(err)) {
+      return findActiveJobByDedupeKey(db, dedupeKey);
+    }
+    throw err;
+  }
+}
+
+export async function scheduleDebouncedBackgroundJob(
+  db: D1Database,
+  env: RinEnv,
+  spec: ScheduleDebouncedJobSpec,
+): Promise<{ job: BackgroundJobDTO | null; enqueued: boolean }> {
+  const delaySeconds = Math.max(1, Math.min(3600, Math.round(spec.delaySeconds)));
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const runAfter = new Date(nowMs + delaySeconds * 1000).toISOString();
+  const retryPayloadJson = spec.retryable ? safeSerializeRetryPayload(spec.data) : null;
+
+  const bumpExisting = async (): Promise<BackgroundJobDTO | null> => {
+    const existing = await findActiveJobByDedupeKey(db, spec.dedupeKey);
+    if (!existing) return null;
+    const mergedMeta = spec.mergeMeta
+      ? spec.mergeMeta(existing.meta, spec.meta ?? {})
+      : { ...existing.meta, ...(spec.meta ?? {}) };
+    const resetClause =
+      existing.status !== "scheduled"
+        ? ", total = 1, completed = 0, skipped = 0, failed = 0, phase = '', started_at = NULL, finished_at = NULL, last_error = NULL, errors_json = '[]'"
+        : "";
+    const row = await db
+      .prepare(
+        "UPDATE background_jobs SET generation = CAST(generation AS INTEGER) + 1, status = 'scheduled', run_after = ?, " +
+          "meta_json = ?, retry_payload_json = COALESCE(?, retry_payload_json), " +
+          "retryable = CASE WHEN COALESCE(?, retry_payload_json) IS NOT NULL AND ? = 1 THEN 1 ELSE 0 END, " +
+          `cache_scope = COALESCE(?, cache_scope), updated_at = ?${resetClause} ` +
+          "WHERE id = ? AND status IN ('scheduled', 'queued', 'running') RETURNING *",
+      )
+      .bind(
+        runAfter,
+        safeSerializeMeta(mergedMeta),
+        retryPayloadJson,
+        retryPayloadJson,
+        spec.retryable ? 1 : 0,
+        spec.cacheScope ?? null,
+        nowIso,
+        existing.id,
+      )
+      .first<Parameters<typeof mapJobRow>[0]>();
+    return row ? mapJobRow(row) : null;
+  };
+
+  let job: BackgroundJobDTO | null = null;
+  try {
+    job =
+      (await bumpExisting()) ??
+      (await createBackgroundJob(db, {
+        type: spec.type,
+        pluginId: spec.pluginId,
+        title: spec.title,
+        permission: spec.permission,
+        createdBy: spec.createdBy,
+        dedupeKey: spec.dedupeKey,
+        total: 1,
+        status: "scheduled",
+        runAfter,
+        retryable: spec.retryable,
+        retryPayload: spec.data,
+        meta: spec.meta,
+        cacheScope: spec.cacheScope,
+      }));
+  } catch (err) {
+    if (!handleMissingJobsTable(db, err)) throw err;
+  }
+
+  try {
+    await enqueueTask(
+      env,
+      {
+        type: spec.type,
+        data: spec.data,
+        ...(job ? { _job: { id: job.id, generation: job.generation, managed: true } } : {}),
+      },
+      { delaySeconds },
+    );
+  } catch (err) {
+    if (job) {
+      await finishJob(db, job.id, "failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    throw err;
+  }
+  return { job, enqueued: true };
+}
+
+export async function cancelBackgroundJob(
+  db: D1Database,
+  jobId: string,
+): Promise<BackgroundJobDTO | null> {
+  const nowIso = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        "UPDATE background_jobs SET status = 'cancelled', run_after = NULL, finished_at = ?, updated_at = ?, " +
+          "last_error = 'Cancelled by user' WHERE id = ? AND status IN ('scheduled', 'queued', 'running')",
+      )
+      .bind(nowIso, nowIso, jobId)
+      .run();
+    return getJobById(db, jobId);
+  } catch (err) {
+    if (handleMissingJobsTable(db, err)) return null;
+    throw err;
+  }
+}
+
+export async function retryBackgroundJob(
+  db: D1Database,
+  env: RinEnv,
+  jobId: string,
+  createdBy?: number | null,
+): Promise<BackgroundJobDTO | null> {
+  const raw = await getRawJobById(db, jobId);
+  if (!raw?.retryable || !raw.retry_payload_json) return null;
+  if (raw.status !== "failed" && raw.status !== "cancelled") return null;
+  const payload = safeJsonParse<Record<string, unknown> | null>(raw.retry_payload_json, null);
+  if (!payload || typeof payload !== "object") return null;
+  const created = await createBackgroundJob(db, {
+    type: raw.type,
+    pluginId: raw.plugin_id,
+    title: raw.title,
+    permission: raw.permission,
+    createdBy: createdBy ?? raw.created_by,
+    dedupeKey: raw.dedupe_key,
+    total: 1,
+    retryable: true,
+    retryPayload: payload,
+    meta: parseJobMeta(raw.meta_json),
+    cacheScope: raw.cache_scope,
+    supersedeActive: true,
+  });
+  if (!created) return null;
+  try {
+    await enqueueTask(env, {
+      type: raw.type,
+      data: payload,
+      _job: { id: created.id, generation: created.generation, managed: true },
+    });
+  } catch (err) {
+    await finishJob(db, created.id, "failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
+  return created;
+}
+
+export async function promoteScheduledJobForRunNow(
+  db: D1Database,
+  jobId: string,
+): Promise<{
+  job: BackgroundJobDTO;
+  payload: Record<string, unknown> | null;
+  prevGeneration: number;
+  prevRunAfter: string | null;
+} | null> {
+  const raw = await getRawJobById(db, jobId);
+  if (raw?.status !== "scheduled") return null;
+  const nowIso = new Date().toISOString();
+  const prevGeneration = Math.trunc(Number(raw.generation ?? 1));
+  const prevRunAfter = raw.run_after;
+  const updated = await db
+    .prepare(
+      "UPDATE background_jobs SET status = 'queued', generation = CAST(generation AS INTEGER) + 1, " +
+        "run_after = NULL, updated_at = ? WHERE id = ? AND status = 'scheduled' RETURNING *",
+    )
+    .bind(nowIso, jobId)
+    .first<Parameters<typeof mapJobRow>[0]>();
+  if (!updated) return null;
+  const payload = updated.retry_payload_json
+    ? safeJsonParse<Record<string, unknown> | null>(updated.retry_payload_json, null)
+    : null;
+  return { job: mapJobRow(updated), payload, prevGeneration, prevRunAfter };
+}
+
+export async function restoreScheduledJob(
+  db: D1Database,
+  jobId: string,
+  prevGeneration: number,
+  prevRunAfter: string | null,
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        "UPDATE background_jobs SET status = 'scheduled', generation = ?, run_after = ?, updated_at = ? " +
+          "WHERE id = ? AND status = 'queued'",
+      )
+      .bind(prevGeneration, prevRunAfter, nowIso, jobId)
+      .run();
+  } catch (err) {
+    if (!handleMissingJobsTable(db, err)) throw err;
+  }
+}

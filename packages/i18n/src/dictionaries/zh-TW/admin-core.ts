@@ -7,6 +7,7 @@ const _zh_TW_admin_core = {
     modules: "功能模組",
     themes: "主題外觀",
     users: "使用者與角色",
+    tasks: "任務與快取",
     settings: "站點設定",
     notifications: "通知中心",
     systemHealth: "運行狀態",

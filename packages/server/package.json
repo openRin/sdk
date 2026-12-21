@@ -43,6 +43,7 @@
     "./settings-store": "./src/infra/settings-store.ts",
     "./host-settings-sections": "./src/host/host-settings-sections.ts",
     "./storage": "./src/storage/index.ts",
+    "./task-manager": "./src/infra/task-manager.ts",
     "./task-queue": "./src/infra/task-queue.ts",
     "./timing": "./src/infra/timing.ts",
     "./utils": "./src/infra/utils.ts"

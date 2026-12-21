@@ -66,4 +66,31 @@ export interface KernelDbTables {
     size_bytes: number;
     created_at: string;
   };
+  background_jobs: {
+    id: string;
+    type: string;
+    plugin_id: string;
+    title: string;
+    status: string;
+    phase: string;
+    permission: string;
+    created_by: number | null;
+    dedupe_key: string | null;
+    generation: number;
+    total: number;
+    completed: number;
+    skipped: number;
+    failed: number;
+    retryable: number;
+    retry_payload_json: string | null;
+    meta_json: string;
+    errors_json: string;
+    last_error: string | null;
+    cache_scope: string | null;
+    run_after: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string;
+    updated_at: string;
+  };
 }

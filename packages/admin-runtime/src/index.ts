@@ -132,6 +132,24 @@ export {
   resetSystemNoticesForTest,
 } from "./lib/system-notices.ts";
 export {
+  cancelTask,
+  clearTaskHistory,
+  clearTasksState,
+  dismissTaskFailure,
+  formatRemainingSeconds,
+  hasActiveTaskActivity,
+  hasOverlayContent,
+  listTasks,
+  refreshTaskSummary,
+  resetTasksStateForTest,
+  retryTask,
+  runTaskNow,
+  taskNowMs,
+  taskSummaryState,
+  triggerCacheNoticeAction,
+  visibleRecentFailures,
+} from "./lib/tasks.ts";
+export {
   setTopbarPublicLink,
   type TopbarPublicLinkOverride,
   topbarPublicLink,

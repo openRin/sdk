@@ -60,7 +60,7 @@ export interface WorkerLifecycleHooks {
     ctx: ExecutionContext,
     runDefault: (
       messages: Message<unknown>[],
-    ) => Promise<{ invalidated: boolean; cacheEpoch?: number }>,
+    ) => Promise<{ invalidated: boolean; cacheEpoch?: number; cacheScopes?: string[] }>,
   ) => Promise<void>;
   /** Extra fast-path worker routes evaluated before the generic `/api` handler. */
   fastRoutes?: readonly WorkerRoute[];

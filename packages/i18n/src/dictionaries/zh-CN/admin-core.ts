@@ -7,6 +7,7 @@ const _zh_CN_admin_core = {
     modules: "功能模块",
     themes: "主题外观",
     users: "用户与角色",
+    tasks: "任务与缓存",
     settings: "站点设置",
     notifications: "通知中心",
     systemHealth: "运行状态",

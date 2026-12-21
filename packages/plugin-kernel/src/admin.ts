@@ -13,6 +13,7 @@ export type AdminSlotName =
   | "sidebar:footer"
   | "shell:notices"
   | "root:overlay"
+  | "tasks:cache-panel"
   | "login:methods"
   | "profile:sections"
   | (string & {});

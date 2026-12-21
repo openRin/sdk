@@ -1,4 +1,5 @@
 import type {
+  BackgroundJobDTO,
   LocalizedMetaMap,
   MiddlewareHandler,
   Permission,
@@ -78,28 +79,116 @@ export interface EmailService {
   register(id: string, handler: (ctx: EmailHandlerContext) => Promise<void> | void): Disposer;
 }
 
+export interface QueueTaskRegistrationMeta {
+  readonly pluginId?: string;
+  readonly title?: string;
+  readonly permission?: Permission;
+  readonly cacheScope?: string | ((data: Record<string, unknown>) => string | null | undefined);
+  readonly retryable?: boolean;
+  readonly silent?: boolean;
+  readonly debounceSeconds?: number;
+}
+
+export interface QueueTaskJobAdvanceDetail {
+  readonly error?: string;
+  readonly item?: string;
+  readonly metaPatch?: Record<string, unknown>;
+  readonly cacheScope?: string | null;
+}
+
+export interface QueueTaskJobHandle {
+  readonly id: string;
+  readonly generation: number;
+  isCancelled(): Promise<boolean>;
+  advance(
+    outcome: "completed" | "skipped" | "failed",
+    detail?: QueueTaskJobAdvanceDetail,
+  ): Promise<void>;
+  setPhase(phase: string, metaPatch?: Record<string, unknown>): Promise<void>;
+  setTotal(total: number): Promise<void>;
+  complete(metaPatch?: Record<string, unknown>): Promise<void>;
+  fail(error: string, metaPatch?: Record<string, unknown>): Promise<void>;
+}
+
+export interface StartBackgroundJobSpec {
+  readonly id?: string;
+  readonly type: string;
+  readonly pluginId?: string;
+  readonly title?: string;
+  readonly permission?: Permission;
+  readonly createdBy?: number | null;
+  readonly dedupeKey?: string | null;
+  readonly total?: number;
+  readonly phase?: string;
+  readonly retryable?: boolean;
+  readonly retryPayload?: Record<string, unknown> | null;
+  readonly meta?: Record<string, unknown>;
+  readonly cacheScope?: string | null;
+  readonly status?: "scheduled" | "queued" | "running";
+  readonly runAfter?: string | null;
+  readonly supersedeActive?: boolean;
+}
+
+export interface ScheduleDebouncedJobSpec {
+  readonly type: string;
+  readonly data: Record<string, unknown>;
+  readonly dedupeKey: string;
+  readonly delaySeconds: number;
+  readonly pluginId?: string;
+  readonly title?: string;
+  readonly permission?: Permission;
+  readonly createdBy?: number | null;
+  readonly retryable?: boolean;
+  readonly meta?: Record<string, unknown>;
+  readonly cacheScope?: string | null;
+  readonly mergeMeta?: (
+    prev: Record<string, unknown>,
+    next: Record<string, unknown>,
+  ) => Record<string, unknown>;
+}
+
+export interface QueueEnqueueOptions {
+  readonly delaySeconds?: number;
+  readonly jobId?: string;
+  readonly generation?: number;
+  readonly managed?: boolean;
+  readonly silent?: boolean;
+}
+
 export interface QueueTaskContext {
   readonly db: RinD1Database;
   readonly env: Record<string, unknown>;
   readonly attempts: number;
   readonly isFinalAttempt: boolean;
+  readonly job?: QueueTaskJobHandle;
 }
 
 export interface QueueService {
   register(
     taskType: string,
     handler: (data: Record<string, unknown>, ctx: QueueTaskContext) => Promise<void>,
+    meta?: QueueTaskRegistrationMeta,
   ): Disposer;
   enqueue(
     env: Record<string, unknown>,
     execCtx: unknown,
     task: { type: string; data: Record<string, unknown> },
+    options?: QueueEnqueueOptions,
   ): Promise<"queue" | "async">;
   enqueueBatch(
     env: Record<string, unknown>,
     execCtx: unknown,
     tasks: readonly { type: string; data: Record<string, unknown> }[],
+    options?: QueueEnqueueOptions,
   ): Promise<"queue" | "async">;
+  startJob?(spec: StartBackgroundJobSpec): Promise<BackgroundJobDTO | null>;
+  scheduleDebouncedJob?(
+    env: Record<string, unknown>,
+    spec: ScheduleDebouncedJobSpec,
+  ): Promise<{ job: BackgroundJobDTO | null; enqueued: boolean }>;
+  cancelJob?(jobId: string): Promise<BackgroundJobDTO | null>;
+  getJob?(jobId: string): Promise<BackgroundJobDTO | null>;
+  findActiveJobByDedupeKey?(dedupeKey: string): Promise<BackgroundJobDTO | null>;
 }
 
 export interface McpToolExecutionContext {
