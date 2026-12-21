@@ -27,6 +27,7 @@ import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
+import { setCacheScope } from "../middleware/cache-scope.ts";
 import {
   collectOrphanPluginData,
   getPluginPurgePreview,
@@ -34,6 +35,7 @@ import {
   readModuleOverrides,
   readPluginConfigsMap,
 } from "./admin-plugins-purge.ts";
+import { isModuleAdminOnly } from "./admin-system.ts";
 
 export function createAdminPluginRuntimeRoutes(
   host: ServerPluginHost,
@@ -254,13 +256,37 @@ export function createAdminPluginRuntimeRoutes(
         configsMap[id] = merged;
       }
 
-      const cacheEpoch = await upsertSiteSettingsWithEpochBump(rawDb, [
-        { key: SETTING_KEYS.PLUGIN_CONFIGS, value: configsMap, isPublic: false },
-      ]);
+      const manifests = moduleManifests ?? host.getAllManifests();
+      const manifest = manifests.find((m) => m.id === id);
+      const adminOnly = isModuleAdminOnly(id, manifest);
+      let cacheEpoch: number;
+      if (adminOnly) {
+        const nowIso = new Date().toISOString();
+        const [, epochRes] = await rawDb.batch([
+          rawDb
+            .prepare(
+              "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = excluded.is_public, updated_at = excluded.updated_at",
+            )
+            .bind(SETTING_KEYS.PLUGIN_CONFIGS, JSON.stringify(configsMap), nowIso),
+          rawDb
+            .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+            .bind(SETTING_KEYS.CACHE_EPOCH),
+        ]);
+        const rawEpoch = (epochRes?.results?.[0] as { value_json?: string } | undefined)
+          ?.value_json;
+        const parsedEpoch =
+          rawEpoch !== undefined ? Number(safeJsonParse<unknown>(rawEpoch, 1)) : 1;
+        cacheEpoch = Number.isFinite(parsedEpoch) && parsedEpoch > 0 ? parsedEpoch : 1;
+      } else {
+        cacheEpoch = await upsertSiteSettingsWithEpochBump(rawDb, [
+          { key: SETTING_KEYS.PLUGIN_CONFIGS, value: configsMap, isPublic: false },
+        ]);
+      }
 
       invalidateServerPluginSnapshot(c.env.DB);
       await host.reconcile(c.env, c.get("db"));
 
+      setCacheScope(c, adminOnly ? "none" : "full");
       return c.json({
         ok: true,
         pluginId: id,
@@ -283,6 +309,7 @@ export function createAdminPluginRuntimeRoutes(
     if (!PLUGIN_ID_REGEX.test(id)) {
       throw AppError.raw("VALIDATION_ERROR", 400, "Invalid plugin id");
     }
+    setCacheScope(c, "none");
     return c.json(await purgePluginDataById(host, c.env, c.get("rawDb"), c.get("db"), id));
   });
 

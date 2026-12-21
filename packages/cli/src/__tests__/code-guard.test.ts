@@ -201,4 +201,65 @@ describe("code-guard", () => {
       json: false,
     });
   });
+
+  test("enforces require-settings-cache-scope and require-route-cache-scope", () => {
+    const missingSettings = checkCodeSource(
+      "plugins/demo/src/settings.ts",
+      'export const s = createJsonSettingsSection({ id: "demo", key: "k", defaults: {} });',
+    );
+    expect(missingSettings.map((v) => v.rule)).toEqual(["require-settings-cache-scope"]);
+
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/settings.ts",
+        'export const s = createJsonSettingsSection({ id: "demo", key: "k", cacheScope: "none", defaults: {} });',
+      ),
+    ).toEqual([]);
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/settings.ts",
+        'export const s = createJsonSettingsSection({ id: "demo", key: "k", affectsPublicSite: false, defaults: {} });',
+      ),
+    ).toEqual([]);
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/settings.ts",
+        'export const s = createJsonSettingsSection({ id: "demo", key: "k", resolveCacheScope() { return "none"; }, defaults: {} });',
+      ),
+    ).toEqual([]);
+
+    // Opt-out works with explicit reason
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/settings.ts",
+        '// allow-guard:require-settings-cache-scope: legacy test\nexport const s = createJsonSettingsSection({ id: "demo", key: "k", defaults: {} });',
+      ),
+    ).toEqual([]);
+
+    const missingRoute = checkCodeSource(
+      "plugins/demo/src/routes.ts",
+      'const app = new Router();\napp.post("/items", (c) => c.json({ ok: true }));',
+    );
+    expect(missingRoute.map((v) => v.rule)).toEqual(["require-route-cache-scope"]);
+
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/routes.ts",
+        'const app = new Router();\napp.use("*", cacheScopeMiddleware("none"));\napp.post("/items", (c) => c.json({ ok: true }));',
+      ),
+    ).toEqual([]);
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/routes.ts",
+        'const app = new Router();\napp.delete("/items/:id", (c) => { setCacheScope(c, "none"); return c.json({ ok: true }); });',
+      ),
+    ).toEqual([]);
+    // Non-router delete (e.g. Map/bucket) does not trigger
+    expect(
+      checkCodeSource(
+        "plugins/demo/src/routes.ts",
+        'const app = new Router();\napp.get("/items", (c) => { map.delete("k"); return c.json({ ok: true }); });',
+      ),
+    ).toEqual([]);
+  });
 });

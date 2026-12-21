@@ -185,6 +185,7 @@ export function createAdminSystemRoutes(
     const result = await applyPendingMigrations(rawDb, enabledMigrations);
     invalidateServerPluginSnapshot(c.env.DB);
     invalidateMetaSettingCaches(c.env.DB);
+    setCacheScope(c, "none");
     return c.json(result);
   });
 

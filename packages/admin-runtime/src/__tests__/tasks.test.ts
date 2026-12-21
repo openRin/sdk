@@ -119,17 +119,47 @@ describe("admin-runtime task polling resilience", () => {
     expect(scheduled.filter((t) => !t.cleared).length).toBe(0);
   });
 
-  test("ignores notification channel mutations for debounced task summary refresh", async () => {
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          activeJobs: [],
-          recentFailures: [],
-          cacheNotices: [],
-          serverTime: "2026-01-01T00:00:00.000Z",
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      )) as unknown as typeof fetch;
+  test("uses X-Rin-Cache-Scope header to skip non-cache mutations while still refreshing for async tasks", async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/summary")) {
+        return new Response(
+          JSON.stringify({
+            activeJobs: [],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: "2026-01-01T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/notifications/") || url.includes("/mailbox/") || url.includes("/config")) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json", "X-Rin-Cache-Scope": "none" },
+        });
+      }
+      if (url.includes("/queued-202")) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 202,
+          headers: { "content-type": "application/json", "X-Rin-Cache-Scope": "none" },
+        });
+      }
+      if (url.includes("/queued-header")) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "X-Rin-Cache-Scope": "none",
+            "X-Rin-Task-Queued": "1",
+          },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json", "X-Rin-Cache-Scope": "entry:1" },
+      });
+    }) as unknown as typeof fetch;
 
     await refreshTaskSummary(true);
     scheduled = [];
@@ -138,8 +168,26 @@ describe("admin-runtime task polling resilience", () => {
       method: "PUT",
       body: JSON.stringify({ name: "Mail" }),
     });
+    await apiRequest("/api/v1/admin/mailbox/mailboxes", {
+      method: "POST",
+      body: JSON.stringify({ address: "hi@example.com" }),
+    });
+    await apiRequest("/api/v1/admin/plugins/notifications/config", {
+      method: "PUT",
+      body: JSON.stringify({ config: {} }),
+    });
     expect(scheduled.length).toBe(0);
 
+    await apiRequest("/api/v1/admin/queued-202", { method: "POST" });
+    expect(scheduled.length).toBe(1);
+    expect(scheduled[0]!.delay).toBe(250);
+
+    scheduled = [];
+    await apiRequest("/api/v1/admin/queued-header", { method: "POST" });
+    expect(scheduled.length).toBe(1);
+    expect(scheduled[0]!.delay).toBe(250);
+
+    scheduled = [];
     await apiRequest("/api/v1/admin/entries/1", {
       method: "PUT",
       body: JSON.stringify({ title: "Hi" }),

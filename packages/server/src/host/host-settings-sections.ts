@@ -1,24 +1,21 @@
 import type {
   AdminSettingsSection,
   PreserveSecretEntry,
-  SettingsCacheScope,
+  SectionCacheScopeDeclaration,
 } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 
-export interface JsonSectionSpec<T extends object> {
+export type JsonSectionSpec<T extends object> = {
   id: string;
   key: string;
   defaults: T;
   isPublic?: boolean;
-  cacheScope?: SettingsCacheScope;
-  affectsPublicSite?: boolean;
-  resolveCacheScope?: (changedInput: Record<string, unknown>) => SettingsCacheScope;
   secretField?: keyof T & string;
   toAdmin?: (stored: T, env: RinEnv) => Record<string, unknown>;
   fromInput?: (input: Record<string, unknown>, env: RinEnv, reqUrl: string) => T | null | undefined;
   afterWrite?: (ctx: { env: Record<string, unknown>; db: unknown }) => void;
-}
+} & SectionCacheScopeDeclaration;
 
 export function createJsonSettingsSection<T extends object>(
   spec: JsonSectionSpec<T>,
@@ -58,7 +55,7 @@ export function createJsonSettingsSection<T extends object>(
       updates.push({ key: spec.key, value: next, isPublic: Boolean(spec.isPublic) });
     },
     ...(spec.afterWrite ? { afterWrite: spec.afterWrite } : {}),
-  };
+  } as AdminSettingsSection;
 }
 
 export const HOST_SETTINGS_SECTIONS: readonly AdminSettingsSection[] = [];

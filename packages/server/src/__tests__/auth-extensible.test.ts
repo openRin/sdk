@@ -155,6 +155,7 @@ describe("extensible auth methods, generic OAuth2 engine, and custom roles", () 
           createJsonSettingsSection({
             id: "oauth",
             key: "oauth.acme",
+            cacheScope: "none",
             defaults: { enabled: true, clientId: "acme-id" },
             toAdmin: (stored) => ({ acme: stored }),
             fromInput: (input) => {

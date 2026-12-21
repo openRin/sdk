@@ -94,6 +94,7 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         preloadedSecret,
       });
 
+      setCacheScope(c, "none");
       return c.json(responseBody);
     },
   );
@@ -157,6 +158,7 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         refreshToken: nextRefresh,
         expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       };
+      setCacheScope(c, "none");
       return c.json(body);
     },
   );
@@ -173,6 +175,7 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
     }
     invalidateAuthCache(c.env.DB);
     clearSessionCookies(c);
+    setCacheScope(c, "none");
     return c.json({ ok: true });
   });
 

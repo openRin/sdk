@@ -9,7 +9,9 @@ export type CodeGuardRuleId =
   | "no-dummy-rate-limit-env"
   | "no-bare-ui-style-import"
   | "no-tailwind-import"
-  | "no-mjs-files";
+  | "no-mjs-files"
+  | "require-settings-cache-scope"
+  | "require-route-cache-scope";
 
 export interface CodeGuardViolation {
   readonly file: string;
