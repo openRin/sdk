@@ -1,6 +1,7 @@
 import type { EntryFeatures, TocItem } from "@openrin/contracts";
 import { Marked } from "marked";
 import { transformCallouts } from "./render/callouts.ts";
+import { preprocessProseEmbeds, restoreProseEmbedPlaceholders } from "./render/embeds.ts";
 import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { highlightCodeEdge } from "./render/highlight.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
@@ -130,7 +131,8 @@ export async function renderMarkdownEdgeFallback(
       source = fn(source);
     }
   }
-  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(source);
+  const { source: embedsPrepared, embeds } = preprocessProseEmbeds(source);
+  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(embedsPrepared);
   const { source: preparedSource, footnotes } = extractFootnotes(mathPrepared);
   const edgeMarked = getEdgeMarked();
   const bodyHtml = edgeMarked.parse(preparedSource, { async: false }) as string;
@@ -138,7 +140,10 @@ export async function renderMarkdownEdgeFallback(
     footnotes,
     (md) => edgeMarked.parse(md, { async: false }) as string,
   );
-  const parsedHtml = restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots);
+  const parsedHtml = restoreProseEmbedPlaceholders(
+    restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots),
+    embeds,
+  );
   let htmlCandidate = transformCallouts(parsedHtml);
   if (hooks?.afterRender && hooks.afterRender.length > 0) {
     for (const fn of hooks.afterRender) {
@@ -155,6 +160,7 @@ export async function renderMarkdownEdgeFallback(
     plainText: extractPlainText(html),
     toc,
     features: detectFeatures(source, html),
+    ...(embeds.length > 0 ? { embeds } : {}),
     renderVersion: RENDER_VERSION,
     renderMode: "edge-fallback",
   };
@@ -166,6 +172,12 @@ export {
   splitMarkdownBlocks,
 } from "./render/blocks.ts";
 export { transformCallouts } from "./render/callouts.ts";
+export {
+  extractProseEmbeds,
+  type ProseEmbedRef,
+  parseProseEmbedPlaceholders,
+  replaceProseEmbedPlaceholders,
+} from "./render/embeds.ts";
 export { highlightCodeEdge } from "./render/highlight.ts";
 export {
   type ImageFragmentDimensions,

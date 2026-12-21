@@ -1,4 +1,7 @@
 import type { EntryFeatures, RenderMode, TocItem } from "@openrin/contracts";
+import type { ProseEmbedRef } from "./render/embeds.ts";
+
+export type { ProseEmbedRef };
 
 /**
  * Monotonically incremented whenever the Markdown HTML output or sanitization
@@ -16,6 +19,7 @@ export interface CompiledMarkdownResult {
   plainText: string;
   toc: TocItem[];
   features: EntryFeatures;
+  embeds?: ProseEmbedRef[];
   renderVersion: number;
   renderMode: RenderMode;
 }

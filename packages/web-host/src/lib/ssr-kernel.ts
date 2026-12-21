@@ -1,15 +1,19 @@
 import type { RinD1Database } from "@openrin/contracts/lite";
-import type { SsrNode } from "@openrin/jsx";
+import { renderNode, type SsrNode } from "@openrin/jsx";
+import { parseProseEmbedPlaceholders, replaceProseEmbedPlaceholders } from "@openrin/markdown/edge";
 import { createKernel, type Kernel, PluginReconciler } from "@openrin/plugin-kernel";
 import type {
   SsrEnhancerPredicateContext,
   SsrLiveFragmentDefinition,
+  SsrLoadedProseEmbeds,
   SsrMirrorPathsContext,
   SsrNavItemInput,
   SsrPageBatchContributor,
   SsrPageBatchKind,
   SsrPageDefinition,
+  SsrProseEmbedProvider,
   SsrRegistryService,
+  SsrRenderIslandFn,
   SsrSlotContext,
   SsrSlotName,
 } from "@openrin/plugin-kernel/ssr";
@@ -49,6 +53,7 @@ export class SsrPluginHost {
   private readonly navItems: OrderedNavItem[] = [];
   private navDirty = false;
   private readonly enhancerTriggers = new Set<(ctx: SsrEnhancerPredicateContext) => boolean>();
+  private readonly proseEmbeds = new Map<string, SsrProseEmbedProvider>();
   private readonly batchContributors: Record<SsrPageBatchKind, SsrPageBatchContributor[]> = {
     entry: [],
     entries: [],
@@ -125,6 +130,15 @@ export class SsrPluginHost {
           if (idx !== -1) this.batchContributors[kind].splice(idx, 1);
         };
       },
+      addProseEmbed: (type, provider) => {
+        const normalized = type.trim().toLowerCase();
+        this.proseEmbeds.set(normalized, provider);
+        return () => {
+          if (this.proseEmbeds.get(normalized) === provider) {
+            this.proseEmbeds.delete(normalized);
+          }
+        };
+      },
     };
 
     this.kernel.provide("ssr", registry);
@@ -195,6 +209,12 @@ export class SsrPluginHost {
           siteHint,
           locale,
           getBatchContributors: (kind) => this.getBatchContributors(kind),
+          loadProseEmbeds: (html, opts) =>
+            this.loadProseEmbeds(html, {
+              db: db as unknown as RinD1Database,
+              entry: opts?.entry,
+              locale: opts?.locale ?? locale ?? "zh-CN",
+            }),
         },
         params,
       );
@@ -280,6 +300,89 @@ export class SsrPluginHost {
       }
     }
     return { nodes, needsEnhancer };
+  }
+
+  async loadProseEmbeds(
+    html: string,
+    ctx: { db: RinD1Database; entry?: Record<string, unknown>; locale: string },
+  ): Promise<SsrLoadedProseEmbeds | null> {
+    if (!html?.includes("data-rin-embed=")) return null;
+    const refs = parseProseEmbedPlaceholders(html);
+    if (refs.length === 0) return null;
+
+    const keySets = new Map<string, Set<string>>();
+    for (const ref of refs) {
+      let set = keySets.get(ref.type);
+      if (!set) {
+        set = new Set();
+        keySets.set(ref.type, set);
+      }
+      set.add(ref.key);
+    }
+
+    const keysByType: Record<string, readonly string[]> = {};
+    const dataByType: Record<string, unknown> = {};
+    const tasks: Promise<void>[] = [];
+
+    for (const [type, keySet] of keySets) {
+      const keys = [...keySet];
+      keysByType[type] = keys;
+      const provider = this.proseEmbeds.get(type);
+      if (!provider?.loadBatch) continue;
+      tasks.push(
+        Promise.resolve()
+          .then(() =>
+            provider.loadBatch!({
+              db: ctx.db,
+              keys,
+              entry: ctx.entry,
+              locale: ctx.locale,
+            }),
+          )
+          .then((data) => {
+            dataByType[type] = data;
+          })
+          .catch((err) => {
+            console.error(`[ssr-host] Failed to load prose embeds for "${type}":`, err);
+          }),
+      );
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+
+    return { refs, dataByType, keysByType };
+  }
+
+  renderProseEmbeds(
+    html: string,
+    loaded: SsrLoadedProseEmbeds | null | undefined,
+    ctx: {
+      site: Record<string, unknown>;
+      model: Record<string, unknown>;
+      renderIsland: SsrRenderIslandFn;
+    },
+  ): string {
+    if (!html?.includes("data-rin-embed=")) return html;
+    return replaceProseEmbedPlaceholders(html, (ref) => {
+      const provider = this.proseEmbeds.get(ref.type);
+      if (!provider) return "";
+      try {
+        const node = provider.render({
+          key: ref.key,
+          data: loaded?.dataByType[ref.type],
+          site: ctx.site,
+          model: ctx.model,
+          renderIsland: ctx.renderIsland,
+        });
+        if (node === null || node === undefined || node === false) return "";
+        return typeof node === "string" ? node : renderNode(node as SsrNode);
+      } catch (err) {
+        console.error(`[ssr-host] Failed to render prose embed "${ref.type}:${ref.key}":`, err);
+        return "";
+      }
+    });
   }
 
   checkEnhancerTriggers(ctx: SsrEnhancerPredicateContext): boolean {

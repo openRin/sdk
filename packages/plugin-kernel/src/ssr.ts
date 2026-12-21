@@ -54,6 +54,39 @@ export type SsrNavItemProvider = (
   site: Record<string, unknown>,
 ) => SsrNavItemInput | null | undefined;
 
+export const PROSE_EMBEDS_EXTRAS_KEY = "__rin_prose_embeds__";
+
+export interface SsrProseEmbedRef {
+  readonly type: string;
+  readonly key: string;
+}
+
+export interface SsrLoadedProseEmbeds {
+  readonly refs: readonly SsrProseEmbedRef[];
+  readonly dataByType: Readonly<Record<string, unknown>>;
+  readonly keysByType: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface SsrProseEmbedLoadContext {
+  readonly db: RinD1Database;
+  readonly keys: readonly string[];
+  readonly entry?: Record<string, unknown>;
+  readonly locale: string;
+}
+
+export interface SsrProseEmbedRenderContext {
+  readonly key: string;
+  readonly data: unknown;
+  readonly site: Record<string, unknown>;
+  readonly model: Record<string, unknown>;
+  readonly renderIsland: SsrRenderIslandFn;
+}
+
+export interface SsrProseEmbedProvider {
+  loadBatch?(ctx: SsrProseEmbedLoadContext): Promise<unknown> | unknown;
+  render(ctx: SsrProseEmbedRenderContext): unknown;
+}
+
 export interface SsrPageMatchContext {
   readonly path: string;
   readonly url: URL;
@@ -63,6 +96,10 @@ export interface SsrPageMatchContext {
   readonly siteHint?: Record<string, unknown>;
   readonly locale?: string;
   readonly getBatchContributors?: (kind: SsrPageBatchKind) => unknown[];
+  readonly loadProseEmbeds?: (
+    html: string,
+    options?: { readonly entry?: Record<string, unknown>; readonly locale?: string },
+  ) => Promise<SsrLoadedProseEmbeds | null>;
 }
 
 export interface SsrPageRawResponse {
@@ -90,6 +127,11 @@ export interface SsrPageRenderContext<TData = unknown> {
   readonly slots: Record<string, unknown>;
   readonly renderIsland: SsrRenderIslandFn;
   readonly url: URL;
+  readonly renderProseEmbeds?: (
+    html: string,
+    loaded: SsrLoadedProseEmbeds | null | undefined,
+    model?: Record<string, unknown>,
+  ) => string;
 }
 
 export interface SsrMirrorPathsContext {
@@ -182,6 +224,7 @@ export interface SsrRegistryService {
   addLiveFragment(name: string, def: SsrLiveFragmentDefinition): Disposer;
   registerEnhancerTrigger(predicate: (ctx: SsrEnhancerPredicateContext) => boolean): Disposer;
   extendPageBatch(kind: SsrPageBatchKind, contributor: SsrPageBatchContributor): Disposer;
+  addProseEmbed(type: string, provider: SsrProseEmbedProvider): Disposer;
 }
 
 export interface SsrMediaService {

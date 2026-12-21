@@ -130,6 +130,10 @@ declare module "./types.ts" {
     "cache:invalidated": (payload: { epoch: number }) => void | Promise<void>;
     "plugin:activated": (payload: { pluginId: string }) => void | Promise<void>;
     "plugin:deactivated": (payload: { pluginId: string }) => void | Promise<void>;
+    "embed:updated": (payload: {
+      readonly type: string;
+      readonly key: string;
+    }) => void | Promise<void>;
   }
 }
 
