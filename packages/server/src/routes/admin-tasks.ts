@@ -30,7 +30,7 @@ import {
 } from "../infra/task-manager.ts";
 import { enqueueTask } from "../infra/task-queue.ts";
 import { requireAuth } from "../middleware/auth.ts";
-import { setCacheScope, skipD1Bookmark } from "../middleware/cache-scope.ts";
+import { setCacheScope } from "../middleware/cache-scope.ts";
 
 function resolveUserPermissions(
   host: ServerPluginHost | undefined,
@@ -144,7 +144,6 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
 
   app.post("/:id/cancel", async (c) => {
     setCacheScope(c, "none");
-    skipD1Bookmark(c);
     const id = c.req.param("id")?.trim();
     if (!id) throw AppError.raw("BAD_REQUEST", 400, "Missing task id");
     const user = c.get("user")!;
@@ -162,7 +161,6 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
 
   app.post("/:id/retry", async (c) => {
     setCacheScope(c, "none");
-    skipD1Bookmark(c);
     const id = c.req.param("id")?.trim();
     if (!id) throw AppError.raw("BAD_REQUEST", 400, "Missing task id");
     const user = c.get("user")!;
@@ -189,7 +187,6 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
 
   app.post("/:id/run-now", async (c) => {
     setCacheScope(c, "none");
-    skipD1Bookmark(c);
     const id = c.req.param("id")?.trim();
     if (!id) throw AppError.raw("BAD_REQUEST", 400, "Missing task id");
     const user = c.get("user")!;
@@ -242,7 +239,6 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
 
   app.delete("/history", async (c) => {
     setCacheScope(c, "none");
-    skipD1Bookmark(c);
     const user = c.get("user")!;
     const activeHost = c.get("pluginHost") ?? host;
     const permissions = resolveUserPermissions(activeHost, user.role);

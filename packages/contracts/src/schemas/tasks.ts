@@ -78,6 +78,7 @@ export interface CacheNoticeDTO {
   blocking?: boolean;
   title: string;
   description: string;
+  params?: Record<string, string | number>;
   progress?: CacheNoticeProgressDTO;
   runAfter?: string | null;
   action?: CacheNoticeActionDTO;

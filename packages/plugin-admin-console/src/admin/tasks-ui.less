@@ -18,8 +18,10 @@
   }
 
   &.is-minimized {
+    display: inline-flex;
+    align-items: center;
     width: auto;
-    padding: 0.45rem 0.75rem;
+    padding: 0;
     border-radius: var(--rin-radius-full, 999px);
   }
 }
@@ -27,22 +29,43 @@
 .rin-task-float__pill-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   border: 0;
-  padding: 0;
+  padding: 0.5rem 0.875rem;
   margin: 0;
+  border-radius: var(--rin-radius-full, 999px);
   background: transparent;
   color: var(--rin-text);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 500;
+  line-height: 1.2;
   cursor: pointer;
 
   &:focus-visible {
     outline: 2px solid var(--rin-accent);
     outline-offset: 2px;
-    border-radius: var(--rin-radius-sm);
   }
+}
+
+.rin-task-float__pill-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--rin-warning);
+  flex-shrink: 0;
+  display: block;
+}
+
+.rin-task-float__pill-label {
+  display: inline-block;
+  line-height: 1.2;
+}
+
+.rin-task-float__pill-chevron {
+  display: block;
+  flex-shrink: 0;
 }
 
 .rin-task-float__heading {

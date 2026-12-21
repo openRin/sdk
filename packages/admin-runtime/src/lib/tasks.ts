@@ -16,6 +16,9 @@ import { toastApiError } from "./ui-utils.ts";
 const SUMMARY_PATH = "/api/v1/admin/tasks/summary";
 const TASKS_BASE_PATH = "/api/v1/admin/tasks";
 const POLL_INTERVAL_MS = 1800;
+const IDLE_WATCH_POLL_MS = 4000;
+const MAX_POLL_ERRORS = 5;
+const FOLLOWUP_REFRESH_DELAY_MS = 1000;
 const MUTATION_REFRESH_DEBOUNCE_MS = 250;
 
 export const taskSummaryState = reactive({
@@ -30,9 +33,12 @@ export const taskSummaryState = reactive({
 });
 
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let followupTimer: ReturnType<typeof setTimeout> | null = null;
 let mutationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let inflightSummary: Promise<TaskSummaryResponse | null> | null = null;
 let summarySeq = 0;
+let consecutivePollErrors = 0;
+let liveWatchers = 0;
 let visibilityBound = false;
 let mutationHookUnregister: (() => void) | null = null;
 let currentNowTick = 0;
@@ -86,16 +92,51 @@ function isDocumentVisible(): boolean {
   return document.visibilityState !== "hidden";
 }
 
-function scheduleNextPoll() {
+function clearFollowupTimer() {
+  if (followupTimer !== null) {
+    clearTimeout(followupTimer);
+    followupTimer = null;
+  }
+}
+
+function scheduleNextPoll(delayOverrideMs?: number) {
   stopPolling();
-  if (!hasActiveTaskActivity.value || !isDocumentVisible()) return;
+  if (!isDocumentVisible()) return;
+  const delay = hasActiveTaskActivity.value
+    ? (delayOverrideMs ?? POLL_INTERVAL_MS)
+    : liveWatchers > 0
+      ? (delayOverrideMs ?? IDLE_WATCH_POLL_MS)
+      : -1;
+  if (delay < 0) return;
   pollTimer = setTimeout(() => {
     void refreshTaskSummary(true);
-  }, POLL_INTERVAL_MS);
+  }, delay);
+}
+
+function scheduleFollowupRefreshIfIdle() {
+  clearFollowupTimer();
+  if (hasActiveTaskActivity.value) return;
+  followupTimer = setTimeout(() => {
+    followupTimer = null;
+    void refreshTaskSummary(true);
+  }, FOLLOWUP_REFRESH_DELAY_MS);
+}
+
+export function acquireTaskLivePolling(): () => void {
+  liveWatchers += 1;
+  bindLifecycleListeners();
+  scheduleNextPoll();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    liveWatchers = Math.max(0, liveWatchers - 1);
+    scheduleNextPoll();
+  };
 }
 
 function handleVisibilityChange() {
-  if (isDocumentVisible() && hasActiveTaskActivity.value) {
+  if (isDocumentVisible() && (hasActiveTaskActivity.value || liveWatchers > 0)) {
     void refreshTaskSummary(true);
   } else if (!isDocumentVisible()) {
     stopPolling();
@@ -110,7 +151,13 @@ function bindLifecycleListeners() {
   if (!mutationHookUnregister) {
     mutationHookUnregister = onApiResponse((_res, meta) => {
       if (meta.method === "GET" || meta.method === "HEAD" || meta.method === "OPTIONS") return;
-      if (meta.path.startsWith(TASKS_BASE_PATH) || meta.path.startsWith("/api/v1/auth/")) return;
+      if (
+        meta.path.startsWith(TASKS_BASE_PATH) ||
+        meta.path.startsWith("/api/v1/auth/") ||
+        meta.path.startsWith("/api/v1/admin/notifications")
+      ) {
+        return;
+      }
       if (!taskSummaryState.loaded) return;
       if (mutationRefreshTimer !== null) clearTimeout(mutationRefreshTimer);
       mutationRefreshTimer = setTimeout(() => {
@@ -139,11 +186,23 @@ export async function refreshTaskSummary(force = false): Promise<TaskSummaryResp
       taskSummaryState.loaded = true;
       currentNowTick += 1;
       if (currentNowTick > 0) taskNowMs.value = Date.now();
+      consecutivePollErrors = 0;
       ensureCountdownTimer();
       scheduleNextPoll();
       return res;
     } catch {
-      if (seq === summarySeq) stopPolling();
+      if (seq === summarySeq) {
+        consecutivePollErrors += 1;
+        if (
+          (hasActiveTaskActivity.value || liveWatchers > 0) &&
+          isDocumentVisible() &&
+          consecutivePollErrors < MAX_POLL_ERRORS
+        ) {
+          scheduleNextPoll(Math.min(15_000, POLL_INTERVAL_MS * 2 ** consecutivePollErrors));
+        } else {
+          stopPolling();
+        }
+      }
       return null;
     } finally {
       if (seq === summarySeq) {
@@ -196,6 +255,7 @@ export async function retryTask(jobId: string): Promise<TaskActionResponse | nul
     );
     toast.success(t("adminTasks.retriedToast"));
     await refreshTaskSummary(true);
+    scheduleFollowupRefreshIfIdle();
     return res;
   } catch (err) {
     toastApiError(err, t("adminTasks.actionFailed"));
@@ -212,6 +272,7 @@ export async function runTaskNow(jobId: string): Promise<TaskActionResponse | nu
     );
     toast.info(t("adminTasks.runNowToast"));
     await refreshTaskSummary(true);
+    scheduleFollowupRefreshIfIdle();
     return res;
   } catch (err) {
     toastApiError(err, t("adminTasks.actionFailed"));
@@ -244,6 +305,7 @@ export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<
       toast.info(t("adminTasks.runNowToast"));
     }
     await refreshTaskSummary(true);
+    scheduleFollowupRefreshIfIdle();
     return true;
   } catch (err) {
     toastApiError(err, t("adminTasks.actionFailed"));
@@ -267,7 +329,10 @@ export function formatRemainingSeconds(runAfter: string | null | undefined, nowM
 export function clearTasksState(): void {
   summarySeq += 1;
   inflightSummary = null;
+  consecutivePollErrors = 0;
+  liveWatchers = 0;
   stopPolling();
+  clearFollowupTimer();
   if (mutationRefreshTimer !== null) {
     clearTimeout(mutationRefreshTimer);
     mutationRefreshTimer = null;

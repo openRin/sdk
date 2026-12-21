@@ -13,11 +13,11 @@ import {
   useAdminI18n,
   visibleRecentFailures,
 } from "@openrin/admin-runtime";
-import { RinBadge, RinButton, RinColumn, RinProgress, RinRow, RinSpinner } from "@openrin/ui";
+import { RinButton, RinColumn, RinProgress, RinRow, RinSpinner } from "@openrin/ui";
 import { ChevronDown, ChevronUp, X } from "lucide-vue-next";
 import { computed, reactive } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { jobDisplayTitle, jobProgressPercent } from "./use-tasks-page.ts";
+import { jobDisplayTitle, jobProgressPercent, translateTaskText } from "./use-tasks-page.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -112,15 +112,15 @@ async function onRetryJob(jobId: string) {
         @click="taskSummaryState.minimized = false"
       >
         <RinSpinner v-if="activeCount > 0" size="sm" />
-        <RinBadge v-else variant="dot" tone="warning" />
-        <span>
+        <span v-else class="rin-task-float__pill-dot" aria-hidden="true" />
+        <span class="rin-task-float__pill-label">
           {{
             activeCount > 0
               ? t("adminTasks.pillActive", { count: activeCount })
               : t("adminTasks.pillAttention", { count: attentionCount })
           }}
         </span>
-        <ChevronUp :size="14" />
+        <ChevronUp :size="14" class="rin-task-float__pill-chevron" />
       </button>
 
       <RinColumn v-else :gap="2">
@@ -143,12 +143,12 @@ async function onRetryJob(jobId: string) {
         <div v-for="notice in visibleNotices" :key="notice.id" class="rin-task-float__item">
           <RinColumn :gap="2">
             <RinRow align="center" justify="between" :gap="2">
-              <span class="rin-task-float__item-title">{{ notice.title }}</span>
+              <span class="rin-task-float__item-title">{{ translateTaskText(notice.title, t, notice.params) }}</span>
               <span v-if="notice.runAfter" class="rin-task-float__meta">
                 {{ formatCountdown(notice.runAfter) }}
               </span>
             </RinRow>
-            <p class="rin-task-float__item-desc">{{ notice.description }}</p>
+            <p class="rin-task-float__item-desc">{{ translateTaskText(notice.description, t, notice.params) }}</p>
             <RinProgress
               v-if="notice.progress"
               :spinning="!notice.progress.indeterminate"
@@ -165,7 +165,7 @@ async function onRetryJob(jobId: string) {
                       done: notice.progress.completed,
                       total: notice.progress.total,
                     })
-                  : notice.progress.phase
+                  : translateTaskText(notice.progress.phase, t, notice.params)
               "
             />
             <RinRow v-if="notice.action" justify="end" :gap="2">
@@ -177,7 +177,7 @@ async function onRetryJob(jobId: string) {
                 :disabled="Boolean(busyIds[notice.id])"
                 @click="void onRunNoticeAction(notice.id)"
               >
-                {{ notice.action.label }}
+                {{ translateTaskText(notice.action.label, t, notice.params) }}
               </RinButton>
             </RinRow>
           </RinColumn>

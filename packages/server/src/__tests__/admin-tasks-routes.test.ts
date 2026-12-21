@@ -44,7 +44,10 @@ function createTestD1(sqlite: Database): D1Database {
       sqlite.exec(query);
       return { count: 0, duration: 0 };
     },
-    withSession: () => createTestD1(sqlite),
+    withSession: () =>
+      Object.assign(createTestD1(sqlite), {
+        getBookmark: () => "bm-tasks-1",
+      }),
   } as unknown as D1Database;
 }
 
@@ -203,6 +206,9 @@ describe("admin tasks API routes", () => {
       env,
     );
     expect(runNowRes.status).toBe(202);
+    expect(runNowRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
+    expect(runNowRes.headers.get("X-Rin-Skip-D1-Bookmark")).toBeNull();
+    expect(runNowRes.headers.get("Set-Cookie")).toContain("rin_d1_bm=bm-tasks-1");
     expect(runNowEvents).toEqual([adminJob!.id]);
   });
 });

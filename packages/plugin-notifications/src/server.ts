@@ -18,6 +18,8 @@ export { NOTIFICATIONS_MIGRATIONS };
 const webhookSettingsSection = createJsonSettingsSection<StoredWebhookConfig>({
   id: "webhook",
   key: SETTING_KEYS.WEBHOOK_CONFIG,
+  cacheScope: "none",
+  affectsPublicSite: false,
   defaults: DEFAULT_WEBHOOK_CONFIG,
   secretField: "secret",
   toAdmin(stored) {
@@ -91,29 +93,38 @@ export const notificationsServerPlugin = defineServerPlugin({
           { siteOrigin },
         );
       };
-      qPluginCtx.onDispose(queue.register("notifications:dispatch", handleDispatch));
-      qPluginCtx.onDispose(queue.register("webhook", handleDispatch));
+      const queueMeta = {
+        pluginId: "notifications",
+        cacheScope: "none",
+        silent: true,
+      } as const;
+      qPluginCtx.onDispose(queue.register("notifications:dispatch", handleDispatch, queueMeta));
+      qPluginCtx.onDispose(queue.register("webhook", handleDispatch, queueMeta));
       qPluginCtx.onDispose(
-        queue.register("notifications:send-channel", async (data, qCtx) => {
-          const channelId = Number(data.channelId);
-          const event = typeof data.event === "string" ? data.event : "rin.event";
-          const payload =
-            data.payload && typeof data.payload === "object"
-              ? (data.payload as Record<string, unknown>)
-              : {};
-          const siteOrigin = typeof data.siteOrigin === "string" ? data.siteOrigin : undefined;
-          if (Number.isFinite(channelId) && channelId > 0) {
-            await dispatchSingleChannelNotification(
-              qCtx.db as unknown as D1Database,
-              qCtx.env as unknown as RinEnv,
-              notifier,
-              channelId,
-              event,
-              payload,
-              { siteOrigin },
-            );
-          }
-        }),
+        queue.register(
+          "notifications:send-channel",
+          async (data, qCtx) => {
+            const channelId = Number(data.channelId);
+            const event = typeof data.event === "string" ? data.event : "rin.event";
+            const payload =
+              data.payload && typeof data.payload === "object"
+                ? (data.payload as Record<string, unknown>)
+                : {};
+            const siteOrigin = typeof data.siteOrigin === "string" ? data.siteOrigin : undefined;
+            if (Number.isFinite(channelId) && channelId > 0) {
+              await dispatchSingleChannelNotification(
+                qCtx.db as unknown as D1Database,
+                qCtx.env as unknown as RinEnv,
+                notifier,
+                channelId,
+                event,
+                payload,
+                { siteOrigin },
+              );
+            }
+          },
+          queueMeta,
+        ),
       );
     });
   },

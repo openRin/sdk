@@ -19,6 +19,7 @@ import {
   jobDisplayTitle,
   jobProgressPercent,
   statusBadgeTone,
+  translateTaskText,
   useTasksPage,
 } from "./use-tasks-page.ts";
 
@@ -36,6 +37,7 @@ const {
   showCacheTab,
   tabOptions,
   statusOptions,
+  pluginDisplayName,
   statusLabel,
   scheduledText,
   refreshAll,
@@ -114,7 +116,7 @@ onMounted(() => {
                 </RinBadge>
               </RinRow>
               <RinRow align="center" :gap="3" wrap class="rin-tasks-row__meta">
-                <span>{{ job.pluginId }}</span>
+                <span>{{ pluginDisplayName(job.pluginId) }}</span>
                 <span>
                   {{
                     t("adminTasks.progressLabel", {
@@ -129,8 +131,9 @@ onMounted(() => {
                 <span v-else>{{ formatJobDuration(job) }}</span>
               </RinRow>
               <RinProgress
-                v-if="job.status === 'running'"
-                :indeterminate="job.total <= 1"
+                v-if="job.status === 'running' || job.status === 'queued'"
+                spinning
+                :indeterminate="job.status === 'queued' || job.total <= 1"
                 :value="jobProgressPercent(job)"
               />
               <p v-if="job.lastError" class="rin-tasks-row__error">{{ job.lastError }}</p>
@@ -198,26 +201,25 @@ onMounted(() => {
           <div v-for="notice in taskSummaryState.cacheNotices" :key="notice.id" class="rin-tasks-row">
             <RinRow align="center" justify="between" :gap="3" wrap>
               <RinColumn :gap="1" class="rin-tasks-row__main">
-                <RinRow align="center" :gap="2">
-                  <span class="rin-tasks-row__title">{{ notice.title }}</span>
-                  <RinBadge
-                    variant="dot"
-                    :tone="notice.tone === 'danger' ? 'danger' : notice.tone === 'warning' ? 'warning' : 'accent'"
-                  >
-                    {{ notice.pluginId }}
+                <RinRow align="center" :gap="2" wrap>
+                  <span class="rin-tasks-row__title">{{ translateTaskText(notice.title, t, notice.params) }}</span>
+                  <RinBadge variant="dot" :tone="notice.tone === 'danger' ? 'danger' : notice.tone === 'warning' ? 'warning' : 'accent'">
+                    {{ pluginDisplayName(notice.pluginId) }}
                   </RinBadge>
+                  <span v-if="notice.runAfter" class="rin-tasks-row__meta">{{ scheduledText(notice.runAfter) }}</span>
                 </RinRow>
-                <p class="rin-tasks-row__meta" style="margin: 0;">{{ notice.description }}</p>
+                <p class="rin-tasks-row__meta" style="margin: 0;">{{ translateTaskText(notice.description, t, notice.params) }}</p>
+                <RinProgress
+                  v-if="notice.progress"
+                  :spinning="!notice.progress.indeterminate"
+                  :indeterminate="Boolean(notice.progress.indeterminate || notice.progress.total === 0)"
+                  :value="notice.progress.total > 0 ? Math.round((notice.progress.completed / notice.progress.total) * 100) : 0"
+                  :tone="notice.tone === 'danger' ? 'danger' : notice.tone === 'warning' ? 'warning' : 'accent'"
+                  :label="notice.progress.total > 0 ? t('adminTasks.progressLabel', { done: notice.progress.completed, total: notice.progress.total }) : translateTaskText(notice.progress.phase, t, notice.params)"
+                />
               </RinColumn>
-              <RinButton
-                v-if="notice.action"
-                type="button"
-                size="sm"
-                variant="primary"
-                :loading="busyNoticeId === notice.id"
-                @click="void runNotice(notice.id)"
-              >
-                {{ notice.action.label }}
+              <RinButton v-if="notice.action" type="button" size="sm" variant="primary" :loading="busyNoticeId === notice.id" @click="void runNotice(notice.id)">
+                {{ translateTaskText(notice.action.label, t, notice.params) }}
               </RinButton>
             </RinRow>
           </div>
@@ -244,7 +246,7 @@ onMounted(() => {
         </RinRow>
         <RinRow align="start" :gap="2" class="rin-tasks-detail-row">
           <span class="rin-tasks-detail-label">{{ t("adminTasks.detailPlugin") }}</span>
-          <span class="rin-tasks-detail-value">{{ selectedJob.pluginId }}</span>
+          <span class="rin-tasks-detail-value">{{ pluginDisplayName(selectedJob.pluginId) }}</span>
         </RinRow>
         <RinRow align="start" :gap="2" class="rin-tasks-detail-row">
           <span class="rin-tasks-detail-label">{{ t("adminTasks.detailStatus") }}</span>

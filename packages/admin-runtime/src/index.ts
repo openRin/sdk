@@ -132,6 +132,7 @@ export {
   resetSystemNoticesForTest,
 } from "./lib/system-notices.ts";
 export {
+  acquireTaskLivePolling,
   cancelTask,
   clearTaskHistory,
   clearTasksState,
