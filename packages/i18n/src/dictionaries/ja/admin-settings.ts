@@ -100,7 +100,6 @@ const _ja_admin_settings = {
     navDragHint: "ドラッグで並び替え、グループへドロップしてネスト、または Alt+↑/↓ と Alt+←/→。",
     navGroupCount: "{{count}} 件",
     navResetDefault: "デフォルトに戻す",
-    navBuiltinBadge: "組み込み",
     navCustomBadge: "カスタム",
     navEmpty: "ナビゲーション項目がありません。上のボタンからカスタムリンクを追加できます。",
     navDialogAddTitle: "ナビゲーションリンクを追加",

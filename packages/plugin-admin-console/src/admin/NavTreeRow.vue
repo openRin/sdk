@@ -220,13 +220,11 @@ function handleKeydown(event: KeyboardEvent) {
             <span class="rin-text nav-truncate" data-size="sm" data-weight="medium">
               {{ row.displayLabel }}
             </span>
-            <RinBadge :tone="isGroup ? 'accent' : row.item.kind === 'builtin' ? 'muted' : 'accent'">
+            <RinBadge v-if="isGroup || row.item.kind !== 'builtin'" tone="accent">
               {{
                 isGroup
                   ? t("adminSettings.navGroupBadge")
-                  : row.item.kind === "builtin"
-                    ? t("adminSettings.navBuiltinBadge")
-                    : t("adminSettings.navCustomBadge")
+                  : t("adminSettings.navCustomBadge")
               }}
             </RinBadge>
             <span v-if="isGroup" class="rin-text" data-size="xs" data-tone="muted">

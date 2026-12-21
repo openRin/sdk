@@ -6,6 +6,7 @@ import {
   RinButton,
   RinCallout,
   RinCard,
+  RinCode,
   RinDropdownMenu,
   type RinDropdownMenuItem,
   RinEmptyState,
@@ -38,8 +39,10 @@ const { t } = useAdminI18n();
         <h2 class="rin-text deploy-section-title" data-size="sm" data-weight="semibold">
           {{ t("adminPlugins.reposTitle") }}
         </h2>
-        <RinBadge tone="muted">{{ props.status.plugins.length }}</RinBadge>
-        <RinBadge v-if="props.status.hasPendingChanges" tone="accent">
+        <RinBadge v-if="props.status.plugins.length > 0" variant="counter" tone="muted">
+          {{ props.status.plugins.length }}
+        </RinBadge>
+        <RinBadge v-if="props.status.hasPendingChanges" variant="dot" tone="accent">
           {{ t("adminPlugins.pendingBadge") }}
         </RinBadge>
       </div>
@@ -99,9 +102,11 @@ const { t } = useAdminI18n();
             <RinBadge v-if="isBuiltinPluginSpec(spec)" tone="accent">
               {{ t("adminPlugins.builtinOptInBadge") }}
             </RinBadge>
-            <RinBadge v-else-if="splitRepoSpec(spec).ref" tone="muted">
-              {{ splitRepoSpec(spec).ref }}
-            </RinBadge>
+            <RinCode
+              v-else-if="splitRepoSpec(spec).ref"
+              :code="splitRepoSpec(spec).ref!"
+              variant="chip"
+            />
           </RinRow>
           <RinDropdownMenu
             :items="props.getRepoMenuItems(spec)"

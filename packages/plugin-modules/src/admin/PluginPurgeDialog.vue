@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { coreApi, useAdminI18n } from "@openrin/admin-runtime";
 import type { PluginPurgePreviewDTO } from "@openrin/contracts";
-import { RinBadge, RinButton, RinColumn, RinDialog, RinInput, RinRow, toast } from "@openrin/ui";
+import { RinButton, RinColumn, RinDialog, RinInput, RinRow, toast } from "@openrin/ui";
 import { AlertTriangle } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 
@@ -92,7 +92,7 @@ async function handlePurge() {
       <RinColumn v-else-if="preview" :gap="3" class="purge-summary">
         <RinRow justify="between" align="center">
           <span class="purge-label">{{ t("adminModules.ownedTables") }}</span>
-          <RinBadge tone="muted">{{ preview.tables.length }}</RinBadge>
+          <span class="purge-value">{{ preview.tables.length }}</span>
         </RinRow>
         <div v-if="preview.tables.length > 0" class="purge-list">
           <div v-for="tbl in preview.tables" :key="tbl.name" class="purge-table-item">
@@ -103,19 +103,19 @@ async function handlePurge() {
 
         <RinRow justify="between" align="center">
           <span class="purge-label">{{ t("adminModules.kvEntries") }}</span>
-          <RinBadge tone="muted">{{ preview.kvCount }}</RinBadge>
+          <span class="purge-value">{{ preview.kvCount }}</span>
         </RinRow>
 
         <RinRow justify="between" align="center">
           <span class="purge-label">{{ t("adminModules.migrationRecords") }}</span>
-          <RinBadge tone="muted">{{ preview.migrationNames.length }}</RinBadge>
+          <span class="purge-value">{{ preview.migrationNames.length }}</span>
         </RinRow>
 
         <RinRow justify="between" align="center">
           <span class="purge-label">{{ t("adminModules.pluginConfigStored") }}</span>
-          <RinBadge :tone="preview.hasConfig ? 'warning' : 'muted'">
+          <span class="purge-value" :class="{ 'is-warning': preview.hasConfig }">
             {{ preview.hasConfig ? t("adminModules.yes") : t("adminModules.no") }}
-          </RinBadge>
+          </span>
         </RinRow>
       </RinColumn>
 
@@ -194,6 +194,18 @@ async function handlePurge() {
 
 .purge-rows {
   color: var(--rin-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.purge-value {
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--rin-text);
+
+  &.is-warning {
+    color: color-mix(in srgb, var(--rin-warning) 72%, var(--rin-text));
+  }
 }
 
 .purge-actions {

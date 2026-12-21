@@ -74,7 +74,9 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
         <RinButton type="button" variant="secondary" size="sm" @click="versionDialogOpen = true">
           <Tag :size="14" />
           <span>{{ t("adminPlugins.versionTitle") }}</span>
-          <RinBadge v-if="currentVersion" tone="muted">v{{ currentVersion }}</RinBadge>
+          <span v-if="currentVersion" class="rin-text" data-size="xs" data-tone="muted" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">
+            v{{ currentVersion }}
+          </span>
         </RinButton>
       </RinRow>
 
@@ -85,7 +87,7 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
             <h2 class="rin-text deploy-section-title" data-size="sm" data-weight="semibold">
               {{ t("adminPlugins.connectionTitle") }}
             </h2>
-            <RinBadge :tone="status.app ? 'accent' : 'muted'">
+            <RinBadge variant="dot" :tone="status.app ? 'accent' : 'muted'">
               {{
                 status.app
                   ? t("adminModules.appNeedsInstallBadge")
@@ -124,10 +126,10 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
           >
             <Github :size="14" />
             <span>{{ t("adminPlugins.connectionSettings") }}</span>
-            <RinBadge v-if="status.lastDeploy && runStatusMeta" :tone="runStatusMeta.tone">
+            <RinBadge v-if="status.lastDeploy && runStatusMeta" variant="dot" :tone="runStatusMeta.tone">
               {{ runStatusMeta.label }}
             </RinBadge>
-            <RinBadge v-else tone="success">
+            <RinBadge v-else variant="dot" tone="success">
               {{ t("adminPlugins.stepInstalled") }}
             </RinBadge>
           </RinButton>

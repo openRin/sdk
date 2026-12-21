@@ -120,7 +120,6 @@ const _zh_CN_admin_access = {
     testing: "发送中...",
     testSuccess: "测试通知发送成功",
     testFailed: "测试发送失败：{{error}}",
-    lastOk: "最近发送成功",
     lastError: "最近发送失败",
   },
   adminProfile: {

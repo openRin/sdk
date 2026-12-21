@@ -124,7 +124,6 @@ const _ja_admin_access = {
     testing: "送信中...",
     testSuccess: "テスト通知を送信しました",
     testFailed: "テスト送信に失敗しました: {{error}}",
-    lastOk: "直近の送信成功",
     lastError: "直近の送信失敗",
   },
   adminProfile: {

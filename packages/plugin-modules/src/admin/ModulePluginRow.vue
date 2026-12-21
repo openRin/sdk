@@ -105,12 +105,9 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
           {{ props.label }}
         </h3>
         <span v-if="props.plugin.version" class="plugin-version">v{{ props.plugin.version }}</span>
-        <RinBadge :tone="stateTone">{{ stateLabel }}</RinBadge>
+        <RinBadge variant="dot" :tone="stateTone">{{ stateLabel }}</RinBadge>
         <RinBadge v-if="props.plugin.kind === 'theme'" tone="accent">
           {{ t("adminModules.themeBadge") }}
-        </RinBadge>
-        <RinBadge v-if="props.plugin.locked && !props.plugin.community" tone="default">
-          {{ t("adminModules.builtinBadge") }}
         </RinBadge>
         <RinBadge v-else-if="props.plugin.community" tone="accent">
           {{ t("adminModules.communityBadge") }}
@@ -121,30 +118,32 @@ const menuItems = computed<RinDropdownMenuItem[]>(() => {
         {{ props.description }}
       </p>
 
-      <RinRow
+      <div
         v-if="
           props.plugin.providedServices.length > 0 ||
           props.plugin.requiredServices.length > 0 ||
           props.plugin.optionalServices.length > 0 ||
           props.plugin.ownedTables.length > 0
         "
-        :gap="2"
-        wrap
         class="plugin-meta-row"
       >
-        <RinBadge v-for="svc in props.plugin.providedServices" :key="`p:${svc}`" tone="accent">
-          {{ t("adminModules.providesLabel") }}: {{ svc }}
-        </RinBadge>
-        <RinBadge v-for="svc in props.plugin.requiredServices" :key="`r:${svc}`" tone="default">
-          {{ t("adminModules.requiresLabel") }}: {{ svc }}
-        </RinBadge>
-        <RinBadge v-for="svc in props.plugin.optionalServices" :key="`o:${svc}`" tone="muted">
-          {{ t("adminModules.optionalLabel") }}: {{ svc }}
-        </RinBadge>
-        <RinBadge v-if="props.plugin.ownedTables.length > 0" tone="muted">
-          {{ t("adminModules.tablesLabel") }}: {{ props.plugin.ownedTables.length }}
-        </RinBadge>
-      </RinRow>
+        <span v-if="props.plugin.providedServices.length > 0" class="plugin-meta-item">
+          <span class="plugin-meta-label">{{ t("adminModules.providesLabel") }}:</span>
+          <code class="plugin-meta-code">{{ props.plugin.providedServices.join(", ") }}</code>
+        </span>
+        <span v-if="props.plugin.requiredServices.length > 0" class="plugin-meta-item">
+          <span class="plugin-meta-label">{{ t("adminModules.requiresLabel") }}:</span>
+          <code class="plugin-meta-code">{{ props.plugin.requiredServices.join(", ") }}</code>
+        </span>
+        <span v-if="props.plugin.optionalServices.length > 0" class="plugin-meta-item">
+          <span class="plugin-meta-label">{{ t("adminModules.optionalLabel") }}:</span>
+          <code class="plugin-meta-code">{{ props.plugin.optionalServices.join(", ") }}</code>
+        </span>
+        <span v-if="props.plugin.ownedTables.length > 0" class="plugin-meta-item">
+          <span class="plugin-meta-label">{{ t("adminModules.tablesLabel") }}:</span>
+          <span class="plugin-meta-num">{{ props.plugin.ownedTables.length }}</span>
+        </span>
+      </div>
 
       <p v-if="props.plugin.error" class="plugin-error-text">
         {{ props.plugin.error }}

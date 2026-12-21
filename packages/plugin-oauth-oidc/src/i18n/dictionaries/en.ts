@@ -20,7 +20,6 @@ export const oauthOidcAdmin = {
     badgeDisabled: "Disabled",
     badgeSecretSet: "Secret set",
     badgeNeedsSecret: "Secret required",
-    badgePkce: "PKCE",
     badgeSignUp: "Sign-up open",
     callbackLabel: "Callback URL",
     callbackHint: "Register this exact redirect URI in your identity provider console.",

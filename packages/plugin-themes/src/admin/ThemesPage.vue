@@ -75,7 +75,7 @@ const {
               <span class="admin-theme-item-name rin-text" data-truncate="true">
                 {{ getThemeName(theme) }}
               </span>
-              <RinBadge v-if="theme.id === appliedThemeId" tone="success">
+              <RinBadge v-if="theme.id === appliedThemeId" variant="dot" tone="success">
                 {{ t("adminThemes.selected") }}
               </RinBadge>
             </RinRow>
@@ -117,7 +117,7 @@ const {
                 <h2 class="rin-text" data-size="lg" data-weight="semibold">
                   {{ getThemeName(selectedTheme) }}
                 </h2>
-                <RinBadge :tone="isSelectedApplied ? 'success' : 'muted'">
+                <RinBadge variant="dot" :tone="isSelectedApplied ? 'success' : 'muted'">
                   {{ isSelectedApplied ? t("adminThemes.selected") : t("adminThemes.notApplied") }}
                 </RinBadge>
               </RinRow>

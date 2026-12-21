@@ -59,7 +59,7 @@ const {
         <RinRow :gap="3" align="center" justify="between" wrap>
           <RinRow :gap="2" align="center" wrap>
             <h2 class="rin-text" data-size="md" data-weight="semibold">{{ manifestLabel }}</h2>
-            <RinBadge tone="muted">{{ total }}</RinBadge>
+            <RinBadge v-if="total > 0" variant="counter" tone="muted">{{ total }}</RinBadge>
           </RinRow>
           <RinRow :gap="2" align="center" wrap>
             <RinInput v-model="search" type="search" size="sm" :placeholder="t('adminResource.searchPlaceholder')" @keyup.enter="resetPageAndLoad()" />
@@ -113,7 +113,7 @@ const {
                     {{ String(row[col.key] ?? "") }}
                   </span>
                   <template v-for="col in structuredColumns.badge" :key="col.key">
-                    <RinBadge v-if="col.type === 'boolean'" :tone="row[col.key] ? 'success' : 'muted'">
+                    <RinBadge v-if="col.type === 'boolean'" variant="dot" :tone="row[col.key] ? 'success' : 'muted'">
                       {{ pickText(col.label, col.i18n) }}: {{ formatBadgeValue(col, row[col.key]) }}
                     </RinBadge>
                     <RinBadge

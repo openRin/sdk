@@ -64,8 +64,6 @@ const _ja_admin_core = {
     aiFallback: "外部 API 代替",
     analyticsEngineFallback: "D1 代替",
     emailFallback: "REST API 代替",
-    on: "ON",
-    off: "OFF",
   },
   adminBatch: {
     manage: "一括選択",

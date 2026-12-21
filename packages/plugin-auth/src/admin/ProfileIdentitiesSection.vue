@@ -146,7 +146,7 @@ async function handleUnlink(row: AccountRow) {
             <span class="rin-text" data-size="sm" data-weight="medium" data-truncate="true">
               {{ row.label }}
             </span>
-            <RinBadge :tone="row.identity ? 'success' : 'muted'">
+            <RinBadge variant="dot" :tone="row.identity ? 'success' : 'muted'">
               {{ row.identity ? t("adminProfile.linked") : t("adminProfile.notLinked") }}
             </RinBadge>
           </RinRow>

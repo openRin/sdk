@@ -4,7 +4,12 @@ export {
   default as RinImageUpload,
   type RinAvatarUploadLabels,
 } from "./components/RinAvatarUpload.vue";
-export { default as RinBadge } from "./components/RinBadge.vue";
+export {
+  default as RinBadge,
+  type RinBadgeProps,
+  type RinBadgeTone,
+  type RinBadgeVariant,
+} from "./components/RinBadge.vue";
 export { default as RinButton } from "./components/RinButton.vue";
 export { default as RinCallout, type RinCalloutTone } from "./components/RinCallout.vue";
 export { default as RinCard } from "./components/RinCard.vue";

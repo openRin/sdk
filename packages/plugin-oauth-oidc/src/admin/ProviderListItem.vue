@@ -42,21 +42,11 @@ const callbackUrl = computed(() => buildCallbackUrl(props.provider.id));
           {{ props.provider.name }}
         </span>
         <RinCode :code="props.provider.id" variant="chip" />
-        <RinBadge :tone="props.provider.enabled ? 'success' : 'muted'">
-          {{
-            props.provider.enabled
-              ? t("oauthOidc.badgeEnabled")
-              : t("oauthOidc.badgeDisabled")
-          }}
+        <RinBadge v-if="!props.provider.enabled" variant="dot" tone="muted">
+          {{ t("oauthOidc.badgeDisabled") }}
         </RinBadge>
         <RinBadge v-if="needsSecret" tone="warning">
           {{ t("oauthOidc.badgeNeedsSecret") }}
-        </RinBadge>
-        <RinBadge v-else-if="props.provider.hasClientSecret" tone="muted">
-          {{ t("oauthOidc.badgeSecretSet") }}
-        </RinBadge>
-        <RinBadge v-if="props.provider.usePkce" tone="muted">
-          {{ t("oauthOidc.badgePkce") }}
         </RinBadge>
         <RinBadge v-if="props.provider.allowSignUp" tone="accent">
           {{ t("oauthOidc.badgeSignUp") }}
