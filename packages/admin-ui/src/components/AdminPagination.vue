@@ -285,4 +285,11 @@ watch([() => props.page, () => props.loading], ([page, loading], [prevPage]) => 
     display: inline-flex;
   }
 }
+@media (max-width: 640px), (pointer: coarse) {
+  .admin-pagination-edit-input {
+    font-size: 1rem;
+    height: 2.5rem;
+    width: 3.25rem;
+  }
+}
 </style>

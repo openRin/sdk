@@ -10,7 +10,7 @@ import {
   RinInput,
   RinRow,
 } from "@openrin/ui";
-import { Github, Package, Search, Trash2, X } from "lucide-vue-next";
+import { Github, Package, Search, Trash2 } from "lucide-vue-next";
 import { ref, watch } from "vue";
 import ModulePluginRow from "./ModulePluginRow.vue";
 import PluginConfigDialog from "./PluginConfigDialog.vue";
@@ -136,23 +136,15 @@ watch(orphans, (next) => {
             <span>{{ t("adminModules.orphanedTitle") }}</span>
             <RinBadge variant="counter" tone="warning">{{ orphans.length }}</RinBadge>
           </RinButton>
-          <div class="modules-search-wrap">
-            <Search :size="14" class="modules-search-icon" />
-            <RinInput
-              v-model="searchQuery"
-              class="modules-search-input"
-              :placeholder="t('adminModules.searchPlaceholder')"
-            />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="modules-search-clear"
-              :aria-label="t('adminModules.clearSearch')"
-              @click="searchQuery = ''"
-            >
-              <X :size="13" />
-            </button>
-          </div>
+          <RinInput
+            v-model="searchQuery"
+            type="search"
+            size="sm"
+            style="width: min(260px, 100%)"
+            :placeholder="t('adminModules.searchPlaceholder')"
+            :aria-label="t('adminModules.searchPlaceholder')"
+            :clear-label="t('adminModules.clearSearch')"
+          />
         </RinRow>
       </RinRow>
 

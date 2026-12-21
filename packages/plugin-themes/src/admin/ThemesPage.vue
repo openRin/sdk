@@ -55,6 +55,7 @@ const {
             v-model="searchQuery"
             type="search"
             :placeholder="t('adminThemes.searchPlaceholder')"
+            :aria-label="t('adminThemes.searchPlaceholder')"
           />
         </RinColumn>
       </div>
@@ -173,6 +174,8 @@ const {
               />
               <RinInput
                 :model-value="String(currentValues[field.key] ?? field.defaultValue)"
+                :aria-label="getFieldLabel(field)"
+                monospace
                 class="admin-theme-color-input"
                 @update:model-value="setFieldValue(field.key, $event)"
               />
@@ -207,6 +210,7 @@ const {
               v-else-if="field.type === 'number'"
               :id="`field-${field.key}`"
               type="number"
+              inputmode="decimal"
               :min="field.min"
               :max="field.max"
               :step="field.step"

@@ -151,6 +151,7 @@ async function handleSaveBasic() {
                 id="profile-email"
                 v-model="email"
                 type="email"
+                autocomplete="email"
                 :label="t('adminProfile.email')"
                 placeholder="name@example.com"
               />

@@ -70,7 +70,7 @@ const {
             <RinInput id="new-display" v-model="newDisplayName" :label="t('adminUsers.displayName')" />
           </RinGrid>
           <RinGrid :cols="2" :gap="3">
-            <RinInput id="new-pass" v-model="newPassword" type="password" :label="t('adminUsers.password')" required />
+            <RinInput id="new-pass" v-model="newPassword" type="password" autocomplete="new-password" :label="t('adminUsers.password')" required />
             <div class="rin-field">
               <label for="new-role" class="rin-field-label">{{ t("adminUsers.role") }}</label>
               <RinSelect
@@ -105,7 +105,7 @@ const {
         <RinColumn :gap="3">
           <RinGrid :cols="2" :gap="3">
             <RinInput id="edit-display" v-model="editDisplayName" :label="t('adminUsers.displayName')" required />
-            <RinInput id="edit-email" v-model="editEmail" type="email" :label="t('adminProfile.email')" />
+            <RinInput id="edit-email" v-model="editEmail" type="email" autocomplete="email" :label="t('adminProfile.email')" />
           </RinGrid>
           <RinImageUpload
             v-model="editAvatarUrl"
@@ -115,7 +115,7 @@ const {
             shape="circle"
           />
           <RinGrid :cols="2" :gap="3">
-            <RinInput id="edit-pass" v-model="editPassword" type="password" :label="t('adminProfile.newPassword')" />
+            <RinInput id="edit-pass" v-model="editPassword" type="password" autocomplete="new-password" :label="t('adminProfile.newPassword')" />
             <div class="rin-field">
               <label for="edit-role" class="rin-field-label">{{ t("adminUsers.role") }}</label>
               <RinSelect
