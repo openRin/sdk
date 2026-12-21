@@ -68,7 +68,7 @@ flowchart TD
   L1["Layer 1 · 基础能力层<br/>i18n / markdown / plugin-kernel / ui"]
   L2["Layer 2 · 内核与运行时层<br/>edge-core / core / theme-sdk / admin-runtime"]
   L3["Layer 3 · 组件与空壳服务端<br/>admin-ui / server"]
-  L4A["Layer 4 · 9 个平台核心插件<br/>plugin-admin-console / plugin-auth / plugin-oauth-oidc /<br/>plugin-turnstile / plugin-renderer-jsx / plugin-themes /<br/>plugin-notifications / plugin-modules / plugin-mcp"]
+  L4A["Layer 4 · 7 个平台核心插件<br/>plugin-admin-console / plugin-auth / plugin-renderer-jsx /<br/>plugin-themes / plugin-notifications / plugin-modules / plugin-mcp"]
   L4B["Layer 4 · 共享宿主壳<br/>web-host / admin-app"]
   L5["Layer 5 · 同步与部署工具链<br/>cli"]
 
@@ -86,11 +86,11 @@ flowchart TD
 | **Layer 1 · 基础能力** | 4 | 多语言注册表、边缘 Markdown 净化、插件微内核与 Vue/SSR UI |
 | **Layer 2 · 内核与运行时** | 4 | Cloudflare 空壳驱动、动态 RBAC/站点配置、主题契约与后台运行时 |
 | **Layer 3 · 组件与空壳服务端** | 2 | 通用后台 UI 组件库与 API/Queue/Cron/Email 空壳内核 |
-| **Layer 4 · 平台插件与宿主壳** | 11 | 9 个内置平台核心插件 + `web-host` / `admin-app` 共享宿主壳 |
+| **Layer 4 · 平台插件与宿主壳** | 9 | 7 个内置平台核心插件 + `web-host` / `admin-app` 共享宿主壳 |
 | **Layer 5 · 工具链** | 1 | `@openrin/cli` 同步、AOT 代码生成、构建、开发与部署 |
 
 <details>
-<summary>展开完整 25 个 <code>@openrin/*</code> 包职责矩阵</summary>
+<summary>展开完整 23 个 <code>@openrin/*</code> 包职责矩阵</summary>
 
 | 分层 | 包名 | 职责 |
 | :--- | :--- | :--- |
@@ -109,8 +109,6 @@ flowchart TD
 | **Layer 3** | `@openrin/server` | 纯空壳 API 与后台任务运行内核（`createApiApp`、D1 Session、动态 CORS、认证中间件、Queue/Cron/Email 调度） |
 | **Layer 4** | `@openrin/plugin-admin-console` | 后台仪表盘、通用站点设置与待执行迁移系统通知 |
 | **Layer 4** | `@openrin/plugin-auth` | 会话登录（Cookie/JWT）、PAT 令牌、用户管理、初始化引导与过期会话清理 |
-| **Layer 4** | `@openrin/plugin-oauth-oidc` | 通用 OAuth2 / OIDC 多提供商登录（内置 GitHub/Google/Microsoft/Discord/GitLab 预设与旧配置自动迁移） |
-| **Layer 4** | `@openrin/plugin-turnstile` | Cloudflare Turnstile 人机验证服务（`turnstile`）与设置区 |
 | **Layer 4** | `@openrin/plugin-renderer-jsx` | 同步 Micro-JSX 服务端文档渲染服务（`renderer`） |
 | **Layer 4** | `@openrin/plugin-themes` | 主题切换 API、外观参数配置页与仪表盘主题卡片 |
 | **Layer 4** | `@openrin/plugin-notifications` | 统一通知中心（Webhook、Resend、Cloudflare Email 与第三方渠道扩展） |

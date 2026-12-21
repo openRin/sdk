@@ -1,18 +1,18 @@
 # AGENTS.md — OpenRin SDK (`@openrin/*`)
 
-App-agnostic edge application SDK for Cloudflare Workers + D1: 25 lockstep-versioned `@openrin/*` packages with zero app- or blog-specific business logic.
+App-agnostic edge application SDK for Cloudflare Workers + D1: 23 lockstep-versioned `@openrin/*` packages with zero app- or blog-specific business logic.
 
 ## Commands
 
 `bun run`: `build` (`sdk:build`), `check` (`turbo check && openrin check-i18n --sdk`), `lint`, `lint:fix`, `test`, `sdk:verify`, `sdk:pack`, `sdk:version <ver>`, `sdk:publish`.
 
-## Acyclic Package DAG (25 `@openrin/*` packages, strictly downward)
+## Acyclic Package DAG (23 `@openrin/*` packages, strictly downward)
 
 1. **Foundations**: `contracts`, `jsx`, `db`, `plugin-kernel`, `i18n`, `markdown`, `ui` (Vue 3 + `./ssr` + `./dom`).
 2. **Edge Shell**: `edge-core` — zero-business-logic Cloudflare kernel (`drivers`, `static`, `live`, `resources`, `worker`); depends only on `contracts` and `plugin-kernel`.
 3. **App Runtime & UI Kits**: `core`, `theme-sdk`, `server`, `admin-runtime`, `admin-ui`.
 4. **Hosts**: `web-host`, `admin-app` — dynamic runtime shells consumed by `@openrin/cli` codegen.
-5. **Platform Plugins (9)**: `plugin-admin-console`, `plugin-auth`, `plugin-oauth-oidc`, `plugin-turnstile`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`).
+5. **Platform Plugins (7)**: `plugin-admin-console`, `plugin-auth`, `plugin-renderer-jsx`, `plugin-themes`, `plugin-notifications`, `plugin-modules`, `plugin-mcp` (`manifestVersion: 2`). Optional third-party integrations `plugin-oauth-oidc` and `plugin-turnstile` live in standalone repos.
 6. **Tooling**: `cli` (`openrin sync|build|dev|start|deploy|check-i18n|check-styles|check-guards`). `openrin start` lazy-loads CLI subcommands and provides the Bun self-hosted runtime (`SqliteD1Adapter`, `LocalR2Bucket`, `LocalTaskQueue`, `LocalAssetsFetcher`, `CronScheduler`) with zero extra runtime dependencies.
 
 > **Hard boundary**: Never add blog/CMS domain logic (entries, comments, moments, friends, tags) into `@openrin/*`. Domain code lives in `openRin/Rin` or external plugins.

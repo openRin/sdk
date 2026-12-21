@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **Quick Routing**
-> - Configure GitHub / Google / Microsoft / OIDC sign-in with zero code → go to [Generic OAuth2 / OIDC Login](./oauth-oidc.md)
+> - Configure GitHub / Google / Microsoft / OIDC sign-in with zero code → go to standalone plugin [Generic OAuth2 / OIDC Login](/en/ecosystem/plugin-oauth-oidc)
 > - Register a custom OAuth provider or login method in code → see "Register Custom Auth Methods or OAuth2/OIDC Providers" below
 > - Protect plugin routes or register custom RBAC roles → see "Register Custom Roles & RBAC Permissions" below
 > - Inspect all 5 REST API tables and DB schema → expand the reference section at the bottom
@@ -32,7 +32,7 @@
 ### 1. Register Custom Auth Methods or OAuth2/OIDC Providers
 
 > [!NOTE]
-> For mainstream OAuth2/OIDC providers (GitHub, Google, Microsoft, Discord, GitLab, Authentik, Keycloak, etc.), use the built-in [Generic OAuth2 / OIDC Login](./oauth-oidc.md) plugin from Admin Settings. The example below is for **code-level custom extensions**.
+> For mainstream OAuth2/OIDC providers (GitHub, Google, Microsoft, Discord, GitLab, Authentik, Keycloak, etc.), install the standalone [Generic OAuth2 / OIDC Login](/en/ecosystem/plugin-oauth-oidc) plugin and configure it in Admin Settings. The example below is for **code-level custom extensions**.
 
 Inject the `auth` service and register an OAuth provider with `auth.registerOAuthProvider(...)` (automatically wired into `/v1/auth/oauth/:provider`, `/v1/auth/oauth/providers`, and `/v1/auth/methods`) or a non-OAuth method (Passkey, Magic Link, etc.) with `auth.registerMethod(...)`:
 

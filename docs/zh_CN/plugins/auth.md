@@ -4,7 +4,7 @@
 
 > [!TIP]
 > **快速导航**
-> - 想直接配置 GitHub / Google / Microsoft / OIDC 登录（无需写代码）→ 前往 [通用 OAuth2 / OIDC 登录](./oauth-oidc.md)
+> - 想直接配置 GitHub / Google / Microsoft / OIDC 登录（无需写代码）→ 前往独立插件 [通用 OAuth2 / OIDC 登录](/ecosystem/plugin-oauth-oidc)
 > - 想编写自定义 OAuth 提供商或登录方式 → 查看下方「注册自定义登录方式或 OAuth2/OIDC 提供商」
 > - 想保护插件路由或注册自定义角色 → 查看下方「注册自定义用户角色与 RBAC 权限」
 > - 想查阅 5 组完整 REST API 与表结构 → 展开页面底部折叠参考区
@@ -32,7 +32,7 @@
 ### 1. 注册自定义登录方式或 OAuth2/OIDC 提供商
 
 > [!NOTE]
-> 若仅需接入主流 OAuth2/OIDC 提供商（GitHub、Google、Microsoft、Discord、GitLab、Authentik、Keycloak 等），优先使用内置的 [通用 OAuth2 / OIDC 登录](./oauth-oidc.md) 插件在后台界面配置；以下示例面向**代码级自定义扩展**。
+> 若仅需接入主流 OAuth2/OIDC 提供商（GitHub、Google、Microsoft、Discord、GitLab、Authentik、Keycloak 等），优先安装独立插件 [通用 OAuth2 / OIDC 登录](/ecosystem/plugin-oauth-oidc) 在后台界面配置；以下示例面向**代码级自定义扩展**。
 
 注入 `auth` 服务后，可通过 `auth.registerOAuthProvider(...)` 注册自定义 OAuth2/OIDC 提供商（自动接入 `/v1/auth/oauth/:provider`、`/v1/auth/oauth/providers` 与 `/v1/auth/methods`），或通过 `auth.registerMethod(...)` 注册非 OAuth 登录方式（如 Passkey、Magic Link）：
 
