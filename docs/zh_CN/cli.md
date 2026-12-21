@@ -12,6 +12,7 @@
 | 本地热更新调试管理后台 | `openrin dev --admin` | 执行 `sync` 后启动 Admin Vite HMR（默认端口 `4322`，代理 `/api`） |
 | 一键部署至 Cloudflare | `openrin deploy` | 构建、自动创建 D1/Queue、保留远端绑定并执行部署 |
 | 静态检查多语言完整度 | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | 检查重复键、语种对齐、缺失/冗余键与占位符一致性 |
+| 静态样式与代码安全守卫 | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | 检查禁止左边框规则及 11 项 Worker/安全/工程底线 |
 
 <details>
 <summary>展开 <code>.rin/generated/*</code> 与构建产物目录明细</summary>
@@ -163,6 +164,32 @@ flowchart LR
 | `WORKER_CRONS` | 逗号分隔的 Cron 表达式列表，写入 `triggers.crons` |
 | `WORKER_CUSTOM_DOMAINS` | 逗号分隔的自定义域名列表，自动配置 `routes` 并将首个域名写入 `vars.SITE_ORIGIN` |
 | `ALLOW_PROD_DEPLOY` | 本地保护开关：当目标为受保护名称（`rin-server` / `rin`）且非 CI/预配置模式时需显式设为 `true` |
+
+## 静态代码与边缘安全守卫（`openrin check-guards`）
+
+`openrin check-guards` 对生产源码（`packages`、`plugins`、`src` 与 `worker-hooks.ts`）执行零依赖静态检查，并对 `scripts/` 与 `tests/` 扫描 `.mjs` 文件：
+
+```bash
+openrin check-guards              # 检查当前工作区
+openrin check-guards --cwd ./app  # 指定待检查的工作区目录
+openrin check-guards --json       # 输出机器可读的 JSON 报告
+```
+
+| 规则 | 是否允许豁免 | 拦截内容 |
+| :--- | :--- | :--- |
+| `no-wait-until` | 是 | 生产代码中的 `waitUntil()` 调用（请改用 `TASK_QUEUE`） |
+| `no-node-api-in-worker` | 是 | Worker 生产代码中静态/动态导入 Node 专属模块（`node:fs`、`node:child_process` 等）或 `bun:sqlite` |
+| `no-raw-cache-scope-header` | 是 | 硬编码 `X-Rin-Cache-Scope` / `X-Rin-Cache-Defer-Sync` / `X-Rin-Skip-D1-Bookmark` / `X-Rin-Mirror-Deferred`（豁免 `cache-scope.ts`） |
+| `no-island-inner-html` | 是 | `island*` / `islands/*` 脚本中的 `innerHTML`、`outerHTML`、`insertAdjacentHTML` |
+| `no-password-name-attr` | 否 | JS 水合输入框上的 `name="password"` 属性 |
+| `no-svg-html-sanitizer` | 是 | 将 SVG 参数传入 `sanitizeRenderedHtml(...)`（请改用 `sanitizeSvg`） |
+| `no-empty-catch` | 是 | 无说明的静默空 `catch {}` 代码块（可在块内写 `catch { // 原因 }` 或使用 `allow-guard`） |
+| `no-dummy-rate-limit-env` | 是 | 向 `*rateLimit*(...)` 传入空对象 `{}` 而非真实 `c.env` |
+| `no-bare-ui-style-import` | 否 | 宿主外壳之外的裸 `@import "@openrin/ui/styles/*.less"` |
+| `no-tailwind-import` | 否 | `.less`、`.css` 或 Vue `<style>` 块中的 `@import "tailwindcss"` |
+| `no-mjs-files` | 否 | `packages`、`plugins`、`src`、`scripts`、`tests` 下的任意 `*.mjs` 文件 |
+
+对于允许豁免的规则，可在同行或紧邻上一行非空行标注 `// allow-guard:<rule>: <非空原因>`（或 `/* allow-guard:<rule>: <原因> */`）。
 
 ## 静态多语言分析（`openrin check-i18n`）
 

@@ -12,6 +12,7 @@
 | Local Admin SPA HMR dev | `openrin dev --admin` | Runs `sync` and starts Admin Vite HMR (default port `4322`, proxies `/api`) |
 | Deploy to Cloudflare Workers | `openrin deploy` | Builds, provisions D1/Queue, preserves remote bindings, and deploys |
 | Static i18n audit | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | Checks duplicates, parity, missing/unused keys, and placeholders |
+| Static style & code guardrails | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | Enforces no-left-border CSS rules and 11 Worker/security/hygiene guardrails |
 
 <details>
 <summary>Expand <code>.rin/generated/*</code> and build output layout</summary>
@@ -163,6 +164,32 @@ When `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set, `openrin deploy
 | `WORKER_CRONS` | Comma-separated cron expressions written to `triggers.crons` |
 | `WORKER_CUSTOM_DOMAINS` | Comma-separated custom domains written to `routes`, with the first domain also set as `vars.SITE_ORIGIN` |
 | `ALLOW_PROD_DEPLOY` | Safety guard: must be `"true"` for non-CI overrides targeting protected names (`rin-server` / `rin`) |
+
+## Static Code & Edge Guardrails (`openrin check-guards`)
+
+`openrin check-guards` runs zero-dependency static checks across production source files (`packages`, `plugins`, `src`, and `worker-hooks.ts`) plus `.mjs` checks across `scripts/` and `tests/`:
+
+```bash
+openrin check-guards              # Check current workspace
+openrin check-guards --cwd ./app  # Check a specific workspace directory
+openrin check-guards --json       # Output machine-readable JSON report
+```
+
+| Rule | Opt-Out | What It Catches |
+| :--- | :--- | :--- |
+| `no-wait-until` | Yes | `waitUntil()` calls in production code (use `TASK_QUEUE` instead) |
+| `no-node-api-in-worker` | Yes | Static/dynamic imports of Node-only modules (`node:fs`, `node:child_process`, etc.) or `bun:sqlite` in Worker code |
+| `no-raw-cache-scope-header` | Yes | Hardcoded `X-Rin-Cache-Scope` / `X-Rin-Cache-Defer-Sync` / `X-Rin-Skip-D1-Bookmark` / `X-Rin-Mirror-Deferred` literals (exempts `cache-scope.ts`) |
+| `no-island-inner-html` | Yes | `innerHTML`, `outerHTML`, or `insertAdjacentHTML` inside `island*` / `islands/*` scripts |
+| `no-password-name-attr` | No | `name="password"` on JS-hydrated inputs |
+| `no-svg-html-sanitizer` | Yes | Passing SVG arguments into `sanitizeRenderedHtml(...)` (use `sanitizeSvg`) |
+| `no-empty-catch` | Yes | Unexplained empty `catch {}` blocks that swallow failures silently (document inside `catch { // reason }` or via `allow-guard`) |
+| `no-dummy-rate-limit-env` | Yes | Passing `{}` to `*rateLimit*(...)` helpers instead of `c.env` |
+| `no-bare-ui-style-import` | No | Bare `@import "@openrin/ui/styles/*.less"` outside host shells |
+| `no-tailwind-import` | No | `@import "tailwindcss"` in `.less`, `.css`, or Vue `<style>` blocks |
+| `no-mjs-files` | No | Any `*.mjs` file under `packages`, `plugins`, `src`, `scripts`, or `tests` |
+
+For suppressible rules, annotate the same line or the immediately preceding non-empty line with `// allow-guard:<rule>: <non-empty reason>` (or `/* allow-guard:<rule>: <reason> */`).
 
 ## Static i18n Analysis (`openrin check-i18n`)
 

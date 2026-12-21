@@ -40,9 +40,15 @@ async function main() {
       if (!result.ok) process.exit(1);
       break;
     }
+    case "check-guards": {
+      const { checkGuardsCommand } = await import("./commands/check-guards.ts");
+      const result = checkGuardsCommand(root, rest);
+      if (!result.ok) process.exit(1);
+      break;
+    }
     default:
       console.error(
-        "Usage: openrin <sync|build|dev [--admin]|start [--port 3000] [--host 0.0.0.0] [--data-dir ./data] [--build]|deploy|check-i18n [--sdk] [--cwd <dir>]|check-styles [--cwd <dir>] [--json]>",
+        "Usage: openrin <sync|build|dev [--admin]|start [--port 3000] [--host 0.0.0.0] [--data-dir ./data] [--build]|deploy|check-i18n [--sdk] [--cwd <dir>]|check-styles [--cwd <dir>] [--json]|check-guards [--cwd <dir>] [--json]>",
       );
       process.exit(1);
   }
