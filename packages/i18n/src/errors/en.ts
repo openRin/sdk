@@ -1,5 +1,7 @@
 export const EN_SERVER_ERRORS = {
   "common.internalError": "Internal server error",
+  "common.d1QuotaExceeded":
+    "Database daily quota exceeded (Cloudflare D1 limit). Upgrade your plan or wait until midnight UTC to retry.",
   "common.endpointNotFound": "API endpoint not found",
   "common.requestFailed": "Request failed ({{status}})",
   "common.moduleDisabled": 'Feature module "{{featureId}}" is disabled',

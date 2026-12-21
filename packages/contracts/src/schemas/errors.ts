@@ -8,6 +8,7 @@ export type ApiErrorCode =
   | "MODULE_DISABLED"
   | "RATE_LIMITED"
   | "BAD_GATEWAY"
+  | "SERVICE_UNAVAILABLE"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorResponse {

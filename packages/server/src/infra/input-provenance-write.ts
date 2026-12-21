@@ -84,7 +84,22 @@ const STRUCTURAL_TABLES = new Set([
   "moments",
   "friends",
 ]);
-const IGNORED_WRITE_TABLES = new Set(["background_jobs", "page_input_deps", "d1_migrations"]);
+const IGNORED_WRITE_TABLES = new Set([
+  "background_jobs",
+  "page_input_deps",
+  "d1_migrations",
+  "entry_stats",
+]);
+
+export function isGlobalStructuralSetting(key: string): boolean {
+  return GLOBAL_STRUCTURAL_SETTINGS.has(key) || key.startsWith("theme.settings.");
+}
+
+export function isIgnoredProvenanceTable(table: string): boolean {
+  return (
+    IGNORED_WRITE_TABLES.has(table) || table.startsWith("analytics_") || table.startsWith("audit_")
+  );
+}
 
 function parsePositiveId(value: unknown): number | null {
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
@@ -122,7 +137,7 @@ export function recordWriteForStatement(
   const dml = parseSqlDml(stripped);
   if (!dml) return;
   const { op, table, setColumns, insertColumns, insertValues } = dml;
-  if (IGNORED_WRITE_TABLES.has(table)) return;
+  if (isIgnoredProvenanceTable(table)) return;
 
   if (table === "site_settings") {
     if (tracker.settingsDiffRecorded) return;
@@ -133,7 +148,8 @@ export function recordWriteForStatement(
     if (typeof keyVal === "string" && !IGNORED_SETTING_KEYS.has(keyVal)) {
       const siteField = SITE_PUBLIC_FIELD_MAP[keyVal];
       tracker.mutatedTags.add(siteField ? `site:${siteField}` : `setting:${keyVal}`);
-      if (GLOBAL_STRUCTURAL_SETTINGS.has(keyVal)) tracker.structuralTables.add(`setting:${keyVal}`);
+      if (keyVal === "site.footer") tracker.mutatedTags.add("site:footerHtml");
+      if (isGlobalStructuralSetting(keyVal)) tracker.structuralTables.add(`setting:${keyVal}`);
     }
     return;
   }

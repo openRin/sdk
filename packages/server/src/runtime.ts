@@ -9,6 +9,7 @@ import {
   ServerPluginHost,
 } from "./host/plugin-host.ts";
 import { Router } from "./host/router.ts";
+import { isD1QuotaError } from "./infra/errors.ts";
 import {
   createWriteProvenanceTracker,
   isPublicFallbackTag,
@@ -233,14 +234,23 @@ export async function handleQueue(
       }
       message.ack();
     } catch (err) {
+      if (isD1QuotaError(err)) {
+        console.error(
+          `[queue] Dropping task "${taskType ?? "unknown"}" due to D1 quota limit:`,
+          err,
+        );
+        message.ack();
+        continue;
+      }
       console.error("[queue] Task processing failed, scheduling retry:", err);
       if (isFinalAttempt && trackedJobId && !handlerUpdatedJob) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (autoCreatedJob) {
-          await finishJob(db, trackedJobId, "failed", { error: msg });
-        } else {
-          await advanceJobProgress(db, trackedJobId, "failed", { error: msg });
-        }
+        const recordPromise = autoCreatedJob
+          ? finishJob(db, trackedJobId, "failed", { error: msg })
+          : advanceJobProgress(db, trackedJobId, "failed", { error: msg });
+        await recordPromise.catch((recordErr) => {
+          console.error("[queue] Failed to record final job failure:", recordErr);
+        });
       }
       const delaySeconds = Math.min(300, 10 * 2 ** Math.max(0, attempts - 1));
       message.retry({ delaySeconds });
@@ -252,15 +262,31 @@ export async function handleQueue(
   const structuralTables = [...tracker.structuralTables];
   let shouldInvalidate = nextEpoch > prevEpoch;
   if (!shouldInvalidate && (mutatedTags.length > 0 || structuralTables.length > 0)) {
-    const lookup = await lookupAffectedPages(db, mutatedTags);
-    shouldInvalidate =
-      lookup.paths.length > 0 ||
-      lookup.overflow ||
-      structuralTables.length > 0 ||
-      (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+    try {
+      const lookup = await lookupAffectedPages(db, mutatedTags);
+      shouldInvalidate =
+        lookup.paths.length > 0 ||
+        lookup.overflow ||
+        structuralTables.length > 0 ||
+        (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+    } catch (err) {
+      if (isD1QuotaError(err)) {
+        console.error("[queue] Skipping provenance lookup due to D1 quota limit:", err);
+        return { invalidated: false };
+      }
+      throw err;
+    }
   }
   if (shouldInvalidate && nextEpoch <= prevEpoch) {
-    nextEpoch = await bumpCacheEpoch(db);
+    try {
+      nextEpoch = await bumpCacheEpoch(db);
+    } catch (err) {
+      if (isD1QuotaError(err)) {
+        console.error("[queue] Skipping cache epoch bump due to D1 quota limit:", err);
+        return { invalidated: false };
+      }
+      throw err;
+    }
   }
   if (shouldInvalidate) {
     invalidateIsolateCache();

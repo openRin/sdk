@@ -3,6 +3,8 @@ import type { CoreServerErrorKey, EN_SERVER_ERRORS } from "./en.ts";
 
 const _ZH_CN_SERVER_ERRORS = {
   "common.internalError": "服务器内部错误",
+  "common.d1QuotaExceeded":
+    "数据库写入额度已达每日上限（Cloudflare D1 限额），请升级套餐或等待 UTC 00:00 重置后再试",
   "common.endpointNotFound": "API 接口不存在",
   "common.requestFailed": "请求失败（{{status}}）",
   "common.moduleDisabled": "功能模块“{{featureId}}”未启用",

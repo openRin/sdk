@@ -1,7 +1,55 @@
 import { isMissingTableError } from "@openrin/core";
 
 const MAX_IN_PARAMS = 80;
+const MAX_DELETE_TAGS_PER_STMT = MAX_IN_PARAMS - 1;
+const MAX_INSERT_PAIRS_PER_STMT = Math.floor(MAX_IN_PARAMS / 2);
 const MAX_BATCH_STMTS = 80;
+
+const DROPPED_PAGE_DEP_TAGS = new Set([
+  "site:modules",
+  "site:i18n",
+  "site:theme",
+  "site:activeThemeId",
+  "site:themeSettings",
+  "site:cacheEpoch",
+  "site:initialized",
+  "site:embeddedAdminEnabled",
+  "site:turnstileSiteKey",
+  "site:appVersion",
+  "table:entry_stats",
+  "table:background_jobs",
+  "table:page_input_deps",
+  "table:d1_migrations",
+]);
+
+const DROPPED_PAGE_DEP_PREFIXES = [
+  "site:modules.",
+  "site:i18n.",
+  "site:theme.",
+  "site:themeSettings.",
+  "table:analytics_",
+  "table:audit_",
+] as const;
+
+export function normalizePageInputDepTags(tags: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    if (DROPPED_PAGE_DEP_TAGS.has(tag)) continue;
+    if (DROPPED_PAGE_DEP_PREFIXES.some((prefix) => tag.startsWith(prefix))) continue;
+    if (tag.startsWith("site:siteFaviconVariants.")) {
+      out.add("site:siteFaviconVariants");
+      continue;
+    }
+    if (tag.startsWith("site:siteAvatarVariants.")) {
+      out.add("site:siteAvatarVariants");
+      continue;
+    }
+    out.add(tag);
+  }
+  return [...out];
+}
 
 export interface PageInputDepsEntry {
   path: string;
@@ -19,17 +67,72 @@ export async function replacePageInputDeps(
   entries: readonly PageInputDepsEntry[],
 ): Promise<void> {
   if (entries.length === 0) return;
-  const stmts: D1PreparedStatement[] = [];
+  const targetByPath = new Map<string, Set<string>>();
   for (const entry of entries) {
     const path = entry.path.trim();
     if (!path) continue;
-    stmts.push(db.prepare("DELETE FROM page_input_deps WHERE path = ?").bind(path));
-    const uniqueTags = [...new Set(entry.tags.map((t) => t.trim()).filter(Boolean))];
-    for (const tag of uniqueTags) {
+    targetByPath.set(path, new Set(normalizePageInputDepTags(entry.tags)));
+  }
+  if (targetByPath.size === 0) return;
+
+  const targetPaths = [...targetByPath.keys()];
+  const existingByPath = new Map<string, Set<string>>();
+  try {
+    for (let i = 0; i < targetPaths.length; i += MAX_IN_PARAMS) {
+      const chunk = targetPaths.slice(i, i + MAX_IN_PARAMS);
+      const placeholders = chunk.map(() => "?").join(",");
+      const res = await db
+        .prepare(`SELECT path, tag FROM page_input_deps WHERE path IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{ path: string; tag: string }>();
+      for (const row of res.results ?? []) {
+        if (!row.path || !row.tag) continue;
+        let set = existingByPath.get(row.path);
+        if (!set) {
+          set = new Set<string>();
+          existingByPath.set(row.path, set);
+        }
+        set.add(row.tag);
+      }
+    }
+  } catch (err) {
+    if (isMissingTableError(err)) return;
+    throw err;
+  }
+
+  const stmts: D1PreparedStatement[] = [];
+  for (const [path, nextSet] of targetByPath) {
+    const existingSet = existingByPath.get(path);
+    const toDelete: string[] = [];
+    if (existingSet) {
+      for (const tag of existingSet) {
+        if (!nextSet.has(tag)) toDelete.push(tag);
+      }
+    }
+    const toInsert: string[] = [];
+    for (const tag of nextSet) {
+      if (!existingSet?.has(tag)) toInsert.push(tag);
+    }
+    for (let i = 0; i < toDelete.length; i += MAX_DELETE_TAGS_PER_STMT) {
+      const chunk = toDelete.slice(i, i + MAX_DELETE_TAGS_PER_STMT);
+      const placeholders = chunk.map(() => "?").join(",");
       stmts.push(
         db
-          .prepare("INSERT OR IGNORE INTO page_input_deps (tag, path) VALUES (?, ?)")
-          .bind(tag, path),
+          .prepare(`DELETE FROM page_input_deps WHERE path = ? AND tag IN (${placeholders})`)
+          .bind(path, ...chunk),
+      );
+    }
+    for (let i = 0; i < toInsert.length; i += MAX_INSERT_PAIRS_PER_STMT) {
+      const chunk = toInsert.slice(i, i + MAX_INSERT_PAIRS_PER_STMT);
+      const placeholders = chunk.map(() => "(?, ?)").join(",");
+      const params: string[] = [];
+      for (const tag of chunk) {
+        params.push(tag, path);
+      }
+      stmts.push(
+        db
+          .prepare(`INSERT OR IGNORE INTO page_input_deps (tag, path) VALUES ${placeholders}`)
+          .bind(...params),
       );
     }
   }
@@ -108,6 +211,7 @@ const PRIVATE_FALLBACK_TAG_PREFIXES = [
   "table:oauth_accounts",
   "table:notification_",
   "table:analytics_",
+  "table:entry_stats",
   "table:audit_",
   "table:plugin_mailbox_",
   "table:plugin_db_migrator_",
