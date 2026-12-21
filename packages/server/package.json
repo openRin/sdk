@@ -29,6 +29,7 @@
     "./ai-provider": "./src/infra/ai-provider.ts",
     "./auth": "./src/auth/index.ts",
     "./bindings": "./src/bindings/index.ts",
+    "./cache-scope": "./src/middleware/cache-scope.ts",
     "./crypto": "./src/infra/crypto.ts",
     "./d1-session": "./src/middleware/d1-session.ts",
     "./errors": "./src/infra/errors.ts",
