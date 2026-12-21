@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import type { AdminTranslateFn } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO } from "@openrin/contracts";
-import { jobDisplayTitle, translateTaskText } from "../admin/use-tasks-page.ts";
+import {
+  canRetryTask,
+  jobDisplayTitle,
+  translateTaskError,
+  translateTaskText,
+} from "../admin/use-tasks-popover.ts";
 
-describe("tasks page i18n helpers", () => {
+describe("tasks popover i18n and retry helpers", () => {
   const dict: Record<string, string> = {
     "adminSettings.mirrorNoticeStaleTitle": "静态页面缓存待刷新",
     "adminEntries.staleRendersTitle": "有 {{count}} 篇内容使用旧版渲染引擎生成",
     "adminSettings.mirrorTaskFull": "全量刷新静态缓存",
+    "adminTasks.errSuperseded": "已被新任务替代",
+    "adminTasks.errCancelledByUser": "已由用户取消",
+    "adminTasks.errTimedOut": "任务超时或被中断",
   };
   const t = ((key: string, params?: Record<string, string | number>) => {
     let val = dict[key];
@@ -28,6 +36,26 @@ describe("tasks page i18n helpers", () => {
     expect(translateTaskText("Custom third-party notice", t)).toBe("Custom third-party notice");
     expect(translateTaskText("unknown.missingKey", t)).toBe("unknown.missingKey");
     expect(translateTaskText("", t)).toBe("");
+  });
+
+  test("translateTaskError maps both i18n keys and legacy English DB messages", () => {
+    expect(translateTaskError("adminTasks.errSuperseded", t)).toBe("已被新任务替代");
+    expect(translateTaskError("Superseded by newer job", t)).toBe("已被新任务替代");
+    expect(translateTaskError("adminTasks.errCancelledByUser", t)).toBe("已由用户取消");
+    expect(translateTaskError("Cancelled by user", t)).toBe("已由用户取消");
+    expect(translateTaskError("adminTasks.errTimedOut", t)).toBe("任务超时或被中断");
+    expect(translateTaskError("Task timed out or was interrupted", t)).toBe("任务超时或被中断");
+    expect(translateTaskError("Network timeout", t)).toBe("Network timeout");
+    expect(translateTaskError("", t)).toBe("");
+  });
+
+  test("canRetryTask strictly allows only retryable failed jobs", () => {
+    expect(canRetryTask({ retryable: true, status: "failed" })).toBe(true);
+    expect(canRetryTask({ retryable: false, status: "failed" })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "cancelled" })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "completed" })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "running" })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "scheduled" })).toBe(false);
   });
 
   test("jobDisplayTitle translates job title keys and falls back to type", () => {

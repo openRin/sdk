@@ -1,0 +1,88 @@
+import type { AdminTranslateFn } from "@openrin/admin-runtime";
+import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
+import type { RinBadgeTone } from "@openrin/ui";
+
+export type TaskStatusFilter = BackgroundJobStatus | "";
+
+const STATUS_BADGE_TONES: Record<BackgroundJobStatus, RinBadgeTone> = {
+  running: "accent",
+  scheduled: "warning",
+  queued: "warning",
+  completed: "success",
+  failed: "danger",
+  cancelled: "muted",
+};
+
+export function statusBadgeTone(status: BackgroundJobStatus): RinBadgeTone {
+  return STATUS_BADGE_TONES[status] ?? "muted";
+}
+
+export function canRetryTask(job: Pick<BackgroundJobDTO, "retryable" | "status">): boolean {
+  return Boolean(job.retryable) && job.status === "failed";
+}
+
+export function translateTaskText(
+  raw: string | null | undefined,
+  t: AdminTranslateFn,
+  params?: Record<string, string | number>,
+): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "";
+  if (trimmed.includes(".")) {
+    const translated = t(
+      trimmed as Parameters<AdminTranslateFn>[0],
+      params as Parameters<AdminTranslateFn>[1],
+    );
+    if (translated && translated !== trimmed) return translated;
+  }
+  return trimmed;
+}
+
+export function translateTaskError(raw: string | null | undefined, t: AdminTranslateFn): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "";
+  if (trimmed === "adminTasks.errSuperseded" || trimmed === "Superseded by newer job") {
+    return t("adminTasks.errSuperseded");
+  }
+  if (trimmed === "adminTasks.errCancelledByUser" || trimmed === "Cancelled by user") {
+    return t("adminTasks.errCancelledByUser");
+  }
+  if (trimmed === "adminTasks.errTimedOut" || trimmed === "Task timed out or was interrupted") {
+    return t("adminTasks.errTimedOut");
+  }
+  return translateTaskText(trimmed, t);
+}
+
+export function jobDisplayTitle(job: BackgroundJobDTO, t: AdminTranslateFn): string {
+  return translateTaskText(job.title?.trim() || job.type, t);
+}
+
+export function jobProgressPercent(job: BackgroundJobDTO): number {
+  if (job.total <= 0) return 0;
+  const done = job.completed + job.skipped + job.failed;
+  return Math.min(100, Math.round((done / job.total) * 100));
+}
+
+export function formatJobDuration(job: BackgroundJobDTO): string {
+  if (!job.startedAt || !job.finishedAt) return "—";
+  const ms = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function buildActiveJobSig(j: BackgroundJobDTO): string {
+  return `${j.id}:${j.status}:${j.completed}:${j.skipped}:${j.failed}:${j.total}:${j.phase}:${j.updatedAt}`;
+}
+
+export function isSameLiveJob(a: BackgroundJobDTO, b: BackgroundJobDTO): boolean {
+  return (
+    a.updatedAt === b.updatedAt &&
+    a.completed === b.completed &&
+    a.skipped === b.skipped &&
+    a.failed === b.failed &&
+    a.status === b.status &&
+    a.total === b.total &&
+    a.phase === b.phase
+  );
+}

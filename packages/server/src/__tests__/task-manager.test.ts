@@ -311,8 +311,44 @@ describe("task-manager core invariants", () => {
 
     const future = Date.now() + 15 * 60_000;
     expect(await reapStaleJobs(db, future)).toBe(2);
-    expect((await getJobById(db, job!.id))?.status).toBe("failed");
+    const reapedJob = await getJobById(db, job!.id);
+    expect(reapedJob?.status).toBe("failed");
+    expect(reapedJob?.lastError).toBe("adminTasks.errTimedOut");
     expect(await retryBackgroundJob(db, env, nonRetryable!.id)).toBeNull();
+
+    const cancelled = await createBackgroundJob(db, {
+      type: "entries:compile",
+      permission: "entries:write",
+      retryable: true,
+      retryPayload: { entryId: 99 },
+      status: "queued",
+    });
+    const afterCancel = await cancelBackgroundJob(db, cancelled!.id);
+    expect(afterCancel?.status).toBe("cancelled");
+    expect(afterCancel?.retryable).toBe(false);
+    expect(afterCancel?.lastError).toBe("adminTasks.errCancelledByUser");
+    expect(await retryBackgroundJob(db, env, cancelled!.id)).toBeNull();
+
+    const oldActive = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      dedupeKey: "mirror:supersede-test",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      status: "queued",
+    });
+    await createBackgroundJob(db, {
+      type: "mirror:sync",
+      dedupeKey: "mirror:supersede-test",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      status: "queued",
+      supersedeActive: true,
+    });
+    const superseded = await getJobById(db, oldActive!.id);
+    expect(superseded?.status).toBe("cancelled");
+    expect(superseded?.retryable).toBe(false);
+    expect(superseded?.lastError).toBe("adminTasks.errSuperseded");
+    expect(await retryBackgroundJob(db, env, oldActive!.id)).toBeNull();
 
     const retried = await retryBackgroundJob(db, env, job!.id, 7);
     expect(retried).not.toBeNull();

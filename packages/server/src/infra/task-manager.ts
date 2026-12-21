@@ -54,7 +54,7 @@ export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise
     const res = await db
       .prepare(
         "UPDATE background_jobs SET status = 'failed', finished_at = ?, updated_at = ?, " +
-          "last_error = COALESCE(last_error, 'Task timed out or was interrupted') " +
+          "last_error = COALESCE(last_error, 'adminTasks.errTimedOut') " +
           "WHERE (status IN ('running', 'queued') AND updated_at < ?) " +
           "OR (status = 'scheduled' AND run_after IS NOT NULL AND run_after < ?)",
       )
@@ -136,8 +136,8 @@ export async function createBackgroundJob(
       await db.batch([
         db
           .prepare(
-            "UPDATE background_jobs SET status = 'cancelled', finished_at = ?, updated_at = ?, " +
-              "last_error = 'Superseded by newer job' " +
+            "UPDATE background_jobs SET status = 'cancelled', retryable = 0, finished_at = ?, updated_at = ?, " +
+              "last_error = 'adminTasks.errSuperseded' " +
               "WHERE dedupe_key = ? AND status IN ('scheduled', 'queued', 'running')",
           )
           .bind(nowIso, nowIso, dedupeKey),
@@ -251,8 +251,8 @@ export async function cancelBackgroundJob(
   try {
     await db
       .prepare(
-        "UPDATE background_jobs SET status = 'cancelled', run_after = NULL, finished_at = ?, updated_at = ?, " +
-          "last_error = 'Cancelled by user' WHERE id = ? AND status IN ('scheduled', 'queued', 'running')",
+        "UPDATE background_jobs SET status = 'cancelled', retryable = 0, run_after = NULL, finished_at = ?, updated_at = ?, " +
+          "last_error = 'adminTasks.errCancelledByUser' WHERE id = ? AND status IN ('scheduled', 'queued', 'running')",
       )
       .bind(nowIso, nowIso, jobId)
       .run();
@@ -271,7 +271,7 @@ export async function retryBackgroundJob(
 ): Promise<BackgroundJobDTO | null> {
   const raw = await getRawJobById(db, jobId);
   if (!raw?.retryable || !raw.retry_payload_json) return null;
-  if (raw.status !== "failed" && raw.status !== "cancelled") return null;
+  if (raw.status !== "failed") return null;
   const payload = safeJsonParse<Record<string, unknown> | null>(raw.retry_payload_json, null);
   if (!payload || typeof payload !== "object") return null;
   const created = await createBackgroundJob(db, {

@@ -1,9 +1,9 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
-import { LayoutDashboard, ListChecks, Settings } from "lucide-vue-next";
+import { LayoutDashboard, Settings } from "lucide-vue-next";
 import { defineAsyncComponent } from "vue";
 import AdminSystemNotices from "./admin/AdminSystemNotices.vue";
 import DashboardPage from "./admin/DashboardPage.vue";
-import UnifiedTaskOverlay from "./admin/UnifiedTaskOverlay.vue";
+import TaskStatusPopover from "./admin/TaskStatusPopover.vue";
 
 const AdvancedSettingsSection = defineAsyncComponent(
   () => import("./admin/AdvancedSettingsSection.vue"),
@@ -55,28 +55,6 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         icon: LayoutDashboard,
         section: "overview",
         order: 1,
-        showProvenance: false,
-      }),
-    );
-    ctx.onDispose(
-      admin.addRoute({
-        path: "/tasks",
-        name: "tasks",
-        component: () => import("./admin/TasksPage.vue"),
-        meta: {
-          titleKey: "admin.tasks",
-          skeleton: "list",
-        },
-      }),
-    );
-    ctx.onDispose(
-      admin.addNavItem({
-        id: "tasks",
-        labelKey: "admin.tasks",
-        to: "/tasks",
-        icon: ListChecks,
-        section: "system",
-        order: 35,
         showProvenance: false,
       }),
     );
@@ -155,10 +133,10 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
       }),
     );
     ctx.onDispose(
-      admin.addSlot("root:overlay", {
-        id: "unified-task-overlay",
-        component: UnifiedTaskOverlay,
-        order: 15,
+      admin.addSlot("header:actions", {
+        id: "task-status-popover",
+        component: TaskStatusPopover,
+        order: 10,
       }),
     );
   },
