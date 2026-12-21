@@ -79,7 +79,9 @@ export async function seedStressDatabase(): Promise<SeedContext> {
     insertMig.run(`plugin:notifications:${mig.name}`);
   }
 
-  const nowMs = Date.UTC(2026, 11, 20, 0, 0, 0);
+  // Anchor timestamps relative to current wall-clock time so seeded active PATs/sessions
+  // never expire on future dates when runtime handlers compare against Date.now().
+  const nowMs = Math.floor(Date.now() / 1000) * 1000;
   const nowIso = new Date(nowMs).toISOString();
   const validMcpPat = "rin_pat_stress_valid_mcp_token_0001";
   const invalidMcpPat = "rin_pat_stress_invalid_mcp_token_9999";
