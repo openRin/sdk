@@ -73,14 +73,28 @@ export interface SettingsUpdatedPayload {
   readonly responseMeta: Record<string, unknown>;
 }
 
-export interface AdminSettingsSection {
+export type SectionCacheScopeDeclaration =
+  | {
+      /** Static cache invalidation scope when saving this section. */
+      cacheScope: SettingsCacheScope;
+      /** Shorthand for cache invalidation: `false` implies `"none"`, `true` implies `"full"`. */
+      affectsPublicSite?: boolean;
+      /** Optional per-section cache scope resolver given only the changed input fields. */
+      resolveCacheScope?(changedInput: Record<string, unknown>): SettingsCacheScope;
+    }
+  | {
+      cacheScope?: SettingsCacheScope;
+      affectsPublicSite: boolean;
+      resolveCacheScope?(changedInput: Record<string, unknown>): SettingsCacheScope;
+    }
+  | {
+      cacheScope?: SettingsCacheScope;
+      affectsPublicSite?: boolean;
+      resolveCacheScope(changedInput: Record<string, unknown>): SettingsCacheScope;
+    };
+
+export type AdminSettingsSection = {
   id: string;
-  /** Static cache invalidation scope when saving this section. */
-  cacheScope?: SettingsCacheScope;
-  /** Shorthand for cache invalidation: `false` implies `"none"`, `true` implies `"full"`. */
-  affectsPublicSite?: boolean;
-  /** Optional per-section cache scope resolver given only the changed input fields. */
-  resolveCacheScope?(changedInput: Record<string, unknown>): SettingsCacheScope;
   read(ctx: {
     byKey: ReadonlyMap<string, string>;
     env: Record<string, unknown>;
@@ -94,7 +108,7 @@ export interface AdminSettingsSection {
     prevByKey?: ReadonlyMap<string, string>;
   }): void | Promise<void>;
   afterWrite?(ctx: { env: Record<string, unknown>; db: unknown }): void | Promise<void>;
-}
+} & SectionCacheScopeDeclaration;
 
 declare module "./types.ts" {
   interface Services {

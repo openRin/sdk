@@ -187,4 +187,94 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     expect(overrideRes.status).toBe(200);
     expect(overrideRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
+
+  test("POST /migrations/apply, PUT /plugins/:id/config, and DELETE /plugins/:id/data emit accurate X-Rin-Cache-Scope", async () => {
+    const { env, authHeader } = await setupEnv();
+    const api = createApiApp({
+      plugins: [
+        {
+          id: "admin-tool",
+          defaultEnabled: true,
+          manifest: {
+            id: "admin-tool",
+            name: "Admin Tool",
+            description: "",
+            defaultEnabled: true,
+            affectsPublicSite: false,
+            slots: [],
+          },
+          load: () => ({ id: "admin-tool", defaultEnabled: true, apply() {} }),
+        },
+        {
+          id: "public-widget",
+          defaultEnabled: true,
+          manifest: {
+            id: "public-widget",
+            name: "Public Widget",
+            description: "",
+            defaultEnabled: true,
+            affectsPublicSite: true,
+            slots: [],
+          },
+          load: () => ({ id: "public-widget", defaultEnabled: true, apply() {} }),
+        },
+      ],
+    });
+
+    const migRes = await api.fetch(
+      new Request("https://example.test/v1/admin/migrations/apply", {
+        method: "POST",
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(migRes.status).toBe(200);
+    expect(migRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    const adminCfgRes = await api.fetch(
+      new Request("https://example.test/v1/admin/plugins/admin-tool/config", {
+        method: "PUT",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ config: { flag: true } }),
+      }),
+      env,
+    );
+    expect(adminCfgRes.status).toBe(200);
+    expect(adminCfgRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
+    const adminCfgJson = (await adminCfgRes.json()) as { cacheEpoch: number };
+    expect(adminCfgJson.cacheEpoch).toBe(1);
+
+    const publicCfgRes = await api.fetch(
+      new Request("https://example.test/v1/admin/plugins/public-widget/config", {
+        method: "PUT",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ config: { theme: "dark" } }),
+      }),
+      env,
+    );
+    expect(publicCfgRes.status).toBe(200);
+    expect(publicCfgRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
+    const publicCfgJson = (await publicCfgRes.json()) as { cacheEpoch: number };
+    expect(publicCfgJson.cacheEpoch).toBeGreaterThan(1);
+
+    const disableRes = await api.fetch(
+      new Request("https://example.test/v1/admin/modules", {
+        method: "PATCH",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ modules: { "admin-tool": false } }),
+      }),
+      env,
+    );
+    expect(disableRes.status).toBe(200);
+
+    const purgeRes = await api.fetch(
+      new Request("https://example.test/v1/admin/plugins/admin-tool/data", {
+        method: "DELETE",
+        headers: { Authorization: authHeader },
+      }),
+      env,
+    );
+    expect(purgeRes.status).toBe(200);
+    expect(purgeRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
+  });
 });

@@ -2,7 +2,7 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+import { type AdminSettingsSection, defineServerPlugin } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
@@ -63,8 +63,7 @@ async function setupEnvWithCustomPlugin() {
   const customPlugin = defineServerPlugin({
     id: "custom-sections",
     apply(ctx) {
-      ctx.on("admin:settings-sections", (sections) => [
-        ...sections,
+      const legacySections: Array<Pick<AdminSettingsSection, "id" | "read" | "write">> = [
         {
           id: "publicDemo",
           read: ({ byKey }) => ({
@@ -110,6 +109,10 @@ async function setupEnvWithCustomPlugin() {
             }
           },
         },
+      ];
+      ctx.on("admin:settings-sections", (sections) => [
+        ...sections,
+        ...(legacySections as unknown as AdminSettingsSection[]),
       ]);
     },
   });

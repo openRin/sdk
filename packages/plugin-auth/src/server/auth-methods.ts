@@ -14,6 +14,7 @@ import type {
 } from "@openrin/plugin-kernel/server";
 import type { ServerEnv } from "@openrin/server";
 import { requireAuth, unlinkExternalAccount } from "@openrin/server/auth";
+import { setCacheScope } from "@openrin/server/cache-scope";
 
 interface LinkedIdentityRow {
   provider: string;
@@ -125,6 +126,7 @@ export function registerAuthMethodRoutes(
   });
 
   app.delete("/identities/:provider", requireAuth, async (c) => {
+    setCacheScope(c, "none");
     const actor = c.get("user")!;
     const provider = c.req.param("provider").trim();
     const res = await unlinkExternalAccount(c.get("db"), actor.id, provider);

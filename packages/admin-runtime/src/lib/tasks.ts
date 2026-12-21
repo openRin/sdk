@@ -149,16 +149,23 @@ function bindLifecycleListeners() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
   if (!mutationHookUnregister) {
-    mutationHookUnregister = onApiResponse((_res, meta) => {
+    mutationHookUnregister = onApiResponse((res, meta) => {
       if (meta.method === "GET" || meta.method === "HEAD" || meta.method === "OPTIONS") return;
+      if (meta.path.startsWith(TASKS_BASE_PATH) || meta.path.startsWith("/api/v1/auth/")) return;
+      if (!taskSummaryState.loaded) return;
+      // allow-guard:no-raw-cache-scope-header: browser runtime reads server response header without importing @openrin/server
+      const cacheScope = res.headers.get("X-Rin-Cache-Scope")?.trim().toLowerCase();
+      const taskQueued = res.headers.get("X-Rin-Task-Queued")?.trim() === "1";
       if (
-        meta.path.startsWith(TASKS_BASE_PATH) ||
-        meta.path.startsWith("/api/v1/auth/") ||
-        meta.path.startsWith("/api/v1/admin/notifications")
+        cacheScope === "none" &&
+        res.status !== 202 &&
+        !taskQueued &&
+        !/(?:^|\/)(?:sync|rerender|translate-batch|compress-batch|blurhash-batch|rewrite-urls)(?:$|\?)/.test(
+          meta.path,
+        )
       ) {
         return;
       }
-      if (!taskSummaryState.loaded) return;
       if (mutationRefreshTimer !== null) clearTimeout(mutationRefreshTimer);
       mutationRefreshTimer = setTimeout(() => {
         mutationRefreshTimer = null;
