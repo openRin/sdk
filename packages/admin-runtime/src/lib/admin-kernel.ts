@@ -21,6 +21,8 @@ import { createAdminLocaleLoaderManager } from "./admin-locale-loaders.ts";
 import { createAdminMessageStore } from "./admin-messages.ts";
 import { getAdminLocale } from "./i18n.ts";
 
+export type AvatarUploader = (file: File) => Promise<string>;
+
 export interface AdminMediaService {
   ImagePickerDialog: Component;
 }
@@ -28,6 +30,7 @@ export interface AdminMediaService {
 declare module "@openrin/plugin-kernel/types" {
   interface Services {
     media: AdminMediaService;
+    avatarUploader: AvatarUploader;
   }
 }
 
@@ -52,6 +55,7 @@ export {
   getAdminSlotItems,
   initAdminPluginHost,
   lookupAdminPluginMessage,
+  peekAdminPluginHost,
   reconcileAdminPlugins,
 } from "./admin-kernel-singleton.ts";
 

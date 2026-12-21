@@ -42,6 +42,15 @@ export interface WorkerAfterApiMutationContext {
   parsedBody: Record<string, unknown> | null;
 }
 
+export interface WorkerNonMutatingRouteRule {
+  /** Exact pathname (e.g. "/api/mcp") or prefix ending with "/" (e.g. "/api/v1/auth/"). */
+  readonly path: string;
+  /** Exact pathnames excluded from a prefix rule (e.g. ["/api/v1/auth/profile"]). */
+  readonly exclude?: readonly string[];
+  /** When true, only treat as non-mutating if response does not carry `X-Rin-Mutated: 1`. */
+  readonly unlessMutatedHeader?: boolean;
+}
+
 export interface WorkerLifecycleHooks {
   onApiKernelInit?: (kernel: Kernel) => void;
   onAfterApiMutation?: (ctx: WorkerAfterApiMutationContext) => Promise<Response>;
@@ -53,6 +62,17 @@ export interface WorkerLifecycleHooks {
       messages: Message<unknown>[],
     ) => Promise<{ invalidated: boolean; cacheEpoch?: number }>,
   ) => Promise<void>;
+  /** Extra fast-path worker routes evaluated before the generic `/api` handler. */
+  fastRoutes?: readonly WorkerRoute[];
+  /** Additional non-mutating API write rules merged with the default rules. */
+  nonMutatingApiRoutes?: readonly WorkerNonMutatingRouteRule[];
+  /** Optional predicate overriding whether a successful non-GET API response skips cache invalidation. */
+  shouldSkipApiInvalidation?: (ctx: {
+    request: Request;
+    response: Response;
+    pathname: string;
+    method: string;
+  }) => boolean;
   extraRoutes?: readonly WorkerRoute[];
   metaExtraRoutes?: readonly ((app: Router<ServerEnv>) => void | Promise<void>)[];
 }

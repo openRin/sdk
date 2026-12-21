@@ -8,6 +8,7 @@ import {
   hasAdminPermission,
   hasAnyAdminPermission,
   hasLoadedModuleStates,
+  isCoreAdminPluginId,
   isModuleEnabled,
   loadAdminBootstrap,
   moduleStates,
@@ -272,6 +273,10 @@ export function useAdminShell() {
       anyPermissions: item.anyPermissions,
       order: item.order,
       pluginId: item.pluginId,
+      showProvenance:
+        item.showProvenance !== undefined
+          ? item.showProvenance
+          : !isCoreAdminPluginId(item.pluginId),
       section: item.section ?? "content",
       ...(item.featureId ? { featureId: item.featureId as FeatureId } : {}),
     });
@@ -297,6 +302,7 @@ export function useAdminShell() {
         anyPermissions: undefined as readonly Permission[] | undefined,
         order: r.navOrder ?? 100,
         pluginId: r.pluginId,
+        showProvenance: !isCoreAdminPluginId(r.pluginId),
         featureId: r.pluginId as FeatureId,
         section: "content" as const,
       }));

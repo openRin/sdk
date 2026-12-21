@@ -54,6 +54,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         icon: LayoutDashboard,
         section: "overview",
         order: 1,
+        showProvenance: false,
       }),
     );
     ctx.onDispose(
@@ -65,6 +66,7 @@ export const adminConsoleAdminPlugin = defineAdminPlugin({
         section: "system",
         order: 40,
         adminOnly: true,
+        showProvenance: false,
       }),
     );
     ctx.onDispose(

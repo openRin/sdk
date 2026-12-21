@@ -147,6 +147,12 @@ export function buildFeatureManifestsSource(pluginEntries: readonly PluginCodege
       ...(item.manifest.i18n ? { i18n: item.manifest.i18n } : {}),
       version: item.manifest.version,
       defaultEnabled: isLocked ? true : item.manifest.defaultEnabled,
+      ...(item.manifest.affectsPublicSite !== undefined
+        ? { affectsPublicSite: item.manifest.affectsPublicSite }
+        : {}),
+      ...(item.manifest.usesProseEnhancer !== undefined
+        ? { usesProseEnhancer: item.manifest.usesProseEnhancer }
+        : {}),
       slots: [],
       community: item.community,
       locked: isLocked,

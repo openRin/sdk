@@ -66,6 +66,10 @@ export const RinPluginManifestSchema = v.object({
   author: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80)), "Community"),
   defaultEnabled: v.optional(v.boolean(), true),
   locked: v.optional(v.boolean(), false),
+  /** Whether toggling this plugin affects public SSR output (defaults to `true` when omitted). */
+  affectsPublicSite: v.optional(v.boolean()),
+  /** Whether this plugin renders user prose requiring the client prose enhancer (defaults to `false`). */
+  usesProseEnhancer: v.optional(v.boolean()),
   i18n: v.optional(v.record(v.string(), PluginLocaleMetadataSchema)),
   serverCapabilities: v.optional(PluginServerCapabilitiesSchema),
   // Theme entries (kind === "theme")

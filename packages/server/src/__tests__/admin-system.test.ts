@@ -6,7 +6,7 @@ import type { FeatureManifest } from "@openrin/contracts";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { ADMIN_ONLY_MODULE_IDS } from "../routes/admin-system.ts";
+import { ADMIN_ONLY_MODULE_IDS, isModuleAdminOnly } from "../routes/admin-system.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -121,5 +121,70 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     expect(mixedToggle.status).toBe(200);
     expect(mixedToggle.headers.get("X-Rin-Cache-Scope")).toBe("full");
     expect(ADMIN_ONLY_MODULE_IDS.has("analytics-insights")).toBe(false);
+  });
+
+  test("manifest affectsPublicSite strictly overrides legacy ADMIN_ONLY_MODULE_IDS fallback", async () => {
+    expect(
+      isModuleAdminOnly("custom-admin", {
+        id: "custom-admin",
+        name: "C",
+        description: "",
+        defaultEnabled: true,
+        slots: [],
+        affectsPublicSite: false,
+      }),
+    ).toBe(true);
+    expect(
+      isModuleAdminOnly("mcp", {
+        id: "mcp",
+        name: "MCP",
+        description: "",
+        defaultEnabled: true,
+        slots: [],
+        affectsPublicSite: true,
+      }),
+    ).toBe(false);
+    expect(isModuleAdminOnly("mcp")).toBe(true);
+    expect(isModuleAdminOnly("custom-public")).toBe(false);
+
+    const { env, authHeader } = await setupEnv();
+    const api = createApiApp({
+      featureManifests: [
+        {
+          id: "custom-admin-tool",
+          name: "Custom Admin Tool",
+          description: "",
+          defaultEnabled: false,
+          slots: [],
+          affectsPublicSite: false,
+        },
+        {
+          id: "mcp",
+          name: "MCP Public",
+          description: "",
+          defaultEnabled: false,
+          slots: [],
+          affectsPublicSite: true,
+        },
+      ],
+    });
+
+    const patchModules = (modules: Record<string, boolean>) =>
+      api.fetch(
+        new Request("https://example.test/v1/admin/modules", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ modules }),
+        }),
+        env,
+      );
+
+    const customRes = await patchModules({ "custom-admin-tool": true });
+    expect(customRes.status).toBe(200);
+    expect(customRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
+
+    const overrideRes = await patchModules({ mcp: true });
+    expect(overrideRes.status).toBe(200);
+    expect(overrideRes.headers.get("X-Rin-Cache-Scope")).toBe("full");
   });
 });

@@ -24,6 +24,10 @@ export interface FeatureManifest {
   navPath?: string;
   community?: boolean;
   locked?: boolean;
+  /** Whether toggling this plugin affects public SSR output (defaults to `true` when omitted). */
+  affectsPublicSite?: boolean;
+  /** Whether this plugin renders user prose requiring the client prose enhancer (defaults to `false`). */
+  usesProseEnhancer?: boolean;
   version?: string;
 }
 

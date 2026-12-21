@@ -23,6 +23,7 @@ import { requirePermission } from "../middleware/auth.ts";
 import { setCacheScope } from "../middleware/cache-scope.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
 import { normalizeHttpUrl } from "../storage/headers.ts";
+import { resolveSettingsCacheScope } from "./admin-settings-cache.ts";
 import { buildChangedSettingsDiff } from "./admin-settings-diff.ts";
 import {
   buildAdminSettingsResponse,
@@ -32,39 +33,7 @@ import {
 } from "./admin-settings-helpers.ts";
 import { invalidateMetaSettingCaches, matchesIfNoneMatch } from "./meta-blob.ts";
 
-const SITE_WIDE_SETTINGS_SECTIONS = new Set(["r2Cache", "turnstile", "entries"]);
-
-export function resolveSettingsCacheScope(
-  input: InferOutput<typeof UpdateSiteSettingsSchema>,
-): "full" | "friends" | "none" {
-  const hasSiteWideField =
-    input.siteName !== undefined ||
-    input.siteDescription !== undefined ||
-    input.siteAvatar !== undefined ||
-    input.siteAvatarVariants !== undefined ||
-    input.siteFavicon !== undefined ||
-    input.siteFaviconVariants !== undefined ||
-    input.siteFooter !== undefined ||
-    input.siteHead !== undefined ||
-    input.pageSize !== undefined ||
-    input.blurhashEnabled !== undefined ||
-    input.i18n !== undefined ||
-    input.navigation !== undefined;
-  const sections = input.sections ?? {};
-  const sectionKeys = Object.keys(sections);
-  if (hasSiteWideField || sectionKeys.some((key) => SITE_WIDE_SETTINGS_SECTIONS.has(key))) {
-    return "full";
-  }
-  if (
-    sectionKeys.length === 1 &&
-    sectionKeys[0] === "friends" &&
-    sections.friends &&
-    Object.hasOwn(sections.friends, "noticeMd")
-  ) {
-    return "friends";
-  }
-  return "none";
-}
+export { resolveSettingsCacheScope };
 
 export function createAdminSettingsRoutes(
   themes: readonly ThemeMetadata[] = [],
@@ -149,17 +118,24 @@ export function createAdminSettingsRoutes(
         }
       }
 
-      const { updates, preserveSecrets, touchedSections, sectionKeys } =
-        await collectSiteSettingsPatch({
-          input,
-          env: c.env,
-          reqUrl: c.req.url,
-          host,
-          prevByKey,
-        });
+      const {
+        updates,
+        preserveSecrets,
+        touchedSections,
+        sectionKeys,
+        sectionsList,
+        effectiveSections,
+      } = await collectSiteSettingsPatch({
+        input,
+        env: c.env,
+        reqUrl: c.req.url,
+        host,
+        prevByKey,
+      });
 
+      const effectiveInput = effectiveSections ? { ...input, sections: effectiveSections } : input;
       let prevAccessHost: string | undefined;
-      if (input.sections?.storage !== undefined) {
+      if (effectiveInput.sections?.storage !== undefined) {
         const prevCfg = safeJsonParse<StoredStorageConfig>(
           prevByKey.get(SETTING_KEYS.STORAGE_S3),
           DEFAULT_STORAGE_S3,
@@ -168,7 +144,7 @@ export function createAdminSettingsRoutes(
       }
 
       const { changedInput, hasPublicChanges, changedKeys } = buildChangedSettingsDiff({
-        input,
+        input: effectiveInput,
         updates,
         preserveSecrets,
         sectionKeys,
@@ -176,9 +152,8 @@ export function createAdminSettingsRoutes(
       });
       const changedUpdates = updates.filter((entry) => changedKeys.has(entry.key));
       const changedPreserveSecrets = preserveSecrets.filter((entry) => changedKeys.has(entry.key));
-      const resolvedScope = resolveSettingsCacheScope(changedInput);
-      const cacheScope: "full" | "friends" | "none" =
-        resolvedScope === "none" && hasPublicChanges ? "full" : resolvedScope;
+      const resolvedScope = resolveSettingsCacheScope(changedInput, sectionsList);
+      const cacheScope = resolvedScope === "none" && hasPublicChanges ? "full" : resolvedScope;
       const hasAnyChanges =
         changedUpdates.length > 0 ||
         changedPreserveSecrets.length > 0 ||
@@ -234,6 +209,7 @@ export function createAdminSettingsRoutes(
       ) {
         invalidateMetaSettingCaches(c.env.DB);
       }
+      const responseMeta: Record<string, unknown> = {};
       if (hasAnyChanges) {
         for (const sec of touchedSections) {
           try {
@@ -242,10 +218,34 @@ export function createAdminSettingsRoutes(
             console.error(`[settings:${sec.id}] afterWrite failed:`, err);
           }
         }
+        const activeHost = c.get("pluginHost") ?? host;
+        if (activeHost) {
+          try {
+            await activeHost.kernel.events.serial("settings:updated", {
+              keys: [...changedKeys],
+              sections: Object.keys(changedInput.sections ?? {}),
+              changedSections: changedInput.sections ?? {},
+              updates: changedUpdates,
+              preserveSecrets: changedPreserveSecrets,
+              prevByKey,
+              env: envRecord,
+              db: rawDb,
+              reqUrl: c.req.url,
+              cacheEpoch,
+              cacheScope,
+              responseMeta,
+            });
+          } catch (err) {
+            console.error("[settings] settings:updated hook failed:", err);
+          }
+        }
       }
 
-      let mediaUrlRewriteQueued = false;
-      if (changedInput.sections?.storage !== undefined) {
+      // Deprecated compat fallback until media plugin migrates to `settings:updated`
+      if (
+        responseMeta.mediaUrlRewriteQueued === undefined &&
+        changedInput.sections?.storage !== undefined
+      ) {
         const storageUpdate =
           changedUpdates.find((u) => u.key === SETTING_KEYS.STORAGE_S3)?.value ??
           changedPreserveSecrets.find((p) => p.key === SETTING_KEYS.STORAGE_S3)?.value;
@@ -266,7 +266,9 @@ export function createAdminSettingsRoutes(
                 },
               } as never,
             )) as { queued?: boolean } | undefined;
-            mediaUrlRewriteQueued = Boolean(rewriteRes?.queued);
+            if (rewriteRes?.queued) {
+              responseMeta.mediaUrlRewriteQueued = true;
+            }
           } catch (err) {
             console.error("[settings:storage] failed to start media URL rewrite job:", err);
           }
@@ -275,9 +277,9 @@ export function createAdminSettingsRoutes(
 
       setCacheScope(c, cacheScope);
       return c.json({
+        ...responseMeta,
         ok: true,
         cacheEpoch,
-        ...(mediaUrlRewriteQueued ? { mediaUrlRewriteQueued } : {}),
       });
     },
   );

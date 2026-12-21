@@ -48,11 +48,22 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   const richManifestById = new Map((options.featureManifests ?? []).map((m) => [m.id, m]));
   const allPlugins = [...(options.plugins ?? []), ...(options.communityPlugins ?? [])].map((p) => {
     const rich = richManifestById.get(p.id);
-    if (rich && (rich.i18n || rich.description || !p.manifest.i18n)) {
+    if (
+      rich &&
+      (rich.i18n ||
+        rich.description ||
+        rich.affectsPublicSite !== undefined ||
+        rich.usesProseEnhancer !== undefined ||
+        !p.manifest.i18n)
+    ) {
+      const affectsPublicSite = rich.affectsPublicSite ?? p.manifest.affectsPublicSite;
+      const usesProseEnhancer = rich.usesProseEnhancer ?? p.manifest.usesProseEnhancer;
       return {
         ...p,
         manifest: {
           ...rich,
+          ...(affectsPublicSite !== undefined ? { affectsPublicSite } : {}),
+          ...(usesProseEnhancer !== undefined ? { usesProseEnhancer } : {}),
           locked: Boolean(p.locked || p.manifest.locked || rich.locked),
         },
       };

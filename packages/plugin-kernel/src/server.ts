@@ -41,8 +41,39 @@ export interface PreserveSecretEntry {
   secretField: string;
 }
 
+export type SettingsCacheScope = "full" | "none" | (string & {});
+
+export interface SettingsBeforeSavePayload {
+  sections: Record<string, Record<string, unknown>>;
+  env: Record<string, unknown>;
+  reqUrl: string;
+  prevByKey: ReadonlyMap<string, string>;
+}
+
+export interface SettingsUpdatedPayload {
+  readonly keys: readonly string[];
+  readonly sections: readonly string[];
+  readonly changedSections: Readonly<Record<string, Record<string, unknown>>>;
+  readonly updates: readonly { key: string; value: unknown; isPublic: boolean }[];
+  readonly preserveSecrets: readonly PreserveSecretEntry[];
+  readonly prevByKey: ReadonlyMap<string, string>;
+  readonly env: Record<string, unknown>;
+  readonly db: unknown;
+  readonly reqUrl: string;
+  readonly cacheEpoch: number;
+  readonly cacheScope: string;
+  /** Mutable bag for plugins to attach optional side-effect metadata returned in the API response. */
+  readonly responseMeta: Record<string, unknown>;
+}
+
 export interface AdminSettingsSection {
   id: string;
+  /** Static cache invalidation scope when saving this section. */
+  cacheScope?: SettingsCacheScope;
+  /** Shorthand for cache invalidation: `false` implies `"none"`, `true` implies `"full"`. */
+  affectsPublicSite?: boolean;
+  /** Optional per-section cache scope resolver given only the changed input fields. */
+  resolveCacheScope?(changedInput: Record<string, unknown>): SettingsCacheScope;
   read(ctx: {
     byKey: ReadonlyMap<string, string>;
     env: Record<string, unknown>;
@@ -84,6 +115,12 @@ declare module "./types.ts" {
     "user:after-role-change": (payload: { userId: number; role: string }) => void | Promise<void>;
     "markdown:before-parse": (markdown: string) => string | Promise<string>;
     "markdown:after-render": (html: string, meta: { markdown: string }) => string | Promise<string>;
+    "settings:before-save": (payload: SettingsBeforeSavePayload) =>
+      | SettingsBeforeSavePayload
+      | void
+      // biome-ignore lint/suspicious/noConfusingVoidType: allow void-returning async mutating hooks
+      | Promise<SettingsBeforeSavePayload | void>;
+    "settings:updated": (payload: SettingsUpdatedPayload) => void | Promise<void>;
     "settings:after-update": (payload: { keys: readonly string[] }) => void | Promise<void>;
     "admin:settings-sections": (
       sections: AdminSettingsSection[],

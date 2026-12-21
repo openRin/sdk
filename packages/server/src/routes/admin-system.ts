@@ -22,6 +22,11 @@ import { setCacheScope } from "../middleware/cache-scope.ts";
 import { createAdminBootstrapHandler } from "./admin-bootstrap.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
+/**
+ * @deprecated Legacy fallback for pre-migration plugins whose `rin.plugin.json`
+ * omits `affectsPublicSite`. Prefer declaring `"affectsPublicSite": false` on manifests
+ * and using `isModuleAdminOnly(id, manifest)`.
+ */
 export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
   "admin-console",
   "auth",
@@ -38,6 +43,13 @@ export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
   "demo-mode",
 ]);
 
+export function isModuleAdminOnly(id: string, manifest?: FeatureManifest): boolean {
+  if (typeof manifest?.affectsPublicSite === "boolean") {
+    return !manifest.affectsPublicSite;
+  }
+  return ADMIN_ONLY_MODULE_IDS.has(id);
+}
+
 export function createAdminSystemRoutes(
   themes: readonly ThemeMetadata[] = [],
   moduleManifests: readonly FeatureManifest[] = BUILTIN_FEATURE_MANIFESTS,
@@ -45,7 +57,8 @@ export function createAdminSystemRoutes(
   host?: ServerPluginHost,
 ) {
   const app = new Router<ServerEnv>();
-  const knownModuleIds = new Set([...moduleManifests.map((m) => m.id), ...staticLockedIds]);
+  const manifestById = new Map(moduleManifests.map((m) => [m.id, m]));
+  const knownModuleIds = new Set([...manifestById.keys(), ...staticLockedIds]);
 
   app.get(
     "/bootstrap",
@@ -148,7 +161,8 @@ export function createAdminSystemRoutes(
       }
       const changedIds = Object.keys(merged).filter((id) => merged[id] !== prevResolved[id]);
       const cacheScope =
-        changedIds.length === 0 || changedIds.every((id) => ADMIN_ONLY_MODULE_IDS.has(id))
+        changedIds.length === 0 ||
+        changedIds.every((id) => isModuleAdminOnly(id, manifestById.get(id)))
           ? "none"
           : "full";
       setCacheScope(c, cacheScope);

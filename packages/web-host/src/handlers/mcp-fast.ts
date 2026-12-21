@@ -82,10 +82,18 @@ function setCachedMcpAuth(
   map.set(tokenHash, entry);
 }
 
-function isMcpForcedEnabled(raw: string | undefined): boolean {
+export const DEFAULT_MCP_PLUGIN_ID = "mcp";
+export const DEFAULT_MCP_ROUTE_PATH = "/mcp";
+
+export interface McpFastOptions {
+  readonly pluginId?: string;
+  readonly routePath?: string;
+}
+
+function isPluginForcedEnabled(raw: string | undefined, pluginId: string): boolean {
   if (!raw) return false;
   for (const id of raw.split(/[,;\s]+/)) {
-    if (id.trim() === "mcp") return true;
+    if (id.trim() === pluginId) return true;
   }
   return false;
 }
@@ -202,11 +210,19 @@ async function fallbackToApi(
   return handleApiRequest(cloned, env, ctx);
 }
 
+export function createMcpFastHandler(options: McpFastOptions = {}) {
+  return (request: Request, env: RinEnv, ctx?: ExecutionContext): Promise<Response> =>
+    handleMcpFastRequest(request, env, ctx, options);
+}
+
 export async function handleMcpFastRequest(
   request: Request,
   env: RinEnv,
   ctx?: ExecutionContext,
+  options: McpFastOptions = {},
 ): Promise<Response> {
+  const pluginId = options.pluginId ?? DEFAULT_MCP_PLUGIN_ID;
+  const routePath = options.routePath ?? DEFAULT_MCP_ROUTE_PATH;
   const authHeader = request.headers.get("Authorization");
   if (!authHeader) {
     if (request.headers.get("cookie")?.includes("rin_session=")) {
@@ -245,15 +261,16 @@ export async function handleMcpFastRequest(
   const tokenHash = await sha256HexFast(token);
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const forcedMcp = isMcpForcedEnabled(env.RIN_FORCE_PLUGINS);
+  const forcedMcp = isPluginForcedEnabled(env.RIN_FORCE_PLUGINS, pluginId);
 
   let tokenId: number;
   let mcpDisabled: boolean;
 
-  const cached = getCachedMcpAuth(env.DB, tokenHash, nowMs);
+  const cacheKey = pluginId === DEFAULT_MCP_PLUGIN_ID ? tokenHash : `${pluginId}:${tokenHash}`;
+  const cached = getCachedMcpAuth(env.DB, cacheKey, nowMs);
   if (cached) {
     if (cached.status !== "active" || (cached.expiresAt && cached.expiresAt <= nowIso)) {
-      mcpAuthCacheByDb.get(env.DB)?.delete(tokenHash);
+      mcpAuthCacheByDb.get(env.DB)?.delete(cacheKey);
       return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
         "WWW-Authenticate": "Bearer",
       });
@@ -277,7 +294,7 @@ export async function handleMcpFastRequest(
 
     const hit = (patRes?.results?.[0] as PatFastRow | undefined) ?? null;
     if (hit?.status !== "active" || (hit.expires_at && hit.expires_at <= nowIso)) {
-      mcpAuthCacheByDb.get(env.DB)?.delete(tokenHash);
+      mcpAuthCacheByDb.get(env.DB)?.delete(cacheKey);
       return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
         "WWW-Authenticate": "Bearer",
       });
@@ -296,10 +313,10 @@ export async function handleMcpFastRequest(
       }
     }
     tokenId = hit.token_id;
-    mcpDisabled = moduleStates.mcp === false;
+    mcpDisabled = moduleStates[pluginId] === false;
     setCachedMcpAuth(
       env.DB,
-      tokenHash,
+      cacheKey,
       {
         tokenId,
         expiresAt: hit.expires_at,
@@ -314,9 +331,9 @@ export async function handleMcpFastRequest(
   }
 
   const bundledMcpIds = new Set(
-    getWorkerAppConfig().aotDispatch?.resolveRoutePluginIds("/mcp") ?? [],
+    getWorkerAppConfig().aotDispatch?.resolveRoutePluginIds(routePath) ?? [],
   );
-  if (!bundledMcpIds.has("mcp") || (mcpDisabled && !forcedMcp)) {
+  if (!bundledMcpIds.has(pluginId) || (mcpDisabled && !forcedMcp)) {
     return jsonRes({ error: { code: "NOT_FOUND", message: "API endpoint not found" } }, 404);
   }
 

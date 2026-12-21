@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  ADMIN_CONSOLE_PLUGIN_ID,
+  isCoreAdminPluginId,
   type RegisteredAdminSlotItem,
   resetAdminPluginMeta,
   setAdminPluginRuntimeList,
@@ -82,5 +84,12 @@ describe("settings-nav core vs plugin grouping", () => {
       () => undefined,
     );
     expect(resolved[0]?.group).toBe("general");
+  });
+
+  test("ADMIN_CONSOLE_PLUGIN_ID and isCoreAdminPluginId identify core console slots", () => {
+    expect(ADMIN_CONSOLE_PLUGIN_ID).toBe("admin-console");
+    expect(isCoreAdminPluginId(undefined)).toBe(true);
+    expect(isCoreAdminPluginId("admin-console")).toBe(true);
+    expect(isCoreAdminPluginId("mailbox")).toBe(false);
   });
 });

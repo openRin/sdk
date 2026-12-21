@@ -1,4 +1,8 @@
-import { type RegisteredAdminSlotItem, resolveAdminPluginMeta } from "@openrin/admin-runtime";
+import {
+  isCoreAdminPluginId,
+  type RegisteredAdminSlotItem,
+  resolveAdminPluginMeta,
+} from "@openrin/admin-runtime";
 import type { AdminSettingsGroup } from "@openrin/plugin-kernel/admin";
 import {
   matchesSearchTerms,
@@ -28,37 +32,12 @@ interface KnownSlotFallback {
   readonly keywords?: readonly string[];
 }
 
-const KNOWN_SLOT_FALLBACKS: Readonly<Record<string, KnownSlotFallback>> = {
-  "general-settings": {
-    i18nKey: "adminSettings.generalSection",
-    group: "general",
-    keywords: ["site", "name", "avatar", "favicon", "footer", "locale", "language", "timezone"],
-  },
-  "navigation-settings": {
-    i18nKey: "adminSettings.navSection",
-    group: "general",
-    keywords: ["nav", "menu", "header", "link"],
-  },
-  "admin-menu-settings": {
-    i18nKey: "adminSettings.adminMenuSection",
-    group: "general",
-    keywords: ["admin", "sidebar", "menu", "drag", "group", "folder"],
-  },
-  "advanced-settings": {
-    i18nKey: "adminSettings.advancedSection",
-    group: "general",
-    keywords: ["cors", "origin", "advanced"],
-  },
-  "turnstile-settings": {
-    i18nKey: "adminSettings.moderationSection",
-    group: "security",
-    keywords: ["turnstile", "captcha", "bot", "spam"],
-  },
-  "oauth-oidc-settings": {
-    i18nKey: "oauthOidc.sectionTitle",
-    group: "security",
-    keywords: ["oauth", "oauth2", "oidc", "sso", "github", "login", "auth"],
-  },
+/**
+ * @deprecated Legacy fallback metadata for pre-migration slots that do not declare
+ * `titleKey`/`group`/`keywords` directly on `admin.addSlot("settings:sections", ...)`.
+ * SDK platform plugins declare these fields explicitly on their slot definitions.
+ */
+const LEGACY_SLOT_FALLBACKS: Readonly<Record<string, KnownSlotFallback>> = {
   "media-storage": {
     i18nKey: "adminSettings.s3Section",
     group: "content",
@@ -111,7 +90,7 @@ export function resolveSettingsSections(
   tryT: (key: string) => string | undefined,
 ): ResolvedSettingsSection[] {
   return slots.map((slot) => {
-    const fallback = KNOWN_SLOT_FALLBACKS[slot.id];
+    const fallback = LEGACY_SLOT_FALLBACKS[slot.id];
     const pluginMeta = slot.pluginId
       ? resolveAdminPluginMeta(slot.pluginId, locale, tryT)
       : undefined;
@@ -121,7 +100,7 @@ export function resolveSettingsSections(
     const dynamicTitle = dynamicKey ? tryT(dynamicKey) : undefined;
     const title = explicitTitle ?? fallbackTitle ?? dynamicTitle ?? pluginMeta?.name ?? slot.id;
     const isExternalPlugin = Boolean(
-      slot.pluginId && slot.pluginId !== "admin-console" && pluginMeta && !pluginMeta.builtin,
+      slot.pluginId && !isCoreAdminPluginId(slot.pluginId) && pluginMeta && !pluginMeta.builtin,
     );
     const group: AdminSettingsGroup = isExternalPlugin
       ? "extensions"

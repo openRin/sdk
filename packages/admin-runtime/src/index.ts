@@ -17,11 +17,13 @@ export {
   getAdminSlotItems,
   initAdminPluginHost,
   lookupAdminPluginMessage,
+  peekAdminPluginHost,
   type RegisteredAdminNavItem,
   type RegisteredAdminSlotItem,
   reconcileAdminPlugins,
 } from "./lib/admin-kernel.ts";
 export {
+  ADMIN_CONSOLE_PLUGIN_ID,
   type AdminMenuItemOrigin,
   type AdminNavGroupCandidate,
   type AdminSidebarRenderGroup,
@@ -29,11 +31,20 @@ export {
   buildDefaultAdminNavGroups,
   classifyAdminNavOrigin,
   cloneAdminMenu,
+  isCoreAdminPluginId,
   isLockedAdminMenuItem,
   resolveAdminMenuGroupLabel,
   resolveDefaultAdminMenuOrder,
 } from "./lib/admin-menu.ts";
-export { useAvatarUpload, useImageUpload } from "./lib/avatar-upload.ts";
+export {
+  type AvatarUploader,
+  appendImageUploadMetadata,
+  getRegisteredAvatarUploader,
+  registerAvatarUploader,
+  uploadAvatarToDefaultAssets,
+  useAvatarUpload,
+  useImageUpload,
+} from "./lib/avatar-upload.ts";
 export {
   adminBootstrapState,
   loadAdminBootstrap,

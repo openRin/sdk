@@ -21,6 +21,7 @@
   "version": "1.2.3-dev",
   "author": "Rin",
   "defaultEnabled": true,
+  "affectsPublicSite": false,
   "server": "./src/server.ts",
   "serverCapabilities": {
     "routes": ["/mcp"],

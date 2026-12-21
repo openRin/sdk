@@ -22,5 +22,6 @@
   "author": "Rin",
   "defaultEnabled": true,
   "locked": true,
+  "affectsPublicSite": false,
   "admin": "./src/admin.ts"
 }

@@ -74,6 +74,12 @@ export async function writeGeneratedPluginFiles(
       description: "",
       ...(item.manifest.version ? { version: item.manifest.version } : {}),
       defaultEnabled: isLocked ? true : item.manifest.defaultEnabled,
+      ...(item.manifest.affectsPublicSite !== undefined
+        ? { affectsPublicSite: item.manifest.affectsPublicSite }
+        : {}),
+      ...(item.manifest.usesProseEnhancer !== undefined
+        ? { usesProseEnhancer: item.manifest.usesProseEnhancer }
+        : {}),
       slots: [],
       community: item.community,
       locked: isLocked,
@@ -108,6 +114,12 @@ export async function writeGeneratedPluginFiles(
       description: "",
       ...(item.manifest.version ? { version: item.manifest.version } : {}),
       defaultEnabled: isLocked ? true : item.manifest.defaultEnabled,
+      ...(item.manifest.affectsPublicSite !== undefined
+        ? { affectsPublicSite: item.manifest.affectsPublicSite }
+        : {}),
+      ...(item.manifest.usesProseEnhancer !== undefined
+        ? { usesProseEnhancer: item.manifest.usesProseEnhancer }
+        : {}),
       slots: [],
       community: item.community,
       locked: isLocked,
@@ -224,7 +236,12 @@ export const BUNDLED_ADMIN_PLUGINS: readonly BundledAdminPluginEntry[] = [${admi
       workspaceRoot,
       generatedDir,
       appConfig,
-      pluginEntries.map((entry) => ({ id: entry.manifest.id })),
+      pluginEntries.map((entry) => ({
+        id: entry.manifest.id,
+        ...(entry.manifest.usesProseEnhancer !== undefined
+          ? { usesProseEnhancer: entry.manifest.usesProseEnhancer }
+          : {}),
+      })),
     ),
   ]);
 }

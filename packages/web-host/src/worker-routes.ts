@@ -100,10 +100,26 @@ export const BASE_ROUTES: readonly WorkerRoute[] = [
   },
 ];
 
-export function buildWorkerRoutes(extraRoutes?: readonly WorkerRoute[]): readonly WorkerRoute[] {
-  if (!extraRoutes || extraRoutes.length === 0) {
+export function buildWorkerRoutes(
+  extraRoutes?: readonly WorkerRoute[],
+  fastRoutes?: readonly WorkerRoute[],
+): readonly WorkerRoute[] {
+  const hasExtra = Boolean(extraRoutes && extraRoutes.length > 0);
+  const hasFast = Boolean(fastRoutes && fastRoutes.length > 0);
+  if (!hasExtra && !hasFast) {
     return BASE_ROUTES;
   }
-  const ssrFallback = BASE_ROUTES[BASE_ROUTES.length - 1]!;
-  return [...BASE_ROUTES.slice(0, -1), ...extraRoutes, ssrFallback];
+  let routes = BASE_ROUTES;
+  if (hasFast) {
+    const apiIdx = routes.findIndex((r) => r.name === "api");
+    routes =
+      apiIdx === -1
+        ? [...fastRoutes!, ...routes]
+        : [...routes.slice(0, apiIdx), ...fastRoutes!, ...routes.slice(apiIdx)];
+  }
+  if (hasExtra) {
+    const ssrFallback = routes[routes.length - 1]!;
+    routes = [...routes.slice(0, -1), ...extraRoutes!, ssrFallback];
+  }
+  return routes;
 }

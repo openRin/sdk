@@ -8,6 +8,13 @@ import {
 
 const LOCKED_SET: ReadonlySet<string> = new Set(LOCKED_ADMIN_MENU_ITEM_IDS);
 
+/** Plugin ID of the built-in admin shell console (excluded from external provenance badges). */
+export const ADMIN_CONSOLE_PLUGIN_ID = "admin-console";
+
+export function isCoreAdminPluginId(pluginId?: string): boolean {
+  return !pluginId || pluginId === ADMIN_CONSOLE_PLUGIN_ID;
+}
+
 const CORE_SECTION_RANK: Readonly<Record<string, number>> = {
   overview: 0,
   content: 1,
@@ -62,7 +69,7 @@ export function classifyAdminNavOrigin(
   item: AdminNavGroupCandidate,
   isExternalPlugin: (pluginId: string) => boolean,
 ): AdminMenuItemOrigin {
-  if (item.pluginId && item.pluginId !== "admin-console" && isExternalPlugin(item.pluginId)) {
+  if (item.pluginId && !isCoreAdminPluginId(item.pluginId) && isExternalPlugin(item.pluginId)) {
     return "plugins";
   }
   if (item.section === "system") return "system";
