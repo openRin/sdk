@@ -10,7 +10,7 @@ export {
   type McpFastOptions,
 } from "./handlers/mcp-fast.ts";
 export { handleMetaRequest, type MetaRequestOptions } from "./handlers/meta.ts";
-export { collectPluginMirrorPaths } from "./lib/render-context.ts";
+export { collectPluginMirrorPaths, resolveProseEmbedsHtml } from "./lib/render-context.ts";
 export type { LoadRouteOptions } from "./lib/route-loader.ts";
 export {
   fetchSiteContextWithConfig,
