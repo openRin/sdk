@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import type { RinEnv } from "../env.ts";
 import { createPublicMetaApp, invalidateMetaSettingCaches } from "../routes/meta.ts";
+import { matchesIfNoneMatch } from "../routes/meta-blob.ts";
 
 // Valid 1x1 transparent PNG
 const TINY_PNG = new Uint8Array([
@@ -341,5 +342,18 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
     expect(res.headers.get("X-Rin-Image-Transform")).toMatch(/^pregenerated-/);
     expect(requested.length).toBeGreaterThan(1);
     expect(cancelled).toHaveLength(requested.length - 1);
+  });
+
+  test("matchesIfNoneMatch preserves commas inside quoted ETags (RFC 9110)", () => {
+    const commaEtag = 'W/"epoch=3|site-mirror,notifications|general,storage"';
+    expect(matchesIfNoneMatch(commaEtag, commaEtag)).toBe(true);
+    expect(matchesIfNoneMatch('"other", ' + commaEtag + ', "another"', commaEtag)).toBe(true);
+    expect(
+      matchesIfNoneMatch('"epoch=3|site-mirror,notifications|general,storage"', commaEtag),
+    ).toBe(true);
+    expect(matchesIfNoneMatch('"site-mirror"', commaEtag)).toBe(false);
+    expect(matchesIfNoneMatch('W/"a,\\"b\\"", "c"', 'W/"a,\\"b\\""')).toBe(true);
+    expect(matchesIfNoneMatch("*", commaEtag)).toBe(true);
+    expect(matchesIfNoneMatch(null, commaEtag)).toBe(false);
   });
 });

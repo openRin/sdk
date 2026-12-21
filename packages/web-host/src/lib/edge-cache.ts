@@ -126,14 +126,43 @@ export function hasD1BookmarkCookie(request?: Request): boolean {
   return /(?:^|;\s*)rin_d1_bm=/.test(cookie);
 }
 
+function splitIfNoneMatchHeader(headerVal: string): string[] {
+  const tokens: string[] = [];
+  let start = 0;
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < headerVal.length; i += 1) {
+    const ch = headerVal[i];
+    if (inQuotes) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      const part = headerVal.slice(start, i).trim();
+      if (part) tokens.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = headerVal.slice(start).trim();
+  if (tail) tokens.push(tail);
+  return tokens;
+}
+
 export function matchesIfNoneMatch(headerVal: string | null | undefined, etag: string): boolean {
   if (!headerVal) return false;
   if (headerVal.trim() === "*") return true;
   const bare = etag.replace(/^W\//, "");
-  return headerVal.split(",").some((part) => {
-    const token = part.trim();
-    return token === etag || token.replace(/^W\//, "") === bare;
-  });
+  return splitIfNoneMatchHeader(headerVal).some(
+    (token) => token === etag || token.replace(/^W\//, "") === bare,
+  );
 }
 
 export function buildServedCacheResponse(
