@@ -9,12 +9,16 @@ const props = withDefaults(
     align?: "start" | "center" | "end";
     sideOffset?: number;
     contentClass?: string;
+    backdrop?: boolean;
+    dismissDisabled?: boolean;
   }>(),
   {
     open: undefined,
     align: "end",
     sideOffset: 8,
     contentClass: "",
+    backdrop: false,
+    dismissDisabled: false,
   },
 );
 
@@ -52,6 +56,7 @@ useDismissableLayer({
   refs: [triggerRef, contentRef],
   onDismiss: () => setOpen(false),
   capturePointerDown: false,
+  disabled: computed(() => props.dismissDisabled),
 });
 </script>
 
@@ -66,6 +71,12 @@ useDismissableLayer({
     <slot name="trigger" />
   </span>
   <Teleport to="body">
+    <div
+      v-if="isOpen && props.backdrop"
+      class="rin-popover-backdrop"
+      aria-hidden="true"
+      @click="!props.dismissDisabled && setOpen(false)"
+    />
     <div
       v-if="isOpen"
       ref="contentRef"

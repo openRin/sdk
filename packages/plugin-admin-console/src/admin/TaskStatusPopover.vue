@@ -19,6 +19,7 @@ import TaskDetailDialog from "./TaskDetailDialog.vue";
 import {
   canRetryTask,
   formatJobDuration,
+  hasTaskRowActions,
   jobDisplayTitle,
   jobProgressPercent,
   statusBadgeTone,
@@ -38,10 +39,14 @@ const {
   loading,
   busyJobId,
   selectedJob,
+  confirmingClear,
   showCacheTab,
   tabOptions,
   statusOptions,
   pluginDisplayName,
+  pluginAdminRoute,
+  isDismissibleFailure,
+  handleDismissFailure,
   statusLabel,
   scheduledText,
   refreshAll,
@@ -69,6 +74,8 @@ const hasDangerAttention = computed(
     v-model:open="popoverOpen"
     align="end"
     :side-offset="8"
+    backdrop
+    :dismiss-disabled="Boolean(selectedJob) || confirmingClear"
     content-class="rin-task-pop__content"
   >
     <template #trigger>
@@ -85,20 +92,12 @@ const hasDangerAttention = computed(
       >
         <template v-if="activeCount > 0">
           <RinSpinner size="sm" />
-          <span class="rin-task-pop__trigger-label">
-            {{ t("adminTasks.pillActive", { count: activeCount }) }}
-          </span>
+          <span class="rin-task-pop__trigger-label">{{ t("adminTasks.pillActive", { count: activeCount }) }}</span>
           <span class="rin-task-pop__trigger-count">{{ activeCount }}</span>
         </template>
         <template v-else-if="attentionCount > 0">
-          <span
-            class="rin-task-pop__dot"
-            :class="{ 'is-danger': hasDangerAttention }"
-            aria-hidden="true"
-          />
-          <span class="rin-task-pop__trigger-label">
-            {{ t("adminTasks.pillAttention", { count: attentionCount }) }}
-          </span>
+          <span class="rin-task-pop__dot" :class="{ 'is-danger': hasDangerAttention }" aria-hidden="true" />
+          <span class="rin-task-pop__trigger-label">{{ t("adminTasks.pillAttention", { count: attentionCount }) }}</span>
           <span class="rin-task-pop__trigger-count">{{ attentionCount }}</span>
         </template>
         <Activity v-else :size="16" />
@@ -109,38 +108,17 @@ const hasDangerAttention = computed(
       <RinRow align="center" justify="between" :gap="2" class="rin-task-pop__header">
         <strong class="rin-task-pop__heading">{{ t("admin.tasks") }}</strong>
         <RinRow align="center" :gap="1">
-          <RinButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            :loading="loading"
-            :aria-label="t('adminTasks.refresh')"
-            :title="t('adminTasks.refresh')"
-            @click="void refreshAll()"
-          >
+          <RinButton type="button" variant="ghost" size="sm" :loading="loading" :aria-label="t('adminTasks.refresh')" :title="t('adminTasks.refresh')" @click="void refreshAll()">
             <RefreshCw :size="14" />
           </RinButton>
-          <RinButton
-            v-if="activeTab === 'tasks'"
-            type="button"
-            variant="ghost"
-            size="sm"
-            :aria-label="t('adminTasks.clearHistory')"
-            :title="t('adminTasks.clearHistory')"
-            @click="void handleClearHistory()"
-          >
+          <RinButton v-if="activeTab === 'tasks'" type="button" variant="ghost" size="sm" :aria-label="t('adminTasks.clearHistory')" :title="t('adminTasks.clearHistory')" @click="void handleClearHistory()">
             <Trash2 :size="14" />
           </RinButton>
         </RinRow>
       </RinRow>
 
       <div v-if="showCacheTab" class="rin-task-pop__tabs">
-        <RinSegmented
-          :model-value="activeTab"
-          :options="tabOptions"
-          :aria-label="t('admin.tasks')"
-          @update:model-value="(v) => (activeTab = v === 'cache' ? 'cache' : 'tasks')"
-        />
+        <RinSegmented :model-value="activeTab" :options="tabOptions" :aria-label="t('admin.tasks')" @update:model-value="(v) => (activeTab = v === 'cache' ? 'cache' : 'tasks')" />
       </div>
 
       <template v-if="activeTab === 'tasks'">
@@ -167,63 +145,46 @@ const hasDangerAttention = computed(
                     {{ statusLabel(job.status) }}
                   </RinBadge>
                 </div>
-                <div class="rin-task-pop__meta">
-                  <span>{{ pluginDisplayName(job.pluginId) }}</span>
-                  <span>
-                    {{
-                      t("adminTasks.progressLabel", {
-                        done: job.completed + job.skipped + job.failed,
-                        total: job.total,
-                      })
-                    }}
-                  </span>
-                  <span v-if="job.status === 'scheduled' && job.runAfter">
-                    {{ scheduledText(job.runAfter) }}
-                  </span>
-                  <span v-else>{{ formatJobDuration(job) }}</span>
+                <div class="rin-task-pop__meta-row">
+                  <div class="rin-task-pop__meta">
+                    <span>{{ pluginDisplayName(job.pluginId) }}</span>
+                    <span v-if="job.status !== 'scheduled'">
+                      {{ t("adminTasks.progressLabel", { done: job.completed + job.skipped + job.failed, total: job.total }) }}
+                    </span>
+                    <span v-if="job.status === 'scheduled' && job.runAfter">{{ scheduledText(job.runAfter) }}</span>
+                    <span v-else>{{ formatJobDuration(job) }}</span>
+                  </div>
+                  <button
+                    v-if="!hasTaskRowActions(job, isDismissibleFailure(job.id))"
+                    type="button"
+                    class="rin-task-pop__detail-link"
+                    @click="openJobDetails(job)"
+                  >
+                    {{ t("adminTasks.viewDetails") }}
+                  </button>
                 </div>
-                <RinProgress
-                  v-if="job.status === 'running' || job.status === 'queued'"
-                  spinning
-                  :indeterminate="job.status === 'queued' || job.total <= 1"
-                  :value="jobProgressPercent(job)"
-                />
-                <p
-                  v-if="job.lastError"
-                  :class="job.status === 'cancelled' ? 'rin-task-pop__note' : 'rin-task-pop__error'"
-                >
+                <RinProgress v-if="job.status === 'running' || job.status === 'queued'" spinning :indeterminate="job.status === 'queued' || job.total <= 1" :value="jobProgressPercent(job)" />
+                <p v-if="job.lastError" :class="job.status === 'cancelled' ? 'rin-task-pop__note' : 'rin-task-pop__error'">
                   {{ translateTaskError(job.lastError, t) }}
                 </p>
-                <RinRow align="center" justify="end" :gap="1" class="rin-task-pop__actions">
-                  <RinButton
-                    v-if="job.status === 'scheduled'"
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    :loading="busyJobId === job.id"
-                    @click="void handleRunNow(job.id)"
-                  >
+                <RinRow
+                  v-if="hasTaskRowActions(job, isDismissibleFailure(job.id))"
+                  align="center"
+                  justify="end"
+                  :gap="1"
+                  class="rin-task-pop__actions"
+                >
+                  <RinButton v-if="job.status === 'scheduled'" type="button" size="sm" variant="primary" :loading="busyJobId === job.id" @click="void handleRunNow(job.id)">
                     {{ t("adminTasks.runNow") }}
                   </RinButton>
-                  <RinButton
-                    v-if="job.status === 'scheduled' || job.status === 'queued' || job.status === 'running'"
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    :loading="busyJobId === job.id"
-                    @click="void handleCancel(job.id)"
-                  >
+                  <RinButton v-if="job.status === 'scheduled' || job.status === 'queued' || job.status === 'running'" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleCancel(job.id)">
                     {{ t("adminTasks.cancel") }}
                   </RinButton>
-                  <RinButton
-                    v-if="canRetryTask(job)"
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    :loading="busyJobId === job.id"
-                    @click="void handleRetry(job.id)"
-                  >
+                  <RinButton v-if="canRetryTask(job)" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleRetry(job.id)">
                     {{ t("adminTasks.retry") }}
+                  </RinButton>
+                  <RinButton v-if="isDismissibleFailure(job.id)" type="button" size="sm" variant="secondary" @click="handleDismissFailure(job.id)">
+                    {{ t("adminTasks.dismiss") }}
                   </RinButton>
                   <RinButton type="button" size="sm" variant="ghost" @click="openJobDetails(job)">
                     {{ t("adminTasks.viewDetails") }}
@@ -232,31 +193,15 @@ const hasDangerAttention = computed(
               </RinColumn>
             </div>
           </div>
-          <RinEmptyState
-            v-else-if="!loading"
-            :title="t('adminTasks.emptyTitle')"
-            :description="t('adminTasks.emptyDesc')"
-          />
+          <RinEmptyState v-else-if="!loading" :title="t('adminTasks.emptyTitle')" :description="t('adminTasks.emptyDesc')" />
         </div>
 
         <div v-if="total > pageSize" class="rin-task-pop__pagination">
-          <AdminPagination
-            :page="page"
-            :page-size="pageSize"
-            :total="total"
-            :loading="loading"
-            @change="void handlePageChange($event)"
-          />
+          <AdminPagination :page="page" :page-size="pageSize" :total="total" :loading="loading" @change="void handlePageChange($event)" />
         </div>
       </template>
 
-      <TaskCacheTab
-        v-else
-        :t="t"
-        :plugin-display-name="pluginDisplayName"
-        :scheduled-text="scheduledText"
-        :refresh-all="refreshAll"
-      />
+      <TaskCacheTab v-else :t="t" :plugin-display-name="pluginDisplayName" :scheduled-text="scheduledText" :refresh-all="refreshAll" />
     </div>
   </RinPopover>
 
@@ -265,7 +210,13 @@ const hasDangerAttention = computed(
     :t="t"
     :plugin-display-name="pluginDisplayName"
     :status-label="statusLabel"
+    :dismissible="Boolean(selectedJob && isDismissibleFailure(selectedJob.id))"
+    :plugin-route="selectedJob ? pluginAdminRoute(selectedJob.pluginId) : null"
+    :busy="Boolean(selectedJob && busyJobId === selectedJob.id)"
     @close="selectedJob = null"
+    @dismiss="selectedJob && handleDismissFailure(selectedJob.id)"
+    @retry="selectedJob && void handleRetry(selectedJob.id)"
+    @navigate="selectedJob = null; popoverOpen = false"
   />
 </template>
 

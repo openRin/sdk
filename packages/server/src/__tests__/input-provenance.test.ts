@@ -165,7 +165,23 @@ describe("input provenance engine", () => {
     );
     expect(titleTracker.mutatedTags.has("entry:7")).toBe(true);
     expect(titleTracker.mutatedTags.has("entries:list")).toBe(true);
-    expect(titleTracker.structuralTables.has("entries")).toBe(true);
+    expect(titleTracker.structuralTables.size).toBe(0);
+
+    const slugTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "UPDATE entries SET slug = ?, updated_at = ? WHERE id = ?",
+      ["new-slug", "now", 7],
+      [],
+      slugTracker,
+    );
+    expect(slugTracker.mutatedTags.has("entry:7")).toBe(true);
+    expect(slugTracker.mutatedTags.has("entries:list")).toBe(true);
+    expect(slugTracker.structuralTables.has("entries")).toBe(true);
+
+    const embedTracker = createWriteProvenanceTracker();
+    recordWriteForStatement("DELETE FROM entry_embeds WHERE entry_id = ?", [7], [], embedTracker);
+    expect([...embedTracker.mutatedTags]).toEqual(["entry:7"]);
+    expect(embedTracker.structuralTables.size).toBe(0);
 
     const pendingCommentTracker = createWriteProvenanceTracker();
     recordWriteForStatement(

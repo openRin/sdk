@@ -148,6 +148,7 @@ async function handleDelete(ch: NotificationChannelDTO) {
     title: t("adminNotifications.deleteTitle"),
     description: t("adminNotifications.deleteConfirm", { name: ch.name }),
     confirmLabel: t("common.delete"),
+    cancelLabel: t("common.cancel"),
     tone: "danger",
   });
   if (!confirmed) return;

@@ -20,6 +20,35 @@ const IDLE_WATCH_POLL_MS = 4000;
 const MAX_POLL_ERRORS = 5;
 const FOLLOWUP_REFRESH_DELAY_MS = 1000;
 const MUTATION_REFRESH_DEBOUNCE_MS = 250;
+const DISMISSED_FAILURES_STORAGE_KEY = "rin.tasks.dismissedFailures";
+const MAX_DISMISSED_FAILURE_IDS = 50;
+
+function loadDismissedFailureIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_FAILURES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+      .slice(-MAX_DISMISSED_FAILURE_IDS);
+  } catch {
+    return [];
+  }
+}
+
+function saveDismissedFailureIds(ids: readonly string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      DISMISSED_FAILURES_STORAGE_KEY,
+      JSON.stringify(ids.slice(-MAX_DISMISSED_FAILURE_IDS)),
+    );
+  } catch {
+    // Storage quota or privacy mode may disallow persistence; keep in-memory state.
+  }
+}
 
 export const taskSummaryState = reactive({
   activeJobs: [] as BackgroundJobDTO[],
@@ -29,7 +58,7 @@ export const taskSummaryState = reactive({
   loaded: false,
   loading: false,
   minimized: false,
-  dismissedFailureIds: [] as string[],
+  dismissedFailureIds: loadDismissedFailureIds(),
 });
 
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -312,7 +341,9 @@ export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<
 
 export function dismissTaskFailure(jobId: string): void {
   if (!taskSummaryState.dismissedFailureIds.includes(jobId)) {
-    taskSummaryState.dismissedFailureIds = [...taskSummaryState.dismissedFailureIds, jobId];
+    const next = [...taskSummaryState.dismissedFailureIds, jobId].slice(-MAX_DISMISSED_FAILURE_IDS);
+    taskSummaryState.dismissedFailureIds = next;
+    saveDismissedFailureIds(next);
   }
 }
 
@@ -349,5 +380,12 @@ export function clearTasksState(): void {
 }
 
 export function resetTasksStateForTest(): void {
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(DISMISSED_FAILURES_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+  }
   clearTasksState();
 }
