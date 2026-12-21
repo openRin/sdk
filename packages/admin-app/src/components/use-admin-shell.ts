@@ -45,6 +45,11 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import { pickLocalizedText } from "../pages/resource-helpers.ts";
 import { routeNavigationState } from "../router/index.ts";
+import {
+  clearCollapsedActiveFolders,
+  isAdminFolderOpen,
+  toggleAdminFolder,
+} from "./admin-folder-state.ts";
 
 const PLUGIN_ICON_MAP: Record<string, typeof LayoutDashboard> = {
   activity: Activity,
@@ -129,6 +134,7 @@ export function useAdminShell() {
     () => route.path,
     () => {
       mobileNavOpen.value = false;
+      clearCollapsedActiveFolders(navGroups.value, folderOpenState, isNavActive);
     },
   );
 
@@ -318,15 +324,11 @@ export function useAdminShell() {
   );
 
   function isFolderOpen(group: AdminSidebarRenderGroup<{ to: string }>): boolean {
-    if (group.items.some((item) => isNavActive(item.to))) return true;
-    const explicit = folderOpenState[group.id];
-    if (explicit !== undefined) return explicit;
-    return !group.defaultCollapsed;
+    return isAdminFolderOpen(group, folderOpenState, isNavActive);
   }
 
   function toggleFolder(group: AdminSidebarRenderGroup<{ to: string }>): void {
-    const next = !isFolderOpen(group);
-    folderOpenState[group.id] = next;
+    toggleAdminFolder(group, folderOpenState, isNavActive);
   }
 
   return {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { AdminSkeleton } from "@openrin/admin-ui";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
-import { RinBadge, RinCard, RinColumn, RinRow } from "@openrin/ui";
-import { Github } from "lucide-vue-next";
+import { RinBadge, RinButton, RinCard, RinColumn, RinDialog, RinRow } from "@openrin/ui";
+import { Github, Tag } from "lucide-vue-next";
+import { ref } from "vue";
 import AddPluginRepoDialog from "../plugin-deploy/AddPluginRepoDialog.vue";
 import DeployTargetDialog from "../plugin-deploy/DeployTargetDialog.vue";
 import GitHubAppCreateDialog from "../plugin-deploy/GitHubAppCreateDialog.vue";
 import PluginSetupStepper from "../plugin-deploy/PluginSetupStepper.vue";
+import { pluginDeployApi } from "./deploy-api.ts";
 import GitHubConnectionCard from "./GitHubConnectionCard.vue";
 import PluginRepoList from "./PluginRepoList.vue";
 import ReleaseChannelSection from "./ReleaseChannelSection.vue";
@@ -15,6 +17,10 @@ import { usePluginDeploy } from "./use-plugin-deploy.ts";
 const emit = defineEmits<{
   statusChange: [status: PluginDeployStatusDTO];
 }>();
+
+const versionDialogOpen = ref(false);
+const connectionDialogOpen = ref(false);
+const currentVersion = ref(pluginDeployApi.peekReleaseChannels()?.currentVersion ?? "");
 
 const {
   t,
@@ -46,10 +52,15 @@ const {
 
 function handleVersionSaved(next: PluginDeployStatusDTO) {
   status.value = next;
+  currentVersion.value =
+    pluginDeployApi.peekReleaseChannels()?.currentVersion ?? currentVersion.value;
 }
 
 function handleVersionDeployed(next: PluginDeployStatusDTO) {
   status.value = next;
+  currentVersion.value =
+    pluginDeployApi.peekReleaseChannels()?.currentVersion ?? currentVersion.value;
+  versionDialogOpen.value = false;
   startPollingIfActive();
 }
 </script>
@@ -58,12 +69,14 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
   <div class="deploy-panel">
     <AdminSkeleton v-if="!hasLoaded" variant="form" />
 
-    <RinColumn v-else-if="!status.app || !status.installation" :gap="4">
-      <ReleaseChannelSection
-        :connected="false"
-        @saved="handleVersionSaved"
-        @deployed="handleVersionDeployed"
-      />
+    <RinColumn v-else-if="!status.app || !status.installation" :gap="3">
+      <RinRow :gap="2" align="center" justify="end" wrap>
+        <RinButton type="button" variant="secondary" size="sm" @click="versionDialogOpen = true">
+          <Tag :size="14" />
+          <span>{{ t("adminPlugins.versionTitle") }}</span>
+          <RinBadge v-if="currentVersion" tone="muted">v{{ currentVersion }}</RinBadge>
+        </RinButton>
+      </RinRow>
 
       <RinCard variant="elevated" padding="md">
         <RinColumn :gap="4">
@@ -95,12 +108,31 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
       </RinCard>
     </RinColumn>
 
-    <RinColumn v-else :gap="4">
-      <ReleaseChannelSection
-        :connected="true"
-        @saved="handleVersionSaved"
-        @deployed="handleVersionDeployed"
-      />
+    <RinColumn v-else :gap="3">
+      <RinRow :gap="2" align="center" justify="between" wrap>
+        <RinRow :gap="2" align="center" wrap>
+          <RinButton type="button" variant="secondary" size="sm" @click="versionDialogOpen = true">
+            <Tag :size="14" />
+            <span>{{ t("adminPlugins.versionTitle") }}</span>
+            <RinBadge v-if="currentVersion" tone="muted">v{{ currentVersion }}</RinBadge>
+          </RinButton>
+          <RinButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            @click="connectionDialogOpen = true"
+          >
+            <Github :size="14" />
+            <span>{{ t("adminPlugins.connectionSettings") }}</span>
+            <RinBadge v-if="status.lastDeploy && runStatusMeta" :tone="runStatusMeta.tone">
+              {{ runStatusMeta.label }}
+            </RinBadge>
+            <RinBadge v-else tone="success">
+              {{ t("adminPlugins.stepInstalled") }}
+            </RinBadge>
+          </RinButton>
+        </RinRow>
+      </RinRow>
 
       <PluginRepoList
         :status="status"
@@ -111,8 +143,24 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
         @add-repo="addRepoDialogOpen = true"
         @deploy="handleDeployNow"
       />
+    </RinColumn>
 
+    <RinDialog v-model:open="versionDialogOpen" :title="t('adminPlugins.versionTitle')" size="lg">
+      <ReleaseChannelSection
+        embedded
+        :connected="Boolean(status.app && status.installation)"
+        @saved="handleVersionSaved"
+        @deployed="handleVersionDeployed"
+      />
+    </RinDialog>
+
+    <RinDialog
+      v-model:open="connectionDialogOpen"
+      :title="t('adminPlugins.connectionSettings')"
+      size="lg"
+    >
       <GitHubConnectionCard
+        embedded
         :status="status"
         :run-status-meta="runStatusMeta"
         :is-deploy-failed="isDeployFailed"
@@ -122,7 +170,7 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
         @reinstall="openInstallUrl"
         @disconnect="confirmDisconnect"
       />
-    </RinColumn>
+    </RinDialog>
 
     <GitHubAppCreateDialog
       v-model:open="customDialogOpen"

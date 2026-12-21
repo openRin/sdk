@@ -15,8 +15,34 @@ const DEFAULT_DECODE_HEIGHT = 24;
 const FADE_OUT_MS = 260;
 
 const lazyProgressTargets = new WeakMap<Element, () => void>();
+const observedProgressTargets = new Set<HTMLImageElement>();
+const detachedCleanupCallbacks = new WeakMap<HTMLImageElement, () => void>();
 let sharedProgressObserver: IntersectionObserver | null = null;
-let sharedObserverCount = 0;
+
+function releaseProgressTarget(img: HTMLImageElement): void {
+  lazyProgressTargets.delete(img);
+  observedProgressTargets.delete(img);
+  if (sharedProgressObserver) {
+    sharedProgressObserver.unobserve(img);
+    if (observedProgressTargets.size === 0) {
+      sharedProgressObserver.disconnect();
+      sharedProgressObserver = null;
+    }
+  }
+}
+
+export function pruneDisconnectedBlurHashTargets(): number {
+  let pruned = 0;
+  for (const img of [...observedProgressTargets]) {
+    if (img.isConnected !== false) continue;
+    pruned += 1;
+    const cleanup = detachedCleanupCallbacks.get(img);
+    detachedCleanupCallbacks.delete(img);
+    releaseProgressTarget(img);
+    cleanup?.();
+  }
+  return pruned;
+}
 
 function getProgressObserver(): IntersectionObserver | null {
   if (typeof IntersectionObserver === "undefined") return null;
@@ -24,19 +50,23 @@ function getProgressObserver(): IntersectionObserver | null {
     sharedProgressObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const activate = lazyProgressTargets.get(entry.target);
+          const target = entry.target as HTMLImageElement;
+          if (!entry.isIntersecting) {
+            if (target.isConnected === false) {
+              const cleanup = detachedCleanupCallbacks.get(target);
+              detachedCleanupCallbacks.delete(target);
+              releaseProgressTarget(target);
+              cleanup?.();
+            }
+            continue;
+          }
+          const activate = lazyProgressTargets.get(target);
           if (activate) {
-            lazyProgressTargets.delete(entry.target);
-            sharedProgressObserver?.unobserve(entry.target);
-            sharedObserverCount = Math.max(0, sharedObserverCount - 1);
+            releaseProgressTarget(target);
             activate();
           }
         }
-        if (sharedObserverCount === 0 && sharedProgressObserver) {
-          sharedProgressObserver.disconnect();
-          sharedProgressObserver = null;
-        }
+        pruneDisconnectedBlurHashTargets();
       },
       { rootMargin: "200px 0px" },
     );
@@ -45,16 +75,8 @@ function getProgressObserver(): IntersectionObserver | null {
 }
 
 function unobserveProgressTarget(img: HTMLImageElement): void {
-  if (!lazyProgressTargets.has(img)) return;
-  lazyProgressTargets.delete(img);
-  if (sharedProgressObserver) {
-    sharedProgressObserver.unobserve(img);
-    sharedObserverCount = Math.max(0, sharedObserverCount - 1);
-    if (sharedObserverCount === 0) {
-      sharedProgressObserver.disconnect();
-      sharedProgressObserver = null;
-    }
-  }
+  if (!lazyProgressTargets.has(img) && !observedProgressTargets.has(img)) return;
+  releaseProgressTarget(img);
 }
 
 function observeProgressActivation(img: HTMLImageElement, progress: HTMLElement): () => void {
@@ -66,13 +88,14 @@ function observeProgressActivation(img: HTMLImageElement, progress: HTMLElement)
     activate();
     return () => {};
   }
+  pruneDisconnectedBlurHashTargets();
   const observer = getProgressObserver();
   if (!observer) {
     activate();
     return () => {};
   }
   lazyProgressTargets.set(img, activate);
-  sharedObserverCount += 1;
+  observedProgressTargets.add(img);
   observer.observe(img);
   return () => unobserveProgressTarget(img);
 }
@@ -204,6 +227,7 @@ function bindDecodeReveal(params: {
   const finalize = (immediate: boolean) => {
     if (cleaned) return;
     cleaned = true;
+    detachedCleanupCallbacks.delete(img);
     stopObserving();
     img.removeEventListener("load", onLoad);
     img.removeEventListener("error", onError);
@@ -257,6 +281,7 @@ function bindDecodeReveal(params: {
 
   img.addEventListener("load", onLoad);
   img.addEventListener("error", onError);
+  detachedCleanupCallbacks.set(img, () => finalize(true));
 
   if (img.complete) {
     if (img.naturalWidth > 0) {
@@ -385,6 +410,7 @@ function hydrateSingleImage(img: HTMLImageElement): void {
 
 export function hydrateBlurHashImages(images?: Iterable<HTMLImageElement>): void {
   if (typeof document === "undefined") return;
+  pruneDisconnectedBlurHashTargets();
   const targets = images ?? document.querySelectorAll<HTMLImageElement>(BLURHASH_IMAGE_SELECTOR);
   for (const img of targets) {
     hydrateSingleImage(img);

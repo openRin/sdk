@@ -132,8 +132,8 @@ function toggleLocale(loc: SupportedLocale) {
           :key="loc"
           type="button"
           class="admin-locale-tab"
+          :aria-pressed="props.form.enabledLocales.includes(loc) ? 'true' : 'false'"
           :data-active="props.form.enabledLocales.includes(loc) ? 'true' : undefined"
-          :style="props.form.enabledLocales.includes(loc) ? undefined : 'opacity: 0.6;'"
           @click="toggleLocale(loc)"
         >
           {{ LOCALE_LABELS[loc] }}
@@ -163,13 +163,18 @@ function toggleLocale(loc: SupportedLocale) {
   border-radius: var(--rin-radius-md);
   font-size: 0.75rem;
   font-weight: 500;
-  border: 1px solid var(--rin-border);
-  background: var(--rin-surface-muted);
+  border: 1px dashed var(--rin-border);
+  background: var(--rin-surface-subtle);
   color: var(--rin-text-muted);
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
   cursor: pointer;
+
+  &:hover {
+    border-color: var(--rin-text-muted);
+    color: var(--rin-text);
+  }
 
   &:focus-visible {
     outline: 2px solid var(--rin-accent);
@@ -177,9 +182,11 @@ function toggleLocale(loc: SupportedLocale) {
   }
 
   &[data-active="true"] {
+    border-style: solid;
     border-color: var(--rin-accent);
     background: var(--rin-surface);
     color: var(--rin-text);
+    font-weight: 600;
   }
 }
 </style>

@@ -79,3 +79,11 @@
     margin-bottom: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-drawer-fade-enter-active,
+  .admin-drawer-fade-leave-active,
+  .admin-sidebar {
+    transition: none;
+  }
+}

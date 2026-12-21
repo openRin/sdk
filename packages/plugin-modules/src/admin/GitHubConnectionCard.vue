@@ -18,12 +18,16 @@ interface RunStatusMeta {
   tone: "success" | "danger" | "accent" | "warning";
 }
 
-const props = defineProps<{
-  status: PluginDeployStatusDTO;
-  runStatusMeta: RunStatusMeta | null;
-  isDeployFailed: boolean;
-  refreshingRun: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    status: PluginDeployStatusDTO;
+    runStatusMeta: RunStatusMeta | null;
+    isDeployFailed: boolean;
+    refreshingRun: boolean;
+    embedded?: boolean;
+  }>(),
+  { embedded: false },
+);
 
 const emit = defineEmits<{
   refreshRun: [];
@@ -33,15 +37,15 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useAdminI18n();
-const expanded = ref(false);
+const expanded = ref(props.embedded);
 </script>
 
 <template>
-  <RinCard
+  <component
+    :is="props.embedded ? 'div' : RinCard"
     v-if="props.status.app && props.status.installation"
-    variant="elevated"
-    padding="md"
-    :class="{ 'deploy-conn-card--failed': props.isDeployFailed }"
+    v-bind="props.embedded ? {} : { variant: 'elevated', padding: 'md' }"
+    :class="{ 'deploy-conn-card--failed': !props.embedded && props.isDeployFailed }"
   >
     <RinColumn :gap="3">
       <div class="deploy-conn-header">
@@ -86,6 +90,7 @@ const expanded = ref(false);
             <span>{{ t("adminPlugins.viewRun") }}</span>
           </RinButton>
           <RinButton
+            v-if="!props.embedded"
             size="sm"
             variant="secondary"
             :aria-expanded="expanded"
@@ -100,7 +105,7 @@ const expanded = ref(false);
         </div>
       </div>
 
-      <div v-if="expanded" class="deploy-conn-details">
+      <div v-if="props.embedded || expanded" class="deploy-conn-details">
         <RinColumn :gap="3">
           <div class="deploy-meta-grid">
             <div class="deploy-meta-item">
@@ -153,7 +158,7 @@ const expanded = ref(false);
         </RinColumn>
       </div>
     </RinColumn>
-  </RinCard>
+  </component>
 </template>
 
 <style src="./plugin-deploy.less" scoped lang="less" />

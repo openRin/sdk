@@ -5,11 +5,13 @@ import {
   RinButton,
   RinCard,
   RinColumn,
+  RinDialog,
   RinEmptyState,
   RinInput,
   RinRow,
 } from "@openrin/ui";
 import { Github, Package, Search, Trash2, X } from "lucide-vue-next";
+import { ref, watch } from "vue";
 import ModulePluginRow from "./ModulePluginRow.vue";
 import PluginConfigDialog from "./PluginConfigDialog.vue";
 import PluginDeployPanel from "./PluginDeployPanel.vue";
@@ -53,6 +55,11 @@ const {
   handleDeployStatusChange,
   switchToOtherTab,
 } = useModulesPage();
+
+const orphansDialogOpen = ref(false);
+watch(orphans, (next) => {
+  if (next.length === 0) orphansDialogOpen.value = false;
+});
 </script>
 
 <template>
@@ -110,6 +117,17 @@ const {
           wrap
           class="modules-toolbar-right"
         >
+          <RinButton
+            v-if="orphans.length > 0"
+            type="button"
+            variant="secondary"
+            size="sm"
+            @click="orphansDialogOpen = true"
+          >
+            <Trash2 :size="14" />
+            <span>{{ t("adminModules.orphanedTitle") }}</span>
+            <RinBadge tone="warning">{{ orphans.length }}</RinBadge>
+          </RinButton>
           <div class="modules-search-wrap">
             <Search :size="14" class="modules-search-icon" />
             <RinInput
@@ -209,52 +227,51 @@ const {
             </template>
           </RinEmptyState>
         </RinCard>
-
-        <RinCard v-if="orphans.length > 0" variant="elevated" padding="md">
-          <RinColumn :gap="3">
-            <RinColumn :gap="1">
-              <h3 class="rin-text" data-size="sm" data-weight="semibold">
-                {{ t("adminModules.orphanedTitle") }}
-              </h3>
-              <p class="rin-text" data-size="xs" data-tone="muted" style="margin: 0;">
-                {{ t("adminModules.orphanedDesc") }}
-              </p>
-            </RinColumn>
-            <div class="orphan-list">
-              <RinRow
-                v-for="orphan in orphans"
-                :key="orphan.pluginId"
-                align="center"
-                justify="between"
-                :gap="3"
-                class="orphan-row"
-              >
-                <RinColumn :gap="1">
-                  <code class="rin-text" data-size="sm" data-weight="medium">{{ orphan.pluginId }}</code>
-                  <span class="rin-text" data-size="xs" data-tone="muted">
-                    {{
-                      t("adminModules.orphanedMeta", {
-                        tables: orphan.tables.length,
-                        kv: orphan.kvCount,
-                        migrations: orphan.migrationCount,
-                      })
-                    }}
-                  </span>
-                </RinColumn>
-                <RinButton
-                  variant="danger"
-                  size="sm"
-                  @click="openPurge(orphan.pluginId, orphan.pluginId)"
-                >
-                  <Trash2 :size="14" />
-                  <span>{{ t("adminModules.purgeAction") }}</span>
-                </RinButton>
-              </RinRow>
-            </div>
-          </RinColumn>
-        </RinCard>
       </template>
     </template>
+
+    <RinDialog
+      v-model:open="orphansDialogOpen"
+      :title="t('adminModules.orphanedTitle')"
+      size="md"
+    >
+      <RinColumn :gap="3">
+        <p class="rin-text" data-size="xs" data-tone="muted" style="margin: 0;">
+          {{ t("adminModules.orphanedDesc") }}
+        </p>
+        <div class="orphan-list">
+          <RinRow
+            v-for="orphan in orphans"
+            :key="orphan.pluginId"
+            align="center"
+            justify="between"
+            :gap="3"
+            class="orphan-row"
+          >
+            <RinColumn :gap="1" style="min-width: 0; flex: 1 1 0%;">
+              <code class="rin-text" data-size="sm" data-weight="medium">{{ orphan.pluginId }}</code>
+              <span class="rin-text" data-size="xs" data-tone="muted">
+                {{
+                  t("adminModules.orphanedMeta", {
+                    tables: orphan.tables.length,
+                    kv: orphan.kvCount,
+                    migrations: orphan.migrationCount,
+                  })
+                }}
+              </span>
+            </RinColumn>
+            <RinButton
+              variant="danger"
+              size="sm"
+              @click="openPurge(orphan.pluginId, orphan.pluginId)"
+            >
+              <Trash2 :size="14" />
+              <span>{{ t("adminModules.purgeAction") }}</span>
+            </RinButton>
+          </RinRow>
+        </div>
+      </RinColumn>
+    </RinDialog>
 
     <PluginConfigDialog
       v-model:open="configDialogOpen"

@@ -154,6 +154,13 @@ export function createDefaultSettingsForm(): SettingsFormState {
   };
 }
 
+function normalizeCorsOrigins(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 export function snapshotSettingsForm(form: SettingsFormState): string {
   return JSON.stringify({
     siteName: form.siteName,
@@ -169,8 +176,8 @@ export function snapshotSettingsForm(form: SettingsFormState): string {
     defaultLocale: form.defaultLocale,
     enabledLocales: form.enabledLocales,
     showUntranslatedInList: form.showUntranslatedInList,
-    timezone: form.timezone,
-    corsOriginsText: form.corsOriginsText,
+    timezone: form.timezone.trim(),
+    corsOrigins: normalizeCorsOrigins(form.corsOriginsText),
     navigation: form.navigation,
     adminMenu: form.adminMenu,
     sections: form.sections,
@@ -234,10 +241,7 @@ export function applySettingsToForm(form: SettingsFormState, s: AdminSettingsRes
 
 export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteSettingsInput {
   const baseline = settingsBaselines.get(toRaw(form));
-  const corsOrigins = form.corsOriginsText
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const corsOrigins = normalizeCorsOrigins(form.corsOriginsText);
   const timezone = form.timezone.trim();
 
   if (!baseline) {
@@ -301,10 +305,7 @@ export function buildSettingsUpdatePayload(form: SettingsFormState): UpdateSiteS
     };
   }
 
-  const baselineCors = baseline.corsOriginsText
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const baselineCors = normalizeCorsOrigins(baseline.corsOriginsText);
   if (JSON.stringify(corsOrigins) !== JSON.stringify(baselineCors)) {
     payload.corsOrigins = corsOrigins;
   }

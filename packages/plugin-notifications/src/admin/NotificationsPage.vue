@@ -7,10 +7,11 @@ import {
   RinButton,
   RinColumn,
   RinEmptyState,
+  RinPopover,
   RinRow,
   toast,
 } from "@openrin/ui";
-import { Pencil, Plus, Send, Trash2 } from "lucide-vue-next";
+import { Info, Pencil, Plus, Send, Trash2 } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
 import { type NotificationDeliveryScope, resolveDeliveryScope } from "../delivery-scope.ts";
 import {
@@ -34,6 +35,7 @@ const pagedChannels = computed(() =>
 );
 
 const editorOpen = ref(false);
+const providersOpen = ref(false);
 const editingChannel = ref<NotificationChannelDTO | null>(null);
 const testingId = ref<number | null>(null);
 const togglingId = ref<number | null>(null);
@@ -164,32 +166,44 @@ async function handleDelete(ch: NotificationChannelDTO) {
     <AdminSkeleton v-if="loading" variant="list" />
     <RinColumn v-else :gap="5">
       <AdminSectionCard
-        :title="t('adminNotifications.providersTitle')"
-        :description="t('adminNotifications.providersDesc')"
-        :gap="3"
-      >
-        <div class="notifications-provider-strip">
-          <div v-for="p in providers" :key="p.id" class="notifications-provider-pill">
-            <span class="rin-text" data-size="xs" data-weight="semibold">
-              {{ localizeName(p.name, p.i18n) }}
-            </span>
-            <RinBadge :tone="p.runtimeStatus.available ? 'success' : 'muted'">
-              {{ p.runtimeStatus.detail || (p.runtimeStatus.available ? t("common.enabled") : t("common.disabled")) }}
-            </RinBadge>
-          </div>
-        </div>
-      </AdminSectionCard>
-
-      <AdminSectionCard
         :title="t('adminNotifications.channelsTitle')"
         :description="t('adminNotifications.channelsDesc')"
         :gap="4"
       >
         <template #actions>
-          <RinButton type="button" size="sm" @click="openCreate">
-            <Plus :size="15" />
-            <span>{{ t("adminNotifications.addChannel") }}</span>
-          </RinButton>
+          <RinRow :gap="2" align="center" wrap>
+            <RinPopover
+              v-model:open="providersOpen"
+              align="end"
+              content-class="notifications-providers-popover"
+            >
+              <template #trigger>
+                <RinButton type="button" variant="secondary" size="sm">
+                  <Info :size="14" />
+                  <span>{{ t("adminNotifications.providersTitle") }}</span>
+                </RinButton>
+              </template>
+              <RinColumn :gap="3">
+                <span class="rin-text" data-size="xs" data-tone="muted">
+                  {{ t("adminNotifications.providersDesc") }}
+                </span>
+                <div class="notifications-provider-strip">
+                  <div v-for="p in providers" :key="p.id" class="notifications-provider-pill">
+                    <span class="rin-text" data-size="xs" data-weight="semibold">
+                      {{ localizeName(p.name, p.i18n) }}
+                    </span>
+                    <RinBadge :tone="p.runtimeStatus.available ? 'success' : 'muted'">
+                      {{ p.runtimeStatus.detail || (p.runtimeStatus.available ? t("common.enabled") : t("common.disabled")) }}
+                    </RinBadge>
+                  </div>
+                </div>
+              </RinColumn>
+            </RinPopover>
+            <RinButton type="button" size="sm" @click="openCreate">
+              <Plus :size="15" />
+              <span>{{ t("adminNotifications.addChannel") }}</span>
+            </RinButton>
+          </RinRow>
         </template>
 
         <RinEmptyState

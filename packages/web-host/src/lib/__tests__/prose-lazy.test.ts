@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { LanguageRegistration } from "shiki/core";
 import { enhanceProse } from "../../client/enhancer.ts";
-import { hydrateBlurHashImages } from "../../client/prose-blurhash.ts";
+import {
+  hydrateBlurHashImages,
+  pruneDisconnectedBlurHashTargets,
+} from "../../client/prose-blurhash.ts";
 import {
   createMermaidConfig,
   enhanceMermaidBlocks,
@@ -606,5 +609,51 @@ describe("enhanceProse viewport-lazy gating (Shiki, KaTeX, Mermaid)", () => {
     expect(
       card.children.find((c) => c.className.includes("rin-blurhash-progress")),
     ).toBeUndefined();
+  });
+
+  test("unobserves and cleans up unmounted lazy BlurHash images without leaking the observer", () => {
+    const env = installMockDom(true);
+    restoreDom = env.restore;
+
+    const makeLazyImg = (name: string) => {
+      const card = env.createElement("div");
+      const img = env.createElement("img") as typeof card & { isConnected?: boolean };
+      img.setAttribute("src", `/blob/${name}.webp`);
+      img.setAttribute("loading", "lazy");
+      img.loading = "lazy";
+      img.dataset.rinBlurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+      img.dataset.rinBlurhashMode = "cover";
+      img.isConnected = true;
+      card.append(img);
+      env.body.append(card);
+      return { card, img };
+    };
+
+    const first = makeLazyImg("first");
+    const second = makeLazyImg("second");
+
+    hydrateBlurHashImages([
+      first.img as unknown as HTMLImageElement,
+      second.img as unknown as HTMLImageElement,
+    ]);
+
+    const io = MockIntersectionObserver.instances[0]!;
+    expect(io.observed.size).toBe(2);
+
+    // Unmount first image before it ever intersects -> non-intersecting observer callback cleans it up
+    first.img.isConnected = false;
+    io.trigger([first.img], false);
+
+    expect(io.unobserved).toContain(first.img as unknown as Element);
+    expect(io.observed.has(first.img as unknown as Element)).toBe(false);
+    expect(first.card.children.find((c) => c.tagName === "canvas")).toBeUndefined();
+    expect(io.disconnected).toBe(false);
+
+    // Unmount second image -> next prune/hydration unobserves it and disconnects the observer
+    second.img.isConnected = false;
+    expect(pruneDisconnectedBlurHashTargets()).toBe(1);
+    expect(io.unobserved).toContain(second.img as unknown as Element);
+    expect(second.card.children.find((c) => c.tagName === "canvas")).toBeUndefined();
+    expect(io.disconnected).toBe(true);
   });
 });
