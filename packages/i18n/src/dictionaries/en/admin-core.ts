@@ -58,7 +58,7 @@ export const en_admin_core = {
     s3Fallback: "S3 fallback",
     siteMirrorFallback: "Standard Worker mode",
     imagesFallback: "Passthrough fallback",
-    rateLimiterFallback: "Memory fallback",
+    rateLimiterFallback: "Disabled (unbound)",
     aiFallback: "External API fallback",
     analyticsEngineFallback: "D1 fallback",
     emailFallback: "REST API fallback",

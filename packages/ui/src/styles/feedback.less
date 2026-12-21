@@ -185,6 +185,40 @@
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   color: var(--rin-text-muted);
+
+  &[data-tone="warning"],
+  &[data-tone="danger"],
+  &[data-tone="accent"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  &[data-tone="warning"] {
+    background: var(--rin-warning);
+    color: #fff;
+  }
+
+  &[data-tone="danger"] {
+    background: var(--rin-danger);
+    color: #fff;
+  }
+
+  &[data-tone="accent"] {
+    background: var(--rin-accent);
+    color: var(--rin-accent-foreground);
+  }
+}
+
+:root.dark .rin-segmented-count[data-tone="warning"] {
+  color: #18181b;
 }
 
 .rin-code-chip {

@@ -12,20 +12,8 @@ export interface RateLimitOptions {
 
 export interface RateLimitCheckResult {
   allowed: boolean;
-  backend: "cf-rate-limiter" | "memory-fallback";
+  backend: "cf-rate-limiter" | "disabled";
   retryAfterSec: number;
-}
-
-interface MemoryBucket {
-  count: number;
-  resetAt: number;
-}
-
-const MAX_MEMORY_BUCKETS = 2048;
-const memoryBuckets = new Map<string, MemoryBucket>();
-
-export function resetFallbackRateLimiter(): void {
-  memoryBuckets.clear();
 }
 
 function resolveClientKey(c: RouterContext<ServerEnv>): string {
@@ -36,72 +24,35 @@ function resolveClientKey(c: RouterContext<ServerEnv>): string {
   return "anon";
 }
 
-function checkMemoryRateLimit(
-  bucketKey: string,
-  limit: number,
-  windowSec: number,
-): RateLimitCheckResult {
-  const now = Date.now();
-  const windowMs = windowSec * 1000;
-  const existing = memoryBuckets.get(bucketKey);
-
-  if (!existing || existing.resetAt <= now) {
-    if (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-      for (const [k, entry] of memoryBuckets.entries()) {
-        if (entry.resetAt <= now) {
-          memoryBuckets.delete(k);
-        }
-        if (memoryBuckets.size < MAX_MEMORY_BUCKETS) break;
-      }
-      if (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-        const oldestKey = memoryBuckets.keys().next().value;
-        if (oldestKey !== undefined) {
-          memoryBuckets.delete(oldestKey);
-        }
-      }
-    }
-    memoryBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, backend: "memory-fallback", retryAfterSec: windowSec };
-  }
-
-  if (existing.count >= limit) {
-    const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
-    return { allowed: false, backend: "memory-fallback", retryAfterSec };
-  }
-
-  existing.count += 1;
-  return { allowed: true, backend: "memory-fallback", retryAfterSec: windowSec };
-}
-
 export async function checkRateLimit(
   env: RinEnv,
   options: { scope: string; key: string; limit: number; windowSec: number },
 ): Promise<RateLimitCheckResult> {
-  const bucketKey = `${options.scope}:${options.key}`;
   const limiter = resolveRateLimiter(env);
-
-  if (limiter) {
-    try {
-      const outcome = await limiter.binding.limit({ key: bucketKey });
-      return {
-        allowed: outcome.success,
-        backend: "cf-rate-limiter",
-        retryAfterSec: options.windowSec,
-      };
-    } catch (err) {
-      console.warn(
-        `Rate limiter binding "${limiter.bindingName}" failed, falling back to memory limiter:`,
-        err,
-      );
-    }
+  if (!limiter) {
+    return { allowed: true, backend: "disabled", retryAfterSec: 0 };
   }
 
-  return checkMemoryRateLimit(bucketKey, options.limit, options.windowSec);
+  const bucketKey = `${options.scope}:${options.key}`;
+  try {
+    const outcome = await limiter.binding.limit({ key: bucketKey });
+    return {
+      allowed: outcome.success,
+      backend: "cf-rate-limiter",
+      retryAfterSec: options.windowSec,
+    };
+  } catch (err) {
+    console.warn(
+      `Rate limiter binding "${limiter.bindingName}" failed, disabling rate limit for this request:`,
+      err,
+    );
+    return { allowed: true, backend: "disabled", retryAfterSec: 0 };
+  }
 }
 
 /**
  * Rate-limit middleware backed by Cloudflare Rate Limiting binding when bound,
- * with automatic per-isolate memory fallback.
+ * and disabled (pass-through) when unbound.
  */
 export function rateLimit(options: RateLimitOptions): MiddlewareHandler<ServerEnv> {
   const windowSec = Math.max(1, options.windowSec ?? 60);
