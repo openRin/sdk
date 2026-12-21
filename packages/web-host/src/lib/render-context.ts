@@ -17,7 +17,11 @@ import {
   resolveThemeSettings,
   type ThemeSiteViewModel,
 } from "@openrin/theme-sdk";
-import { getWorkerAppConfig, loadActiveThemeFromConfig } from "../runtime-config.ts";
+import {
+  fetchSiteContextWithConfig,
+  getWorkerAppConfig,
+  loadActiveThemeFromConfig,
+} from "../runtime-config.ts";
 import { getSsrPluginHost, type SsrPluginHost } from "./ssr-kernel.ts";
 
 export interface WorkerRenderEnv {
@@ -181,6 +185,28 @@ export async function resolveBuiltinNavItems(
   }
 
   return orderedTargets.map((target) => byTarget.get(target)!);
+}
+
+export async function resolveProseEmbedsHtml(
+  env: RinEnv,
+  db: RinD1Database,
+  html: string,
+  options: { readonly entry?: Record<string, unknown>; readonly locale: string },
+): Promise<string> {
+  if (!html?.includes("data-rin-embed=")) return html;
+  const ssrHost = getSsrPluginHost();
+  const site = await fetchSiteContextWithConfig(db as unknown as D1Database);
+  await resolveEffectiveSite(site, env as Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">, ssrHost);
+  const loaded = await ssrHost.loadProseEmbeds(html, {
+    db,
+    entry: options.entry,
+    locale: options.locale,
+  });
+  return ssrHost.renderProseEmbeds(html, loaded, {
+    site: { locale: options.locale },
+    model: { entry: options.entry, locale: options.locale },
+    renderIsland: () => null,
+  });
 }
 
 export async function collectPluginMirrorPaths(
