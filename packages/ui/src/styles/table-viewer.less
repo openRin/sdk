@@ -3,9 +3,9 @@
   position: relative;
   margin: 1.5rem 0;
 
-  &:hover .rin-table-expand-btn,
-  &:focus-within .rin-table-expand-btn {
+  &:hover .rin-table-expand-btn {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -42,12 +42,14 @@
   backdrop-filter: blur(6px);
   color: var(--rin-text-muted);
   cursor: pointer;
-  opacity: 0.72;
+  opacity: 0;
+  pointer-events: none;
   transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 
   &:hover,
   &:focus-visible {
     opacity: 1;
+    pointer-events: auto;
     color: var(--rin-text);
     background: var(--rin-surface, #fff);
   }
@@ -58,9 +60,10 @@
   }
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .rin-table-expand-btn {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
