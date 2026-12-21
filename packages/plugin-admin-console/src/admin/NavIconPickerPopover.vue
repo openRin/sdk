@@ -238,7 +238,7 @@ function handleCustomInput(next: string) {
       />
 
       <RinColumn v-if="activeTab === 'library'" :gap="2">
-        <RinInput v-model="searchQuery" size="sm" :placeholder="t('adminSettings.navIconSearchPlaceholder')" />
+        <RinInput v-model="searchQuery" type="search" size="sm" :placeholder="t('adminSettings.navIconSearchPlaceholder')" :aria-label="t('adminSettings.navIconSearchPlaceholder')" />
 
         <RinRow v-if="!searchQuery.trim() || searching" align="center" justify="between" :gap="2">
           <span v-if="!searchQuery.trim()" class="rin-text nav-picker-caption" data-size="xs" data-tone="muted">

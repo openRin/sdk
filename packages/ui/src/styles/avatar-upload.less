@@ -96,6 +96,47 @@
 
 .rin-avatar-crop-zoom {
   flex: 1 1 0%;
+  height: 1.5rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
   accent-color: var(--rin-accent);
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+    border-radius: var(--rin-radius-sm);
+  }
+
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--rin-control-border, var(--rin-border));
+  }
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 9999px;
+    border: 2px solid var(--rin-surface);
+    background: var(--rin-accent);
+  }
+
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--rin-control-border, var(--rin-border));
+  }
+
+  &::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 2px solid var(--rin-surface);
+    background: var(--rin-accent);
+  }
 }

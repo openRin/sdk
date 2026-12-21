@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Crop, Download, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-vue-next";
-import { computed } from "vue";
+import { computed, useId } from "vue";
 import { useAvatarCropper } from "../composables/useAvatarCropper.ts";
 import type { ImageCropVariantSpec } from "../utils/canvas-crop.ts";
 import RinButton from "./RinButton.vue";
@@ -94,6 +94,7 @@ function handleClear() {
   emit("update:modelValue", "");
   emit("update:variants", {});
 }
+const urlInputId = useId();
 const mergedLabels = computed<RinAvatarUploadLabels>(() => ({
   ...DEFAULT_LABELS,
   ...props.labels,
@@ -146,7 +147,7 @@ const {
 
 <template>
   <div class="rin-field">
-    <span v-if="label" class="rin-field-label">{{ label }}</span>
+    <label v-if="label" :for="urlInputId" class="rin-field-label">{{ label }}</label>
     <div class="rin-avatar-upload">
       <button
         type="button"
@@ -179,7 +180,7 @@ const {
       />
 
       <RinColumn :gap="2" style="flex: 1 1 14rem; min-width: 0;">
-        <RinInput :model-value="modelValue" :placeholder="placeholder || 'https://...'" :disabled="disabled || busy" @update:model-value="handleUrlInput" />
+        <RinInput :id="urlInputId" type="url" :model-value="modelValue" :placeholder="placeholder || 'https://...'" :aria-label="label ? undefined : mergedLabels.downloadFromUrl" :disabled="disabled || busy" @update:model-value="handleUrlInput" />
         <RinRow :gap="2" wrap>
           <RinButton type="button" variant="secondary" size="sm" :disabled="disabled || busy" @click="triggerFilePicker">
             <Upload :size="14" />

@@ -15,7 +15,7 @@ import {
 import { AdminFloatingBar, AdminSkeleton, PluginProvenancePopover } from "@openrin/admin-ui";
 import type { AdminSettingsResponse } from "@openrin/contracts";
 import { RinButton, RinEmptyState, RinInput, toast } from "@openrin/ui";
-import { Search, X } from "lucide-vue-next";
+import { Search } from "lucide-vue-next";
 import {
   type ComponentPublicInstance,
   computed,
@@ -206,11 +206,14 @@ async function handleSave() {
         <aside class="settings-sidebar" :aria-label="t('admin.settings')">
           <div class="settings-sidebar-inner">
             <div class="settings-sidebar-search">
-              <div class="settings-search-wrap">
-                <Search :size="14" class="settings-search-icon" />
-                <RinInput v-model="searchQuery" size="sm" class="settings-search-input" :placeholder="t('adminSettings.searchPlaceholder')" />
-                <button v-if="searchQuery" type="button" class="settings-search-clear" :aria-label="t('adminModules.clearSearch')" @click="searchQuery = ''"><X :size="13" /></button>
-              </div>
+              <RinInput
+                v-model="searchQuery"
+                type="search"
+                size="sm"
+                :placeholder="t('adminSettings.searchPlaceholder')"
+                :aria-label="t('adminSettings.searchPlaceholder')"
+                :clear-label="t('adminModules.clearSearch')"
+              />
             </div>
 
             <nav v-if="grouped.groups.length > 0" class="settings-nav-groups">
