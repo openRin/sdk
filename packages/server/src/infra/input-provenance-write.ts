@@ -44,18 +44,23 @@ export const SITE_PUBLIC_FIELD_MAP: Record<string, string> = {
   "theme.active": "theme",
 };
 
-const ENTRY_LIST_VISIBLE_COLUMNS = new Set([
-  "title",
+const ENTRY_STRUCTURAL_COLUMNS = new Set([
   "slug",
-  "summary",
   "status",
+  "type",
+  "listed",
   "published_at",
+  "locale",
+]);
+const ENTRY_LIST_VISIBLE_COLUMNS = new Set([
+  ...ENTRY_STRUCTURAL_COLUMNS,
+  "title",
+  "summary",
+  "pinned",
   "pinned_at",
   "cover_image",
   "cover_image_variants",
   "category_id",
-  "type",
-  "locale",
   "password_hash",
   "sort_order",
 ]);
@@ -133,7 +138,27 @@ export function recordWriteForStatement(
     return;
   }
 
-  if (table === "entries" || table === "entry_translations" || table === "entry_embeds") {
+  if (table === "entry_embeds") {
+    const boundId = parsePositiveId(
+      readWhereEqualityValue(stripped, "entry_id", params, stringLiterals, op === "UPDATE") ??
+        (op === "INSERT" || op === "REPLACE"
+          ? readInsertValue(insertColumns, insertValues, "entry_id", params, stringLiterals)
+          : undefined),
+    );
+    if (boundId !== null) tracker.mutatedTags.add(`entry:${boundId}`);
+    if (rows) {
+      for (const r of rows) {
+        const rid =
+          r && typeof r === "object"
+            ? parsePositiveId((r as Record<string, unknown>).entry_id)
+            : null;
+        if (rid !== null) tracker.mutatedTags.add(`entry:${rid}`);
+      }
+    }
+    return;
+  }
+
+  if (table === "entries" || table === "entry_translations") {
     const boundId = parsePositiveId(
       readWhereEqualityValue(stripped, "entry_id", params, stringLiterals, op === "UPDATE") ??
         readWhereEqualityValue(stripped, "id", params, stringLiterals, op === "UPDATE"),
@@ -154,10 +179,12 @@ export function recordWriteForStatement(
       op === "INSERT" ||
       op === "DELETE" ||
       op === "REPLACE" ||
-      setColumns.some((c) => ENTRY_LIST_VISIBLE_COLUMNS.has(c))
+      setColumns.some((c) => ENTRY_STRUCTURAL_COLUMNS.has(c))
     ) {
       tracker.mutatedTags.add("entries:list");
       tracker.structuralTables.add("entries");
+    } else if (setColumns.some((c) => ENTRY_LIST_VISIBLE_COLUMNS.has(c))) {
+      tracker.mutatedTags.add("entries:list");
     } else if (boundId === null && (!rows || rows.length === 0)) {
       tracker.mutatedTags.add("entries:list");
     }

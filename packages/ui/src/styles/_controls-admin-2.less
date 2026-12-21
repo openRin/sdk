@@ -122,14 +122,22 @@
   display: inline-flex;
 }
 
+.rin-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 109;
+  background: rgb(0 0 0 / 0.16);
+}
+
 .rin-popover-content {
-  z-index: 135;
+  z-index: 110;
   min-width: 18rem;
   max-width: calc(100vw - 2rem);
   border-radius: var(--rin-radius-lg);
   border: 1px solid var(--rin-border);
   background: var(--rin-surface);
   color: var(--rin-text);
+  box-shadow: var(--rin-shadow-lg);
   padding: var(--rin-space-4);
 
   &:focus {
@@ -137,7 +145,7 @@
   }
 
   &.rin-dropdown-popover {
-    z-index: 135;
+    z-index: 110;
     min-width: 9.5rem;
     padding: 0.25rem;
     border-radius: var(--rin-radius-md);

@@ -1,7 +1,9 @@
 import {
   acquireTaskLivePolling,
+  adminNavItems,
   cancelTask,
   clearTaskHistory,
+  dismissTaskFailure,
   formatRemainingSeconds,
   hasAdminPermission,
   isModuleEnabled,
@@ -14,6 +16,7 @@ import {
   taskNowMs,
   taskSummaryState,
   useAdminI18n,
+  visibleRecentFailures,
 } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
 import { confirmDialog } from "@openrin/ui";
@@ -22,7 +25,10 @@ import { buildActiveJobSig, isSameLiveJob, type TaskStatusFilter } from "./tasks
 
 export {
   canRetryTask,
+  extractJobPaths,
+  extractJobReason,
   formatJobDuration,
+  hasTaskRowActions,
   jobDisplayTitle,
   jobProgressPercent,
   statusBadgeTone,
@@ -43,6 +49,20 @@ export function useTasksPopover() {
   const loading = ref(false);
   const busyJobId = ref<string | null>(null);
   const selectedJob = ref<BackgroundJobDTO | null>(null);
+  const confirmingClear = ref(false);
+
+  const dismissibleFailureIdSet = computed(
+    () => new Set(visibleRecentFailures.value.map((j) => j.id)),
+  );
+  function isDismissibleFailure(jobId: string): boolean {
+    return dismissibleFailureIdSet.value.has(jobId);
+  }
+  function handleDismissFailure(jobId: string): void {
+    dismissTaskFailure(jobId);
+  }
+  function pluginAdminRoute(pluginId: string): string | null {
+    return adminNavItems.value.find((item) => item.pluginId === pluginId)?.to ?? null;
+  }
 
   let releaseLivePolling: (() => void) | null = null;
   let prevActiveIds = new Set(taskSummaryState.activeJobs.map((j) => j.id));
@@ -150,12 +170,19 @@ export function useTasksPopover() {
   }
 
   async function handleClearHistory() {
-    const ok = await confirmDialog({
-      title: t("adminTasks.clearHistory"),
-      description: t("adminTasks.clearHistoryConfirm"),
-      confirmLabel: t("adminTasks.clearHistory"),
-      tone: "danger",
-    });
+    confirmingClear.value = true;
+    let ok = false;
+    try {
+      ok = await confirmDialog({
+        title: t("adminTasks.clearHistory"),
+        description: t("adminTasks.clearHistoryConfirm"),
+        confirmLabel: t("adminTasks.clearHistory"),
+        cancelLabel: t("common.cancel"),
+        tone: "danger",
+      });
+    } finally {
+      confirmingClear.value = false;
+    }
     if (!ok) return;
     await clearTaskHistory();
     page.value = 1;
@@ -164,7 +191,6 @@ export function useTasksPopover() {
 
   function openJobDetails(job: BackgroundJobDTO) {
     selectedJob.value = job;
-    popoverOpen.value = false;
   }
 
   watch(popoverOpen, (open) => {
@@ -237,10 +263,14 @@ export function useTasksPopover() {
     loading,
     busyJobId,
     selectedJob,
+    confirmingClear,
     showCacheTab,
     tabOptions,
     statusOptions,
     pluginDisplayName,
+    pluginAdminRoute,
+    isDismissibleFailure,
+    handleDismissFailure,
     statusLabel,
     scheduledText,
     loadList,

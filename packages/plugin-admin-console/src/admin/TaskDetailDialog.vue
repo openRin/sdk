@@ -1,19 +1,53 @@
 <script setup lang="ts">
 import type { AdminTranslateFn } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
-import { RinColumn, RinDialog, RinRow } from "@openrin/ui";
-import { formatJobDuration, translateTaskError } from "./use-tasks-popover.ts";
+import { RinButton, RinColumn, RinDialog, RinRow } from "@openrin/ui";
+import { computed } from "vue";
+import { useRouter } from "vue-router";
+import {
+  canRetryTask,
+  extractJobPaths,
+  extractJobReason,
+  formatJobDuration,
+  translateTaskError,
+} from "./use-tasks-popover.ts";
 
-defineProps<{
+const MAX_DISPLAY_PATHS = 50;
+
+const props = defineProps<{
   job: BackgroundJobDTO | null;
   t: AdminTranslateFn;
   pluginDisplayName: (pluginId: string) => string;
   statusLabel: (status: BackgroundJobStatus) => string;
+  dismissible?: boolean;
+  pluginRoute?: string | null;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
   close: [];
+  dismiss: [];
+  retry: [];
+  navigate: [];
 }>();
+
+const router = useRouter();
+const paths = computed(() => extractJobPaths(props.job?.meta));
+const visiblePaths = computed(() => paths.value.slice(0, MAX_DISPLAY_PATHS));
+const hiddenPathsCount = computed(() => Math.max(0, paths.value.length - MAX_DISPLAY_PATHS));
+const reason = computed(() => extractJobReason(props.job?.meta));
+const hasFooterActions = computed(
+  () =>
+    Boolean(props.pluginRoute) ||
+    Boolean(props.dismissible) ||
+    Boolean(props.job && canRetryTask(props.job)),
+);
+
+function handleOpenPlugin() {
+  if (!props.pluginRoute) return;
+  void router.push(props.pluginRoute);
+  emit("navigate");
+}
 </script>
 
 <template>
@@ -21,6 +55,7 @@ const emit = defineEmits<{
     :open="Boolean(job)"
     :title="t('adminTasks.detailTitle')"
     :close-label="t('adminTasks.close')"
+    top-layer
     @update:open="(val) => { if (!val) emit('close'); }"
   >
     <RinColumn v-if="job" :gap="2">
@@ -51,18 +86,45 @@ const emit = defineEmits<{
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailDuration") }}</span>
         <span class="rin-tasks-detail-value">{{ formatJobDuration(job) }}</span>
       </RinRow>
+      <RinRow v-if="reason" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailReason") }}</span>
+        <span class="rin-tasks-detail-value">{{ reason }}</span>
+      </RinRow>
       <RinRow v-if="job.cacheScope" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailCacheScope") }}</span>
         <span class="rin-tasks-detail-value">{{ job.cacheScope }}</span>
       </RinRow>
-      <RinColumn v-if="job.errors.length > 0" :gap="2" class="rin-tasks-detail-errors">
-        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailErrors") }}</span>
-        <div v-for="(entry, idx) in job.errors" :key="idx" class="rin-tasks-error-entry">
-          {{ translateTaskError(entry.message, t) }}
+      <RinColumn v-if="paths.length > 0" :gap="2" class="rin-tasks-detail-section">
+        <span class="rin-tasks-detail-label">
+          {{ t("adminTasks.detailPaths", { count: paths.length }) }}
+        </span>
+        <div class="rin-tasks-path-list">
+          <div v-for="p in visiblePaths" :key="p" class="rin-tasks-path-item">{{ p }}</div>
+          <div v-if="hiddenPathsCount > 0" class="rin-tasks-path-more">
+            {{ t("adminTasks.morePaths", { count: hiddenPathsCount }) }}
+          </div>
         </div>
       </RinColumn>
+      <RinColumn v-if="job.errors.length > 0" :gap="2" class="rin-tasks-detail-section">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailErrors") }}</span>
+        <div v-for="(entry, idx) in job.errors" :key="idx" class="rin-tasks-error-entry">
+          <strong v-if="entry.item" class="rin-tasks-error-item">{{ entry.item }}</strong>
+          <span>{{ translateTaskError(entry.message, t) }}</span>
+        </div>
+      </RinColumn>
+      <RinRow v-if="hasFooterActions" align="center" justify="end" :gap="2" class="rin-tasks-detail-footer">
+        <RinButton v-if="pluginRoute" type="button" size="sm" variant="secondary" @click="handleOpenPlugin">
+          {{ t("adminTasks.openPlugin") }}
+        </RinButton>
+        <RinButton v-if="dismissible" type="button" size="sm" variant="secondary" @click="emit('dismiss')">
+          {{ t("adminTasks.dismiss") }}
+        </RinButton>
+        <RinButton v-if="canRetryTask(job)" type="button" size="sm" variant="primary" :loading="busy" @click="emit('retry')">
+          {{ t("adminTasks.retry") }}
+        </RinButton>
+      </RinRow>
     </RinColumn>
   </RinDialog>
 </template>
 
-<style scoped lang="less" src="./tasks-ui.less"></style>
+<style scoped lang="less" src="./task-detail-dialog.less"></style>

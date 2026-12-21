@@ -21,6 +21,39 @@ export function canRetryTask(job: Pick<BackgroundJobDTO, "retryable" | "status">
   return Boolean(job.retryable) && job.status === "failed";
 }
 
+export function hasTaskRowActions(
+  job: Pick<BackgroundJobDTO, "status" | "retryable">,
+  isDismissibleFailure: boolean,
+): boolean {
+  return (
+    job.status === "scheduled" ||
+    job.status === "queued" ||
+    job.status === "running" ||
+    canRetryTask(job) ||
+    isDismissibleFailure
+  );
+}
+
+export function extractJobPaths(meta: Record<string, unknown> | undefined): string[] {
+  if (!meta || !Array.isArray(meta.paths)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of meta.paths) {
+    if (typeof p === "string") {
+      const trimmed = p.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
+export function extractJobReason(meta: Record<string, unknown> | undefined): string {
+  return typeof meta?.reason === "string" ? meta.reason.trim() : "";
+}
+
 export function translateTaskText(
   raw: string | null | undefined,
   t: AdminTranslateFn,

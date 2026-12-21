@@ -6,6 +6,7 @@ export interface UseDismissableLayerOptions {
   onDismiss: (reason: "outside" | "escape") => void;
   closeOnEscape?: boolean;
   capturePointerDown?: boolean;
+  disabled?: Ref<boolean> | ComputedRef<boolean>;
 }
 
 export function useDismissableLayer(options: UseDismissableLayerOptions): void {
@@ -13,7 +14,7 @@ export function useDismissableLayer(options: UseDismissableLayerOptions): void {
   const capturePointerDown = options.capturePointerDown ?? true;
 
   function handlePointerDown(event: PointerEvent) {
-    if (!options.open.value) return;
+    if (!options.open.value || options.disabled?.value) return;
     const target = event.target as Node | null;
     if (!target) return;
     for (const r of options.refs) {
@@ -25,7 +26,7 @@ export function useDismissableLayer(options: UseDismissableLayerOptions): void {
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (!options.open.value) return;
+    if (!options.open.value || options.disabled?.value) return;
     if (event.key === "Escape") {
       options.onDismiss("escape");
     }
