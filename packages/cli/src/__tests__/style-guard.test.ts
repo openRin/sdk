@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parseCheckStylesArgs } from "../commands/check-styles.ts";
 import {
   checkStylesheetSource,
+  checkTemplateSourceStyles,
   checkVueSourceStyles,
   formatStyleGuardReport,
   runStyleGuard,
@@ -150,5 +151,120 @@ describe("style-guard", () => {
       cwd: "/repo/sub",
       json: false,
     });
+  });
+
+  test("flags outline and outline-offset on input, textarea, select, and combobox controls", () => {
+    const css = [
+      ".rin-input, .rin-textarea {",
+      "  &:focus-visible {",
+      "    outline: 2px solid var(--rin-accent);",
+      "    outline-offset: 2px;",
+      "  }",
+      "}",
+      ".admin-editor-textarea {",
+      "  &:focus-visible {",
+      "    outline: 2px solid var(--rin-accent);",
+      "    outline-offset: -2px;",
+      "  }",
+      "}",
+      ".rin-select-trigger {",
+      "  &:focus-visible {",
+      "    outline: 2px solid var(--rin-accent);",
+      "    outline-offset: 2px;",
+      "  }",
+      "}",
+      ".tz-combobox-control {",
+      "  &:has(> .tz-combobox-input:focus-visible) {",
+      "    outline: 2px solid var(--rin-accent);",
+      "    outline-offset: 2px;",
+      "  }",
+      "}",
+      "input:focus { outline-width: 2px; }",
+      "textarea:focus-visible { outline-style: solid; }",
+      "select:focus { outline: 1px solid blue; }",
+      ".rin-input { outline-offset: 2px; }",
+    ].join("\n");
+    const violations = checkStylesheetSource("inputs.less", css);
+    expect(violations.every((v) => v.code === "input-focus-outline")).toBe(true);
+    expect(violations.length).toBe(12);
+  });
+
+  test("flags hard inset box-shadow rings on focused inputs", () => {
+    const violations = checkStylesheetSource(
+      "inset.less",
+      "input:focus { box-shadow: inset 0 0 0 2px var(--rin-accent); }",
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.code).toBe("input-focus-inset-ring");
+  });
+
+  test("flags ring-offset-*, outline-offset-*, and ring-inset utilities on Vue/TSX inputs only", () => {
+    const vue = [
+      "<template>",
+      '  <input class="focus:ring-offset-2 border" />',
+      '  <textarea class="focus-visible:outline-offset-2" />',
+      '  <RinInput class="focus:ring-inset" />',
+      '  <button class="focus:ring-offset-2">OK</button>',
+      '  <input type="checkbox" class="focus:ring-offset-2" />',
+      "</template>",
+    ].join("\n");
+    const vueViolations = checkVueSourceStyles("Form.vue", vue);
+    expect(vueViolations).toHaveLength(3);
+    expect(vueViolations.map((v) => v.line)).toEqual([2, 3, 4]);
+    expect(vueViolations.every((v) => v.code === "input-focus-utility")).toBe(true);
+
+    const tsxViolations = checkTemplateSourceStyles(
+      "Field.tsx",
+      'export const F = () => <input className="focus:ring-offset-2" />;',
+    );
+    expect(tsxViolations).toHaveLength(1);
+    expect(tsxViolations[0]?.code).toBe("input-focus-utility");
+  });
+
+  test("allows soft outer focus glow, non-input focus outlines, forced-colors, and valid escape hatches", () => {
+    const css = [
+      ".rin-input:focus-visible {",
+      "  outline: none;",
+      "  border-color: var(--rin-accent);",
+      "  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rin-accent) 16%, transparent);",
+      "}",
+      ".rin-input { outline-offset: 0; }",
+      "select:focus { border-color: var(--rin-accent); }",
+      ".rin-btn:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }",
+      ".rin-select-option:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: -2px; }",
+      ".rin-search-clear:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }",
+      ".rin-search-submit:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }",
+      ".rin-search-card:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }",
+      ".rin-image-picker-item:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }",
+      'input[type="checkbox"]:focus-visible { outline: 2px solid var(--rin-accent); outline-offset: 2px; }',
+      ":where(html.theme-classic) :where(:focus-visible) { outline: 2px solid var(--classic-theme); outline-offset: 2px; }",
+      "@media (forced-colors: active) {",
+      "  .rin-input:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }",
+      "}",
+      ".special-input:focus-visible {",
+      "  /* allow-input-focus-outline: high-contrast editor frame */",
+      "  outline: 2px solid var(--rin-accent);",
+      "}",
+    ].join("\n");
+    expect(checkStylesheetSource("ok.less", css)).toEqual([]);
+
+    const emptyReason = checkStylesheetSource(
+      "empty.less",
+      ".special-input:focus-visible {\n  /* allow-input-focus-outline:   */\n  outline: 2px solid red;\n}",
+    );
+    expect(emptyReason).toHaveLength(1);
+    expect(emptyReason[0]?.code).toBe("input-focus-outline");
+  });
+
+  test("handles Less @{var} interpolation without corrupting rule parsing", () => {
+    const css = [
+      "@prefix: rin;",
+      ".@{prefix}-btn:focus-visible { outline: 2px solid red; outline-offset: 2px; }",
+      ".@{prefix}-input:focus-visible { outline: 2px solid red; }",
+    ].join("\n");
+    const violations = checkStylesheetSource("interp.less", css);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.line).toBe(3);
+    expect(violations[0]?.code).toBe("input-focus-outline");
   });
 });

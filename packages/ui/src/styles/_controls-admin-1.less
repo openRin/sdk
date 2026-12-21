@@ -84,21 +84,20 @@
   text-align: left;
   color: var(--rin-text);
   cursor: pointer;
-  transition: border-color var(--rin-motion-fast);
+  transition:
+    border-color var(--rin-motion-fast),
+    box-shadow var(--rin-motion-fast);
 
   &:hover {
     border-color: var(--rin-control-border-hover, var(--rin-text-muted));
   }
 
-  &:focus {
-    border-color: var(--rin-accent);
-    outline: none;
-  }
-
+  &:focus,
   &:focus-visible {
     border-color: var(--rin-accent);
-    outline: 2px solid var(--rin-accent);
-    outline-offset: 2px;
+    box-shadow: 0 0 0 3px
+      var(--rin-focus-ring, color-mix(in srgb, var(--rin-accent) 16%, transparent));
+    outline: none;
   }
 
   &:disabled {

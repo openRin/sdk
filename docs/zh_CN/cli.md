@@ -12,7 +12,7 @@
 | 本地热更新调试管理后台 | `openrin dev --admin` | 执行 `sync` 后启动 Admin Vite HMR（默认端口 `4322`，代理 `/api`） |
 | 一键部署至 Cloudflare | `openrin deploy` | 构建、自动创建 D1/Queue、保留远端绑定并执行部署 |
 | 静态检查多语言完整度 | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | 检查重复键、语种对齐、缺失/冗余键与占位符一致性 |
-| 静态样式与代码安全守卫 | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | 检查禁止左边框规则及 11 项 Worker/安全/工程底线 |
+| 静态样式与代码安全守卫 | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | 检查禁止左边框规则、输入框 focus 样式规则（`input-focus-outline`、`input-focus-inset-ring`、`input-focus-utility`）及 11 项 Worker/安全/工程底线 |
 
 <details>
 <summary>展开 <code>.rin/generated/*</code> 与构建产物目录明细</summary>
