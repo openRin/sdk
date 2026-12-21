@@ -8,7 +8,9 @@ import {
   canRetryTask,
   extractJobPaths,
   extractJobReason,
+  extractJobSummary,
   formatJobDuration,
+  translateJobPhase,
   translateTaskError,
 } from "./use-tasks-popover.ts";
 
@@ -35,7 +37,9 @@ const router = useRouter();
 const paths = computed(() => extractJobPaths(props.job?.meta));
 const visiblePaths = computed(() => paths.value.slice(0, MAX_DISPLAY_PATHS));
 const hiddenPathsCount = computed(() => Math.max(0, paths.value.length - MAX_DISPLAY_PATHS));
-const reason = computed(() => extractJobReason(props.job?.meta));
+const reason = computed(() => extractJobReason(props.job?.meta, props.t));
+const phaseText = computed(() => translateJobPhase(props.job?.phase, props.t));
+const summaryText = computed(() => extractJobSummary(props.job?.meta, props.t));
 const hasFooterActions = computed(
   () =>
     Boolean(props.pluginRoute) ||
@@ -71,6 +75,10 @@ function handleOpenPlugin() {
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailStatus") }}</span>
         <span class="rin-tasks-detail-value">{{ statusLabel(job.status) }}</span>
       </RinRow>
+      <RinRow v-if="phaseText" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailPhase") }}</span>
+        <span class="rin-tasks-detail-value">{{ phaseText }}</span>
+      </RinRow>
       <RinRow align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailProgress") }}</span>
         <span class="rin-tasks-detail-value">
@@ -89,6 +97,10 @@ function handleOpenPlugin() {
       <RinRow v-if="reason" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailReason") }}</span>
         <span class="rin-tasks-detail-value">{{ reason }}</span>
+      </RinRow>
+      <RinRow v-if="summaryText" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailSummary") }}</span>
+        <span class="rin-tasks-detail-value">{{ summaryText }}</span>
       </RinRow>
       <RinRow v-if="job.cacheScope" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailCacheScope") }}</span>

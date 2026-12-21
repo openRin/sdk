@@ -50,8 +50,35 @@ export function extractJobPaths(meta: Record<string, unknown> | undefined): stri
   return out;
 }
 
-export function extractJobReason(meta: Record<string, unknown> | undefined): string {
-  return typeof meta?.reason === "string" ? meta.reason.trim() : "";
+export function extractJobReason(
+  meta: Record<string, unknown> | undefined,
+  t?: AdminTranslateFn,
+): string {
+  const raw = typeof meta?.reason === "string" ? meta.reason.trim() : "";
+  if (!raw) return "";
+  return t ? translateTaskText(raw, t) : raw;
+}
+
+export function extractJobSummary(
+  meta: Record<string, unknown> | undefined,
+  t: AdminTranslateFn,
+): string {
+  const raw = typeof meta?.summary === "string" ? meta.summary.trim() : "";
+  if (!raw) return "";
+  let params: Record<string, string | number> | undefined;
+  const rawParams = meta?.summaryParams;
+  if (rawParams && typeof rawParams === "object" && !Array.isArray(rawParams)) {
+    const clean: Record<string, string | number> = {};
+    for (const [k, v] of Object.entries(rawParams as Record<string, unknown>)) {
+      if (typeof v === "string" || typeof v === "number") clean[k] = v;
+    }
+    if (Object.keys(clean).length > 0) params = clean;
+  }
+  return translateTaskText(raw, t, params);
+}
+
+export function translateJobPhase(phase: string | null | undefined, t: AdminTranslateFn): string {
+  return translateTaskText(phase, t);
 }
 
 export function translateTaskText(
