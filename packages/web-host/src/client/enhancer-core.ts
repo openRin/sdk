@@ -21,22 +21,42 @@ function applyBeaconTemplate(
   }
 }
 
-async function sendElementBeacon(el: HTMLElement): Promise<void> {
-  const url = el.dataset.rinBeaconUrl?.trim();
-  if (!url) return;
-  const rawPayload = el.dataset.rinBeaconPayload;
-  const template = el.dataset.rinBeaconTemplate;
-  let body: Record<string, unknown> = { path: window.location.pathname };
+function getDocumentReferer(): string | undefined {
+  if (typeof document === "undefined" || typeof document.referrer !== "string") {
+    return undefined;
+  }
+  const ref = document.referrer.trim();
+  return ref ? ref.slice(0, 512) : undefined;
+}
+
+export function buildBeaconPayload(
+  pathname: string,
+  rawPayload: string | undefined,
+  referer = getDocumentReferer(),
+): Record<string, unknown> | null {
+  let body: Record<string, unknown> = { path: pathname };
   if (rawPayload) {
     try {
       const parsed = JSON.parse(rawPayload) as Record<string, unknown>;
-      if (parsed && typeof parsed === "object") {
-        body = { path: window.location.pathname, ...parsed };
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = { path: pathname, ...parsed };
       }
     } catch {
-      return;
+      return null;
     }
   }
+  if (referer && body.referer === undefined) {
+    body.referer = referer;
+  }
+  return body;
+}
+
+async function sendElementBeacon(el: HTMLElement): Promise<void> {
+  const url = el.dataset.rinBeaconUrl?.trim();
+  if (!url) return;
+  const template = el.dataset.rinBeaconTemplate;
+  const body = buildBeaconPayload(window.location.pathname, el.dataset.rinBeaconPayload);
+  if (!body) return;
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -59,17 +79,8 @@ async function sendMetaBeacon(): Promise<void> {
   const url = urlMeta?.content?.trim();
   if (!url) return;
   const payloadMeta = document.querySelector<HTMLMetaElement>('meta[name="rin-beacon-payload"]');
-  let body: Record<string, unknown> = { path: window.location.pathname };
-  if (payloadMeta?.content) {
-    try {
-      const parsed = JSON.parse(payloadMeta.content) as Record<string, unknown>;
-      if (parsed && typeof parsed === "object") {
-        body = { path: window.location.pathname, ...parsed };
-      }
-    } catch {
-      return;
-    }
-  }
+  const body = buildBeaconPayload(window.location.pathname, payloadMeta?.content);
+  if (!body) return;
   try {
     await fetch(url, {
       method: "POST",

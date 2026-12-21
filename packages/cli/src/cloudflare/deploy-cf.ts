@@ -6,6 +6,7 @@ import { buildApp } from "../commands/build.ts";
 import { loadRinAppConfig } from "../config.ts";
 import { fetchRemoteWorkerBindings, mergeRemoteBindingsIntoWranglerConfig } from "./cf-bindings.ts";
 import {
+  applyWorkerCronsEnv,
   ensureD1Database,
   ensureD1ReadReplication,
   ensureQueue,
@@ -22,6 +23,7 @@ import {
 } from "./deploy-cf-helpers.ts";
 
 export {
+  applyWorkerCronsEnv,
   extractDeployedUrl,
   isD1PermissionError,
   readPluginWorkerRoutes,
@@ -135,11 +137,7 @@ export async function deployCloudflareWorker(root = process.cwd()): Promise<void
     distConfig.d1_databases[0] = nextD1;
   }
 
-  const crons = (process.env.WORKER_CRONS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (crons.length > 0) distConfig.triggers = { ...(distConfig.triggers ?? {}), crons };
+  applyWorkerCronsEnv(distConfig, process.env.WORKER_CRONS);
 
   const customDomains = (process.env.WORKER_CUSTOM_DOMAINS ?? "")
     .split(",")

@@ -250,6 +250,31 @@ export function isD1PermissionError(err: unknown): boolean {
   );
 }
 
+export function applyWorkerCronsEnv(
+  distConfig: ParsedRootWranglerConfig,
+  rawWorkerCrons: string | undefined,
+): void {
+  const trimmed = (rawWorkerCrons ?? "").trim();
+  if (!trimmed) return;
+  const lowered = trimmed.toLowerCase();
+  if (lowered === "none" || lowered === "off" || lowered === "false") {
+    if (distConfig.triggers) {
+      delete distConfig.triggers.crons;
+      if (Object.keys(distConfig.triggers).length === 0) {
+        delete distConfig.triggers;
+      }
+    }
+    return;
+  }
+  const crons = trimmed
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (crons.length > 0) {
+    distConfig.triggers = { ...(distConfig.triggers ?? {}), crons };
+  }
+}
+
 export function resolveDeployTargetNames(
   parsedRoot: ParsedRootWranglerConfig,
   env: Record<string, string | undefined> = process.env,
