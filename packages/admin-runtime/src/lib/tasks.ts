@@ -130,10 +130,12 @@ export async function refreshTaskSummary(force = false): Promise<TaskSummaryResp
     try {
       const res = await apiRequest<TaskSummaryResponse>(SUMMARY_PATH);
       if (seq !== summarySeq) return null;
-      taskSummaryState.activeJobs = res.activeJobs;
-      taskSummaryState.recentFailures = res.recentFailures;
-      taskSummaryState.cacheNotices = res.cacheNotices;
-      taskSummaryState.serverTime = res.serverTime;
+      taskSummaryState.activeJobs = Array.isArray(res?.activeJobs) ? res.activeJobs : [];
+      taskSummaryState.recentFailures = Array.isArray(res?.recentFailures)
+        ? res.recentFailures
+        : [];
+      taskSummaryState.cacheNotices = Array.isArray(res?.cacheNotices) ? res.cacheNotices : [];
+      taskSummaryState.serverTime = typeof res?.serverTime === "string" ? res.serverTime : "";
       taskSummaryState.loaded = true;
       currentNowTick += 1;
       if (currentNowTick > 0) taskNowMs.value = Date.now();
