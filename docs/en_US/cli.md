@@ -12,7 +12,7 @@
 | Local Admin SPA HMR dev | `openrin dev --admin` | Runs `sync` and starts Admin Vite HMR (default port `4322`, proxies `/api`) |
 | Deploy to Cloudflare Workers | `openrin deploy` | Builds, provisions D1/Queue, preserves remote bindings, and deploys |
 | Static i18n audit | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | Checks duplicates, parity, missing/unused keys, and placeholders |
-| Static style & code guardrails | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | Enforces no-left-border CSS rules and 11 Worker/security/hygiene guardrails |
+| Static style & code guardrails | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | Enforces no-left-border CSS rules, input/textarea/select focus rules (`input-focus-outline`, `input-focus-inset-ring`, `input-focus-utility`), and 11 Worker/security/hygiene guardrails |
 
 <details>
 <summary>Expand <code>.rin/generated/*</code> and build output layout</summary>
