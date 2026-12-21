@@ -211,4 +211,26 @@
       height: auto;
     }
   }
+
+  .rin-embed {
+    margin: 1.25rem 0;
+
+    &:empty {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--rin-border);
+      border-radius: var(--rin-radius-md);
+      background: var(--rin-surface);
+      color: var(--rin-text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+
+      &::before {
+        content: attr(data-rin-embed) " · " attr(data-rin-embed-key);
+      }
+    }
+  }
 }

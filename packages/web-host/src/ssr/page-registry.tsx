@@ -29,16 +29,29 @@ const PAGE_RENDERERS: { [M in RouteMode]: PageRenderer<M> } = {
       const enhanced = Boolean(def.needsEnhancer?.(loaded.data, siteRecord));
       return prepared || enhanced;
     },
-    render: (route, slots, render, url, renderIsland) =>
-      route.pluginPage.def.render({
+    render: (route, slots, render, url, renderIsland) => {
+      const siteRecord = route.siteViewModel as unknown as Record<string, unknown>;
+      const rawModel =
+        route.pluginPage.loaded.slotModel ??
+        (route.pluginPage.loaded.data && typeof route.pluginPage.loaded.data === "object"
+          ? (route.pluginPage.loaded.data as Record<string, unknown>)
+          : {});
+      return route.pluginPage.def.render({
         data: route.pluginPage.loaded.data,
         theme: route.theme as unknown as Record<string, unknown>,
-        site: route.siteViewModel as unknown as Record<string, unknown>,
+        site: siteRecord,
         render: render as unknown as Record<string, unknown>,
         slots: slots as unknown as Record<string, unknown>,
         renderIsland: renderIsland as never,
         url,
-      }) as SsrNode,
+        renderProseEmbeds: (html, loaded, model) =>
+          route.ssrHost.renderProseEmbeds(html, loaded, {
+            site: siteRecord,
+            model: model ?? { site: siteRecord, ...rawModel },
+            renderIsland: renderIsland as never,
+          }),
+      }) as SsrNode;
+    },
   },
   not_found: {
     render: (route, slots, render, url) =>

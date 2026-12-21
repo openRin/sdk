@@ -6,6 +6,7 @@ import {
   injectHeadingIdsAndExtractToc,
 } from "./edge.ts";
 import { transformCallouts } from "./render/callouts.ts";
+import { preprocessProseEmbeds, restoreProseEmbedPlaceholders } from "./render/embeds.ts";
 import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
 import {
@@ -61,9 +62,10 @@ export async function renderMarkdownWithHooks(
   markdown: string,
   options: HookedMarkdownOptions = {},
 ): Promise<CompiledMarkdownResult> {
+  const { source: embedsPrepared, embeds } = preprocessProseEmbeds(markdown || "");
   const { source: mathPrepared, mathSlots } = options.renderMath
-    ? preprocessMathPlaceholders(markdown || "")
-    : { source: markdown || "", mathSlots: [] };
+    ? preprocessMathPlaceholders(embedsPrepared)
+    : { source: embedsPrepared, mathSlots: [] };
   const { source, footnotes } = extractFootnotes(mathPrepared);
   const codeSlots: CodeBlockSlot[] = [];
 
@@ -119,9 +121,12 @@ export async function renderMarkdownWithHooks(
     rawHtml = rawHtml.replace(`<div data-rin-code="${slot.id}"></div>`, () => replacement);
   }
 
-  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), {
-    allowStyleBlocks: options.allowStyleBlocks,
-  });
+  const sanitized = sanitizeRenderedHtml(
+    transformCallouts(restoreProseEmbedPlaceholders(rawHtml, embeds)),
+    {
+      allowStyleBlocks: options.allowStyleBlocks,
+    },
+  );
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
 
   return {
@@ -129,6 +134,7 @@ export async function renderMarkdownWithHooks(
     plainText: extractPlainText(html),
     toc,
     features: detectFeatures(markdown, html),
+    ...(embeds.length > 0 ? { embeds } : {}),
     renderVersion: RENDER_VERSION,
     renderMode: "edge-fallback",
   };
@@ -139,14 +145,18 @@ export function renderMarkdownEdgeSync(
   options?: SanitizeHtmlOptions,
 ): CompiledMarkdownResult {
   const raw = markdown || "";
-  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(raw);
+  const { source: embedsPrepared, embeds } = preprocessProseEmbeds(raw);
+  const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(embedsPrepared);
   const { source, footnotes } = extractFootnotes(mathPrepared);
   const bodyHtml = syncMarked.parse(source, { async: false }) as string;
   const footnotesHtml = renderFootnotesSection(
     footnotes,
     (md) => syncMarked.parse(md, { async: false }) as string,
   );
-  const rawHtml = restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots);
+  const rawHtml = restoreProseEmbedPlaceholders(
+    restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots),
+    embeds,
+  );
   const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), options);
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
   return {
@@ -154,12 +164,19 @@ export function renderMarkdownEdgeSync(
     plainText: extractPlainText(html),
     toc,
     features: detectFeatures(raw, html),
+    ...(embeds.length > 0 ? { embeds } : {}),
     renderVersion: RENDER_VERSION,
     renderMode: "edge-fallback",
   };
 }
 
 export { extractPlainText } from "./edge.ts";
+export {
+  extractProseEmbeds,
+  type ProseEmbedRef,
+  parseProseEmbedPlaceholders,
+  replaceProseEmbedPlaceholders,
+} from "./render/embeds.ts";
 export {
   type ImageFragmentDimensions,
   parseImageFragmentDimensions,
