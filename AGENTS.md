@@ -27,9 +27,9 @@ App-agnostic edge application SDK for Cloudflare Workers + D1: 23 lockstep-versi
 
 ## Issue & PR Fix Protocol
 
-- Link issues in commit messages and PRs using `Fixes #N` / `Closes #N` / `Resolves #N` so `notify-released-issues.yml` labels and notifies issues automatically on tag push.
+- Link issues in commit messages and PRs using `Fixes #N` / `Closes #N` / `Resolves #N` so GitHub closes them natively on PR merge and `notify-released-issues.yml` silently labels them on stable `vX.Y.Z` release tags.
 - Include concrete verification evidence in PRs (`lint`, `check`, `test`, `sdk:verify`, plus reproduction proof).
-- Issue notifications use concise `en_US` comments (`This fix has been published in \`<tag>\` (\`<channel>\` channel).`), deduplicated per tag; stable `release` tags auto-close open linked issues and clear `fixed-in-*` labels.
+- `notify-released-issues.yml` runs silently on stable `vX.Y.Z` release tags only, adding the `released` label and clearing `fixed-in-*` labels with zero bot comments and zero `PATCH` close calls (preventing email notification storms).
 
 ## Engineering Boundaries
 
