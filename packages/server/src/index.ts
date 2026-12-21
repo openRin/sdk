@@ -160,6 +160,9 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
   app.lazy("/v1/admin/assets", () =>
     import("./routes/admin-assets.ts").then((m) => m.createAdminAssetsRoutes()),
   );
+  app.lazy("/v1/admin/tasks", () =>
+    import("./routes/admin-tasks.ts").then((m) => m.createAdminTasksRoutes(host)),
+  );
 
   app.lazy("/v1/admin/resources", async () =>
     host.resources.createRouter<ServerEnv>({

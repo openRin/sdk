@@ -103,6 +103,41 @@ DROP INDEX IF EXISTS oauth_user_id_idx;
 CREATE UNIQUE INDEX IF NOT EXISTS oauth_user_provider_unique ON oauth_accounts (user_id, provider);
 `;
 
+const BACKGROUND_JOBS_SQL = `-- Unified background job & debounced task ledger
+CREATE TABLE IF NOT EXISTS background_jobs (
+  id TEXT PRIMARY KEY NOT NULL,
+  type TEXT NOT NULL,
+  plugin_id TEXT NOT NULL DEFAULT 'core',
+  title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued',
+  phase TEXT NOT NULL DEFAULT '',
+  permission TEXT NOT NULL DEFAULT 'site:manage',
+  created_by INTEGER,
+  dedupe_key TEXT,
+  generation INTEGER NOT NULL DEFAULT 1,
+  total INTEGER NOT NULL DEFAULT 1,
+  completed INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  retryable INTEGER NOT NULL DEFAULT 0,
+  retry_payload_json TEXT,
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  errors_json TEXT NOT NULL DEFAULT '[]',
+  last_error TEXT,
+  cache_scope TEXT,
+  run_after TEXT,
+  started_at TEXT,
+  finished_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS background_jobs_status_updated_idx ON background_jobs (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS background_jobs_status_run_after_idx ON background_jobs (status, run_after);
+CREATE INDEX IF NOT EXISTS background_jobs_permission_updated_idx ON background_jobs (permission, updated_at DESC);
+CREATE INDEX IF NOT EXISTS background_jobs_created_at_idx ON background_jobs (created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS background_jobs_active_dedupe_idx ON background_jobs (dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('scheduled', 'queued', 'running');
+`;
+
 export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0000_kernel.sql",
@@ -115,6 +150,10 @@ export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0002_perf_indexes.sql",
     sql: PERF_INDEXES_SQL,
+  },
+  {
+    name: "0003_background_jobs.sql",
+    sql: BACKGROUND_JOBS_SQL,
   },
 ];
 

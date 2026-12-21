@@ -17,6 +17,7 @@ import type {
   NotifierService,
   QueueService,
   QueueTaskContext,
+  QueueTaskRegistrationMeta,
   RouterService,
   SettingsService,
   StorageService,
@@ -29,6 +30,13 @@ import {
   type StoredAiConfig,
   type StoredStorageConfig,
 } from "../infra/settings-store.ts";
+import {
+  cancelBackgroundJob,
+  createBackgroundJob,
+  findActiveJobByDedupeKey,
+  getJobById,
+  scheduleDebouncedBackgroundJob,
+} from "../infra/task-manager.ts";
 import { enqueueTask, enqueueTaskBatch } from "../infra/task-queue.ts";
 import { encodeStorageKey } from "../storage/headers.ts";
 import { createHostAuthService } from "./auth-service.ts";
@@ -44,6 +52,7 @@ export interface HostServiceState {
     string,
     (data: Record<string, unknown>, ctx: QueueTaskContext) => Promise<void>
   >;
+  queueTaskMeta: Map<string, QueueTaskRegistrationMeta>;
   preParsers: Array<(md: string) => string>;
   postRenderers: Array<(html: string, md: string) => string>;
   bumpCacheEpoch: () => Promise<number>;
@@ -112,24 +121,63 @@ export function createHostServices(
   };
 
   const queueService: QueueService = {
-    register: (taskType, handler) => {
+    register: (taskType, handler, meta) => {
       state.queueHandlers.set(taskType, handler);
+      if (meta) {
+        state.queueTaskMeta.set(taskType, meta);
+      }
       return () => {
         if (state.queueHandlers.get(taskType) === handler) {
           state.queueHandlers.delete(taskType);
+          if (meta && state.queueTaskMeta.get(taskType) === meta) {
+            state.queueTaskMeta.delete(taskType);
+          }
         }
       };
     },
-    enqueue: async (env, _execCtx, task) => {
+    enqueue: async (env, _execCtx, task, options) => {
       const rinEnv = (env && Object.keys(env).length > 0 ? env : state.env) as unknown as RinEnv;
-      await enqueueTask(rinEnv, task);
+      const envelope = options?.jobId
+        ? {
+            id: options.jobId,
+            ...(options.generation !== undefined ? { generation: options.generation } : {}),
+            ...(options.managed !== undefined ? { managed: options.managed } : {}),
+            ...(options.silent !== undefined ? { silent: options.silent } : {}),
+          }
+        : undefined;
+      await enqueueTask(
+        rinEnv,
+        envelope ? { ...task, _job: envelope } : task,
+        options?.delaySeconds !== undefined ? { delaySeconds: options.delaySeconds } : undefined,
+      );
       return "queue";
     },
-    enqueueBatch: async (env, _execCtx, tasks) => {
+    enqueueBatch: async (env, _execCtx, tasks, options) => {
       const rinEnv = (env && Object.keys(env).length > 0 ? env : state.env) as unknown as RinEnv;
-      await enqueueTaskBatch(rinEnv, tasks);
+      const envelope = options?.jobId
+        ? {
+            id: options.jobId,
+            ...(options.generation !== undefined ? { generation: options.generation } : {}),
+            ...(options.managed !== undefined ? { managed: options.managed } : {}),
+            ...(options.silent !== undefined ? { silent: options.silent } : {}),
+          }
+        : undefined;
+      const wrapped = envelope ? tasks.map((t) => ({ ...t, _job: envelope })) : tasks;
+      await enqueueTaskBatch(
+        rinEnv,
+        wrapped,
+        options?.delaySeconds !== undefined ? { delaySeconds: options.delaySeconds } : undefined,
+      );
       return "queue";
     },
+    startJob: (spec) => createBackgroundJob(state.db, spec),
+    scheduleDebouncedJob: (env, spec) => {
+      const rinEnv = (env && Object.keys(env).length > 0 ? env : state.env) as unknown as RinEnv;
+      return scheduleDebouncedBackgroundJob(state.db, rinEnv, spec);
+    },
+    cancelJob: (jobId) => cancelBackgroundJob(state.db, jobId),
+    getJob: (jobId) => getJobById(state.db, jobId),
+    findActiveJobByDedupeKey: (dedupeKey) => findActiveJobByDedupeKey(state.db, dedupeKey),
   };
 
   const markdownService: MarkdownService = {

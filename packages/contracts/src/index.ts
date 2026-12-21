@@ -14,6 +14,7 @@ export * from "./schemas/roles.ts";
 export * from "./schemas/settings.ts";
 export * from "./schemas/site.ts";
 export * from "./schemas/site-nav.ts";
+export * from "./schemas/tasks.ts";
 export * from "./schemas/themes.ts";
 export * from "./schemas/users.ts";
 export type {

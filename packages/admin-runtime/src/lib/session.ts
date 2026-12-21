@@ -1,6 +1,7 @@
 import type { Permission, UserDTO } from "@openrin/contracts";
 import { reactive } from "vue";
 import { coreApi } from "./core-api.ts";
+import { clearTasksState } from "./tasks.ts";
 
 export const sessionState = reactive({
   initialized: null as boolean | null,
@@ -96,4 +97,5 @@ export function clearSession(): void {
   sessionState.userChecked = false;
   setupInFlight = null;
   userInFlight = null;
+  clearTasksState();
 }

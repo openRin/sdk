@@ -12,6 +12,7 @@ import { SETTING_KEYS } from "@openrin/core";
 import { findOne, prepInsert, type TableRow } from "@openrin/db";
 import { invalidateServerPluginSnapshot, type ServerEnv } from "@openrin/server";
 import { setSessionCookies } from "@openrin/server/auth";
+import { setCacheScope } from "@openrin/server/cache-scope";
 import {
   generateOpaqueToken,
   getOrCreateSigningSecret,
@@ -194,6 +195,7 @@ export function createSetupRoutes() {
     }
 
     invalidateServerPluginSnapshot(c.env.DB);
+    setCacheScope(c, "full");
     return c.json(responseBody, 201);
   });
 

@@ -245,6 +245,7 @@ describe("server SQL & RTT optimizations", () => {
       cronHandlers: new Map(),
       emailHandlers: new Map(),
       queueHandlers: new Map(),
+      queueTaskMeta: new Map(),
       preParsers: [],
       postRenderers: [],
       bumpCacheEpoch: async () => 1,

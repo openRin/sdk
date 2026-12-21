@@ -15,8 +15,8 @@
 | **Package** | `@openrin/plugin-admin-console` |
 | **Lock Status** | `"locked": true`, `"defaultEnabled": true` (Admin-only bundle) |
 | **Injected Services** | `inject: ["admin"]` (`AdminRegistryService` from `@openrin/plugin-kernel/admin`) |
-| **Backend APIs Consumed** | Provided by `@openrin/server`: `GET /v1/health`, `GET /v1/site`, `GET`/`PATCH /v1/admin/settings`, `GET /v1/admin/migrations`, `POST /v1/admin/migrations/apply` |
-| **Database Tables** | None; general site settings live in kernel `site_settings` |
+| **Backend APIs Consumed** | Provided by `@openrin/server`: `GET /v1/health`, `GET /v1/site`, `GET`/`PATCH /v1/admin/settings`, `GET /v1/admin/migrations`, `POST /v1/admin/migrations/apply`, `/v1/admin/tasks/*` |
+| **Database Tables** | None; general site settings live in kernel `site_settings`, and the unified task ledger lives in kernel `background_jobs` (`0003_background_jobs.sql`) |
 
 ## Extending or Integrating
 
@@ -105,6 +105,7 @@ export default defineServerPlugin({
 | Route Name | Path | Nav Section / Order | Access | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
 | `dashboard` | `/` (`path: ""`) | `overview` / `1` | Authenticated | Displays system health (version, `RENDER_VERSION`), Cloudflare binding statuses, enabled module badges, and the `dashboard:widgets` slot |
+| `tasks` | `/tasks` | `system` / `35` | Authenticated (RBAC-scoped by `permission`) | Unified background tasks and cache status page with status filters, pagination, debounced run-now, cooperative cancellation, safe retries, error inspection, and the `tasks:cache-panel` slot |
 | `settings` | `/settings` | `system` / `40` | `adminOnly: true` | Hosts the unified settings form (`PluginSlot("settings:sections")`) with `AdminFloatingBar` dirty-state reset/save; dispatches `rin:settings-saved` after save |
 
 ### Built-in Slot Contributions
@@ -114,6 +115,11 @@ export default defineServerPlugin({
 | `settings:sections` | `general-settings` | `1` | Site name, description, favicon (with crop upload and "use admin avatar" shortcut when `media` is enabled), default/enabled locales, site timezone (`i18n.timezone`), and collapsible CORS origins |
 | `settings:sections` | `navigation-settings` | `2` | Explicit site navigation editor (persisted to `site.navigation`): reorder, toggle visibility, override localized labels, add inline SVG / image icons, desktop icon-only mode, tooltips, and custom links |
 | `shell:notices` | `system-notices` | `10` | Shows a warning banner with one-click apply when an admin has pending D1 migrations (`migrationState.pending.length > 0`) |
+| `root:overlay` | `unified-task-overlay` | `15` | Unified bottom-right floating overlay for active jobs, debounced countdowns, cache notices, and recent failures; hidden when idle, minimizable to a compact pill, and links to `/tasks` |
+
+### 3. Integrate with the Unified Task Manager (`QueueService` & `admin:cache-notices`)
+
+Plugins can pass metadata (`pluginId`, `title`, `permission`, `cacheScope`, `retryable`) to `queue.register(taskType, handler, meta)` and create batch or debounced jobs via `queue.startJob` / `queue.scheduleDebouncedJob`. Unmanaged queue messages are automatically tracked and propagate declared `cacheScopes`. Server plugins can subscribe to `admin:cache-notices` and `tasks:run-now` to surface cache warnings in the overlay and `/tasks` Cache tab and support immediate flushes.
 
 ## Reference (Navigation Model & Source Layout)
 

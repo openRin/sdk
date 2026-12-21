@@ -15,8 +15,8 @@
 | **Package** | `@openrin/plugin-admin-console` |
 | **锁定状态** | `"locked": true`、`"defaultEnabled": true`（仅前端 `admin` 入口） |
 | **注入依赖** | `inject: ["admin"]`（`@openrin/plugin-kernel/admin` 的 `AdminRegistryService`） |
-| **消费的后端接口** | 由 `@openrin/server` 提供：`GET /v1/health`、`GET /v1/site`、`GET/PATCH /v1/admin/settings`、`GET /v1/admin/migrations`、`POST /v1/admin/migrations/apply` |
-| **数据库表** | 无自有表；常规站点配置保存在内核 `site_settings` 表 |
+| **消费的后端接口** | 由 `@openrin/server` 提供：`GET /v1/health`、`GET /v1/site`、`GET/PATCH /v1/admin/settings`、`GET /v1/admin/migrations`、`POST /v1/admin/migrations/apply`、`/v1/admin/tasks/*` |
+| **数据库表** | 无自有表；常规站点配置保存在内核 `site_settings` 表，后台任务账本保存在内核 `background_jobs` 表（`0003_background_jobs.sql`） |
 
 ## 其他插件如何扩展或集成
 
@@ -105,6 +105,7 @@ export default defineServerPlugin({
 | 路由名 | 路径 | 导航分组 / 排序 | 权限要求 | 页面职责 |
 | :--- | :--- | :--- | :--- | :--- |
 | `dashboard` | `/`（`path: ""`） | `overview` / `1` | 登录用户 | 展示系统健康状态（版本号、`RENDER_VERSION`）、Cloudflare 绑定状态、已启用模块徽章及 `dashboard:widgets` 插槽 |
+| `tasks` | `/tasks` | `system` / `35` | 登录用户（按 `permission` 过滤） | 统一后台任务与缓存状态页：支持状态筛选、分页、防抖倒计时立即执行、协作式取消、安全重试、错误详情查看与 `tasks:cache-panel` 插槽 |
 | `settings` | `/settings` | `system` / `40` | `adminOnly: true` | 托管聚合站点设置表单（`PluginSlot("settings:sections")`）与底部 `AdminFloatingBar` 保存条；保存后派发 `rin:settings-saved` 事件 |
 
 ### 贡献的内置插槽组件
@@ -114,6 +115,11 @@ export default defineServerPlugin({
 | `settings:sections` | `general-settings` | `1` | 站点名称、简介、图标（存在 `media` 模块时支持裁剪上传与复用管理员头像）、默认/启用语言、站点时区（`i18n.timezone`）与可折叠 CORS 源配置 |
 | `settings:sections` | `navigation-settings` | `2` | 显式站点导航配置（持久化至 `site.navigation`）：排序、显隐、多语言改名、内联 SVG/图片图标、桌面端仅图标与悬停提示，以及添加自定义链接 |
 | `shell:notices` | `system-notices` | `10` | 管理员登录且检测到未执行 D1 迁移（`migrationState.pending.length > 0`）时展示顶部警告条与一键执行按钮 |
+| `root:overlay` | `unified-task-overlay` | `15` | 统一右下角后台任务与缓存告警浮层：空闲自动隐藏，有活跃任务、防抖倒计时、缓存告警或近期失败时浮出，支持最小化胶囊与跳转 `/tasks` |
+
+### 3. 接入统一任务管理器（`QueueService` 与 `admin:cache-notices`）
+
+插件可通过 `queue.register(taskType, handler, meta)` 声明 `pluginId`、`title`、`permission`、`cacheScope` 与 `retryable`，并使用 `queue.startJob` / `queue.scheduleDebouncedJob` 创建批次或防抖合并任务（未显式创建 Job 的普通队列消息也会自动记账并传播 `cacheScopes`）。需要向统一浮层或 `/tasks` 缓存 Tab 上报状态（或支持防抖立即执行）的服务端插件可监听 `admin:cache-notices` 与 `tasks:run-now` 事件。
 
 ## 内部参考（导航模型与源码结构）
 

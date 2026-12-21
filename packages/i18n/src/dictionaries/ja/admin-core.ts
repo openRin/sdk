@@ -7,6 +7,7 @@ const _ja_admin_core = {
     modules: "機能モジュール",
     themes: "テーマ",
     users: "ユーザー・権限",
+    tasks: "タスクとキャッシュ",
     settings: "設定",
     notifications: "通知センター",
     systemHealth: "稼働状態",

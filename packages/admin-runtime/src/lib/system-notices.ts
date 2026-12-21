@@ -3,6 +3,7 @@ import { toast } from "@openrin/ui";
 import { reactive } from "vue";
 import { getAdminPluginHost } from "./admin-kernel.ts";
 import { coreApi } from "./core-api.ts";
+import { refreshTaskSummary } from "./tasks.ts";
 import { toastApiError } from "./ui-utils.ts";
 
 export const migrationState = reactive({
@@ -60,6 +61,7 @@ export async function applyPendingMigrations(
 export async function refreshSystemNotices(isAdmin: boolean, force = false): Promise<void> {
   const tasks: Promise<unknown>[] = [
     getAdminPluginHost().kernel.events.parallel("admin:refresh-notices", { isAdmin, force }),
+    refreshTaskSummary(force),
   ];
   if (isAdmin) {
     tasks.push(checkPendingMigrations(force));

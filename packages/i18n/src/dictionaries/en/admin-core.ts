@@ -4,6 +4,7 @@ export const en_admin_core = {
     modules: "Modules",
     themes: "Themes",
     users: "Users & Roles",
+    tasks: "Tasks & Cache",
     settings: "Settings",
     notifications: "Notifications",
     systemHealth: "System Health",

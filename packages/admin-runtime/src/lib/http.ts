@@ -5,9 +5,16 @@ import { getAdminLocale } from "./i18n.ts";
 export const CONFIG_TTL_MS = 5 * 60_000;
 export const LIST_TTL_MS = 60_000;
 
-const responseListeners = new Set<(response: Response) => void>();
+export interface ApiResponseMeta {
+  readonly path: string;
+  readonly method: string;
+}
 
-export function onApiResponse(listener: (response: Response) => void): () => void {
+const responseListeners = new Set<(response: Response, meta: ApiResponseMeta) => void>();
+
+export function onApiResponse(
+  listener: (response: Response, meta: ApiResponseMeta) => void,
+): () => void {
   responseListeners.add(listener);
   return () => {
     responseListeners.delete(listener);
@@ -82,8 +89,9 @@ export async function apiRequestWithMeta<T>(
     );
   }
 
+  const method = (init.method ?? "GET").toUpperCase();
   for (const listener of responseListeners) {
-    listener(response);
+    listener(response, { path, method });
   }
 
   return {
