@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  applyWorkerCronsEnv,
   extractDeployedUrl,
   isD1PermissionError,
   readPluginWorkerRoutes,
@@ -118,6 +119,22 @@ Deployed rin-next triggers (0.95 sec)
       expect(readPluginWorkerRoutes(dir)).toEqual(["/alpha", "/beta"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("applyWorkerCronsEnv preserves default crons, overrides lists, and opts out on none/off/false", () => {
+    const cfg1: { triggers?: { crons?: string[] } } = { triggers: { crons: ["0 * * * *"] } };
+    applyWorkerCronsEnv(cfg1, undefined);
+    expect(cfg1.triggers?.crons).toEqual(["0 * * * *"]);
+
+    const cfg2: { triggers?: { crons?: string[] } } = { triggers: { crons: ["0 * * * *"] } };
+    applyWorkerCronsEnv(cfg2, "*/30 * * * *, 0 3 * * *");
+    expect(cfg2.triggers?.crons).toEqual(["*/30 * * * *", "0 3 * * *"]);
+
+    for (const offValue of ["none", "OFF", "false", " False "]) {
+      const cfg = { triggers: { crons: ["0 * * * *"] } };
+      applyWorkerCronsEnv(cfg, offValue);
+      expect(cfg.triggers).toBeUndefined();
     }
   });
 });

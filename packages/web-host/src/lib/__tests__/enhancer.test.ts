@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { buildBeaconPayload } from "../../client/enhancer-core.ts";
 import { bindProseUnlockListener, type ProseUnlockDocument } from "../prose-unlock.ts";
 import { runWhenVisible, type VisibilityDocument } from "../visit-beacon.ts";
 
@@ -77,5 +78,26 @@ describe("enhancer visit visibility gating", () => {
 
     for (const fn of handlers.get("rin:prose-unlocked") ?? []) fn();
     expect(runs).toBe(1);
+  });
+
+  test("buildBeaconPayload attaches referer without overriding explicit payload referer", () => {
+    expect(buildBeaconPayload("/post/a", '{"entryId":1}', "https://example.com/from")).toEqual({
+      path: "/post/a",
+      entryId: 1,
+      referer: "https://example.com/from",
+    });
+    expect(
+      buildBeaconPayload(
+        "/post/a",
+        '{"entryId":1,"referer":"https://custom.example/x"}',
+        "https://example.com/from",
+      ),
+    ).toEqual({
+      path: "/post/a",
+      entryId: 1,
+      referer: "https://custom.example/x",
+    });
+    expect(buildBeaconPayload("/archive", undefined, undefined)).toEqual({ path: "/archive" });
+    expect(buildBeaconPayload("/archive", "{bad-json", "https://example.com/from")).toBeNull();
   });
 });
