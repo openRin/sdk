@@ -13,6 +13,7 @@ async function buildHealthPayload(
   env: RinEnv,
   declaredBindings?: readonly HealthBindingKey[],
   appVersion?: string,
+  embeddedAdminBuilt = true,
 ): Promise<{ payload: HealthResponse; ok: boolean }> {
   let dbOk = false;
   let initialized = false;
@@ -37,7 +38,7 @@ async function buildHealthPayload(
     ok: dbOk,
     initialized,
     version: appVersion || "1.0.0",
-    embeddedAdminEnabled: env.RIN_DISABLE_EMBEDDED_ADMIN !== "true",
+    embeddedAdminEnabled: embeddedAdminBuilt && env.RIN_DISABLE_EMBEDDED_ADMIN !== "true",
     bindings: {
       db: dbOk,
       r2: Boolean(detected.r2),
@@ -70,6 +71,7 @@ export async function handleHealthRequest(
   isHead = false,
   declaredBindings?: readonly HealthBindingKey[],
   appVersion?: string,
+  embeddedAdminBuilt = true,
 ): Promise<Response> {
   const resolvedEnv = normalizePrimaryD1Env(env);
   const { payload, ok } = await buildHealthPayload(
@@ -77,6 +79,7 @@ export async function handleHealthRequest(
     resolvedEnv,
     declaredBindings,
     appVersion,
+    embeddedAdminBuilt,
   );
   const status = ok ? 200 : 503;
   if (isHead) {
@@ -91,6 +94,7 @@ export async function handleHealthRequest(
 export function createHealthRoutes(
   declaredBindings?: readonly HealthBindingKey[],
   appVersion?: string,
+  embeddedAdminBuilt = true,
 ) {
   const app = new Router<ServerEnv>();
 
@@ -100,6 +104,7 @@ export function createHealthRoutes(
       c.env,
       declaredBindings,
       appVersion,
+      embeddedAdminBuilt,
     );
     return c.json(payload, ok ? 200 : 503);
   });

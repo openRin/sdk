@@ -9,6 +9,7 @@ import {
   setWarmSite,
 } from "./isolate-cache.ts";
 import {
+  applyPublicPageHeaders,
   buildRenderContextFromSite,
   resolveEffectiveSite,
   type WorkerRenderEnv,
@@ -213,4 +214,48 @@ export async function loadRoute(
     ctx.siteViewModel.locale,
   );
   return { ...ctx, site: raw.site, ...raw.page, ssrHost };
+}
+
+export async function tryLoadRawPluginPage(
+  url: URL,
+  workerEnv: WorkerRenderEnv,
+  d1Bookmark?: string,
+  ssrHost: SsrPluginHost = getSsrPluginHost(),
+): Promise<Response | null> {
+  if (ssrHost.reconciler.getRegisteredIds().length === 0) return null;
+  const db =
+    d1Bookmark && typeof workerEnv.DB.withSession === "function"
+      ? (workerEnv.DB.withSession(d1Bookmark) as unknown as D1Database)
+      : workerEnv.DB;
+  const rawSite = await fetchSiteContextWithConfig(db);
+  const effectiveSite = await resolveEffectiveSite(rawSite, workerEnv, ssrHost);
+  const locale = resolveLocaleFromPath(
+    url.pathname,
+    effectiveSite.i18n.enabledLocales,
+    effectiveSite.i18n.defaultLocale,
+  );
+  const matched = await ssrHost.matchAndLoadPage(
+    locale.strippedPath,
+    url,
+    db,
+    effectiveSite as unknown as Record<string, unknown>,
+    locale.locale,
+  );
+  const raw = matched?.loaded.rawResponse;
+  if (!raw) return null;
+  const headers = new Headers({
+    "Content-Type": raw.contentType,
+    ...(raw.headers ?? {}),
+  });
+  if (raw.cacheControl) {
+    headers.set("Cache-Control", raw.cacheControl);
+  } else {
+    applyPublicPageHeaders(
+      headers,
+      effectiveSite.initialized,
+      effectiveSite.cacheEpoch,
+      Boolean(d1Bookmark),
+    );
+  }
+  return new Response(raw.body, { status: raw.status ?? 200, headers });
 }

@@ -1,3 +1,5 @@
+import { existsSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 import { loadRinAppConfig } from "../config.ts";
 import { syncPlugins } from "../lib/plugins.ts";
 import { buildAdmin } from "./build-admin.ts";
@@ -22,8 +24,14 @@ export async function syncAppPlugins(root = process.cwd()) {
 
 export async function buildApp(root = process.cwd()): Promise<void> {
   await syncAppPlugins(root);
-  console.log("[openrin] Building Admin SPA...");
-  await buildAdmin(root);
+  const hasAdmin = existsSync(resolve(root, ".rin/generated/admin-entry.ts"));
+  if (hasAdmin) {
+    console.log("[openrin] Building Admin SPA...");
+    await buildAdmin(root);
+  } else {
+    rmSync(resolve(root, ".rin/dist/admin"), { recursive: true, force: true });
+    console.log("[openrin] Skipping Admin SPA build (no admin plugins).");
+  }
   console.log("[openrin] Building Web Worker + client assets...");
   await buildWeb(root);
 }

@@ -89,6 +89,8 @@ export interface WorkerAppConfig {
   declaredBindings?: readonly HealthBindingKey[];
   buildInfo?: BuildInfoDTO;
   aotDispatch: ApiAotDispatch;
+  /** Whether the embedded Admin SPA was built for this app (defaults to true). */
+  hasAdmin?: boolean;
   siteContextFetcher?: (db: D1Database) => Promise<PublicSiteConfig>;
   queryParamCacheRoutes?: Readonly<Record<string, readonly string[]>>;
   hooks?: WorkerLifecycleHooks;

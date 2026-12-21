@@ -66,6 +66,7 @@ async function getApiRouter(): Promise<{ router: Router<ServerEnv>; bootMs: numb
             lockedModuleIds: config.forcedModuleIds,
             declaredBindings: config.declaredBindings,
             buildInfo: config.buildInfo,
+            hasAdmin: config.hasAdmin,
             aotDispatch: config.aotDispatch,
             onKernelInit: config.hooks?.onApiKernelInit,
             getBuiltinNavItems: (site, env) => resolveBuiltinNavItems(site, env),

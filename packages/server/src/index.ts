@@ -33,6 +33,8 @@ export interface CreateApiAppOptions {
   lockedModuleIds?: readonly string[];
   declaredBindings?: readonly HealthBindingKey[];
   buildInfo?: BuildInfoDTO;
+  /** Whether the embedded Admin SPA was built for this app (defaults to true). */
+  hasAdmin?: boolean;
   aotDispatch?: AotPluginDispatch;
   onKernelInit?: (kernel: Kernel) => void;
   getBuiltinNavItems?: (
@@ -150,6 +152,7 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
       m.createHealthRoutes(
         options.declaredBindings,
         options.buildInfo?.appVersion ?? options.buildInfo?.sdkVersion,
+        options.hasAdmin !== false,
       ),
     ),
   );
