@@ -48,6 +48,13 @@ const enabledModules = computed(
     (hasLoadedModuleStates.value ? moduleStates.value : null),
 );
 
+const moduleSummary = computed(() => {
+  const map = enabledModules.value;
+  if (!map) return { enabled: 0, total: 0 };
+  const values = Object.values(map);
+  return { enabled: values.filter(Boolean).length, total: values.length };
+});
+
 function getModuleLabel(id: string): string {
   return (
     tryT(`adminModules.mod_${id.replaceAll("-", "_")}`) ??
@@ -177,7 +184,7 @@ onMounted(async () => {
         <RinColumn :gap="2">
           <span class="rin-text" data-size="xs" data-tone="muted">{{ t("admin.systemHealth") }}</span>
           <RinRow :gap="2" align="center">
-            <RinBadge :tone="health?.ok ? 'success' : 'warning'">
+            <RinBadge variant="dot" :tone="health?.ok ? 'success' : 'warning'">
               {{ health?.ok ? t("adminDashboard.healthy") : t("adminDashboard.degraded") }}
             </RinBadge>
             <span class="rin-text" data-size="xs" data-tone="muted">
@@ -200,7 +207,7 @@ onMounted(async () => {
                 :gap="2"
               >
                 <span class="rin-text" data-truncate="true">{{ item.label }}</span>
-                <RinBadge :tone="item.tone" style="flex-shrink: 0;">
+                <RinBadge variant="dot" :tone="item.tone" style="flex-shrink: 0;">
                   {{ item.statusText }}
                 </RinBadge>
               </RinRow>
@@ -210,16 +217,22 @@ onMounted(async () => {
 
         <RinCard variant="elevated" padding="md">
           <RinColumn :gap="3">
-            <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.enabledModules") }}</h2>
-            <RinRow :gap="2" wrap>
+            <RinRow align="center" justify="between" :gap="2">
+              <h2 class="rin-text" data-size="sm" data-weight="semibold">{{ t("admin.enabledModules") }}</h2>
+              <span v-if="moduleSummary.total > 0" class="rin-text" data-size="xs" data-tone="muted" style="font-variant-numeric: tabular-nums;">
+                {{ moduleSummary.enabled }} / {{ moduleSummary.total }}
+              </span>
+            </RinRow>
+            <RinGrid :cols="2" :gap="2">
               <RinBadge
                 v-for="(enabled, id) in enabledModules"
                 :key="id"
-                :tone="enabled ? 'accent' : 'muted'"
+                variant="dot"
+                :tone="enabled ? 'success' : 'muted'"
               >
-                {{ getModuleLabel(String(id)) }} · {{ enabled ? t("adminDashboard.on") : t("adminDashboard.off") }}
+                {{ getModuleLabel(String(id)) }}
               </RinBadge>
-            </RinRow>
+            </RinGrid>
           </RinColumn>
         </RinCard>
       </RinGrid>

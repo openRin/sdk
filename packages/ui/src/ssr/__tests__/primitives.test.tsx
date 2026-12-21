@@ -79,4 +79,32 @@ describe("@openrin/ui/ssr layout and UI primitives", () => {
     expect(escaped).toContain('data-id="x&amp;y"');
     expect(escaped).toContain("&lt;");
   });
+
+  test("renders Badge variants and explicit dot control while keeping default markup minimal", () => {
+    const defaultHtml = renderHtmlDocument(<Badge tone="muted">Tag</Badge>);
+    expect(defaultHtml).toContain('class="rin-badge" data-tone="muted"');
+    expect(defaultHtml).not.toContain("data-variant=");
+    expect(defaultHtml).not.toContain("data-dot=");
+
+    const dotHtml = renderHtmlDocument(
+      <Badge variant="dot" tone="success">
+        Active
+      </Badge>,
+    );
+    expect(dotHtml).toContain('class="rin-badge" data-tone="success" data-variant="dot"');
+
+    const counterHtml = renderHtmlDocument(
+      <Badge variant="counter" tone="warning">
+        3
+      </Badge>,
+    );
+    expect(counterHtml).toContain('class="rin-badge" data-tone="warning" data-variant="counter"');
+
+    const noDotHtml = renderHtmlDocument(
+      <Badge tone="danger" dot={false}>
+        -5
+      </Badge>,
+    );
+    expect(noDotHtml).toContain('class="rin-badge" data-tone="danger" data-dot="false"');
+  });
 });

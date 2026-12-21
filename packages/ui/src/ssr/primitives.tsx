@@ -16,7 +16,8 @@ export type PaddingToken = "none" | "sm" | "md" | "lg";
 export type TextTone = "default" | "muted" | "accent" | "danger" | "success";
 export type TextSize = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 export type TextWeight = "normal" | "medium" | "semibold" | "bold";
-export type BadgeTone = "default" | "accent" | "muted" | "success" | "warning";
+export type BadgeTone = "default" | "accent" | "muted" | "success" | "warning" | "danger";
+export type BadgeVariant = "badge" | "dot" | "counter";
 
 export interface BasePrimitiveProps {
   as?: string;
@@ -228,11 +229,19 @@ export function Avatar(props: AvatarProps) {
 
 export interface BadgeProps extends BasePrimitiveProps {
   tone?: BadgeTone;
+  variant?: BadgeVariant;
+  dot?: boolean;
 }
 
 export function Badge(props: BadgeProps) {
   const tag = props.as ?? "span";
-  const attrs = `${appendBaseAttrs(props, "rin-badge")} data-tone="${props.tone ?? "default"}"`;
+  let attrs = `${appendBaseAttrs(props, "rin-badge")} data-tone="${props.tone ?? "default"}"`;
+  if (props.variant && props.variant !== "badge") {
+    attrs += ` data-variant="${props.variant}"`;
+  }
+  if (props.dot !== undefined) {
+    attrs += ` data-dot="${props.dot ? "true" : "false"}"`;
+  }
   return raw(`<${tag}${attrs}>${renderNode(props.children)}</${tag}>`);
 }
 

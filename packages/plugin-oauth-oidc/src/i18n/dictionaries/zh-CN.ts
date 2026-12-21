@@ -19,7 +19,6 @@ export const oauthOidcAdmin = {
     badgeDisabled: "已停用",
     badgeSecretSet: "已配置密钥",
     badgeNeedsSecret: "需填写密钥",
-    badgePkce: "PKCE",
     badgeSignUp: "允许注册",
     callbackLabel: "回调地址（Callback URL）",
     callbackHint: "请将此完整回调地址配置到身份提供商控制台的重定向 URI 白名单中。",

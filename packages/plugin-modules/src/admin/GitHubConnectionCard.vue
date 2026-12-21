@@ -54,14 +54,18 @@ const expanded = ref(props.embedded);
           <h2 class="rin-text deploy-section-title" data-size="sm" data-weight="semibold">
             {{ props.status.app.name }}
           </h2>
-          <RinBadge tone="success">{{ t("adminPlugins.stepInstalled") }}</RinBadge>
+          <RinBadge variant="dot" tone="success">{{ t("adminPlugins.stepInstalled") }}</RinBadge>
           <span
             class="deploy-meta-pill"
             :title="`${props.status.installation.repoFullName} · ${props.status.installation.defaultBranch}`"
           >
             {{ props.status.installation.repoFullName }} · {{ props.status.installation.defaultBranch }}
           </span>
-          <RinBadge v-if="props.status.lastDeploy && props.runStatusMeta" :tone="props.runStatusMeta.tone">
+          <RinBadge
+            v-if="props.status.lastDeploy && props.runStatusMeta"
+            variant="dot"
+            :tone="props.runStatusMeta.tone"
+          >
             {{ props.runStatusMeta.label }}
           </RinBadge>
         </div>

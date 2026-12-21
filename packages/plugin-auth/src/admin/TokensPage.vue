@@ -7,7 +7,6 @@ import {
   AdminPagination,
 } from "@openrin/admin-ui";
 import {
-  RinBadge,
   RinButton,
   RinCallout,
   RinCheckbox,
@@ -161,7 +160,7 @@ const {
           <RinColumn :gap="1" class="token-row-content">
             <RinRow :gap="2" align="center" wrap>
               <span class="rin-text token-row-name" data-size="sm" data-weight="medium">{{ item.name }}</span>
-              <RinBadge tone="muted" class="token-row-badge">{{ item.prefix }}...</RinBadge>
+              <RinCode :code="`${item.prefix}...`" variant="chip" class="token-row-badge" />
             </RinRow>
             <span class="rin-text token-row-meta" data-size="xs" data-tone="muted">
               {{ t("adminTokens.createdAt", { date: formatIsoDate(item.createdAt) }) }} ·

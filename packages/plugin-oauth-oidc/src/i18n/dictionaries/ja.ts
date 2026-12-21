@@ -20,7 +20,6 @@ export const oauthOidcAdmin = {
     badgeDisabled: "無効",
     badgeSecretSet: "シークレット設定済",
     badgeNeedsSecret: "シークレット必須",
-    badgePkce: "PKCE",
     badgeSignUp: "新規登録可",
     callbackLabel: "コールバック URL",
     callbackHint: "このリダイレクト URI を ID プロバイダーの管理画面に登録してください。",

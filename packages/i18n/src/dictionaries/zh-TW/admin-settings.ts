@@ -97,7 +97,6 @@ const _zh_TW_admin_settings = {
     navDragHint: "拖曳排序、拖入分組巢狀排列，或使用 Alt+↑/↓ 與 Alt+←/→ 調整。",
     navGroupCount: "{{count}} 項",
     navResetDefault: "恢復預設",
-    navBuiltinBadge: "內建",
     navCustomBadge: "自訂",
     navEmpty: "尚無導覽項目，可點擊上方按鈕新增自訂連結。",
     navDialogAddTitle: "新增導覽連結",

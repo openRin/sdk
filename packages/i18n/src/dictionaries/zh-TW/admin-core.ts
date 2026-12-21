@@ -64,8 +64,6 @@ const _zh_TW_admin_core = {
     aiFallback: "外部 API 回退",
     analyticsEngineFallback: "D1 統計回退",
     emailFallback: "REST API 回退",
-    on: "開",
-    off: "關",
   },
   adminBatch: {
     manage: "批次管理",

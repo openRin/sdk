@@ -97,7 +97,6 @@ export const en_admin_settings = {
     navDragHint: "Drag to reorder, drop onto a group to nest, or use Alt+↑/↓ and Alt+←/→.",
     navGroupCount: "{{count}} items",
     navResetDefault: "Reset to default",
-    navBuiltinBadge: "Built-in",
     navCustomBadge: "Custom",
     navEmpty: "No navigation items yet. Add a custom link to show it in your site header.",
     navDialogAddTitle: "Add Navigation Link",

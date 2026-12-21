@@ -121,7 +121,6 @@ export const en_admin_access = {
     testing: "Sending...",
     testSuccess: "Test notification sent",
     testFailed: "Test failed: {{error}}",
-    lastOk: "Last delivery OK",
     lastError: "Last delivery failed",
   },
   adminProfile: {

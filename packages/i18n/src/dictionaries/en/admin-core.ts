@@ -61,8 +61,6 @@ export const en_admin_core = {
     aiFallback: "External API fallback",
     analyticsEngineFallback: "D1 fallback",
     emailFallback: "REST API fallback",
-    on: "ON",
-    off: "OFF",
   },
   adminBatch: {
     manage: "Select",

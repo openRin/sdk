@@ -201,11 +201,11 @@ function handleKeydown(event: KeyboardEvent) {
             <RinBadge v-else-if="isPlugin" tone="accent">
               {{ t("adminSettings.adminMenuBadgePlugin") }}
             </RinBadge>
-            <RinBadge v-if="isCollapsedGroup" tone="muted">
-              {{ t("adminSettings.adminMenuBadgeCollapsed") }}
-            </RinBadge>
             <span v-if="isGroup" class="rin-text" data-size="xs" data-tone="muted">
-              {{ t("adminSettings.navGroupCount", { count: row.children?.length ?? 0 }) }}
+              {{ t("adminSettings.navGroupCount", { count: row.children?.length ?? 0 }) }}<template v-if="isCollapsedGroup"> · {{ t("adminSettings.adminMenuBadgeCollapsed") }}</template>
+            </span>
+            <span v-else-if="isCollapsedGroup" class="rin-text" data-size="xs" data-tone="muted">
+              {{ t("adminSettings.adminMenuBadgeCollapsed") }}
             </span>
             <Lock
               v-if="row.locked"

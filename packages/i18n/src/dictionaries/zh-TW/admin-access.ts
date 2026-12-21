@@ -120,7 +120,6 @@ const _zh_TW_admin_access = {
     testing: "發送中...",
     testSuccess: "測試通知發送成功",
     testFailed: "測試發送失敗：{{error}}",
-    lastOk: "最近發送成功",
     lastError: "最近發送失敗",
   },
   adminProfile: {

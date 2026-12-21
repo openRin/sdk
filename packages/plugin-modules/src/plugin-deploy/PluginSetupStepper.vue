@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useAdminI18n } from "@openrin/admin-runtime";
 import type { PluginDeployStatusDTO } from "@openrin/contracts";
-import { RinBadge, RinButton, RinCallout, RinColumn, RinRow } from "@openrin/ui";
+import { RinButton, RinCallout, RinColumn, RinRow } from "@openrin/ui";
 import { CheckCircle2, ExternalLink, Github, RefreshCw, Unplug } from "lucide-vue-next";
 
 const props = defineProps<{
@@ -38,13 +38,6 @@ const { t } = useAdminI18n();
             <h3 class="rin-text" data-size="sm" data-weight="semibold">
               {{ t("adminPlugins.step1Title") }}
             </h3>
-            <RinBadge :tone="props.status.app ? 'success' : 'accent'">
-              {{
-                props.status.app
-                  ? t("adminPlugins.stepBadgeDone")
-                  : t("adminPlugins.stepBadgeCurrent")
-              }}
-            </RinBadge>
           </RinRow>
 
           <p class="rin-text" data-size="xs" data-tone="muted" style="margin: 0;">
@@ -115,13 +108,6 @@ const { t } = useAdminI18n();
               <h3 class="rin-text" data-size="sm" data-weight="semibold">
                 {{ t("adminPlugins.step2Title") }}
               </h3>
-              <RinBadge :tone="props.status.app ? 'accent' : 'muted'">
-                {{
-                  props.status.app
-                    ? t("adminPlugins.stepBadgeCurrent")
-                    : t("adminPlugins.stepBadgePending")
-                }}
-              </RinBadge>
             </RinRow>
 
             <p class="rin-text" data-size="xs" data-tone="muted" style="margin: 0;">

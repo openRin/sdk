@@ -78,7 +78,11 @@ watch(orphans, (next) => {
             @click="setTab('builtin')"
           >
             <span>{{ t("adminModules.tabBuiltin") }}</span>
-            <RinBadge v-if="!loading" :tone="activeTab === 'builtin' ? 'accent' : 'muted'">
+            <RinBadge
+              v-if="!loading && builtinPlugins.length > 0"
+              variant="counter"
+              :tone="activeTab === 'builtin' ? 'accent' : 'muted'"
+            >
               {{ builtinPlugins.length }}
             </RinBadge>
           </button>
@@ -91,7 +95,11 @@ watch(orphans, (next) => {
             @click="setTab('community')"
           >
             <span>{{ t("adminModules.tabCommunity") }}</span>
-            <RinBadge v-if="!loading" :tone="activeTab === 'community' ? 'accent' : 'muted'">
+            <RinBadge
+              v-if="!loading && communityPlugins.length > 0"
+              variant="counter"
+              :tone="activeTab === 'community' ? 'accent' : 'muted'"
+            >
               {{ communityPlugins.length }}
             </RinBadge>
           </button>
@@ -104,7 +112,7 @@ watch(orphans, (next) => {
             @click="setTab('deploy')"
           >
             <span>{{ t("adminModules.tabDeploy") }}</span>
-            <RinBadge v-if="manageBadgeMeta" :tone="manageBadgeMeta.tone">
+            <RinBadge v-if="manageBadgeMeta" variant="dot" :tone="manageBadgeMeta.tone">
               {{ manageBadgeMeta.label }}
             </RinBadge>
           </button>
@@ -126,7 +134,7 @@ watch(orphans, (next) => {
           >
             <Trash2 :size="14" />
             <span>{{ t("adminModules.orphanedTitle") }}</span>
-            <RinBadge tone="warning">{{ orphans.length }}</RinBadge>
+            <RinBadge variant="counter" tone="warning">{{ orphans.length }}</RinBadge>
           </RinButton>
           <div class="modules-search-wrap">
             <Search :size="14" class="modules-search-icon" />

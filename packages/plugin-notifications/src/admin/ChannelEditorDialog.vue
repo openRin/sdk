@@ -94,11 +94,8 @@ const {
 
         <RinRow v-if="currentProvider" :gap="2" align="center" wrap>
           <span class="rin-text" data-size="xs" data-tone="muted">
-            {{ localizeMeta(currentProvider, currentProvider.i18n).description }}
+            {{ localizeMeta(currentProvider, currentProvider.i18n).description }}<template v-if="currentProvider.runtimeStatus.detail"> · {{ currentProvider.runtimeStatus.detail }}</template>
           </span>
-          <RinBadge v-if="currentProvider.runtimeStatus.detail" tone="muted">
-            {{ currentProvider.runtimeStatus.detail }}
-          </RinBadge>
         </RinRow>
 
         <RinCheckbox

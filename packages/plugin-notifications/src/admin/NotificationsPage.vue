@@ -192,7 +192,7 @@ async function handleDelete(ch: NotificationChannelDTO) {
                     <span class="rin-text" data-size="xs" data-weight="semibold">
                       {{ localizeName(p.name, p.i18n) }}
                     </span>
-                    <RinBadge :tone="p.runtimeStatus.available ? 'success' : 'muted'">
+                    <RinBadge variant="dot" :tone="p.runtimeStatus.available ? 'success' : 'muted'">
                       {{ p.runtimeStatus.detail || (p.runtimeStatus.available ? t("common.enabled") : t("common.disabled")) }}
                     </RinBadge>
                   </div>
@@ -226,28 +226,22 @@ async function handleDelete(ch: NotificationChannelDTO) {
                 <RinColumn :gap="1" style="min-width: 0; flex: 1 1 16rem;">
                   <div class="notifications-channel-meta">
                     <span class="rin-text" data-size="sm" data-weight="semibold">{{ ch.name }}</span>
-                    <RinBadge tone="muted">
-                      {{
-                        providerById.get(ch.providerId)
-                          ? localizeName(
-                              providerById.get(ch.providerId)!.name,
-                              providerById.get(ch.providerId)!.i18n,
-                            )
-                          : ch.providerId
-                      }}
-                    </RinBadge>
-                    <RinBadge :tone="ch.enabled ? 'success' : 'muted'">
+                    <RinBadge variant="dot" :tone="ch.enabled ? 'success' : 'muted'">
                       {{ ch.enabled ? t("common.enabled") : t("common.disabled") }}
                     </RinBadge>
-                    <RinBadge
-                      v-if="ch.lastStatus"
-                      :tone="ch.lastStatus === 'ok' ? 'success' : 'danger'"
-                    >
-                      {{ ch.lastStatus === "ok" ? t("adminNotifications.lastOk") : t("adminNotifications.lastError") }}
+                    <RinBadge v-if="ch.lastStatus && ch.lastStatus !== 'ok'" tone="danger">
+                      {{ t("adminNotifications.lastError") }}
                     </RinBadge>
                   </div>
-                  <span v-if="formatChannelTarget(ch)" class="rin-text" data-size="xs" data-tone="muted">
-                    {{ formatChannelTarget(ch) }}
+                  <span class="rin-text" data-size="xs" data-tone="muted">
+                    {{
+                      providerById.get(ch.providerId)
+                        ? localizeName(
+                            providerById.get(ch.providerId)!.name,
+                            providerById.get(ch.providerId)!.i18n,
+                          )
+                        : ch.providerId
+                    }}<template v-if="formatChannelTarget(ch)"> · {{ formatChannelTarget(ch) }}</template>
                   </span>
                   <span v-if="ch.lastError" class="rin-text" data-size="xs" data-tone="danger">
                     {{ ch.lastError }}
@@ -286,18 +280,18 @@ async function handleDelete(ch: NotificationChannelDTO) {
 
               <div
                 v-if="getChannelScope(ch) !== 'both' || ch.events.length > 0"
-                class="notifications-channel-meta"
+                class="rin-text"
+                data-size="xs"
+                data-tone="muted"
               >
-                <RinBadge v-if="getChannelScope(ch) === 'admin_only'" tone="muted">
+                <template v-if="getChannelScope(ch) === 'admin_only'">
                   {{ t("adminNotifications.scopeAdminOnlyBadge") }}
-                </RinBadge>
-                <RinBadge v-else-if="getChannelScope(ch) === 'recipient_only'" tone="muted">
+                </template>
+                <template v-else-if="getChannelScope(ch) === 'recipient_only'">
                   {{ t("adminNotifications.scopeRecipientOnlyBadge") }}
-                </RinBadge>
-                <template v-if="getChannelScope(ch) !== 'recipient_only'">
-                  <RinBadge v-for="ev in ch.events" :key="ev" tone="muted">
-                    {{ formatEventLabel(ev) }}
-                  </RinBadge>
+                </template>
+                <template v-if="getChannelScope(ch) !== 'recipient_only' && ch.events.length > 0">
+                  <template v-if="getChannelScope(ch) !== 'both'"> · </template>{{ ch.events.map(formatEventLabel).join(" · ") }}
                 </template>
               </div>
             </RinColumn>

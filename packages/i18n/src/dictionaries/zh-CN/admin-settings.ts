@@ -97,7 +97,6 @@ const _zh_CN_admin_settings = {
     navDragHint: "拖拽排序、拖入分组嵌套，或使用 Alt+↑/↓ 与 Alt+←/→ 调整。",
     navGroupCount: "{{count}} 项",
     navResetDefault: "恢复默认",
-    navBuiltinBadge: "内置",
     navCustomBadge: "自定义",
     navEmpty: "暂无导航项，可点击上方按钮添加自定义链接。",
     navDialogAddTitle: "添加导航链接",

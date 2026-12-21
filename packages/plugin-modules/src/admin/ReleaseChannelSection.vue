@@ -88,15 +88,20 @@ const {
           <h2 v-if="!props.embedded" class="rin-text release-title" data-size="sm" data-weight="semibold">
             {{ t("adminPlugins.versionTitle") }}
           </h2>
-          <RinBadge v-if="info?.currentVersion" tone="muted">v{{ info.currentVersion }}</RinBadge>
-          <RinBadge :tone="isDevChannel ? 'warning' : 'default'">{{ activeChannelBadge }}</RinBadge>
-          <RinBadge v-if="isDevChannel" tone="muted">
-            {{ t("adminPlugins.channelDevSourceBadge") }}
-          </RinBadge>
-          <RinBadge v-else-if="effectiveUpdateAvailable && effectiveTargetVersion" tone="accent">
+          <span v-if="info?.currentVersion" class="release-version-text">
+            v{{ info.currentVersion }}
+          </span>
+          <RinBadge v-if="isDevChannel" tone="warning">{{ activeChannelBadge }}</RinBadge>
+          <span v-else class="rin-text" data-size="xs" data-tone="muted">
+            {{ activeChannelBadge }}
+          </span>
+          <RinBadge
+            v-if="!isDevChannel && effectiveUpdateAvailable && effectiveTargetVersion"
+            tone="accent"
+          >
             {{ t("adminPlugins.versionUpdateAvailable", { version: effectiveTargetVersion }) }}
           </RinBadge>
-          <RinBadge v-else-if="effectiveUpToDate" tone="success">
+          <RinBadge v-else-if="!isDevChannel && effectiveUpToDate" variant="dot" tone="success">
             {{ t("adminPlugins.versionUpToDate") }}
           </RinBadge>
         </div>
@@ -225,6 +230,12 @@ const {
 .release-title {
   margin: 0;
   white-space: nowrap;
+}
+
+.release-version-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--rin-text-muted);
 }
 
 .release-header-actions {

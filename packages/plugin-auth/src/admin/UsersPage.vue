@@ -169,7 +169,7 @@ const {
             <RinRow :gap="2" align="center" wrap>
               <span class="rin-text user-row-name" data-size="sm" data-weight="medium">{{ u.displayName }}</span>
               <span class="rin-text user-row-handle" data-size="xs" data-tone="muted">@{{ u.username }}</span>
-              <RinBadge class="user-row-badge" :tone="u.status === 'active' ? 'success' : 'warning'">
+              <RinBadge class="user-row-badge" variant="dot" :tone="u.status === 'active' ? 'success' : 'warning'">
                 {{ u.status === "active" ? t("adminUsers.status_active") : t("adminUsers.status_disabled") }}
               </RinBadge>
             </RinRow>

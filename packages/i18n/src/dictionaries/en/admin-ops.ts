@@ -83,9 +83,6 @@ export const en_admin_ops = {
     step2ActiveHint:
       "Your App is already created! Now install it on your Rin repository to finish setup.",
     step2Action: "Install App on GitHub",
-    stepBadgeDone: "Done",
-    stepBadgeCurrent: "Current Step",
-    stepBadgePending: "Waiting",
     refreshRepos: "Refresh",
     refreshingRepos: "Refreshing...",
     reposRefreshedToast: "Synced latest RIN_PLUGINS ({{count}} items)",
