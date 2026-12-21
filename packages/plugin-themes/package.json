@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-themes",
-  "version": "1.2.3-dev",
+  "version": "1.2.3",
   "description": "Theme switcher, appearance settings, and dashboard theme summary",
   "license": "MIT",
   "repository": {
