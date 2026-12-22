@@ -48,7 +48,12 @@ export const SITE_PUBLIC_FIELD_MAP: Record<string, string> = {
   "theme.active": "theme",
 };
 
-const IGNORED_WRITE_TABLES = new Set(["background_jobs", "page_input_deps", "d1_migrations"]);
+const IGNORED_WRITE_TABLES = new Set([
+  "background_jobs",
+  "page_input_deps",
+  "d1_migrations",
+  "plugin_tables",
+]);
 
 export function isGlobalStructuralSetting(key: string): boolean {
   return (
@@ -182,7 +187,6 @@ export function recordWriteForStatement(
         : undefined);
     if (typeof pid === "string" && typeof key === "string") {
       tracker.mutatedTags.add(`kv:${pid}:${key}`);
-      if (op === "INSERT" || op === "DELETE") tracker.structuralTables.add(`plugin:${pid}`);
       return;
     }
     tracker.mutatedTags.add("table:plugin_kv");
