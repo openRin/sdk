@@ -105,7 +105,7 @@ function handleAllowedElement(
     }
 
     if (attrName === "style") {
-      const safeStyle = sanitizeInlineStyle(rawVal, styleCache);
+      const safeStyle = sanitizeInlineStyle(rawVal, styleCache, allowStyleBlocks);
       if (!safeStyle) {
         el.removeAttribute(rawName);
       } else if (safeStyle !== rawVal) {

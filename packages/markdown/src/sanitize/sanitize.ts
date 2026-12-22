@@ -216,7 +216,13 @@ export function sanitizeRenderedHtml(html: string, options?: SanitizeHtmlOptions
     }
 
     const rawAttrs = html.slice(attrStart, attrEnd);
-    const attrs = sanitizeTagAttributes(tagName, rawAttrs, styleCache, allowLiveBlocks);
+    const attrs = sanitizeTagAttributes(
+      tagName,
+      rawAttrs,
+      styleCache,
+      allowLiveBlocks,
+      allowStyleBlocks,
+    );
     const closing = selfClosing && !VOID_TAGS.has(tagName) ? " />" : ">";
     out.push(`<${tagName}${attrs}${closing}`);
   }

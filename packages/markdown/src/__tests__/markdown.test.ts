@@ -14,6 +14,7 @@ import {
   sanitizeRenderedHtml,
   splitMarkdownBlocks,
 } from "../edge.ts";
+import { sanitizeRenderedHtmlRewriter } from "../sanitize/sanitize-rewriter.ts";
 
 describe("@openrin/markdown", () => {
   test("strips dangerous tags, event handlers, and javascript URIs", async () => {
@@ -758,6 +759,53 @@ describe("@openrin/markdown", () => {
       const out = await renderMarkdownEdgeFallback(text);
       expect(out.features.hasMath).toBe(false);
       expect(out.renderedHtml).not.toContain("data-rin-math=");
+    }
+  });
+
+  test("gates inline CSS position values between untrusted and trusted HTML (openRin/Rin#786)", async () => {
+    const cornerCard = [
+      '<div style="position: relative; border: 1px solid #e5e7eb; overflow: hidden">',
+      '<div style="position: absolute; top: 0; right: 0; background: #666">转载声明</div>',
+      '<div style="position: sticky; top: 8px">sticky-bar</div>',
+      '<div style="position: static">static-row</div>',
+      '<div style="position: fixed; inset: 0">fixed-blocked</div>',
+      '<div style="position: absolute !important">important-blocked</div>',
+      '<script>alert(1)</script><span onclick="alert(2)">ok</span>',
+      "</div>",
+    ].join("");
+
+    // Untrusted default: allow static/relative, strip absolute/sticky/fixed/!important
+    const untrustedOutputs = [
+      await sanitizeRenderedHtml(cornerCard),
+      sanitizeRenderedHtmlBrowser(cornerCard),
+      await sanitizeRenderedHtmlRewriter(cornerCard),
+    ];
+    for (const out of untrustedOutputs) {
+      expect(out).toContain("position: relative");
+      expect(out).toContain("position: static");
+      expect(out).not.toContain("position: absolute");
+      expect(out).not.toContain("position: sticky");
+      expect(out).not.toContain("position: fixed");
+      expect(out).not.toContain("!important");
+      expect(out).not.toContain("<script>");
+      expect(out).not.toContain("onclick=");
+    }
+
+    // Trusted mode ({ allowStyleBlocks: true }): allow relative/static/absolute/sticky, still block fixed/!important/XSS
+    const trustedOutputs = [
+      await sanitizeRenderedHtml(cornerCard, { allowStyleBlocks: true }),
+      sanitizeRenderedHtmlBrowser(cornerCard, { allowStyleBlocks: true }),
+      await sanitizeRenderedHtmlRewriter(cornerCard, { allowStyleBlocks: true }),
+    ];
+    for (const out of trustedOutputs) {
+      expect(out).toContain("position: relative");
+      expect(out).toContain("position: absolute; top: 0; right: 0");
+      expect(out).toContain("position: sticky; top: 8px");
+      expect(out).toContain("position: static");
+      expect(out).not.toContain("position: fixed");
+      expect(out).not.toContain("!important");
+      expect(out).not.toContain("<script>");
+      expect(out).not.toContain("onclick=");
     }
   });
 });

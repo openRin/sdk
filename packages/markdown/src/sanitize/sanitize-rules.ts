@@ -55,6 +55,8 @@ export const SVG_CAMELCASE_ATTRS: Record<string, string> = {
 };
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[a-z0-9+/=]+$/i;
+const SAFE_INLINE_POSITION_VALUES = new Set(["static", "relative"]);
+const TRUSTED_INLINE_POSITION_VALUES = new Set(["static", "relative", "absolute", "sticky"]);
 const SAFE_CSS_PROP_RE =
   /^(?:--[a-z0-9_-]+|color|background|background-color|font-family|font-style|font-weight|font-size|line-height|letter-spacing|white-space|text-transform|text-decoration|text-align|text-overflow|text-indent|word-break|overflow-wrap|width|height|min-width|max-width|min-height|max-height|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style|color))?|border-radius|border-(?:top|bottom)-(?:left|right)-radius|border-collapse|box-shadow|box-sizing|display|align-items|align-self|justify-content|justify-self|place-items|gap|row-gap|column-gap|flex|flex-direction|flex-wrap|flex-shrink|flex-grow|flex-basis|order|grid-template-columns|grid-template-rows|grid-column|grid-row|list-style|top|right|bottom|left|vertical-align|opacity|visibility|fill|stroke|stroke-width|transform|cursor|user-select|pointer-events|overflow|overflow-x|overflow-y|transition|outline|object-fit|aspect-ratio)$/i;
 const DANGEROUS_INLINE_CSS_RE =
@@ -134,6 +136,7 @@ export function isSafeUri(rawValue: string, tagName: string, attrName: string): 
 export function sanitizeInlineStyle(
   rawStyle: string,
   styleCache?: Map<string, string | null>,
+  allowPositioning = false,
 ): string | null {
   if (styleCache) {
     const cached = styleCache.get(rawStyle);
@@ -147,6 +150,9 @@ export function sanitizeInlineStyle(
     if (styleCache && styleCache.size < 512) styleCache.set(rawStyle, null);
     return null;
   }
+  const allowedPositions = allowPositioning
+    ? TRUSTED_INLINE_POSITION_VALUES
+    : SAFE_INLINE_POSITION_VALUES;
   const kept: string[] = [];
   for (const decl of decoded.split(";")) {
     const colon = decl.indexOf(":");
@@ -154,8 +160,16 @@ export function sanitizeInlineStyle(
     const prop = decl.slice(0, colon).trim();
     const val = decl.slice(colon + 1).trim();
     if (!prop || !val) continue;
+    const lowerProp = prop.toLowerCase();
+    if (lowerProp === "position") {
+      const normalizedVal = val.toLowerCase();
+      if (allowedPositions.has(normalizedVal)) {
+        kept.push(`position: ${normalizedVal}`);
+      }
+      continue;
+    }
     if (SAFE_CSS_PROP_RE.test(prop) && !/[<>]/.test(val)) {
-      kept.push(`${prop.toLowerCase()}: ${val}`);
+      kept.push(`${lowerProp}: ${val}`);
     }
   }
   const result = kept.length > 0 ? kept.join("; ") : null;
