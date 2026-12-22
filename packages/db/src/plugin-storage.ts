@@ -201,29 +201,33 @@ export async function listAllOwnedPluginTables(
   }
 
   const byPlugin = new Map<string, Set<string>>();
+  const ownerByTable = new Map<string, string>();
+  const prefixOwners = new Map<string, string[]>();
   for (const id of pluginIds) {
     byPlugin.set(id, new Set<string>());
+    const prefix = normalizePluginTablePrefix(id);
+    const list = prefixOwners.get(prefix);
+    if (list) list.push(id);
+    else prefixOwners.set(prefix, [id]);
   }
 
   for (const row of registeredRows) {
-    const set = byPlugin.get(row.plugin_id);
-    if (!set) continue;
     if (!CORE_HOST_TABLES.has(row.table_name) && SAFE_TABLE_IDENT_RE.test(row.table_name)) {
-      set.add(row.table_name);
+      ownerByTable.set(row.table_name, row.plugin_id);
+      const set = byPlugin.get(row.plugin_id);
+      if (set) set.add(row.table_name);
     }
   }
 
-  for (const id of pluginIds) {
-    const set = byPlugin.get(id)!;
-    const prefix = normalizePluginTablePrefix(id);
-    for (const name of sqliteTables) {
-      if (
-        name.startsWith(prefix) &&
-        !CORE_HOST_TABLES.has(name) &&
-        SAFE_TABLE_IDENT_RE.test(name)
-      ) {
-        set.add(name);
-      }
+  // Fallback for legacy/unregistered tables: only assign an unowned sqlite_master table
+  // to the single longest unambiguous plugin_<id>_ prefix.
+  const sortedPrefixes = [...prefixOwners.entries()].sort((a, b) => b[0].length - a[0].length);
+  for (const name of sqliteTables) {
+    if (CORE_HOST_TABLES.has(name) || !SAFE_TABLE_IDENT_RE.test(name)) continue;
+    if (ownerByTable.has(name)) continue;
+    const match = sortedPrefixes.find(([prefix]) => name.startsWith(prefix));
+    if (match && match[1].length === 1) {
+      byPlugin.get(match[1][0]!)?.add(name);
     }
   }
 
@@ -236,22 +240,30 @@ export async function listAllOwnedPluginTables(
 
 export async function listOwnedPluginTables(db: D1Database, pluginId: string): Promise<string[]> {
   const out = new Set<string>();
+  const ownedByOther = new Set<string>();
+  const prefix = normalizePluginTablePrefix(pluginId);
   try {
     const registered = await db
-      .prepare("SELECT table_name FROM plugin_tables WHERE plugin_id = ? ORDER BY table_name ASC")
-      .bind(pluginId)
-      .all<{ table_name: string }>();
+      .prepare(
+        "SELECT plugin_id, table_name FROM plugin_tables WHERE plugin_id = ? OR table_name LIKE ? ESCAPE '\\' ORDER BY table_name ASC",
+      )
+      .bind(pluginId, `${escapeLikePrefix(prefix)}%`)
+      .all<{ plugin_id: string; table_name: string }>();
     for (const row of registered.results ?? []) {
-      if (!CORE_HOST_TABLES.has(row.table_name) && SAFE_TABLE_IDENT_RE.test(row.table_name)) {
+      if (CORE_HOST_TABLES.has(row.table_name) || !SAFE_TABLE_IDENT_RE.test(row.table_name)) {
+        continue;
+      }
+      if (row.plugin_id === pluginId) {
         out.add(row.table_name);
+      } else {
+        ownedByOther.add(row.table_name);
       }
     }
   } catch {
-    // plugin_tables may not exist before 0006
+    // plugin_tables may not exist before migration 0006
   }
 
   try {
-    const prefix = normalizePluginTablePrefix(pluginId);
     const dynamic = await db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE ? ESCAPE '\\' ORDER BY name ASC",
@@ -259,7 +271,11 @@ export async function listOwnedPluginTables(db: D1Database, pluginId: string): P
       .bind(`${escapeLikePrefix(prefix)}%`)
       .all<{ name: string }>();
     for (const row of dynamic.results ?? []) {
-      if (!CORE_HOST_TABLES.has(row.name) && SAFE_TABLE_IDENT_RE.test(row.name)) {
+      if (
+        !CORE_HOST_TABLES.has(row.name) &&
+        SAFE_TABLE_IDENT_RE.test(row.name) &&
+        !ownedByOther.has(row.name)
+      ) {
         out.add(row.name);
       }
     }

@@ -223,16 +223,36 @@ export async function purgePluginStorage(
 
   let deletedKvRows = 0;
   let clearedMigrations = 0;
-  try {
-    const [delMig, , delKv] = await db.batch([
+  const shouldClearMigrations = failedTables.length === 0;
+  const clearDroppedTablesStmts = (): D1PreparedStatement[] => {
+    if (shouldClearMigrations) {
+      return [db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId)];
+    }
+    return droppedTables.map((name) =>
       db
-        .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
-        .bind(`plugin:${escapeLikePrefix(pluginId)}:%`),
-      db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId),
-      db.prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1").bind(pluginId),
-    ]);
-    deletedKvRows = delKv?.results?.length ?? 0;
-    clearedMigrations = delMig?.results?.length ?? 0;
+        .prepare("DELETE FROM plugin_tables WHERE plugin_id = ? AND table_name = ?")
+        .bind(pluginId, name),
+    );
+  };
+
+  try {
+    const stmts: D1PreparedStatement[] = [];
+    let migIdx = -1;
+    if (shouldClearMigrations) {
+      migIdx = stmts.length;
+      stmts.push(
+        db
+          .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
+          .bind(`plugin:${escapeLikePrefix(pluginId)}:%`),
+      );
+    }
+    stmts.push(...clearDroppedTablesStmts());
+    const kvIdx = stmts.length;
+    stmts.push(db.prepare("DELETE FROM plugin_kv WHERE plugin_id = ? RETURNING 1").bind(pluginId));
+
+    const results = await db.batch(stmts);
+    deletedKvRows = results[kvIdx]?.results?.length ?? 0;
+    clearedMigrations = migIdx >= 0 ? (results[migIdx]?.results?.length ?? 0) : 0;
   } catch (err) {
     if (!isMissingTableError(err)) {
       throw err;
@@ -249,23 +269,27 @@ export async function purgePluginStorage(
       }
     }
 
-    try {
-      await db.prepare("DELETE FROM plugin_tables WHERE plugin_id = ?").bind(pluginId).run();
-    } catch (tblErr) {
-      if (!isMissingTableError(tblErr)) {
-        throw tblErr;
+    for (const stmt of clearDroppedTablesStmts()) {
+      try {
+        await stmt.run();
+      } catch (tblErr) {
+        if (!isMissingTableError(tblErr)) {
+          throw tblErr;
+        }
       }
     }
 
-    try {
-      const delMig = await db
-        .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
-        .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
-        .all();
-      clearedMigrations = delMig.results?.length ?? 0;
-    } catch (migErr) {
-      if (!isMissingTableError(migErr)) {
-        throw migErr;
+    if (shouldClearMigrations) {
+      try {
+        const delMig = await db
+          .prepare("DELETE FROM d1_migrations WHERE name LIKE ? ESCAPE '\\' RETURNING 1")
+          .bind(`plugin:${escapeLikePrefix(pluginId)}:%`)
+          .all();
+        clearedMigrations = delMig.results?.length ?? 0;
+      } catch (migErr) {
+        if (!isMissingTableError(migErr)) {
+          throw migErr;
+        }
       }
     }
   }

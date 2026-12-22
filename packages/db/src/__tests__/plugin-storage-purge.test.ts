@@ -97,7 +97,7 @@ describe("plugin-storage-purge error propagation", () => {
           },
           all: async () => {
             if (sql.includes("plugin_tables")) {
-              return { results: [{ table_name: "demo_locked" }] };
+              return { results: [{ plugin_id: "demo", table_name: "demo_locked" }] };
             }
             return { results: [] };
           },
@@ -118,5 +118,137 @@ describe("plugin-storage-purge error propagation", () => {
     } finally {
       console.warn = origWarn;
     }
+  });
+
+  test("purgePluginStorage preserves plugin_tables and d1_migrations for failedTables", async () => {
+    const executedSql: string[] = [];
+    const origWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const db = makeDb({
+        prepare: (sql) => {
+          const bound: unknown[] = [];
+          return {
+            bind(...args: unknown[]) {
+              bound.push(...args);
+              return this;
+            },
+            all: async () => {
+              if (sql.includes("plugin_tables")) {
+                return {
+                  results: [
+                    { plugin_id: "demo", table_name: "demo_dropped" },
+                    { plugin_id: "demo", table_name: "demo_locked" },
+                  ],
+                };
+              }
+              return { results: [] };
+            },
+            first: async () => null,
+            run: async () => {
+              executedSql.push(`${sql} :: ${JSON.stringify(bound)}`);
+              if (sql.startsWith('DROP TABLE IF EXISTS "demo_locked"')) {
+                throw new Error("FOREIGN KEY constraint failed");
+              }
+              return {};
+            },
+          };
+        },
+        batch: async (stmts: unknown[]) => {
+          for (const stmt of stmts as Array<{ run: () => Promise<unknown> }>) {
+            await stmt.run();
+          }
+          return stmts.map(() => ({ results: [] }));
+        },
+      });
+      const res = await purgePluginStorage(db, "demo");
+      expect(res.droppedTables).toEqual(["demo_dropped"]);
+      expect(res.failedTables).toEqual(["demo_locked"]);
+      expect(res.clearedMigrations).toBe(0);
+      expect(executedSql.some((s) => s.includes("DELETE FROM d1_migrations"))).toBe(false);
+      expect(
+        executedSql.some(
+          (s) => s.includes("DELETE FROM plugin_tables") && s.includes("demo_dropped"),
+        ),
+      ).toBe(true);
+      expect(
+        executedSql.some(
+          (s) => s.includes("DELETE FROM plugin_tables") && s.includes("demo_locked"),
+        ),
+      ).toBe(false);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  test("listOwnedPluginTables and listAllOwnedPluginTables never match overlapping prefixes", async () => {
+    const { listAllOwnedPluginTables, listOwnedPluginTables } = await import(
+      "../plugin-storage.ts"
+    );
+    const allRegistered = [
+      { plugin_id: "foo", table_name: "plugin_foo_items" },
+      { plugin_id: "foo-bar", table_name: "plugin_foo_bar_items" },
+    ];
+    const db = makeDb({
+      prepare: (sql) => {
+        const bound: unknown[] = [];
+        return {
+          bind(...args: unknown[]) {
+            bound.push(...args);
+            return this;
+          },
+          all: async () => {
+            if (sql.includes("sqlite_master")) {
+              const likePrefix = String(bound[0] ?? "")
+                .replace(/%$/, "")
+                .replace(/\\_/g, "_");
+              return {
+                results: [{ name: "plugin_foo_items" }, { name: "plugin_foo_bar_items" }].filter(
+                  (r) => !likePrefix || r.name.startsWith(likePrefix),
+                ),
+              };
+            }
+            if (sql.includes("WHERE plugin_id = ? OR table_name LIKE ?")) {
+              const pid = String(bound[0]);
+              const likePrefix = String(bound[1]).replace(/%$/, "").replace(/\\_/g, "_");
+              return {
+                results: allRegistered.filter(
+                  (r) => r.plugin_id === pid || r.table_name.startsWith(likePrefix),
+                ),
+              };
+            }
+            return { results: allRegistered };
+          },
+          first: async () => null,
+          run: async () => ({}),
+        };
+      },
+      batch: async (stmts: unknown[]) =>
+        Promise.all(
+          (stmts as Array<{ all: () => Promise<{ results: unknown[] }> }>).map((s) => s.all()),
+        ),
+    });
+
+    expect(await listOwnedPluginTables(db, "foo")).toEqual(["plugin_foo_items"]);
+    expect(await listOwnedPluginTables(db, "foo-bar")).toEqual(["plugin_foo_bar_items"]);
+    const all = await listAllOwnedPluginTables(db, ["foo", "foo-bar"]);
+    expect(all.get("foo")).toEqual(["plugin_foo_items"]);
+    expect(all.get("foo-bar")).toEqual(["plugin_foo_bar_items"]);
+    // Even with unregistered sqliteTables passed via preloaded, overlapping prefix tables owned by another plugin are never claimed
+    const preloaded = await listAllOwnedPluginTables(db, ["foo", "foo-bar"], {
+      registeredRows: [{ plugin_id: "foo", table_name: "plugin_foo_items" }],
+      sqliteTables: ["plugin_foo_items", "plugin_foo_bar_items", "plugin_foo_legacy"],
+    });
+    expect(preloaded.get("foo")).toEqual(["plugin_foo_items", "plugin_foo_legacy"]);
+    expect(preloaded.get("foo-bar")).toEqual(["plugin_foo_bar_items"]);
+    // When another plugin explicitly owns plugin_foo_bar_items in plugin_tables, foo cannot claim it even if foo-bar isn't passed
+    const ownedByOther = await listAllOwnedPluginTables(db, ["foo"], {
+      registeredRows: [
+        { plugin_id: "foo", table_name: "plugin_foo_items" },
+        { plugin_id: "foo-bar", table_name: "plugin_foo_bar_items" },
+      ],
+      sqliteTables: ["plugin_foo_items", "plugin_foo_bar_items"],
+    });
+    expect(ownedByOther.get("foo")).toEqual(["plugin_foo_items"]);
   });
 });
