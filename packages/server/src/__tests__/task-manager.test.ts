@@ -565,4 +565,65 @@ describe("task-manager core invariants", () => {
     expect(updated?.total).toBe(79);
     expect(updated?.meta).toEqual({ scope: "full" });
   });
+
+  test("scheduleDebouncedBackgroundJob retries with generation CAS when concurrent writers race", async () => {
+    const { db, env } = setupDb();
+    await scheduleDebouncedBackgroundJob(db, env, {
+      type: "mirror:sync",
+      data: { paths: ["/a"] },
+      dedupeKey: "mirror:cas",
+      delaySeconds: 10,
+      meta: { paths: ["/a"] },
+    });
+
+    const origPrepare = db.prepare.bind(db);
+    let injectedRace = false;
+    const racingDb = {
+      prepare: (sql: string) => {
+        const stmt = origPrepare(sql);
+        if (sql.includes("AND CAST(generation AS INTEGER) = ?")) {
+          const origBind = stmt.bind.bind(stmt);
+          return {
+            ...stmt,
+            bind: (...args: unknown[]) => {
+              const bound = origBind(...args);
+              return {
+                ...bound,
+                first: async <T = unknown>() => {
+                  if (!injectedRace) {
+                    injectedRace = true;
+                    // Simulate another writer advancing generation and adding /b right before our UPDATE
+                    await origPrepare(
+                      "UPDATE background_jobs SET generation = CAST(generation AS INTEGER) + 1, meta_json = ? WHERE dedupe_key = ?",
+                    )
+                      .bind(JSON.stringify({ paths: ["/a", "/b"] }), "mirror:cas")
+                      .run();
+                  }
+                  return bound.first<T>();
+                },
+              };
+            },
+          };
+        }
+        return stmt;
+      },
+      batch: (stmts: D1PreparedStatement[]) => db.batch(stmts),
+    } as unknown as D1Database;
+
+    const res = await scheduleDebouncedBackgroundJob(racingDb, env, {
+      type: "mirror:sync",
+      data: { paths: ["/c"] },
+      dedupeKey: "mirror:cas",
+      delaySeconds: 10,
+      meta: { paths: ["/c"] },
+      mergeMeta: (existing, incoming) => {
+        const a = Array.isArray(existing.paths) ? (existing.paths as string[]) : [];
+        const b = Array.isArray(incoming.paths) ? (incoming.paths as string[]) : [];
+        return { paths: [...new Set([...a, ...b])] };
+      },
+    });
+    expect(injectedRace).toBe(true);
+    expect(res.job?.meta.paths).toEqual(["/a", "/b", "/c"]);
+    expect(res.job?.generation).toBe(3);
+  });
 });
