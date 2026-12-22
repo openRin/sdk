@@ -99,20 +99,156 @@ function replaceInlineMath(text: string, mathSlots: MathSlot[]): string {
     .join("\n");
 }
 
+const OPEN_FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const HTML_CODE_OPEN_RE = /^<(code|pre)(?=[\s>])/i;
+
+function isClosingFenceLine(line: string, fenceChar: string, fenceLen: number): boolean {
+  const match = /^ {0,3}(`+|~+)[ \t]*$/.exec(line);
+  if (!match) return false;
+  const marker = match[1]!;
+  return marker[0] === fenceChar && marker.length >= fenceLen;
+}
+
+function findParagraphEnd(text: string, from: number): number {
+  let i = from;
+  while (i < text.length) {
+    const nl = text.indexOf("\n", i);
+    if (nl === -1) return text.length;
+    let j = nl + 1;
+    while (j < text.length && (text[j] === " " || text[j] === "\t")) j += 1;
+    if (j < text.length && text[j] === "\n") return nl;
+    if (text.startsWith("@@RIN_PROTECTED_CODE_", nl + 1)) return nl;
+    i = nl + 1;
+  }
+  return text.length;
+}
+
+function findMatchingBackticks(
+  text: string,
+  start: number,
+  tickLen: number,
+  limit: number,
+): number {
+  let i = start;
+  while (i < limit) {
+    if (text[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < limit && text[end] === "`") end += 1;
+    if (end - i === tickLen) return end;
+    i = end;
+  }
+  return -1;
+}
+
+function findClosingHtmlCodeTag(text: string, from: number, tag: string): number {
+  const re = new RegExp(`</${tag}[ \t\r\n]*>`, "gi");
+  re.lastIndex = from;
+  const match = re.exec(text);
+  return match ? match.index + match[0].length : -1;
+}
+
+function protectCodeRegions(markdown: string, protectedCode: string[]): string {
+  const stash = (raw: string): string => {
+    const idx = protectedCode.length;
+    protectedCode.push(raw);
+    return `@@RIN_PROTECTED_CODE_${idx}@@`;
+  };
+
+  // Pass 1: Protect CommonMark fenced code blocks (line-start ``` or ~~~)
+  const lines = markdown.split("\n");
+  const afterFences: string[] = [];
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+  let fenceLines: string[] = [];
+
+  for (const line of lines) {
+    if (inFence) {
+      fenceLines.push(line);
+      if (isClosingFenceLine(line, fenceChar, fenceLen)) {
+        afterFences.push(stash(fenceLines.join("\n")));
+        inFence = false;
+        fenceLines = [];
+      }
+      continue;
+    }
+    const openMatch = OPEN_FENCE_RE.exec(line);
+    if (openMatch) {
+      const marker = openMatch[1]!;
+      const info = openMatch[2] ?? "";
+      // Per CommonMark, backtick fence info strings cannot contain backticks.
+      if (marker[0] !== "`" || !info.includes("`")) {
+        inFence = true;
+        fenceChar = marker[0]!;
+        fenceLen = marker.length;
+        fenceLines = [line];
+        continue;
+      }
+    }
+    afterFences.push(line);
+  }
+  if (inFence && fenceLines.length > 0) {
+    afterFences.push(stash(fenceLines.join("\n")));
+  }
+
+  // Pass 2: Protect raw HTML <code>/<pre> elements and exact-length inline backtick spans
+  const text = afterFences.join("\n");
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < text.length && text[i + 1] === "`") {
+      out += "\\`";
+      i += 2;
+      continue;
+    }
+    if (ch === "<") {
+      const tagMatch = HTML_CODE_OPEN_RE.exec(text.slice(i, i + 10));
+      if (tagMatch) {
+        const tagName = tagMatch[1]!.toLowerCase();
+        const closeEnd = findClosingHtmlCodeTag(text, i + tagMatch[0].length, tagName);
+        if (closeEnd !== -1) {
+          out += stash(text.slice(i, closeEnd));
+          i = closeEnd;
+          continue;
+        }
+      }
+    }
+    if (ch === "`") {
+      let runEnd = i;
+      while (runEnd < text.length && text[runEnd] === "`") runEnd += 1;
+      const tickLen = runEnd - i;
+      const paraEnd = findParagraphEnd(text, runEnd);
+      const closeEnd = findMatchingBackticks(text, runEnd, tickLen, paraEnd);
+      if (closeEnd !== -1) {
+        out += stash(text.slice(i, closeEnd));
+        i = closeEnd;
+      } else {
+        out += text.slice(i, runEnd);
+        i = runEnd;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
 /**
  * Protects `$...$` and `$$...$$` LaTeX expressions from Markdown parsing while
- * leaving fenced and inline code untouched.
+ * leaving CommonMark fenced blocks, raw HTML `<code>`/`<pre>`, and inline code spans untouched.
  */
 export function preprocessMathPlaceholders(markdown: string): {
   source: string;
   mathSlots: MathSlot[];
 } {
   const protectedCode: string[] = [];
-  let working = markdown.replace(/```[\s\S]*?```|`[^`\n]+`/g, (match) => {
-    const idx = protectedCode.length;
-    protectedCode.push(match);
-    return `@@RIN_PROTECTED_CODE_${idx}@@`;
-  });
+  let working = protectCodeRegions(markdown, protectedCode);
 
   const mathSlots: MathSlot[] = [];
 

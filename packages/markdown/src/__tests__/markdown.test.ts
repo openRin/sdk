@@ -398,6 +398,52 @@ describe("@openrin/markdown", () => {
     expect(codeOnly.features.hasMath).toBe(false);
   });
 
+  test("protects inline triple-backtick spans, raw HTML <code>, and tilde fences without swallowing math", async () => {
+    const md = [
+      "Intro mentioning ` ```html live ` and <code>```html live</code> and ```` ```mermaid ````.",
+      "",
+      "Inline math $E = mc^2$ and spaced math $ f(x) = \\sum_{i=1}^{n} w_i x_i $.",
+      "",
+      "Currency stays plain: $10/$20 and budget $50.",
+      "",
+      "Inline `$$a + b$$` stays code.",
+      "",
+      "$$",
+      "\\begin{aligned}",
+      "\\nabla \\cdot \\mathbf{E} &= \\frac{\\rho}{\\varepsilon_0} \\\\",
+      "A &= \\begin{bmatrix} 1 & 0 & x \\\\ 0 & 1 & y \\\\ 0 & 0 & 1 \\end{bmatrix}",
+      "\\end{aligned}",
+      "$$",
+      "",
+      "~~~md",
+      "$$ignored = 1$$ and $ignored = 2$",
+      "~~~",
+      "",
+      "```ts",
+      'const msg = "$notMath";',
+      "```",
+    ].join("\n");
+
+    const edge = await renderMarkdownEdgeFallback(md);
+    expect(edge.features.hasMath).toBe(true);
+    expect(edge.renderedHtml).toContain(
+      '<span class="rin-math-inline" data-rin-math="inline">E = mc^2</span>',
+    );
+    expect(edge.renderedHtml).toContain(
+      '<span class="rin-math-inline" data-rin-math="inline">f(x) = \\sum_{i=1}^{n} w_i x_i</span>',
+    );
+    expect(edge.renderedHtml).toContain("$10/$20");
+    expect(edge.renderedHtml).toContain("$50");
+    expect(edge.renderedHtml).toContain("<code>$$a + b$$</code>");
+    expect(edge.renderedHtml).toContain(
+      '<div class="rin-math-block" data-rin-math="block">\\begin{aligned}',
+    );
+    expect(edge.renderedHtml).toContain("\\\\");
+    expect(edge.renderedHtml).not.toContain('data-rin-math="inline">ignored');
+    expect(edge.renderedHtml).not.toContain('data-rin-math="block">ignored');
+    expect(edge.renderedHtml).not.toContain('data-rin-math="inline">notMath');
+  });
+
   test("preserves safe <button>, expanded inline CSS (without position), and SVG attributes while blocking XSS", async () => {
     const html = [
       '<button type="button" disabled class="cta" title="Run" aria-label="Run" onclick="alert(1)" formaction="https://evil.test" style="background: linear-gradient(90deg, #111, #333); border-radius: 8px; border-top-left-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; gap: 8px; flex-direction: row; grid-template-columns: 1fr 1fr; font-family: monospace; letter-spacing: 0.05em; white-space: nowrap; text-transform: uppercase; cursor: pointer; overflow-x: auto; box-sizing: border-box; transition: opacity 0.2s; outline: none; object-fit: cover; aspect-ratio: 16 / 9; position: fixed; top: 0">Click</button>',
