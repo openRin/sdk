@@ -176,42 +176,50 @@ export async function scheduleDebouncedBackgroundJob(
   const runAfter = new Date(nowMs + delaySeconds * 1000).toISOString();
   const retryPayloadJson = spec.retryable ? safeSerializeRetryPayload(spec.data) : null;
 
-  const bumpExisting = async (): Promise<BackgroundJobDTO | null> => {
-    const existing = await findActiveJobByDedupeKey(db, spec.dedupeKey);
-    if (!existing) return null;
-    const mergedMeta = spec.mergeMeta
-      ? spec.mergeMeta(existing.meta, spec.meta ?? {})
-      : { ...existing.meta, ...(spec.meta ?? {}) };
-    const resetClause =
-      existing.status !== "scheduled"
-        ? ", total = 1, completed = 0, skipped = 0, failed = 0, phase = '', started_at = NULL, finished_at = NULL, last_error = NULL, errors_json = '[]'"
-        : "";
-    const row = await db
-      .prepare(
-        "UPDATE background_jobs SET generation = CAST(generation AS INTEGER) + 1, status = 'scheduled', run_after = ?, " +
-          "meta_json = ?, retry_payload_json = COALESCE(?, retry_payload_json), " +
-          "retryable = CASE WHEN COALESCE(?, retry_payload_json) IS NOT NULL AND ? = 1 THEN 1 ELSE 0 END, " +
-          `cache_scope = COALESCE(?, cache_scope), updated_at = ?${resetClause} ` +
-          "WHERE id = ? AND status IN ('scheduled', 'queued', 'running') RETURNING *",
-      )
-      .bind(
-        runAfter,
-        safeSerializeMeta(mergedMeta),
-        retryPayloadJson,
-        retryPayloadJson,
-        spec.retryable ? 1 : 0,
-        spec.cacheScope ?? null,
-        nowIso,
-        existing.id,
-      )
-      .first<Parameters<typeof mapJobRow>[0]>();
-    return row ? mapJobRow(row) : null;
+  const bumpExisting = async (): Promise<{ job: BackgroundJobDTO | null; conflicted: boolean }> => {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const existing = await findActiveJobByDedupeKey(db, spec.dedupeKey);
+      if (!existing) return { job: null, conflicted: false };
+      const mergedMeta = spec.mergeMeta
+        ? spec.mergeMeta(existing.meta, spec.meta ?? {})
+        : { ...existing.meta, ...(spec.meta ?? {}) };
+      const resetClause =
+        existing.status !== "scheduled"
+          ? ", total = 1, completed = 0, skipped = 0, failed = 0, phase = '', started_at = NULL, finished_at = NULL, last_error = NULL, errors_json = '[]'"
+          : "";
+      const row = await db
+        .prepare(
+          "UPDATE background_jobs SET generation = CAST(generation AS INTEGER) + 1, status = 'scheduled', run_after = ?, " +
+            "meta_json = ?, retry_payload_json = COALESCE(?, retry_payload_json), " +
+            "retryable = CASE WHEN COALESCE(?, retry_payload_json) IS NOT NULL AND ? = 1 THEN 1 ELSE 0 END, " +
+            `cache_scope = COALESCE(?, cache_scope), updated_at = ?${resetClause} ` +
+            "WHERE id = ? AND CAST(generation AS INTEGER) = ? AND status IN ('scheduled', 'queued', 'running') RETURNING *",
+        )
+        .bind(
+          runAfter,
+          safeSerializeMeta(mergedMeta),
+          retryPayloadJson,
+          retryPayloadJson,
+          spec.retryable ? 1 : 0,
+          spec.cacheScope ?? null,
+          nowIso,
+          existing.id,
+          existing.generation,
+        )
+        .first<Parameters<typeof mapJobRow>[0]>();
+      if (row) return { job: mapJobRow(row), conflicted: false };
+    }
+    return { job: null, conflicted: true };
   };
 
   let job: BackgroundJobDTO | null = null;
   try {
+    const bumped = await bumpExisting();
+    if (bumped.conflicted) {
+      throw new Error(`Concurrent update conflict while scheduling job "${spec.dedupeKey}"`);
+    }
     job =
-      (await bumpExisting()) ??
+      bumped.job ??
       (await createBackgroundJob(db, {
         type: spec.type,
         pluginId: spec.pluginId,
