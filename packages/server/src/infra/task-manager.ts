@@ -4,6 +4,7 @@ import type {
   StartBackgroundJobSpec,
 } from "@openrin/plugin-kernel/server";
 import type { RinEnv } from "../env.ts";
+import { isD1ReadOnlyOrQuotaError } from "./errors.ts";
 import { finishJob } from "./task-manager-progress.ts";
 import {
   findActiveJobByDedupeKey,
@@ -63,6 +64,10 @@ export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise
     return Number(res.meta?.changes ?? 0);
   } catch (err) {
     if (handleMissingJobsTable(db, err)) return 0;
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.warn("[task-manager] Skipping stale job reap while D1 cannot write:", err);
+      return 0;
+    }
     throw err;
   }
 }
@@ -86,6 +91,10 @@ export async function pruneOldJobs(db: D1Database, nowMs = Date.now()): Promise<
     return Number(ageRes?.meta?.changes ?? 0) + Number(limitRes?.meta?.changes ?? 0);
   } catch (err) {
     if (handleMissingJobsTable(db, err)) return 0;
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.warn("[task-manager] Skipping old job prune while D1 cannot write:", err);
+      return 0;
+    }
     throw err;
   }
 }

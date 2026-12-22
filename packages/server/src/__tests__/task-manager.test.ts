@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import type { RinEnv } from "../env.ts";
 import { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
+import { isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import {
   advanceJobProgress,
   canAccessJob,
@@ -16,6 +17,7 @@ import {
   retryBackgroundJob,
   scheduleDebouncedBackgroundJob,
 } from "../infra/task-manager.ts";
+import { createAdminTasksRoutes } from "../routes/admin-tasks.ts";
 import { handleQueue } from "../runtime.ts";
 
 function createTestD1(sqlite: Database): D1Database {
@@ -291,6 +293,76 @@ describe("task-manager core invariants", () => {
     expect(await getJobById(db, "missing")).toBeNull();
     expect(await reapStaleJobs(db)).toBe(0);
     expect(await pruneOldJobs(db)).toBe(0);
+  });
+
+  test("reapStaleJobs, pruneOldJobs, and admin tasks GET routes degrade gracefully when D1 cannot write", async () => {
+    expect(isD1ReadOnlyOrQuotaError(new Error("D1_ERROR: daily row write limit exceeded"))).toBe(
+      true,
+    );
+    expect(isD1ReadOnlyOrQuotaError(new Error("attempt to write a readonly database"))).toBe(true);
+    expect(isD1ReadOnlyOrQuotaError(new Error("SQLITE_READONLY"))).toBe(true);
+    expect(isD1ReadOnlyOrQuotaError(new Error('near "SELECT": syntax error'))).toBe(false);
+
+    const { db } = setupDb();
+    await createBackgroundJob(db, {
+      type: "mirror:sync",
+      permission: "site:manage",
+      status: "running",
+    });
+
+    const readOnlyDb: D1Database = {
+      prepare(sql: string) {
+        const inner = db.prepare(sql);
+        const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql);
+        const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
+          ({
+            bind: (...args: unknown[]) => wrap(stmt.bind(...args)),
+            first: (col?: string) => (col ? stmt.first(col) : stmt.first()),
+            all: () => stmt.all(),
+            run: async () => {
+              if (isWrite) throw new Error("D1_ERROR: daily row write limit exceeded");
+              return stmt.run();
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap(inner);
+      },
+      async batch(stmts: D1PreparedStatement[]) {
+        return db.batch(stmts);
+      },
+      async exec() {
+        throw new Error("D1_ERROR: daily row write limit exceeded");
+      },
+    } as unknown as D1Database;
+
+    const origWarn = console.warn;
+    console.warn = () => {};
+    try {
+      expect(await reapStaleJobs(readOnlyDb, Date.now() + 60 * 60_000)).toBe(0);
+      expect(await pruneOldJobs(readOnlyDb)).toBe(0);
+
+      const tasksApp = createAdminTasksRoutes();
+      const root = new Router<{
+        Bindings: { DB: D1Database };
+        Variables: Record<string, unknown>;
+      }>();
+      root.use("*", async (c, next) => {
+        c.set("user", { id: 1, role: "admin" });
+        c.set("rawDb", readOnlyDb);
+        c.set("db", readOnlyDb);
+        await next();
+      });
+      root.route("/tasks", tasksApp as never);
+
+      const sumRes = await root.request("/tasks/summary", undefined, { DB: readOnlyDb });
+      expect(sumRes.status).toBe(200);
+      const sumJson = (await sumRes.json()) as { activeJobs: unknown[] };
+      expect(sumJson.activeJobs).toHaveLength(1);
+
+      const listRes = await root.request("/tasks", undefined, { DB: readOnlyDb });
+      expect(listRes.status).toBe(200);
+    } finally {
+      console.warn = origWarn;
+    }
   });
 
   test("reapStaleJobs marks expired running/scheduled jobs failed and retry respects retryable flag", async () => {

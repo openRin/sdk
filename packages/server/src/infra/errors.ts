@@ -118,10 +118,18 @@ export function validateJson<TIn, TOut>(
 
 const D1_QUOTA_ERROR_RE =
   /\bD1_ERROR\b.*(?:daily row (?:write|read) limit|exceeded.*(?:quota|limit)|storage limit|free tier)/i;
+const D1_READONLY_ERROR_RE =
+  /attempt to write a readonly database|SQLITE_READONLY|database is read-only|cannot write/i;
 
 export function isD1QuotaError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
   return D1_QUOTA_ERROR_RE.test(msg);
+}
+
+export function isD1ReadOnlyOrQuotaError(err: unknown): boolean {
+  if (isD1QuotaError(err)) return true;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return D1_READONLY_ERROR_RE.test(msg);
 }
 
 export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Promise<Response> {
