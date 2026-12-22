@@ -319,6 +319,15 @@ export async function clearTaskHistory(): Promise<number> {
   }
 }
 
+interface RerenderActionResponse {
+  readonly queued?: boolean;
+  readonly processed?: number;
+  readonly failed?: number;
+  readonly remaining?: number;
+}
+
+const MAX_SYNC_RERENDER_BATCHES = 200;
+
 export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<boolean> {
   if (!notice.action) return false;
   const endpoint = notice.action.endpoint?.trim() ?? "";
@@ -326,9 +335,48 @@ export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<
   const method = notice.action.method === "DELETE" ? "DELETE" : "POST";
   const { t } = useAdminI18n();
   try {
-    await mutateJson(method, endpoint, notice.action.body);
-    if (notice.action.kind === "run-now") {
-      toast.info(t("adminTasks.runNowToast"));
+    if (notice.action.kind === "rerender") {
+      const first = await mutateJson<RerenderActionResponse>(method, endpoint, notice.action.body);
+      if (first?.queued === true) {
+        toast.info(t("adminTasks.rerenderQueuedToast"));
+      } else {
+        let totalProcessed = Number(first?.processed ?? 0);
+        let totalFailed = Number(first?.failed ?? 0);
+        let remaining = Number(first?.remaining ?? 0);
+        let lastProcessed = totalProcessed;
+        let batches = 1;
+
+        while (remaining > 0 && lastProcessed > 0 && batches < MAX_SYNC_RERENDER_BATCHES) {
+          const next = await mutateJson<RerenderActionResponse>(
+            method,
+            endpoint,
+            notice.action.body,
+          );
+          lastProcessed = Number(next?.processed ?? 0);
+          totalProcessed += lastProcessed;
+          totalFailed += Number(next?.failed ?? 0);
+          remaining = Number(next?.remaining ?? 0);
+          batches += 1;
+        }
+
+        if (totalFailed > 0) {
+          toast.error(
+            t("adminTasks.rerenderPartialToast", {
+              completed: totalProcessed,
+              failed: totalFailed,
+            }),
+          );
+        } else if (totalProcessed > 0) {
+          toast.success(t("adminTasks.rerenderDoneToast", { count: totalProcessed }));
+        } else {
+          toast.info(t("adminTasks.cacheEmptyTitle"));
+        }
+      }
+    } else {
+      await mutateJson(method, endpoint, notice.action.body);
+      if (notice.action.kind === "run-now") {
+        toast.info(t("adminTasks.runNowToast"));
+      }
     }
     await refreshTaskSummary(true);
     scheduleFollowupRefreshIfIdle();

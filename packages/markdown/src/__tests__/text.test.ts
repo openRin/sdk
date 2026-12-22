@@ -17,7 +17,7 @@ describe("@openrin/markdown/text", () => {
       extractImagesFromMarkdown('![a](/img/1.png) <img src="https://example.com/2.jpg">'),
     ).toEqual(["/img/1.png", "https://example.com/2.jpg"]);
     expect(slugifyHeading("Hello, World!")).toBe("hello-world");
-    expect(RENDER_VERSION).toBe(6);
+    expect(RENDER_VERSION).toBe(5);
 
     const textSrc = readFileSync(resolve(import.meta.dir, "../text.ts"), "utf8");
     const blocksSrc = readFileSync(resolve(import.meta.dir, "../render/blocks.ts"), "utf8");

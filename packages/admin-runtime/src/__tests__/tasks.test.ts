@@ -5,6 +5,7 @@ import {
   refreshTaskSummary,
   resetTasksStateForTest,
   taskSummaryState,
+  triggerCacheNoticeAction,
 } from "../lib/tasks.ts";
 
 describe("admin-runtime task polling resilience", () => {
@@ -179,5 +180,139 @@ describe("admin-runtime task polling resilience", () => {
     await apiRequest("/api/v1/admin/queued-header", { method: "POST" });
     expect(scheduled.length).toBe(1);
     expect(scheduled[0]!.delay).toBe(250);
+  });
+
+  test("triggerCacheNoticeAction sends one request when rerender is queued", async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/summary")) {
+        return new Response(
+          JSON.stringify({
+            activeJobs: [],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: "2026-01-01T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ queued: true, total: 22, remaining: 22 }), {
+        status: 202,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const ok = await triggerCacheNoticeAction({
+      id: "entries:stale-renders",
+      pluginId: "entries",
+      tone: "warning",
+      title: "adminEntries.staleRendersTitle",
+      description: "adminEntries.staleRendersDesc",
+      detailTab: "cache",
+      action: {
+        label: "adminEntries.staleRendersAction",
+        endpoint: "/api/v1/admin/entries/stale-renders/rerender?background=1",
+        method: "POST",
+        kind: "rerender",
+      },
+    });
+
+    expect(ok).toBe(true);
+    const rerenderCalls = calls.filter((u) => u.includes("/stale-renders/rerender"));
+    expect(rerenderCalls.length).toBe(1);
+    expect(calls.some((u) => u.includes("/summary"))).toBe(true);
+  });
+
+  test("triggerCacheNoticeAction loops sync rerender batches until remaining hits 0", async () => {
+    const batches = [
+      { queued: false, processed: 10, failed: 0, remaining: 12 },
+      { queued: false, processed: 10, failed: 0, remaining: 2 },
+      { queued: false, processed: 2, failed: 0, remaining: 0 },
+    ];
+    let rerenderIdx = 0;
+    const calls: string[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/summary")) {
+        return new Response(
+          JSON.stringify({
+            activeJobs: [],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: "2026-01-01T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      const body = batches[rerenderIdx++] ?? { processed: 0, failed: 0, remaining: 0 };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const ok = await triggerCacheNoticeAction({
+      id: "entries:stale-renders",
+      pluginId: "entries",
+      tone: "warning",
+      title: "adminEntries.staleRendersTitle",
+      description: "adminEntries.staleRendersDesc",
+      detailTab: "cache",
+      action: {
+        label: "adminEntries.staleRendersAction",
+        endpoint: "/api/v1/admin/entries/stale-renders/rerender?background=1",
+        method: "POST",
+        kind: "rerender",
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(rerenderIdx).toBe(3);
+    expect(calls.some((u) => u.includes("/summary"))).toBe(true);
+  });
+
+  test("triggerCacheNoticeAction stops sync rerender loop when processed is 0", async () => {
+    let rerenderCalls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/summary")) {
+        return new Response(
+          JSON.stringify({
+            activeJobs: [],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: "2026-01-01T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      rerenderCalls += 1;
+      return new Response(
+        JSON.stringify({ queued: false, processed: 0, failed: 2, remaining: 2 }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const ok = await triggerCacheNoticeAction({
+      id: "entries:stale-renders",
+      pluginId: "entries",
+      tone: "warning",
+      title: "adminEntries.staleRendersTitle",
+      description: "adminEntries.staleRendersDesc",
+      detailTab: "cache",
+      action: {
+        label: "adminEntries.staleRendersAction",
+        endpoint: "/api/v1/admin/entries/stale-renders/rerender?background=1",
+        method: "POST",
+        kind: "rerender",
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(rerenderCalls).toBe(1);
   });
 });

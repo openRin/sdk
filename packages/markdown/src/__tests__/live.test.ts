@@ -62,8 +62,8 @@ describe("html live markdown rendering", () => {
     "```",
   ].join("\n");
 
-  test("bumps RENDER_VERSION to 6", () => {
-    expect(RENDER_VERSION).toBe(6);
+  test("keeps RENDER_VERSION at 5 because html live is purely additive syntax", () => {
+    expect(RENDER_VERSION).toBe(5);
   });
 
   test("renders live placeholder in trusted mode across all three pipelines", async () => {
