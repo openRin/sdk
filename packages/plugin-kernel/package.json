@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-kernel",
-  "version": "1.2.6-dev",
+  "version": "1.2.6",
   "description": "Workers-native, performance-first Cordis-style plugin micro-kernel for Rin.",
   "license": "MIT",
   "repository": {
