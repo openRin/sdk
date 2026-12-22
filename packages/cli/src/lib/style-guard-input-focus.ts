@@ -87,7 +87,10 @@ function isInputClassToken(cls: string): boolean {
 }
 
 function matchesSingleCompound(compound: string): boolean {
-  const stripped = compound.replace(/:has\(([^()]*)\)/gi, "").replace(/@\{[^}]*\}/g, "x");
+  const stripped = compound
+    .replace(/:has\(([^()]*)\)/gi, "")
+    .replace(/:not\(([^()]*)\)/gi, "")
+    .replace(/@\{[^}]*\}/g, "x");
   if (NON_TEXT_INPUT_TYPE_RE.test(stripped)) return false;
   const classes = stripped.match(/\.[a-zA-Z0-9_-]+/g) ?? [];
   if (classes.some((c) => isInputClassToken(c))) return true;

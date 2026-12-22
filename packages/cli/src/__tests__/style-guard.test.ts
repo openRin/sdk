@@ -267,4 +267,11 @@ describe("style-guard", () => {
     expect(violations[0]?.line).toBe(3);
     expect(violations[0]?.code).toBe("input-focus-outline");
   });
+
+  test("catches negated non-text input selectors like input:not([type='checkbox']):focus", () => {
+    const css = 'input:not([type="checkbox"]):focus { outline: 2px solid red; }\n';
+    const violations = checkStylesheetSource("negated.less", css);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.code).toBe("input-focus-outline");
+  });
 });
