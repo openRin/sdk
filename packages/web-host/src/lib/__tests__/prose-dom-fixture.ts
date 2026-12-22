@@ -169,6 +169,8 @@ export class MockElement {
     if (leaf === ".rin-prose") return this.classList.contains("rin-prose");
     if (leaf === "filter" || leaf === "[filter]") return false;
     if (leaf === "[data-rin-prose-enhance]") return "rinProseEnhance" in this.dataset;
+    if (leaf === '[data-rin-live="1"]') return this.dataset.rinLive === "1";
+    if (leaf === ".rin-live-stage") return this.classList.contains("rin-live-stage");
     if (leaf === "[data-rin-math]") return "rinMath" in this.dataset;
     if (leaf === ".rin-math-inline") return this.classList.contains("rin-math-inline");
     if (leaf === ".rin-math-block") return this.classList.contains("rin-math-block");

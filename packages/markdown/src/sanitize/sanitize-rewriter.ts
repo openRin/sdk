@@ -35,6 +35,7 @@ function handleAllowedElement(
   el: RewriterElement,
   styleCache: Map<string, string | null>,
   allowStyleBlocks: boolean,
+  allowLiveBlocks: boolean,
 ): void {
   const tagName = el.tagName.toLowerCase();
   if (tagName === "iframe" || (allowStyleBlocks && tagName === "style")) {
@@ -71,6 +72,13 @@ function handleAllowedElement(
   for (const [rawName, rawVal] of attrs) {
     const attrName = rawName.toLowerCase();
     if (attrName.startsWith("on") || attrName === "srcdoc" || attrName === "formaction") {
+      el.removeAttribute(rawName);
+      continue;
+    }
+    if (
+      !allowLiveBlocks &&
+      (attrName === "data-rin-live" || attrName.startsWith("data-rin-live-"))
+    ) {
       el.removeAttribute(rawName);
       continue;
     }
@@ -140,6 +148,7 @@ export async function sanitizeRenderedHtmlRewriter(
     return "";
   }
   const allowStyleBlocks = Boolean(options?.allowStyleBlocks);
+  const allowLiveBlocks = Boolean(options?.allowLiveBlocks ?? options?.allowStyleBlocks);
   const styleCache = new Map<string, string | null>();
   const HTMLRewriterCtor = (globalThis as unknown as { HTMLRewriter: RewriterConstructor })
     .HTMLRewriter;
@@ -183,7 +192,7 @@ export async function sanitizeRenderedHtmlRewriter(
     })
     .on("*", {
       element(el: RewriterElement) {
-        handleAllowedElement(el, styleCache, allowStyleBlocks);
+        handleAllowedElement(el, styleCache, allowStyleBlocks, allowLiveBlocks);
       },
     });
 

@@ -46,13 +46,14 @@ export function highlightDiff(code: string): string {
 }
 
 export function highlightMarkup(code: string): string {
-  const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z][\w:-]*|\/?>|[a-zA-Z_:][\w:.-]*(?=\s*=)|"[^"]*"|'[^']*'/g;
+  const re = /<!--[\s\S]*?-->|<\/?[a-zA-Z][\w:-]*|\/?>|[a-zA-Z_:][\w:.-]*|"[^"]*"|'[^']*'/g;
   return tokenizeByPattern(code, re, (m) => {
     const tok = m[0];
     if (tok.startsWith("<!--")) return "comment";
     if (tok.startsWith("<") || tok === ">" || tok === "/>") return "tag";
     if (tok.startsWith('"') || tok.startsWith("'")) return "string";
-    return "attr";
+    if (hasNextNonSpaceChar(code, (m.index ?? 0) + tok.length, 61)) return "attr";
+    return "";
   });
 }
 

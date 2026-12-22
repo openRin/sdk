@@ -14,6 +14,7 @@ export interface EntryFeatures {
   hasMath: boolean;
   hasMermaid: boolean;
   hasImages: boolean;
+  hasLive?: boolean;
 }
 
 export const TocItemSchema = v.object({
@@ -27,4 +28,5 @@ export const EntryFeaturesSchema = v.object({
   hasMath: v.boolean(),
   hasMermaid: v.boolean(),
   hasImages: v.boolean(),
+  hasLive: v.optional(v.boolean()),
 });

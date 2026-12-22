@@ -204,11 +204,48 @@
     display: block;
     width: 100%;
     max-width: 100%;
-    aspect-ratio: 16 / 9;
-    height: auto;
     border: 0;
     border-radius: var(--rin-radius-md);
     margin: 1.25rem 0;
+  }
+
+  .rin-live {
+    margin: 1.5rem 0;
+    padding: 0;
+  }
+
+  .rin-live-stage {
+    width: 100%;
+    position: relative;
+  }
+
+  .rin-live-frame {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-height: 48px;
+    border: 0;
+    margin: 0;
+    border-radius: var(--rin-radius-md);
+    background: transparent;
+  }
+
+  .rin-live-fallback {
+    margin: 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--rin-border);
+    border-radius: var(--rin-radius-md);
+    color: var(--rin-text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .rin-live-caption {
+    margin-top: 0.5rem;
+    color: var(--rin-text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    text-align: center;
   }
 
   video {

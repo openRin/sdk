@@ -154,6 +154,18 @@ export async function enhanceProseContainer(
     );
   }
 
+  const liveEls = Array.from(root.querySelectorAll<HTMLElement>('[data-rin-live="1"]')).filter(
+    (el) => el.dataset.rinLiveMounted !== "1",
+  );
+  if (liveEls.length > 0) {
+    const loadLive = options.loadLive ?? (() => import("./prose-live.ts"));
+    tasks.push(
+      loadLive().then(async (m) => {
+        if (!isAborted()) await m.enhanceLiveBlocks(liveEls);
+      }),
+    );
+  }
+
   if (root.querySelector("table")) {
     const loadTableViewer = options.loadTableViewer ?? (() => import("@openrin/ui/table-viewer"));
     const loadTableViewerCss =
