@@ -1,8 +1,17 @@
 import { getActiveReadTraceDeps, wrapD1WithRecorder } from "./input-provenance-d1.ts";
 import {
+  findTableProvenanceRule,
+  registerSettingProvenance,
+  registerTableProvenance,
+  resetProvenanceRegistry,
+  type SettingProvenanceRule,
+  type TableProvenanceRule,
+} from "./input-provenance-registry.ts";
+import {
   extractReadTables,
   extractSelectColumnsForTable,
   readWhereEqualityValue,
+  readWhereInValues,
   stripSqlCommentsAndLiterals,
 } from "./input-provenance-sql.ts";
 import {
@@ -157,42 +166,60 @@ export function recordReadForStatement(
       const key = readWhereEqualityValue(stripped, "key", params, stringLiterals);
       if (typeof key === "string" && key.trim() && !IGNORED_SETTING_KEYS.has(key.trim())) {
         deps.add(`setting:${key.trim()}`);
-      }
-      continue;
-    }
-    if (table === "entries" || table === "entry_translations" || table === "entry_embeds") {
-      const idVal = parsePositiveId(
-        readWhereEqualityValue(stripped, "id", params, stringLiterals) ??
-          readWhereEqualityValue(stripped, "entry_id", params, stringLiterals),
-      );
-      if (idVal !== null) {
-        deps.add(`entry:${idVal}`);
         continue;
       }
-      if (/\bslug\s*=/i.test(stripped) && rows && rows.length > 0) {
+      const inKeys = readWhereInValues(stripped, "key", params, stringLiterals);
+      if (inKeys && inKeys.length > 0) {
+        let added = false;
+        for (const k of inKeys) {
+          if (typeof k === "string" && k.trim() && !IGNORED_SETTING_KEYS.has(k.trim())) {
+            deps.add(`setting:${k.trim()}`);
+            added = true;
+          }
+        }
+        if (added) continue;
+      }
+      deps.add("table:site_settings");
+      continue;
+    }
+    const rule = findTableProvenanceRule(table);
+    if (rule?.entityIdColumns && rule.entityIdColumns.length > 0 && rule.entityTagPrefix) {
+      let idVal: number | null = null;
+      for (const col of rule.entityIdColumns) {
+        const parsed = parsePositiveId(
+          readWhereEqualityValue(stripped, col, params, stringLiterals),
+        );
+        if (parsed !== null) {
+          idVal = parsed;
+          break;
+        }
+      }
+      if (idVal !== null) {
+        deps.add(`${rule.entityTagPrefix}:${idVal}`);
+        continue;
+      }
+      if (
+        rule.slugLookupRowIdColumns?.length &&
+        /\bslug\s*=/i.test(stripped) &&
+        rows &&
+        rows.length > 0
+      ) {
         let found = false;
         for (const r of rows) {
-          const rid =
-            r && typeof r === "object"
-              ? parsePositiveId(
-                  (r as Record<string, unknown>).entry_id ?? (r as Record<string, unknown>).id,
-                )
-              : null;
-          if (rid !== null) {
-            deps.add(`entry:${rid}`);
-            found = true;
+          if (!r || typeof r !== "object") continue;
+          const rec = r as Record<string, unknown>;
+          for (const col of rule.slugLookupRowIdColumns) {
+            const rid = parsePositiveId(rec[col]);
+            if (rid !== null) {
+              deps.add(`${rule.entityTagPrefix}:${rid}`);
+              found = true;
+              break;
+            }
           }
         }
         if (found) continue;
       }
-      deps.add("entries:list");
-      continue;
-    }
-    if (table === "comments") {
-      const eid = parsePositiveId(
-        readWhereEqualityValue(stripped, "entry_id", params, stringLiterals),
-      );
-      deps.add(eid !== null ? `comments:entry:${eid}` : "table:comments");
+      deps.add(rule.listTag ?? `table:${table}`);
       continue;
     }
     if (table === "plugin_kv") {
@@ -236,4 +263,11 @@ export {
   type PageInputDepsEntry,
   replacePageInputDeps,
 } from "./page-input-deps.ts";
-export { getActiveReadTraceDeps };
+export {
+  getActiveReadTraceDeps,
+  registerSettingProvenance,
+  registerTableProvenance,
+  resetProvenanceRegistry,
+  type SettingProvenanceRule,
+  type TableProvenanceRule,
+};

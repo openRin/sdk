@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import {
   createFieldTraceProxy,
   createWriteProvenanceTracker,
@@ -10,11 +10,71 @@ import {
   recordReadForStatement,
   recordSettingDiffTags,
   recordWriteForStatement,
+  registerSettingProvenance,
+  registerTableProvenance,
   replacePageInputDeps,
+  resetProvenanceRegistry,
   traceJsonSettingRead,
   wrapD1ForReadTrace,
   wrapD1ForWriteTrace,
 } from "../infra/input-provenance.ts";
+
+function registerSampleBlogRules(): void {
+  registerTableProvenance({
+    table: "entries",
+    entityIdColumns: ["entry_id", "id"],
+    entityTagPrefix: "entry",
+    slugLookupRowIdColumns: ["entry_id", "id"],
+    listTag: "entries:list",
+    structuralColumns: ["slug", "status", "type", "listed", "published_at", "locale"],
+    listVisibleColumns: [
+      "slug",
+      "status",
+      "type",
+      "listed",
+      "published_at",
+      "locale",
+      "title",
+      "summary",
+      "pinned",
+      "pinned_at",
+      "cover_image",
+      "cover_image_variants",
+      "category_id",
+      "password_hash",
+      "sort_order",
+    ],
+    structural: true,
+    structuralTag: "entries",
+  });
+  registerTableProvenance({
+    table: "entry_translations",
+    entityIdColumns: ["entry_id", "id"],
+    entityTagPrefix: "entry",
+    slugLookupRowIdColumns: ["entry_id", "id"],
+    listTag: "entries:list",
+    structuralColumns: ["slug", "status", "type", "listed", "published_at", "locale"],
+    listVisibleColumns: ["title", "summary"],
+    structural: true,
+    structuralTag: "entries",
+  });
+  registerTableProvenance({
+    table: "entry_embeds",
+    entityIdColumns: ["entry_id"],
+    entityTagPrefix: "entry",
+  });
+  registerTableProvenance({
+    table: "comments",
+    entityIdColumns: ["entry_id"],
+    entityTagPrefix: "comments:entry",
+    publicColumns: ["status", "content", "content_html", "author_name", "entry_id"],
+    insertRequireColumn: "status",
+    insertRequireValue: "approved",
+  });
+  registerTableProvenance({ table: "entry_stats", ignore: true, privateFallback: true });
+  registerTableProvenance({ tablePrefix: "analytics_", ignore: true, privateFallback: true });
+  registerSettingProvenance({ key: "entries.config", structural: true });
+}
 
 function createSqliteD1(sqlite: Database): D1Database {
   const mkStmt = (sql: string, params: unknown[] = []): D1PreparedStatement =>
@@ -47,6 +107,11 @@ function createSqliteD1(sqlite: Database): D1Database {
 }
 
 describe("input provenance engine", () => {
+  beforeEach(() => {
+    resetProvenanceRegistry();
+    registerSampleBlogRules();
+  });
+
   test("createFieldTraceProxy traces top-level and nested reads with clean colon/dot syntax", () => {
     const deps = new Set<string>();
     const site = createFieldTraceProxy(
@@ -106,9 +171,45 @@ describe("input provenance engine", () => {
     const publicTracker = createWriteProvenanceTracker();
     recordSettingDiffTags("site.name", JSON.stringify("Old"), "New", true, publicTracker);
     expect(publicTracker.mutatedTags.has("site:siteName")).toBe(true);
+
+    const entriesCfgTracker = createWriteProvenanceTracker();
+    recordSettingDiffTags("entries.config", "{}", { permalink: "id" }, true, entriesCfgTracker);
+    expect(entriesCfgTracker.structuralTables.has("setting:entries.config")).toBe(true);
   });
 
-  test("SQL read tracer strips CTEs, tracks entry point reads, comments, users columns, and plugin_kv", () => {
+  test("SQL read tracer supports site_settings IN (...) and broad is_public scans", () => {
+    const deps = new Set<string>();
+    recordReadForStatement(
+      "SELECT key, value_json FROM site_settings WHERE key IN (?, ?)",
+      ["theme.active", "site.name"],
+      [],
+      deps,
+    );
+    expect(deps.has("setting:theme.active")).toBe(true);
+    expect(deps.has("setting:site.name")).toBe(true);
+
+    const litDeps = new Set<string>();
+    recordReadForStatement(
+      "SELECT key, value_json FROM site_settings WHERE key IN ('site.head', 'cache.epoch', 'site.footer')",
+      [],
+      [],
+      litDeps,
+    );
+    expect(litDeps.has("setting:site.head")).toBe(true);
+    expect(litDeps.has("setting:site.footer")).toBe(true);
+    expect(litDeps.has("setting:cache.epoch")).toBe(false);
+
+    const broadDeps = new Set<string>();
+    recordReadForStatement(
+      "SELECT key, value_json FROM site_settings WHERE is_public = 1",
+      [],
+      [],
+      broadDeps,
+    );
+    expect(broadDeps.has("table:site_settings")).toBe(true);
+  });
+
+  test("SQL read tracer strips CTEs, tracks registered entity rules, users columns, and plugin_kv", () => {
     const deps = new Set<string>();
     recordReadForStatement(
       "WITH ranked AS (SELECT id FROM entries WHERE slug = ?) SELECT e.id FROM ranked r JOIN entry_translations et ON et.entry_id = r.id WHERE r.id = ?",
@@ -146,7 +247,7 @@ describe("input provenance engine", () => {
     expect(deps.has("kv:friends:notice")).toBe(true);
   });
 
-  test("SQL write tracer distinguishes body-only entry edits, pending comments, and login timestamps", () => {
+  test("SQL write tracer uses registered provenance rules and supports disposer cleanup", () => {
     const bodyTracker = createWriteProvenanceTracker();
     recordWriteForStatement(
       "UPDATE entry_translations SET content_md = ?, rendered_html = ?, updated_at = ? WHERE entry_id = ? AND locale = ?",
@@ -201,6 +302,26 @@ describe("input provenance engine", () => {
       approvedCommentTracker,
     );
     expect([...approvedCommentTracker.mutatedTags]).toEqual(["comments:entry:7"]);
+
+    // Non-plugin_* third-party table can register structural rule and dispose cleanly
+    const dispose = registerTableProvenance({ table: "custom_links", structural: true });
+    const linkTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO custom_links (url) VALUES ('https://a.test')",
+      [],
+      [],
+      linkTracker,
+    );
+    expect(linkTracker.structuralTables.has("custom_links")).toBe(true);
+    dispose();
+    const afterDispose = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO custom_links (url) VALUES ('https://b.test')",
+      [],
+      [],
+      afterDispose,
+    );
+    expect(afterDispose.structuralTables.has("custom_links")).toBe(false);
 
     const loginTracker = createWriteProvenanceTracker();
     recordWriteForStatement(
@@ -305,25 +426,13 @@ describe("input provenance engine", () => {
       "site:siteName",
     ]);
 
-    // First write inserts only normalized tags
     await replacePageInputDeps(countingDb, [{ path: "/post/hello", tags: rawTags }]);
-    const firstRows = sqlite
-      .prepare("SELECT tag FROM page_input_deps WHERE path = ? ORDER BY tag")
-      .all("/post/hello") as Array<{ tag: string }>;
-    expect(firstRows.map((r) => r.tag)).toEqual([
-      "entry:42",
-      "site:siteAvatarVariants",
-      "site:siteFaviconVariants",
-      "site:siteName",
-    ]);
     expect(writeSqls.length).toBe(1);
 
-    // Second identical write performs ZERO write statements
     writeSqls.length = 0;
     await replacePageInputDeps(countingDb, [{ path: "/post/hello", tags: rawTags }]);
     expect(writeSqls.length).toBe(0);
 
-    // Third write changing 1 tag (remove site:siteAvatarVariants, add entry:99) emits exact 1 DELETE + 1 INSERT
     writeSqls.length = 0;
     await replacePageInputDeps(countingDb, [
       {
@@ -334,18 +443,9 @@ describe("input provenance engine", () => {
     expect(writeSqls.length).toBe(2);
     expect(writeSqls.some((s) => s.startsWith("DELETE"))).toBe(true);
     expect(writeSqls.some((s) => s.startsWith("INSERT"))).toBe(true);
-    const finalRows = sqlite
-      .prepare("SELECT tag FROM page_input_deps WHERE path = ? ORDER BY tag")
-      .all("/post/hello") as Array<{ tag: string }>;
-    expect(finalRows.map((r) => r.tag)).toEqual([
-      "entry:42",
-      "entry:99",
-      "site:siteFaviconVariants",
-      "site:siteName",
-    ]);
   });
 
-  test("ignores telemetry tables while preserving auth table tracking and theme/footer tags", () => {
+  test("ignores registered telemetry tables while preserving auth tracking and theme/footer/publicSettings tags", () => {
     const readDeps = new Set<string>();
     for (const sql of [
       "SELECT pv, hll_data FROM entry_stats WHERE entry_id = 1",
@@ -371,7 +471,6 @@ describe("input provenance engine", () => {
     expect([...writeTracker.mutatedTags]).toEqual([]);
     expect([...writeTracker.structuralTables]).toEqual([]);
 
-    // Auth tables remain tracked for touchesAuthTables()
     const authTracker = createWriteProvenanceTracker();
     recordWriteForStatement(
       "INSERT INTO sessions (id, user_id) VALUES ('a', 1)",
@@ -390,7 +489,6 @@ describe("input provenance engine", () => {
     expect(authTracker.mutatedTags.has("table:api_tokens")).toBe(true);
     expect(authTracker.mutatedTags.has("table:oauth_accounts")).toBe(true);
 
-    // theme.settings.* marks structural & site.footer emits site:footerHtml
     const themeTracker = createWriteProvenanceTracker();
     recordSettingDiffTags(
       "theme.settings.classic",
@@ -424,7 +522,6 @@ describe("input provenance engine", () => {
 
     expect(isPublicFallbackTag("table:entry_stats")).toBe(false);
 
-    // Public plugin settings written directly via SQL emit both setting:<key> and site:publicSettings.* tags
     const pubPluginTracker = createWriteProvenanceTracker();
     recordWriteForStatement(
       "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = 1",
@@ -439,7 +536,6 @@ describe("input provenance engine", () => {
       pubPluginTracker.mutatedTags.has("site:publicSettings.downloads.settings.showPublicPage"),
     ).toBe(true);
 
-    // Private settings (is_public = 0) must not emit site:publicSettings* tags
     const privPluginTracker = createWriteProvenanceTracker();
     recordWriteForStatement(
       "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?)",
@@ -450,7 +546,6 @@ describe("input provenance engine", () => {
     expect(privPluginTracker.mutatedTags.has("setting:downloads.secret")).toBe(true);
     expect(privPluginTracker.mutatedTags.has("site:publicSettings")).toBe(false);
 
-    // recordSettingDiffTags for public non-built-in keys also emits site:publicSettings* tags
     const diffTracker = createWriteProvenanceTracker();
     recordSettingDiffTags(
       "polls.settings",

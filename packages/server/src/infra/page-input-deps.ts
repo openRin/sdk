@@ -1,4 +1,9 @@
 import { isMissingTableError } from "@openrin/core";
+import {
+  isRegisteredIgnoredTable,
+  isRegisteredPrivateSetting,
+  isRegisteredPrivateTable,
+} from "./input-provenance-registry.ts";
 
 const MAX_IN_PARAMS = 80;
 const MAX_DELETE_TAGS_PER_STMT = MAX_IN_PARAMS - 1;
@@ -16,7 +21,6 @@ const DROPPED_PAGE_DEP_TAGS = new Set([
   "site:embeddedAdminEnabled",
   "site:turnstileSiteKey",
   "site:appVersion",
-  "table:entry_stats",
   "table:background_jobs",
   "table:page_input_deps",
   "table:d1_migrations",
@@ -27,7 +31,6 @@ const DROPPED_PAGE_DEP_PREFIXES = [
   "site:i18n.",
   "site:theme.",
   "site:themeSettings.",
-  "table:analytics_",
   "table:audit_",
 ] as const;
 
@@ -38,6 +41,9 @@ export function normalizePageInputDepTags(tags: readonly string[]): string[] {
     if (!tag) continue;
     if (DROPPED_PAGE_DEP_TAGS.has(tag)) continue;
     if (DROPPED_PAGE_DEP_PREFIXES.some((prefix) => tag.startsWith(prefix))) continue;
+    if (tag.startsWith("table:") && isRegisteredIgnoredTable(tag.slice("table:".length))) {
+      continue;
+    }
     if (tag.startsWith("site:siteFaviconVariants.")) {
       out.add("site:siteFaviconVariants");
       continue;
@@ -209,24 +215,16 @@ const PRIVATE_FALLBACK_TAG_PREFIXES = [
   "table:sessions",
   "table:api_tokens",
   "table:oauth_accounts",
-  "table:notification_",
-  "table:analytics_",
-  "table:entry_stats",
   "table:audit_",
-  "table:plugin_mailbox_",
-  "table:plugin_db_migrator_",
   "table:site_assets",
   "table:plugin_tables",
   "table:d1_migrations",
   "table:users.password_hash",
   "table:users.last_login_at",
   "table:users.email",
-  "setting:notifications",
   "setting:ai.",
   "setting:storage.",
-  "setting:oauth",
   "setting:admin.",
-  "setting:mcp",
   "setting:cache.epoch",
 ];
 
@@ -234,5 +232,14 @@ const PRIVATE_FALLBACK_TAG_PREFIXES = [
 export function isPublicFallbackTag(tag: string): boolean {
   const lower = tag.trim().toLowerCase();
   if (!lower) return false;
-  return !PRIVATE_FALLBACK_TAG_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  if (PRIVATE_FALLBACK_TAG_PREFIXES.some((prefix) => lower.startsWith(prefix))) return false;
+  if (lower.startsWith("table:")) {
+    const tablePart = lower.slice("table:".length).split(".")[0] ?? "";
+    if (tablePart && isRegisteredPrivateTable(tablePart)) return false;
+  }
+  if (lower.startsWith("setting:")) {
+    const keyPart = lower.slice("setting:".length);
+    if (keyPart && isRegisteredPrivateSetting(keyPart)) return false;
+  }
+  return true;
 }

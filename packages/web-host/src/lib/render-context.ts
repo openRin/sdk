@@ -22,6 +22,7 @@ import {
   getWorkerAppConfig,
   loadActiveThemeFromConfig,
 } from "../runtime-config.ts";
+import { captureCacheVersion, getFreshWarmSite, setWarmSite } from "./isolate-cache.ts";
 import { getSsrPluginHost, type SsrPluginHost } from "./ssr-kernel.ts";
 
 export interface WorkerRenderEnv {
@@ -193,18 +194,27 @@ export async function resolveProseEmbedsHtml(
   db: RinD1Database,
   html: string,
   options: { readonly entry?: Record<string, unknown>; readonly locale: string },
+  ssrHost: SsrPluginHost = getSsrPluginHost(),
 ): Promise<string> {
   if (!html?.includes("data-rin-embed=")) return html;
-  const ssrHost = getSsrPluginHost();
-  const site = await fetchSiteContextWithConfig(db as unknown as D1Database);
-  await resolveEffectiveSite(site, env as Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">, ssrHost);
+  let site = getFreshWarmSite();
+  if (!site) {
+    const startVersion = captureCacheVersion();
+    site = await fetchSiteContextWithConfig(db as unknown as D1Database);
+    setWarmSite(site, startVersion);
+  }
+  const effectiveSite = await resolveEffectiveSite(
+    site,
+    env as Pick<WorkerRenderEnv, "RIN_FORCE_PLUGINS">,
+    ssrHost,
+  );
   const loaded = await ssrHost.loadProseEmbeds(html, {
     db,
     entry: options.entry,
     locale: options.locale,
   });
   return ssrHost.renderProseEmbeds(html, loaded, {
-    site: { locale: options.locale },
+    site: { ...effectiveSite, locale: options.locale } as unknown as Record<string, unknown>,
     model: { entry: options.entry, locale: options.locale },
     renderIsland: () => null,
   });

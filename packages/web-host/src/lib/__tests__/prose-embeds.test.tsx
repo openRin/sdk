@@ -115,4 +115,87 @@ describe("SsrPluginHost prose embeds", () => {
     });
     expect(out).toBe("<p>A</p><p>B</p>");
   });
+
+  test("resolveProseEmbedsHtml reuses warm site cache and forwards full effectiveSite", async () => {
+    const { captureCacheVersion, invalidateIsolateCaches, setWarmSite } = await import(
+      "../isolate-cache.ts"
+    );
+    const { resolveProseEmbedsHtml } = await import("../render-context.ts");
+    const { getWorkerAppConfig, setWorkerAppConfig } = await import("../../runtime-config.ts");
+
+    invalidateIsolateCaches();
+    let prevConfig: ReturnType<typeof getWorkerAppConfig> | null = null;
+    try {
+      prevConfig = getWorkerAppConfig();
+    } catch {
+      prevConfig = null;
+    }
+
+    const captured: { site: Record<string, unknown> | null } = { site: null };
+    const siteAwarePlugin = defineSsrPlugin({
+      id: "site-aware-embed",
+      inject: { required: ["ssr"] },
+      apply(ctx) {
+        const ssr = ctx.require("ssr");
+        ctx.onDispose(
+          ssr.addProseEmbed("badge", {
+            loadBatch: async ({ keys }) => new Map(keys.map((k) => [k, true])),
+            render: ({ site }) => {
+              captured.site = site as Record<string, unknown>;
+              return <span>{String((site as { siteName?: string }).siteName ?? "")}</span>;
+            },
+          }),
+        );
+      },
+    });
+
+    try {
+      setWorkerAppConfig({
+        themes: [],
+        ssrPlugins: [{ id: "site-aware-embed", load: () => siteAwarePlugin }],
+        serverPlugins: [],
+        forcedModuleIds: ["site-aware-embed"],
+      } as never);
+
+      setWarmSite(
+        {
+          siteName: "WarmBlog",
+          siteDescription: "",
+          siteAvatar: "",
+          initialized: true,
+          cacheEpoch: 1,
+          pageSize: 10,
+          i18n: { defaultLocale: "en", enabledLocales: ["en"], showUntranslatedInList: true },
+          modules: { "site-aware-embed": true },
+          publicSettings: { demo: { enabled: true } },
+          themeSettings: {},
+        } as never,
+        captureCacheVersion(),
+      );
+
+      let dbQueries = 0;
+      const mockDb = {
+        prepare: () => {
+          dbQueries += 1;
+          throw new Error("Should not hit D1 when warm site is cached");
+        },
+      } as unknown as RinD1Database;
+
+      const host = new SsrPluginHost([{ id: "site-aware-embed", load: () => siteAwarePlugin }]);
+      const out = await resolveProseEmbedsHtml(
+        { DB: mockDb } as never,
+        mockDb,
+        '<div class="rin-embed" data-rin-embed="badge" data-rin-embed-key="x"></div>',
+        { locale: "en" },
+        host,
+      );
+      expect(dbQueries).toBe(0);
+      expect(out).toContain("WarmBlog");
+      expect(captured.site?.siteName).toBe("WarmBlog");
+      expect(captured.site?.publicSettings).toEqual({ demo: { enabled: true } });
+    } finally {
+      invalidateIsolateCaches();
+      if (prevConfig) setWorkerAppConfig(prevConfig);
+    }
+  });
 });

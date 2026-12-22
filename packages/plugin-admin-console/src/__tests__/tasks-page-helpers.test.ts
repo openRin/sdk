@@ -89,4 +89,12 @@ describe("tasks popover i18n and retry helpers", () => {
     expect(jobDisplayTitle(job, t)).toBe("全量刷新静态缓存");
     expect(jobDisplayTitle({ ...job, title: "" }, t)).toBe("mirror:sync");
   });
+
+  test("use-tasks-popover gates cache tab on registered tasks:cache-panel slot, not r2-mirror", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const src = readFileSync(resolve(import.meta.dir, "../admin/use-tasks-popover.ts"), "utf8");
+    expect(src).toContain('getAdminSlotItems("tasks:cache-panel").length > 0');
+    expect(src).not.toContain('isModuleEnabled("r2-mirror")');
+  });
 });

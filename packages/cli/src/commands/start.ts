@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { applyPendingMigrations } from "@openrin/db/migrations";
+import { parseWorkerCronsEnv } from "../cloudflare/deploy-cf-helpers.ts";
 import { startCronScheduler } from "../self-host/cron-scheduler.ts";
 import { createLocalAssetsFetcher } from "../self-host/local-assets.ts";
 import { createLocalTaskQueue } from "../self-host/local-queue.ts";
@@ -174,12 +175,9 @@ export async function startSelfHostedServer(
       }
     }
 
-    const envCrons = (process.env.WORKER_CRONS ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const envCrons = parseWorkerCronsEnv(process.env.WORKER_CRONS);
     const crons =
-      options.crons ?? (envCrons.length > 0 ? envCrons : (wranglerCfg.triggers?.crons ?? []));
+      options.crons ?? (envCrons !== null ? envCrons : (wranglerCfg.triggers?.crons ?? []));
     cronHandle =
       typeof worker.scheduled === "function" && crons.length > 0
         ? startCronScheduler(crons, async ({ cron, scheduledTime }) => {

@@ -250,14 +250,33 @@ export function isD1PermissionError(err: unknown): boolean {
   );
 }
 
+/**
+ * Parse `WORKER_CRONS`:
+ * - `null`: unset or empty (use default wrangler triggers)
+ * - `[]`: explicitly disabled (`off`, `none`, `false`)
+ * - `string[]`: comma-separated cron expressions
+ */
+export function parseWorkerCronsEnv(rawWorkerCrons: string | undefined): string[] | null {
+  const trimmed = (rawWorkerCrons ?? "").trim();
+  if (!trimmed) return null;
+  const lowered = trimmed.toLowerCase();
+  if (lowered === "none" || lowered === "off" || lowered === "false") {
+    return [];
+  }
+  const crons = trimmed
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return crons.length > 0 ? crons : null;
+}
+
 export function applyWorkerCronsEnv(
   distConfig: ParsedRootWranglerConfig,
   rawWorkerCrons: string | undefined,
 ): void {
-  const trimmed = (rawWorkerCrons ?? "").trim();
-  if (!trimmed) return;
-  const lowered = trimmed.toLowerCase();
-  if (lowered === "none" || lowered === "off" || lowered === "false") {
+  const parsed = parseWorkerCronsEnv(rawWorkerCrons);
+  if (parsed === null) return;
+  if (parsed.length === 0) {
     if (distConfig.triggers) {
       delete distConfig.triggers.crons;
       if (Object.keys(distConfig.triggers).length === 0) {
@@ -266,13 +285,7 @@ export function applyWorkerCronsEnv(
     }
     return;
   }
-  const crons = trimmed
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (crons.length > 0) {
-    distConfig.triggers = { ...(distConfig.triggers ?? {}), crons };
-  }
+  distConfig.triggers = { ...(distConfig.triggers ?? {}), crons: parsed };
 }
 
 export function resolveDeployTargetNames(

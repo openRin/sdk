@@ -25,6 +25,10 @@ import type {
 import { resolveR2Bucket, resolveTaskQueue } from "../bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import {
+  registerSettingProvenance,
+  registerTableProvenance,
+} from "../infra/input-provenance-registry.ts";
+import {
   DEFAULT_AI_CONFIG,
   DEFAULT_STORAGE_S3,
   type StoredAiConfig,
@@ -205,6 +209,8 @@ export function createHostServices(
     invalidateIsolate: () => {
       state.invalidateIsolate();
     },
+    registerTableProvenance: (rule) => registerTableProvenance(rule),
+    registerSettingProvenance: (rule) => registerSettingProvenance(rule),
   };
 
   const authService: AuthService = createHostAuthService();
