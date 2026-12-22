@@ -33,4 +33,22 @@ describe("prose code block styles aligned with Shiki", () => {
       "background-color: var(--shiki-dark-bg, var(--rin-code-bg, #24292e));",
     );
   });
+
+  test("RinSegmented warning/danger/accent count tones use high-contrast color-mix tokens", () => {
+    const feedback = readFileSync(resolve(import.meta.dir, "../styles/feedback.less"), "utf8");
+    const segBlock = feedback.match(/\.rin-segmented-count\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(segBlock).toContain(
+      "background: color-mix(in srgb, var(--rin-warning) 14%, var(--rin-surface));",
+    );
+    expect(segBlock).toContain(
+      "color: color-mix(in srgb, var(--rin-warning) 72%, var(--rin-text));",
+    );
+    expect(segBlock).toContain(
+      "background: color-mix(in srgb, var(--rin-danger) 12%, var(--rin-surface));",
+    );
+    expect(segBlock).toContain(
+      "color: color-mix(in srgb, var(--rin-danger) 78%, var(--rin-text));",
+    );
+    expect(segBlock).not.toContain("color: #fff;");
+  });
 });

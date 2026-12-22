@@ -202,23 +202,19 @@
   }
 
   &[data-tone="warning"] {
-    background: var(--rin-warning);
-    color: #fff;
+    background: color-mix(in srgb, var(--rin-warning) 14%, var(--rin-surface));
+    color: color-mix(in srgb, var(--rin-warning) 72%, var(--rin-text));
   }
 
   &[data-tone="danger"] {
-    background: var(--rin-danger);
-    color: #fff;
+    background: color-mix(in srgb, var(--rin-danger) 12%, var(--rin-surface));
+    color: color-mix(in srgb, var(--rin-danger) 78%, var(--rin-text));
   }
 
   &[data-tone="accent"] {
-    background: var(--rin-accent);
-    color: var(--rin-accent-foreground);
+    background: color-mix(in srgb, var(--rin-accent) 12%, var(--rin-surface));
+    color: color-mix(in srgb, var(--rin-accent) 72%, var(--rin-text));
   }
-}
-
-:root.dark .rin-segmented-count[data-tone="warning"] {
-  color: #18181b;
 }
 
 .rin-code-chip {

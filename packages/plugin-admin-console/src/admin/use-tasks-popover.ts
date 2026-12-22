@@ -5,8 +5,8 @@ import {
   clearTaskHistory,
   dismissTaskFailure,
   formatRemainingSeconds,
+  getAdminSlotItems,
   hasAdminPermission,
-  isModuleEnabled,
   listTasks,
   refreshTaskSummary,
   resolveAdminPluginMeta,
@@ -88,7 +88,8 @@ export function useTasksPopover() {
   const showCacheTab = computed(
     () =>
       canManageCache.value &&
-      (taskSummaryState.cacheNotices.length > 0 || isModuleEnabled("r2-mirror")),
+      (taskSummaryState.cacheNotices.length > 0 ||
+        getAdminSlotItems("tasks:cache-panel").length > 0),
   );
   const tabOptions = computed(() => [
     {

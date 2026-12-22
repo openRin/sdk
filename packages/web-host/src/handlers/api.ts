@@ -100,52 +100,59 @@ export async function handleApiRequest(
   }
   if (mutatedTags.length === 0 && structuralTables.length === 0) return res;
 
-  const lookup = db
-    ? await lookupAffectedPages(db, mutatedTags)
-    : { paths: [], overflow: false, hasIndex: false };
-  const shouldInvalidate =
-    lookup.paths.length > 0 ||
-    lookup.overflow ||
-    structuralTables.length > 0 ||
-    (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+  try {
+    const lookup = db
+      ? await lookupAffectedPages(db, mutatedTags)
+      : { paths: [], overflow: false, hasIndex: false };
+    const shouldInvalidate =
+      lookup.paths.length > 0 ||
+      lookup.overflow ||
+      structuralTables.length > 0 ||
+      (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
 
-  if (!shouldInvalidate) return res;
+    if (!shouldInvalidate) return res;
 
-  invalidateIsolateCaches();
-  let nextEpoch: number | undefined;
-  let parsedBody: Record<string, unknown> | null = null;
-  if (res.headers.get("content-type")?.includes("application/json")) {
-    try {
-      parsedBody = (await res.clone().json()) as Record<string, unknown>;
-      if (typeof parsedBody?.cacheEpoch === "number" && Number.isFinite(parsedBody.cacheEpoch)) {
-        nextEpoch = parsedBody.cacheEpoch;
+    invalidateIsolateCaches();
+    let nextEpoch: number | undefined;
+    let parsedBody: Record<string, unknown> | null = null;
+    if (res.headers.get("content-type")?.includes("application/json")) {
+      try {
+        parsedBody = (await res.clone().json()) as Record<string, unknown>;
+        if (typeof parsedBody?.cacheEpoch === "number" && Number.isFinite(parsedBody.cacheEpoch)) {
+          nextEpoch = parsedBody.cacheEpoch;
+        }
+      } catch {
+        // Ignore non-JSON bodies
       }
-    } catch {
-      // Ignore non-JSON bodies
     }
-  }
-  const { pathname } = new URL(request.url);
-  const requestOrigin = new URL(request.url).origin;
-  const origin = env.SITE_ORIGIN?.trim() || requestOrigin;
-  await invalidateEdgeEpoch(requestOrigin, nextEpoch);
-  if (origin !== requestOrigin) {
-    await invalidateEdgeEpoch(origin, nextEpoch);
-  }
-  const afterHook = getWorkerAppConfig().hooks?.onAfterApiMutation;
-  if (afterHook) {
-    res = await afterHook({
-      request,
-      response: res,
-      env,
-      pathname,
-      method,
-      origin,
-      parsedBody,
-      mutatedTags,
-      affectedPaths: lookup.paths,
-      overflow: lookup.overflow,
-      structuralTables,
-    });
+    const { pathname } = new URL(request.url);
+    const requestOrigin = new URL(request.url).origin;
+    const origin = env.SITE_ORIGIN?.trim() || requestOrigin;
+    await invalidateEdgeEpoch(requestOrigin, nextEpoch);
+    if (origin !== requestOrigin) {
+      await invalidateEdgeEpoch(origin, nextEpoch);
+    }
+    const afterHook = getWorkerAppConfig().hooks?.onAfterApiMutation;
+    if (afterHook) {
+      res = await afterHook({
+        request,
+        response: res,
+        env,
+        pathname,
+        method,
+        origin,
+        parsedBody,
+        mutatedTags,
+        affectedPaths: lookup.paths,
+        overflow: lookup.overflow,
+        structuralTables,
+      });
+    }
+  } catch (err) {
+    console.error(
+      "[api] Post-mutation cache invalidation failed; returning committed response:",
+      err,
+    );
   }
   return res;
 }

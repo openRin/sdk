@@ -137,4 +137,14 @@ Deployed rin-next triggers (0.95 sec)
       expect(cfg.triggers).toBeUndefined();
     }
   });
+
+  test("parseWorkerCronsEnv returns null for unset, [] for off/none/false, and list otherwise", async () => {
+    const { parseWorkerCronsEnv } = await import("../cloudflare/deploy-cf-helpers.ts");
+    expect(parseWorkerCronsEnv(undefined)).toBeNull();
+    expect(parseWorkerCronsEnv("   ")).toBeNull();
+    expect(parseWorkerCronsEnv("off")).toEqual([]);
+    expect(parseWorkerCronsEnv("NONE")).toEqual([]);
+    expect(parseWorkerCronsEnv("false")).toEqual([]);
+    expect(parseWorkerCronsEnv("0 * * * *, 30 2 * * *")).toEqual(["0 * * * *", "30 2 * * *"]);
+  });
 });

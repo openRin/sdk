@@ -149,6 +149,29 @@ export function readWhereEqualityValue(
   );
 }
 
+export function readWhereInValues(
+  stripped: string,
+  column: string,
+  params: readonly unknown[],
+  stringLiterals: readonly string[],
+): unknown[] | null {
+  const re = new RegExp(`\\b(?:[A-Za-z_][A-Za-z0-9_]*\\.)?${column}\\s+IN\\s*\\(([^)]+)\\)`, "i");
+  const match = re.exec(stripped);
+  if (!match) return null;
+  const inner = match[1]!;
+  const openParenOffset = match.index + match[0].indexOf("(") + 1;
+  let offset = countPlaceholders(stripped.slice(0, openParenOffset));
+  const values: unknown[] = [];
+  for (const part of inner.split(",")) {
+    const token = part.trim();
+    if (!token) continue;
+    const resolved = resolveBoundOrLiteral(token, offset, params, stringLiterals);
+    if (token === "?") offset += 1;
+    if (resolved !== undefined) values.push(resolved);
+  }
+  return values.length > 0 ? values : null;
+}
+
 function splitTopLevelCommas(segment: string): string[] {
   const parts: string[] = [];
   let depth = 0;

@@ -249,8 +249,49 @@ export interface MarkdownService {
   };
 }
 
+export interface TableProvenanceRule {
+  /** Exact table name (lowercase). Mutually exclusive with `tablePrefix`. */
+  table?: string;
+  /** Table name prefix (lowercase). Mutually exclusive with `table`. */
+  tablePrefix?: string;
+  /** Skip read/write provenance and strip from `page_input_deps` (e.g. telemetry/stats tables). */
+  ignore?: boolean;
+  /** INSERT/DELETE/REPLACE marks `structuralTables` (triggers full discovery). */
+  structural?: boolean;
+  /** Exclude from `isPublicFallbackTag` when `page_input_deps` is empty. */
+  privateFallback?: boolean;
+  /** Fine-grained entity tracking columns (e.g. `["entry_id", "id"]`). */
+  entityIdColumns?: readonly string[];
+  /** Tag prefix for entity IDs (e.g. `"entry"` -> `entry:<id>`, `"comments:entry"` -> `comments:entry:<id>`). */
+  entityTagPrefix?: string;
+  /** Optional slug-lookup row ID extraction columns for reads (e.g. `["entry_id", "id"]`). */
+  slugLookupRowIdColumns?: readonly string[];
+  /** Fallback list tag when read/write does not narrow to a single entity (e.g. `"entries:list"`). */
+  listTag?: string;
+  /** UPDATE columns that trigger both `listTag` and `structuralTables`. */
+  structuralColumns?: readonly string[];
+  /** UPDATE columns that trigger `listTag` without full structural discovery. */
+  listVisibleColumns?: readonly string[];
+  /** UPDATE columns that are publicly visible (updates touching ONLY non-public columns are ignored). */
+  publicColumns?: readonly string[];
+  /** On INSERT/REPLACE, ignore writes if `insertRequireColumn` is present and not equal to `insertRequireValue`. */
+  insertRequireColumn?: string;
+  insertRequireValue?: string;
+  /** Structural table tag emitted when `structural` triggers (defaults to table name). */
+  structuralTag?: string;
+}
+
+export interface SettingProvenanceRule {
+  key?: string;
+  keyPrefix?: string;
+  structural?: boolean;
+  privateFallback?: boolean;
+}
+
 export interface CacheService {
   invalidateIsolate(): void;
+  registerTableProvenance?(rule: TableProvenanceRule): () => void;
+  registerSettingProvenance?(rule: SettingProvenanceRule): () => void;
 }
 
 export interface AiService {

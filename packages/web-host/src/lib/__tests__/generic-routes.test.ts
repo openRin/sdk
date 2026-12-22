@@ -106,6 +106,39 @@ describe("web-host generic route and provenance-driven invalidation contracts", 
     );
     expect(mutateRes.status).toBe(200);
     expect(afterMutationCalls).toBe(1);
+
+    // Post-mutation D1 lookup failure must not turn a committed 200 write into a 500
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const failingLookupDb = {
+        prepare: (sql: string) => {
+          if (sql.includes("page_input_deps")) {
+            return {
+              bind: function () {
+                return this;
+              },
+              all: async () => {
+                throw new Error("D1_ERROR: daily row write limit exceeded");
+              },
+              first: async () => {
+                throw new Error("D1_ERROR: daily row write limit exceeded");
+              },
+            };
+          }
+          return mockDb.prepare(sql);
+        },
+        batch: (stmts: D1PreparedStatement[]) => mockDb.batch(stmts),
+        withSession: () => failingLookupDb,
+      } as unknown as D1Database;
+      const resilientRes = await handleApiRequest(
+        new Request("https://example.test/api/v1/custom-rpc/mutate", { method: "POST" }),
+        { DB: failingLookupDb } as unknown as RinEnv,
+      );
+      expect(resilientRes.status).toBe(200);
+    } finally {
+      console.error = origError;
+    }
     sqlite.close();
   });
 
