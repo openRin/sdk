@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-admin-console",
-  "version": "1.2.7",
+  "version": "1.2.8-dev",
   "description": "Core admin dashboard, general settings, and system notices",
   "license": "MIT",
   "repository": {
