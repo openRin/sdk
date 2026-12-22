@@ -260,8 +260,10 @@ export {
   type LookupAffectedPagesResult,
   lookupAffectedPages,
   normalizePageInputDepTags,
+  PAGE_INPUT_DEPS_R2_KEY,
   type PageInputDepsEntry,
   replacePageInputDeps,
+  syncPageInputDepsInR2,
 } from "./page-input-deps.ts";
 export {
   getActiveReadTraceDeps,
