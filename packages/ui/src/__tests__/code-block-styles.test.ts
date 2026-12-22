@@ -51,4 +51,15 @@ describe("prose code block styles aligned with Shiki", () => {
     );
     expect(segBlock).not.toContain("color: #fff;");
   });
+
+  test("does not clip rounded borders on .rin-live-frame or prose SVG images", () => {
+    const tokens2 = readFileSync(resolve(import.meta.dir, "../styles/_tokens-2.less"), "utf8");
+    const liveFrameBlock = tokens2.match(/\.rin-live-frame\s*\{[\s\S]*?\n\s*\}/)?.[0] ?? "";
+    expect(liveFrameBlock).toContain("border-radius: 0;");
+    expect(liveFrameBlock).not.toContain("var(--rin-radius-md)");
+
+    expect(tokens2).toContain('&[src$=".svg" i]');
+    expect(tokens2).toContain('&[src*=".svg?" i]');
+    expect(tokens2).toContain('&[src*=".svg#" i]');
+  });
 });
