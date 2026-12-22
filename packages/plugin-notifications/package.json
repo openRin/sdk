@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-notifications",
-  "version": "1.2.6",
+  "version": "1.2.7-dev",
   "description": "Unified notification hub supporting Webhook, Resend, Cloudflare Email, and plugin channels",
   "license": "MIT",
   "repository": {

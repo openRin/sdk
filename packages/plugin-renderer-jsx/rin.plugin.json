@@ -18,7 +18,7 @@
       "description": "JSX ベースのエッジ SSR レンダリングとライブフラグメント"
     }
   },
-  "version": "1.2.6",
+  "version": "1.2.7-dev",
   "author": "Rin",
   "defaultEnabled": true,
   "locked": true,
