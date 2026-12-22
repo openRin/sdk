@@ -423,5 +423,46 @@ describe("input provenance engine", () => {
     expect(rawFooterTracker.mutatedTags.has("site:footerHtml")).toBe(true);
 
     expect(isPublicFallbackTag("table:entry_stats")).toBe(false);
+
+    // Public plugin settings written directly via SQL emit both setting:<key> and site:publicSettings.* tags
+    const pubPluginTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, is_public = 1",
+      ["downloads.settings", JSON.stringify({ showPublicPage: true }), "2026-12-22T00:00:00.000Z"],
+      [],
+      pubPluginTracker,
+    );
+    expect(pubPluginTracker.mutatedTags.has("setting:downloads.settings")).toBe(true);
+    expect(pubPluginTracker.mutatedTags.has("site:publicSettings")).toBe(true);
+    expect(pubPluginTracker.mutatedTags.has("site:publicSettings.downloads.settings")).toBe(true);
+    expect(
+      pubPluginTracker.mutatedTags.has("site:publicSettings.downloads.settings.showPublicPage"),
+    ).toBe(true);
+
+    // Private settings (is_public = 0) must not emit site:publicSettings* tags
+    const privPluginTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 0, ?)",
+      ["downloads.secret", JSON.stringify({ token: "x" }), "2026-12-22T00:00:00.000Z"],
+      [],
+      privPluginTracker,
+    );
+    expect(privPluginTracker.mutatedTags.has("setting:downloads.secret")).toBe(true);
+    expect(privPluginTracker.mutatedTags.has("site:publicSettings")).toBe(false);
+
+    // recordSettingDiffTags for public non-built-in keys also emits site:publicSettings* tags
+    const diffTracker = createWriteProvenanceTracker();
+    recordSettingDiffTags(
+      "polls.settings",
+      JSON.stringify({ showPublicPage: false }),
+      { showPublicPage: true },
+      true,
+      diffTracker,
+    );
+    expect(diffTracker.mutatedTags.has("site:publicSettings")).toBe(true);
+    expect(diffTracker.mutatedTags.has("site:publicSettings.polls.settings")).toBe(true);
+    expect(diffTracker.mutatedTags.has("site:publicSettings.polls.settings.showPublicPage")).toBe(
+      true,
+    );
   });
 });

@@ -160,6 +160,7 @@ export async function resolveBuiltinNavItems(
       navItems: [],
       modules: effectiveSite.modules,
       themeSettings: effectiveSite.themeSettings,
+      publicSettings: effectiveSite.publicSettings,
       t,
     };
 
@@ -284,6 +285,7 @@ export async function buildRenderContextFromSite(
     navItems: [],
     modules: effectiveSite.modules,
     themeSettings,
+    publicSettings: effectiveSite.publicSettings,
     t,
   };
 

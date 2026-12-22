@@ -54,6 +54,7 @@ export interface ThemeSiteViewModel {
   navItems: ThemeNavItem[];
   modules: ModuleStateMap;
   themeSettings: ThemeSettingValues;
+  publicSettings?: Readonly<Record<string, unknown>>;
   t: TranslateFn;
 }
 

@@ -127,6 +127,22 @@ function readInsertValue(
   );
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function collectJsonLeafTags(prefix: string, val: unknown, out: Set<string>): void {
+  if (isPlainRecord(val)) {
+    for (const [k, v] of Object.entries(val)) {
+      collectJsonLeafTags(`${prefix}.${k}`, v, out);
+    }
+    return;
+  }
+  out.add(prefix);
+}
+
 export function recordWriteForStatement(
   sql: string,
   params: readonly unknown[],
@@ -147,7 +163,34 @@ export function recordWriteForStatement(
     }
     if (typeof keyVal === "string" && !IGNORED_SETTING_KEYS.has(keyVal)) {
       const siteField = SITE_PUBLIC_FIELD_MAP[keyVal];
-      tracker.mutatedTags.add(siteField ? `site:${siteField}` : `setting:${keyVal}`);
+      if (siteField) {
+        tracker.mutatedTags.add(`site:${siteField}`);
+      } else {
+        tracker.mutatedTags.add(`setting:${keyVal}`);
+        const isPublicVal =
+          op === "INSERT" || op === "REPLACE"
+            ? readInsertValue(insertColumns, insertValues, "is_public", params, stringLiterals)
+            : readWhereEqualityValue(stripped, "is_public", params, stringLiterals, true);
+        if (isPublicVal !== 0 && isPublicVal !== false) {
+          tracker.mutatedTags.add("site:publicSettings");
+          tracker.mutatedTags.add(`site:publicSettings.${keyVal}`);
+          const rawJsonVal =
+            op === "INSERT" || op === "REPLACE"
+              ? readInsertValue(insertColumns, insertValues, "value_json", params, stringLiterals)
+              : readWhereEqualityValue(stripped, "value_json", params, stringLiterals, true);
+          if (typeof rawJsonVal === "string") {
+            try {
+              collectJsonLeafTags(
+                `site:publicSettings.${keyVal}`,
+                JSON.parse(rawJsonVal),
+                tracker.mutatedTags,
+              );
+            } catch {
+              // Ignore non-JSON values
+            }
+          }
+        }
+      }
       if (keyVal === "site.footer") tracker.mutatedTags.add("site:footerHtml");
       if (isGlobalStructuralSetting(keyVal)) tracker.structuralTables.add(`setting:${keyVal}`);
     }
