@@ -35,6 +35,7 @@ export function sanitizeTagAttributes(
   tagName: string,
   rawAttrs: string,
   styleCache?: Map<string, string | null>,
+  allowLiveBlocks = false,
 ): string {
   const len = rawAttrs.length;
   if (len === 0) {
@@ -107,6 +108,13 @@ export function sanitizeTagAttributes(
     }
 
     if (attrName.startsWith("on") || attrName === "srcdoc" || attrName === "formaction") {
+      continue;
+    }
+
+    if (
+      !allowLiveBlocks &&
+      (attrName === "data-rin-live" || attrName.startsWith("data-rin-live-"))
+    ) {
       continue;
     }
 

@@ -69,6 +69,7 @@ export function sanitizeRenderedHtml(html: string, options?: SanitizeHtmlOptions
   }
 
   const allowStyleBlocks = Boolean(options?.allowStyleBlocks);
+  const allowLiveBlocks = Boolean(options?.allowLiveBlocks ?? options?.allowStyleBlocks);
   const len = html.length;
   const out: string[] = [];
   const styleCache = new Map<string, string | null>();
@@ -215,7 +216,7 @@ export function sanitizeRenderedHtml(html: string, options?: SanitizeHtmlOptions
     }
 
     const rawAttrs = html.slice(attrStart, attrEnd);
-    const attrs = sanitizeTagAttributes(tagName, rawAttrs, styleCache);
+    const attrs = sanitizeTagAttributes(tagName, rawAttrs, styleCache, allowLiveBlocks);
     const closing = selfClosing && !VOID_TAGS.has(tagName) ? " />" : ">";
     out.push(`<${tagName}${attrs}${closing}`);
   }

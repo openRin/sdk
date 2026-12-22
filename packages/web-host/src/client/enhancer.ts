@@ -14,6 +14,9 @@ export interface ProseEnhancerLoaders {
   loadMermaid?: () => Promise<{
     renderMermaidBlocks: (pres: readonly HTMLElement[]) => Promise<void>;
   }>;
+  loadLive?: () => Promise<{
+    enhanceLiveBlocks: (els: readonly HTMLElement[]) => Promise<void>;
+  }>;
   loadBlurhash?: () => Promise<{
     hydrateBlurHashImages: (images?: Iterable<HTMLImageElement>) => void;
   }>;
@@ -167,6 +170,7 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
   const loadKatex = loaders.loadKatex ?? (() => import("./prose-katex.ts"));
   const loadKatexCss = loaders.loadKatexCss ?? (() => import("./prose-katex-css.ts"));
   const loadMermaid = loaders.loadMermaid ?? (() => import("./prose-mermaid.ts"));
+  const loadLive = loaders.loadLive ?? (() => import("./prose-live.ts"));
 
   if ("hasCode" in marker.dataset) {
     addCopyButtons(marker);
@@ -228,6 +232,15 @@ export function enhanceProse(loaders: ProseEnhancerLoaders = {}): void {
       observeViewportBatch(mermaidPres, (batch) =>
         loadMermaid().then((m) => m.renderMermaidBlocks(batch)),
       );
+    }
+  }
+
+  if ("hasLive" in marker.dataset || document.querySelector('.rin-prose [data-rin-live="1"]')) {
+    const liveEls = Array.from(
+      document.querySelectorAll<HTMLElement>('.rin-prose [data-rin-live="1"]'),
+    ).filter((el) => el.dataset.rinLiveMounted !== "1");
+    if (liveEls.length > 0) {
+      observeViewportBatch(liveEls, (batch) => loadLive().then((m) => m.enhanceLiveBlocks(batch)));
     }
   }
 

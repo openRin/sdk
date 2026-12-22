@@ -5,33 +5,49 @@ import { preprocessProseEmbeds, restoreProseEmbedPlaceholders } from "./render/e
 import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { highlightCodeEdge } from "./render/highlight.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
+import { parseLiveFenceInfo, renderLiveBlockHtml } from "./render/live.ts";
 import { preprocessMathPlaceholders, restoreMathPlaceholdersAsRaw } from "./render/math.ts";
 import { sanitizeRenderedHtmlRewriter } from "./sanitize/sanitize-rewriter.ts";
 import { extractPlainText, slugifyHeading } from "./text.ts";
 import { type CompiledMarkdownResult, RENDER_VERSION, type SanitizeHtmlOptions } from "./types.ts";
 
-let edgeMarkedInstance: Marked | null = null;
-function getEdgeMarked(): Marked {
-  if (!edgeMarkedInstance) {
-    edgeMarkedInstance = new Marked({
-      gfm: true,
-      breaks: true,
-    });
-    edgeMarkedInstance.use({
-      renderer: {
-        code({ text, lang }) {
-          const language = (lang || "").trim().toLowerCase();
-          if (language === "mermaid") {
-            const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
+let edgeMarkedStandard: Marked | null = null;
+let edgeMarkedLive: Marked | null = null;
+function createEdgeMarked(allowLive: boolean): Marked {
+  const instance = new Marked({
+    gfm: true,
+    breaks: true,
+  });
+  instance.use({
+    renderer: {
+      code({ text, lang }) {
+        const rawLang = (lang || "").trim();
+        const liveMeta = parseLiveFenceInfo(rawLang);
+        if (liveMeta) {
+          if (allowLive) {
+            return `${renderLiveBlockHtml(text, liveMeta)}\n`;
           }
-          return `${highlightCodeEdge(text, language)}\n`;
-        },
-        image: renderMarkdownImage,
+          return `${highlightCodeEdge(text, "html")}\n`;
+        }
+        const language = rawLang.toLowerCase();
+        if (language === "mermaid") {
+          const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
+        }
+        return `${highlightCodeEdge(text, language)}\n`;
       },
-    });
+      image: renderMarkdownImage,
+    },
+  });
+  return instance;
+}
+function getEdgeMarked(allowLive = false): Marked {
+  if (allowLive) {
+    if (!edgeMarkedLive) edgeMarkedLive = createEdgeMarked(true);
+    return edgeMarkedLive;
   }
-  return edgeMarkedInstance;
+  if (!edgeMarkedStandard) edgeMarkedStandard = createEdgeMarked(false);
+  return edgeMarkedStandard;
 }
 
 export function injectHeadingIdsAndExtractToc(html: string): {
@@ -73,6 +89,7 @@ export function injectHeadingIdsAndExtractToc(html: string): {
 }
 
 export function detectFeatures(markdown: string, html: string): EntryFeatures {
+  const hasLive = /data-rin-live="1"/i.test(html);
   return {
     hasCode: /<pre[\s>]/i.test(html) || /```/.test(markdown),
     hasMath:
@@ -82,6 +99,7 @@ export function detectFeatures(markdown: string, html: string): EntryFeatures {
       /\$\$[\s\S]+?\$\$/.test(markdown),
     hasMermaid: /data-language="mermaid"/i.test(html) || /```mermaid\b/i.test(markdown),
     hasImages: /<img[\s>]/i.test(html) || /!\[[^\]]*\]\([^)]+\)/.test(markdown),
+    ...(hasLive ? { hasLive: true } : {}),
   };
 }
 
@@ -131,10 +149,11 @@ export async function renderMarkdownEdgeFallback(
       source = fn(source);
     }
   }
+  const allowLiveBlocks = Boolean(hooks?.allowLiveBlocks ?? hooks?.allowStyleBlocks);
   const { source: embedsPrepared, embeds } = preprocessProseEmbeds(source);
   const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(embedsPrepared);
   const { source: preparedSource, footnotes } = extractFootnotes(mathPrepared);
-  const edgeMarked = getEdgeMarked();
+  const edgeMarked = getEdgeMarked(allowLiveBlocks);
   const bodyHtml = edgeMarked.parse(preparedSource, { async: false }) as string;
   const footnotesHtml = renderFootnotesSection(
     footnotes,
@@ -152,6 +171,7 @@ export async function renderMarkdownEdgeFallback(
   }
   const sanitized = await sanitizeRenderedHtmlRewriter(htmlCandidate, {
     allowStyleBlocks: hooks?.allowStyleBlocks,
+    allowLiveBlocks,
   });
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
 
@@ -183,6 +203,15 @@ export {
   type ImageFragmentDimensions,
   parseImageFragmentDimensions,
 } from "./render/image-dimensions.ts";
+export {
+  decodeLiveCode,
+  encodeLiveCode,
+  type LiveFenceMeta,
+  MAX_LIVE_CODE_BYTES,
+  MAX_LIVE_HEIGHT,
+  MIN_LIVE_HEIGHT,
+  parseLiveFenceInfo,
+} from "./render/live.ts";
 export { sanitizeRenderedHtmlRewriter as sanitizeRenderedHtml } from "./sanitize/sanitize-rewriter.ts";
 export { sanitizeSvg } from "./sanitize/sanitize-svg.ts";
 export { extractPlainText, slugifyHeading } from "./text.ts";

@@ -9,6 +9,7 @@ import { transformCallouts } from "./render/callouts.ts";
 import { preprocessProseEmbeds, restoreProseEmbedPlaceholders } from "./render/embeds.ts";
 import { extractFootnotes, renderFootnotesSection } from "./render/footnotes.ts";
 import { renderMarkdownImage } from "./render/image-dimensions.ts";
+import { parseLiveFenceInfo, renderLiveBlockHtml } from "./render/live.ts";
 import {
   escapeMathHtml,
   preprocessMathPlaceholders,
@@ -28,28 +29,49 @@ interface CodeBlockSlot {
   code: string;
 }
 
-const syncMarked = new Marked({ gfm: true, breaks: true });
-syncMarked.use({
-  renderer: {
-    code({ text, lang }) {
-      const language = (lang || "").trim().toLowerCase();
-      if (language === "mermaid") {
-        const escaped = escapeMathHtml(text);
-        return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
-      }
-      return `${highlightCodeEdge(text, language)}\n`;
+let syncMarkedStandard: Marked | null = null;
+let syncMarkedLive: Marked | null = null;
+function createSyncMarked(allowLive: boolean): Marked {
+  const instance = new Marked({ gfm: true, breaks: true });
+  instance.use({
+    renderer: {
+      code({ text, lang }) {
+        const rawLang = (lang || "").trim();
+        const liveMeta = parseLiveFenceInfo(rawLang);
+        if (liveMeta) {
+          if (allowLive) {
+            return `${renderLiveBlockHtml(text, liveMeta)}\n`;
+          }
+          return `${highlightCodeEdge(text, "html")}\n`;
+        }
+        const language = rawLang.toLowerCase();
+        if (language === "mermaid") {
+          const escaped = escapeMathHtml(text);
+          return `<pre data-language="mermaid"><code>${escaped}</code></pre>\n`;
+        }
+        return `${highlightCodeEdge(text, language)}\n`;
+      },
+      image: renderMarkdownImage,
     },
-    image: renderMarkdownImage,
-  },
-});
+  });
+  return instance;
+}
+function getSyncMarked(allowLive = false): Marked {
+  if (allowLive) {
+    if (!syncMarkedLive) syncMarkedLive = createSyncMarked(true);
+    return syncMarkedLive;
+  }
+  if (!syncMarkedStandard) syncMarkedStandard = createSyncMarked(false);
+  return syncMarkedStandard;
+}
 
 const hookedMarked = new Marked({ gfm: true, breaks: true });
 hookedMarked.use({
   renderer: {
     code({ text, lang }) {
-      const language = (lang || "").trim().toLowerCase();
+      const language = (lang || "").trim();
       const encoded = encodeURIComponent(text);
-      return `<div data-rin-code-lang="${escapeMathHtml(language)}" data-rin-code-body="${encoded}"></div>\n`;
+      return `<div data-rin-code-lang="${encodeURIComponent(language)}" data-rin-code-body="${encoded}"></div>\n`;
     },
     image: renderMarkdownImage,
   },
@@ -62,6 +84,7 @@ export async function renderMarkdownWithHooks(
   markdown: string,
   options: HookedMarkdownOptions = {},
 ): Promise<CompiledMarkdownResult> {
+  const allowLiveBlocks = Boolean(options.allowLiveBlocks ?? options.allowStyleBlocks);
   const { source: embedsPrepared, embeds } = preprocessProseEmbeds(markdown || "");
   const { source: mathPrepared, mathSlots } = options.renderMath
     ? preprocessMathPlaceholders(embedsPrepared)
@@ -78,7 +101,7 @@ export async function renderMarkdownWithHooks(
     const id = `RIN_CODE_SLOT_${codeSlots.length}`;
     codeSlots.push({
       id,
-      lang: rawLang,
+      lang: decodeURIComponent(rawLang),
       code: decodeURIComponent(rawBody),
     });
     return `<div data-rin-code="${id}"></div>`;
@@ -101,7 +124,13 @@ export async function renderMarkdownWithHooks(
 
   for (const slot of codeSlots) {
     let replacement: string;
-    if (slot.lang === "mermaid" && options.renderMermaid) {
+    const liveMeta = parseLiveFenceInfo(slot.lang);
+    const normalizedLang = slot.lang.trim().toLowerCase();
+    if (liveMeta) {
+      replacement = allowLiveBlocks
+        ? renderLiveBlockHtml(slot.code, liveMeta)
+        : highlightCodeEdge(slot.code, "html");
+    } else if (normalizedLang === "mermaid" && options.renderMermaid) {
       try {
         const svg = await options.renderMermaid(slot.code);
         replacement = `<div class="rin-mermaid" data-language="mermaid">${svg}</div>`;
@@ -110,12 +139,12 @@ export async function renderMarkdownWithHooks(
       }
     } else if (options.highlightCode) {
       try {
-        replacement = await options.highlightCode(slot.code, slot.lang || "text");
+        replacement = await options.highlightCode(slot.code, normalizedLang || "text");
       } catch {
-        replacement = highlightCodeEdge(slot.code, slot.lang || "text");
+        replacement = highlightCodeEdge(slot.code, normalizedLang || "text");
       }
     } else {
-      replacement = highlightCodeEdge(slot.code, slot.lang || "text");
+      replacement = highlightCodeEdge(slot.code, normalizedLang || "text");
     }
 
     rawHtml = rawHtml.replace(`<div data-rin-code="${slot.id}"></div>`, () => replacement);
@@ -125,6 +154,7 @@ export async function renderMarkdownWithHooks(
     transformCallouts(restoreProseEmbedPlaceholders(rawHtml, embeds)),
     {
       allowStyleBlocks: options.allowStyleBlocks,
+      allowLiveBlocks,
     },
   );
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
@@ -145,6 +175,8 @@ export function renderMarkdownEdgeSync(
   options?: SanitizeHtmlOptions,
 ): CompiledMarkdownResult {
   const raw = markdown || "";
+  const allowLiveBlocks = Boolean(options?.allowLiveBlocks ?? options?.allowStyleBlocks);
+  const syncMarked = getSyncMarked(allowLiveBlocks);
   const { source: embedsPrepared, embeds } = preprocessProseEmbeds(raw);
   const { source: mathPrepared, mathSlots } = preprocessMathPlaceholders(embedsPrepared);
   const { source, footnotes } = extractFootnotes(mathPrepared);
@@ -157,7 +189,10 @@ export function renderMarkdownEdgeSync(
     restoreMathPlaceholdersAsRaw(`${bodyHtml}${footnotesHtml}`, mathSlots),
     embeds,
   );
-  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), options);
+  const sanitized = sanitizeRenderedHtml(transformCallouts(rawHtml), {
+    allowStyleBlocks: options?.allowStyleBlocks,
+    allowLiveBlocks,
+  });
   const { html, toc } = injectHeadingIdsAndExtractToc(sanitized);
   return {
     renderedHtml: html,
@@ -181,6 +216,15 @@ export {
   type ImageFragmentDimensions,
   parseImageFragmentDimensions,
 } from "./render/image-dimensions.ts";
+export {
+  decodeLiveCode,
+  encodeLiveCode,
+  type LiveFenceMeta,
+  MAX_LIVE_CODE_BYTES,
+  MAX_LIVE_HEIGHT,
+  MIN_LIVE_HEIGHT,
+  parseLiveFenceInfo,
+} from "./render/live.ts";
 export { sanitizeRenderedHtml } from "./sanitize/sanitize.ts";
 export { sanitizeSvg } from "./sanitize/sanitize-svg.ts";
 export * from "./types.ts";
