@@ -186,4 +186,24 @@ describe("code-guard", () => {
       json: false,
     });
   });
+
+  test("no-password-hash-null-fallback rejects fail-open NULL AS password_hash SQL", () => {
+    const violations = checkCodeSource(
+      "src/queries.ts",
+      'const sql = "SELECT id, NULL AS password_hash FROM entries";\n',
+    );
+    expect(violations.some((v) => v.rule === "no-password-hash-null-fallback")).toBe(true);
+    const clean = checkCodeSource(
+      "src/queries.ts",
+      'const sql = "SELECT id, e.password_hash FROM entries e";\n',
+    );
+    expect(clean.some((v) => v.rule === "no-password-hash-null-fallback")).toBe(false);
+  });
+
+  test("checkGuardsCommand throws when target --cwd does not exist", async () => {
+    const { checkGuardsCommand } = await import("../commands/check-guards.ts");
+    expect(() => checkGuardsCommand("/nonexistent-openrin-audit-dir-xyz", [])).toThrow(
+      /does not exist/,
+    );
+  });
 });

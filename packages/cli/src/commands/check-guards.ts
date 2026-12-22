@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { type CodeGuardResult, formatCodeGuardReport, runCodeGuard } from "../lib/code-guard.ts";
 
@@ -43,6 +44,9 @@ export function checkGuardsCommand(
   args: readonly string[] = [],
 ): CodeGuardResult {
   const parsed = parseCheckGuardsArgs(defaultRoot, args);
+  if (!existsSync(parsed.cwd) || !statSync(parsed.cwd).isDirectory()) {
+    throw new Error(`check-guards target directory does not exist: ${parsed.cwd}`);
+  }
   const result = runCodeGuard(parsed.cwd);
 
   if (parsed.json) {

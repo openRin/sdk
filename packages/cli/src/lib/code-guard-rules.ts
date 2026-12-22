@@ -8,7 +8,8 @@ export type CodeGuardRuleId =
   | "no-dummy-rate-limit-env"
   | "no-bare-ui-style-import"
   | "no-tailwind-import"
-  | "no-mjs-files";
+  | "no-mjs-files"
+  | "no-password-hash-null-fallback";
 
 export interface CodeGuardViolation {
   readonly file: string;
@@ -38,6 +39,7 @@ export const NON_SUPPRESSIBLE_RULES: ReadonlySet<CodeGuardRuleId> = new Set([
   "no-bare-ui-style-import",
   "no-tailwind-import",
   "no-mjs-files",
+  "no-password-hash-null-fallback",
 ]);
 
 const NODE_FORBIDDEN_SPEC =
@@ -53,6 +55,14 @@ export const CODE_PATTERN_RULES: readonly PatternGuardRule[] = [
     allowOptOut: true,
     message:
       "waitUntil() is banned in production code; enqueue async work via Cloudflare Queue TASK_QUEUE (max_batch_size: 1).",
+  },
+  {
+    id: "no-password-hash-null-fallback",
+    regex: /\bNULL\s+AS\s+password_hash\b/gi,
+    mode: "keep-strings",
+    allowOptOut: false,
+    message:
+      "Fail-open `NULL AS password_hash` SQL fallbacks can leak password-protected content on DB errors; query password_hash directly or fail closed.",
   },
   {
     id: "no-node-api-in-worker",

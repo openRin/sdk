@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   formatStyleGuardReport,
@@ -47,6 +48,9 @@ export function checkStylesCommand(
   args: readonly string[] = [],
 ): StyleGuardResult {
   const parsed = parseCheckStylesArgs(defaultRoot, args);
+  if (!existsSync(parsed.cwd) || !statSync(parsed.cwd).isDirectory()) {
+    throw new Error(`check-styles target directory does not exist: ${parsed.cwd}`);
+  }
   const result = runStyleGuard(parsed.cwd);
 
   if (parsed.json) {
