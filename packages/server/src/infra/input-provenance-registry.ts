@@ -4,6 +4,7 @@ export type { SettingProvenanceRule, TableProvenanceRule };
 
 const tableRules = new Map<symbol, TableProvenanceRule>();
 const settingRules = new Map<symbol, SettingProvenanceRule>();
+const privatePluginPrefixes = new Set<string>();
 
 function normalizeRule<T extends TableProvenanceRule>(rule: T): T {
   return {
@@ -51,9 +52,17 @@ export function registerSettingProvenance(rule: SettingProvenanceRule): () => vo
   };
 }
 
+export function registerPrivatePluginPrefix(prefix: string): void {
+  const normalized = prefix.trim().toLowerCase();
+  if (normalized) {
+    privatePluginPrefixes.add(normalized);
+  }
+}
+
 export function resetProvenanceRegistry(): void {
   tableRules.clear();
   settingRules.clear();
+  privatePluginPrefixes.clear();
 }
 
 export function findTableProvenanceRule(table: string): TableProvenanceRule | undefined {
@@ -66,7 +75,13 @@ export function findTableProvenanceRule(table: string): TableProvenanceRule | un
       prefixMatch = rule;
     }
   }
-  return prefixMatch;
+  if (prefixMatch) return prefixMatch;
+  for (const prefix of privatePluginPrefixes) {
+    if (normalized.startsWith(prefix)) {
+      return { tablePrefix: prefix, ignore: true, privateFallback: true };
+    }
+  }
+  return undefined;
 }
 
 export function isRegisteredIgnoredTable(table: string): boolean {

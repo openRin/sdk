@@ -1,5 +1,6 @@
 import type { FeatureManifest } from "@openrin/contracts";
 import { bumpCacheEpoch } from "@openrin/core";
+import { normalizePluginTablePrefix } from "@openrin/db";
 import type { BundledMigration } from "@openrin/db/migrations";
 import { ResourceRuntimeService } from "@openrin/edge-core/resources";
 import { createKernel, type Kernel, PluginReconciler } from "@openrin/plugin-kernel";
@@ -9,6 +10,7 @@ import type {
   QueueTaskContext,
 } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "../env.ts";
+import { registerPrivatePluginPrefix } from "../infra/input-provenance-registry.ts";
 import {
   type CachedReconcileSnapshot,
   getIsolateCache,
@@ -83,6 +85,9 @@ export class ServerPluginHost {
         : p;
       this.entries.set(entry.id, entry);
       this.reconciler.register(entry);
+      if (entry.manifest.affectsPublicSite === false) {
+        registerPrivatePluginPrefix(normalizePluginTablePrefix(entry.id));
+      }
     }
 
     this.state = {

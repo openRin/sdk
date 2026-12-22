@@ -1,6 +1,7 @@
 import { getActiveReadTraceDeps, wrapD1WithRecorder } from "./input-provenance-d1.ts";
 import {
   findTableProvenanceRule,
+  registerPrivatePluginPrefix,
   registerSettingProvenance,
   registerTableProvenance,
   resetProvenanceRegistry,
@@ -267,6 +268,7 @@ export {
 } from "./page-input-deps.ts";
 export {
   getActiveReadTraceDeps,
+  registerPrivatePluginPrefix,
   registerSettingProvenance,
   registerTableProvenance,
   resetProvenanceRegistry,
