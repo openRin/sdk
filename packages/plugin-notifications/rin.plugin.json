@@ -3,7 +3,7 @@
   "id": "notifications",
   "kind": "plugin",
   "name": "Notifications",
-  "version": "1.2.7-dev",
+  "version": "1.2.7",
   "author": "Rin",
   "description": "Unified notification hub supporting Webhook, Resend, Cloudflare Email, and plugin channels",
   "i18n": {
