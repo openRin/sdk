@@ -36,6 +36,7 @@ export function sanitizeTagAttributes(
   rawAttrs: string,
   styleCache?: Map<string, string | null>,
   allowLiveBlocks = false,
+  allowPositioning = false,
 ): string {
   const len = rawAttrs.length;
   if (len === 0) {
@@ -154,7 +155,7 @@ export function sanitizeTagAttributes(
     }
 
     if (attrName === "style") {
-      const safeStyle = sanitizeInlineStyle(rawVal, styleCache);
+      const safeStyle = sanitizeInlineStyle(rawVal, styleCache, allowPositioning);
       if (!safeStyle) {
         continue;
       }
