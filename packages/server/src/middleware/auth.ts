@@ -9,7 +9,7 @@ import {
 import type { ServerEnv } from "../env.ts";
 import { getCookie, type MiddlewareHandler } from "../host/router.ts";
 import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
-import { AppError } from "../infra/errors.ts";
+import { AppError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import {
   type AuthCacheInvalidationListener,
   type CachedAuthHit,
@@ -173,7 +173,11 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
           await c.env.DB.prepare("UPDATE api_tokens SET last_used_at = ? WHERE id = ?")
             .bind(nowIso, matchedTokenId)
             .run()
-            .catch(() => {});
+            .catch((err) => {
+              if (!isD1ReadOnlyOrQuotaError(err)) {
+                console.warn("[auth] Failed to update PAT last_used_at:", err);
+              }
+            });
         }
       }
       endTiming?.(authDesc);

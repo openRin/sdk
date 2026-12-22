@@ -13,7 +13,7 @@ import { getRolePermissions } from "@openrin/core";
 import type { ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
-import { AppError } from "../infra/errors.ts";
+import { AppError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import {
   buildJobScopeWhere,
   canAccessJob,
@@ -58,7 +58,15 @@ async function maybeReapStaleJobs(
   const now = Date.now();
   if (now - lastReapAtMs < REAP_COOLDOWN_MS) return;
   lastReapAtMs = now;
-  await reapStaleJobs(db, now);
+  try {
+    await reapStaleJobs(db, now);
+  } catch (err) {
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.warn("[tasks] Skipping stale job reap while D1 cannot write:", err);
+      return;
+    }
+    throw err;
+  }
 }
 
 export function createAdminTasksRoutes(host?: ServerPluginHost) {
