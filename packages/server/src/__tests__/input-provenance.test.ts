@@ -560,4 +560,77 @@ describe("input provenance engine", () => {
       true,
     );
   });
+
+  test("ignores kernel plugin_tables writes/reads and does not mark plugin_kv writes structural", () => {
+    const insertTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT OR IGNORE INTO plugin_tables (plugin_id, table_name, created_at) VALUES (?, ?, ?)",
+      ["mailbox", "plugin_mailbox_messages", "2026-12-22T03:35:00.000Z"],
+      [],
+      insertTracker,
+    );
+    expect([...insertTracker.mutatedTags]).toEqual([]);
+    expect([...insertTracker.structuralTables]).toEqual([]);
+
+    const deleteTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "DELETE FROM plugin_tables WHERE plugin_id = ?",
+      ["mailbox"],
+      [],
+      deleteTracker,
+    );
+    expect([...deleteTracker.mutatedTags]).toEqual([]);
+    expect([...deleteTracker.structuralTables]).toEqual([]);
+
+    const readDeps = new Set<string>();
+    recordReadForStatement(
+      "SELECT plugin_id, table_name FROM plugin_tables ORDER BY table_name ASC",
+      [],
+      [],
+      readDeps,
+    );
+    expect([...readDeps]).toEqual([]);
+    expect(normalizePageInputDepTags(["table:plugin_tables", "site:siteName"])).toEqual([
+      "site:siteName",
+    ]);
+
+    const kvInsertTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO plugin_kv (plugin_id, key, value_json) VALUES (?, ?, ?)",
+      ["demo-mode", "dirty", "true"],
+      [],
+      kvInsertTracker,
+    );
+    expect([...kvInsertTracker.mutatedTags]).toEqual(["kv:demo-mode:dirty"]);
+    expect([...kvInsertTracker.structuralTables]).toEqual([]);
+
+    const kvDeleteTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ?",
+      ["demo-mode", "dirty"],
+      [],
+      kvDeleteTracker,
+    );
+    expect([...kvDeleteTracker.mutatedTags]).toEqual(["kv:demo-mode:dirty"]);
+    expect([...kvDeleteTracker.structuralTables]).toEqual([]);
+
+    const disposeMailbox = registerTableProvenance({
+      tablePrefix: "plugin_mailbox_",
+      ignore: true,
+      privateFallback: true,
+    });
+    try {
+      const mbTracker = createWriteProvenanceTracker();
+      recordWriteForStatement(
+        "INSERT INTO plugin_mailbox_messages (mailbox_id, subject) VALUES (?, ?)",
+        [1, "hi"],
+        [],
+        mbTracker,
+      );
+      expect([...mbTracker.mutatedTags]).toEqual([]);
+      expect([...mbTracker.structuralTables]).toEqual([]);
+    } finally {
+      disposeMailbox();
+    }
+  });
 });

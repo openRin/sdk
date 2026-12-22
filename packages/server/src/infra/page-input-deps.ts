@@ -24,6 +24,7 @@ const DROPPED_PAGE_DEP_TAGS = new Set([
   "table:background_jobs",
   "table:page_input_deps",
   "table:d1_migrations",
+  "table:plugin_tables",
 ]);
 
 const DROPPED_PAGE_DEP_PREFIXES = [
