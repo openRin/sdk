@@ -123,24 +123,31 @@ export async function updateJobPhase(
   jobId: string,
   phase: string,
   metaPatch?: Record<string, unknown>,
+  total?: number,
 ): Promise<void> {
   const nowIso = new Date().toISOString();
   try {
+    const sets = ["phase = ?"];
+    const bindings: unknown[] = [phase];
+    if (total !== undefined) {
+      const safeTotal = Number.isFinite(total) ? Math.max(1, Math.trunc(total)) : 1;
+      sets.push("total = ?");
+      bindings.push(safeTotal);
+    }
     const safeMetaPatch = metaPatch ? safeSerializeBoundedJson(metaPatch, MAX_META_BYTES) : null;
     if (safeMetaPatch !== null) {
-      await db
-        .prepare(
-          "UPDATE background_jobs SET phase = ?, meta_json = json_patch(CASE WHEN json_valid(meta_json) THEN meta_json ELSE '{}' END, ?), updated_at = ? WHERE id = ? AND status IN ('scheduled', 'queued', 'running')",
-        )
-        .bind(phase, safeMetaPatch, nowIso, jobId)
-        .run();
-      return;
+      sets.push(
+        "meta_json = json_patch(CASE WHEN json_valid(meta_json) THEN meta_json ELSE '{}' END, ?)",
+      );
+      bindings.push(safeMetaPatch);
     }
+    sets.push("updated_at = ?");
+    bindings.push(nowIso, jobId);
     await db
       .prepare(
-        "UPDATE background_jobs SET phase = ?, updated_at = ? WHERE id = ? AND status IN ('scheduled', 'queued', 'running')",
+        `UPDATE background_jobs SET ${sets.join(", ")} WHERE id = ? AND status IN ('scheduled', 'queued', 'running')`,
       )
-      .bind(phase, nowIso, jobId)
+      .bind(...bindings)
       .run();
   } catch (err) {
     if (!handleMissingJobsTable(db, err)) throw err;
