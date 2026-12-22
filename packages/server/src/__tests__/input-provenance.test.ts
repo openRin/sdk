@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
+import { ServerPluginHost } from "../host/plugin-host.ts";
+import { Router } from "../host/router.ts";
 import {
   createFieldTraceProxy,
   createWriteProvenanceTracker,
@@ -712,5 +714,148 @@ describe("input provenance engine", () => {
     const afterDelete = await lookupAffectedPages(throwingDb, ["entry:1"], 200, bucket);
     expect(afterDelete).toEqual({ paths: [], overflow: false, hasIndex: true });
     expect(gets).toBeGreaterThan(0);
+  });
+
+  test("ServerPluginHost eagerly ignores plugin_* tables for affectsPublicSite: false plugins without activation", () => {
+    let activated = 0;
+    const makePlugin = (id: string, affectsPublicSite?: boolean) => ({
+      id,
+      defaultEnabled: true,
+      manifest: {
+        id,
+        name: id,
+        description: "",
+        defaultEnabled: true,
+        ...(affectsPublicSite !== undefined ? { affectsPublicSite } : {}),
+        slots: [],
+      },
+      load: async () => ({
+        id,
+        name: id,
+        defaultEnabled: true,
+        apply() {
+          activated += 1;
+        },
+      }),
+    });
+
+    new ServerPluginHost(new Router(), {} as D1Database, [
+      makePlugin("mailbox", false),
+      makePlugin("demo-tools", false),
+      makePlugin("public-widget", true),
+      makePlugin("legacy-unknown"),
+    ]);
+
+    expect(activated).toBe(0);
+
+    // Private plugin tables are ignored across reads & writes immediately
+    for (const sql of [
+      "INSERT INTO plugin_mailbox_messages (mailbox_id, subject) VALUES (?, ?)",
+      "UPDATE plugin_mailbox_mailboxes SET label = ? WHERE id = ?",
+      "DELETE FROM plugin_mailbox_attachments WHERE message_id = ?",
+      "DELETE FROM plugin_demo_tools_logs WHERE id = ?",
+    ]) {
+      const tracker = createWriteProvenanceTracker();
+      recordWriteForStatement(sql, [1, "x"], [], tracker);
+      expect([...tracker.mutatedTags]).toEqual([]);
+      expect([...tracker.structuralTables]).toEqual([]);
+    }
+    const readDeps = new Set<string>();
+    recordReadForStatement("SELECT id FROM plugin_mailbox_messages", [], [], readDeps);
+    expect([...readDeps]).toEqual([]);
+    expect(isPublicFallbackTag("table:plugin_mailbox_messages")).toBe(false);
+    expect(isPublicFallbackTag("table:plugin_demo_tools_logs")).toBe(false);
+
+    // Explicit registerTableProvenance takes precedence over default private prefix
+    const disposeOverride = registerTableProvenance({
+      table: "plugin_mailbox_public_banner",
+      structural: true,
+    });
+    try {
+      const overrideTracker = createWriteProvenanceTracker();
+      recordWriteForStatement(
+        "INSERT INTO plugin_mailbox_public_banner (title) VALUES (?)",
+        ["hi"],
+        [],
+        overrideTracker,
+      );
+      expect([...overrideTracker.mutatedTags]).toEqual(["table:plugin_mailbox_public_banner"]);
+      expect([...overrideTracker.structuralTables]).toEqual(["plugin_mailbox_public_banner"]);
+    } finally {
+      disposeOverride();
+    }
+
+    // Public and unspecified plugins continue to track structuralTables
+    for (const table of ["plugin_public_widget_items", "plugin_legacy_unknown_items"]) {
+      const tracker = createWriteProvenanceTracker();
+      recordWriteForStatement(`INSERT INTO ${table} (id) VALUES (?)`, [1], [], tracker);
+      expect([...tracker.mutatedTags]).toEqual([`table:${table}`]);
+      expect([...tracker.structuralTables]).toEqual([table]);
+    }
+  });
+
+  test("site_settings tracks unscoped DELETE as structural and parses multi-row VALUES inserts accurately", () => {
+    const bulkDeleteTracker = createWriteProvenanceTracker();
+    recordWriteForStatement("DELETE FROM site_settings", [], [], bulkDeleteTracker);
+    expect([...bulkDeleteTracker.mutatedTags]).toEqual(["table:site_settings"]);
+    expect([...bulkDeleteTracker.structuralTables]).toEqual(["site_settings"]);
+
+    const scopedDeleteTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "DELETE FROM site_settings WHERE key = 'site.head'",
+      [],
+      [],
+      scopedDeleteTracker,
+    );
+    expect([...scopedDeleteTracker.mutatedTags]).toEqual(["site:siteHead"]);
+    expect([...scopedDeleteTracker.structuralTables]).toEqual([]);
+
+    const multiInsertTracker = createWriteProvenanceTracker();
+    const now = "2026-12-22T00:00:00.000Z";
+    recordWriteForStatement(
+      "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, ?, ?), ('site.name', ?, 1, ?), (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)",
+      [
+        "cache.epoch",
+        "5",
+        1,
+        now,
+        JSON.stringify("Rin Demo"),
+        now,
+        "theme.active",
+        JSON.stringify("shiue"),
+        1,
+        now,
+        "i18n.config",
+        JSON.stringify({ defaultLocale: "zh-CN" }),
+        1,
+        now,
+        "modules.states",
+        JSON.stringify({ mailbox: true }),
+        1,
+        now,
+      ],
+      [],
+      multiInsertTracker,
+    );
+    expect(multiInsertTracker.mutatedTags.has("site:siteName")).toBe(true);
+    expect(multiInsertTracker.mutatedTags.has("site:theme")).toBe(true);
+    expect(multiInsertTracker.mutatedTags.has("site:i18n")).toBe(true);
+    expect(multiInsertTracker.mutatedTags.has("site:modules")).toBe(true);
+    expect(multiInsertTracker.mutatedTags.has("setting:cache.epoch")).toBe(false);
+    expect([...multiInsertTracker.structuralTables].sort()).toEqual([
+      "setting:i18n.config",
+      "setting:modules.states",
+      "setting:theme.active",
+    ]);
+
+    const insertSelectTracker = createWriteProvenanceTracker();
+    recordWriteForStatement(
+      "INSERT INTO site_settings (key, value_json, is_public, updated_at) SELECT key, value_json, is_public, updated_at FROM site_settings_backup",
+      [],
+      [],
+      insertSelectTracker,
+    );
+    expect([...insertSelectTracker.mutatedTags]).toEqual(["table:site_settings"]);
+    expect([...insertSelectTracker.structuralTables]).toEqual(["site_settings"]);
   });
 });

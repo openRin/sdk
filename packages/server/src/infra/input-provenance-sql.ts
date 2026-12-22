@@ -1,11 +1,17 @@
 export type SqlDmlOp = "INSERT" | "UPDATE" | "DELETE" | "REPLACE";
 
+export interface ParsedInsertRow {
+  values: string[];
+  placeholderOffset: number;
+}
+
 export interface ParsedSqlDml {
   op: SqlDmlOp;
   table: string;
   setColumns: string[];
   insertColumns: string[];
   insertValues: string[];
+  insertValueRows?: ParsedInsertRow[];
   whereClause: string;
 }
 
@@ -197,25 +203,35 @@ export function parseSqlDml(stripped: string): ParsedSqlDml | null {
     );
   if (ins) {
     const insertColumns = ins[3] ? splitTopLevelCommas(ins[3]).map(normalizeSqlIdent) : [];
-    let insertValues: string[] = [];
+    const insertValueRows: ParsedInsertRow[] = [];
     const valuesIdx = stripped.search(/\bVALUES\s*\(/i);
     if (valuesIdx >= 0) {
-      const openIdx = stripped.indexOf("(", valuesIdx);
-      let depth = 1;
-      let pos = openIdx + 1;
-      while (pos < stripped.length && depth > 0) {
-        if (stripped[pos] === "(") depth += 1;
-        else if (stripped[pos] === ")") depth -= 1;
-        pos += 1;
+      let openIdx = stripped.indexOf("(", valuesIdx);
+      while (openIdx >= 0) {
+        let depth = 1;
+        let pos = openIdx + 1;
+        while (pos < stripped.length && depth > 0) {
+          if (stripped[pos] === "(") depth += 1;
+          else if (stripped[pos] === ")") depth -= 1;
+          pos += 1;
+        }
+        if (depth !== 0) break;
+        insertValueRows.push({
+          values: splitTopLevelCommas(stripped.slice(openIdx + 1, pos - 1)),
+          placeholderOffset: countPlaceholders(stripped.slice(0, openIdx + 1)),
+        });
+        const nextTupleMatch = /^\s*,\s*\(/.exec(stripped.slice(pos));
+        if (!nextTupleMatch) break;
+        openIdx = pos + nextTupleMatch[0].length - 1;
       }
-      if (depth === 0) insertValues = splitTopLevelCommas(stripped.slice(openIdx + 1, pos - 1));
     }
     return {
       op: ins[1]!.toUpperCase() as SqlDmlOp,
       table: normalizeSqlIdent(ins[2]!),
       setColumns: [],
       insertColumns,
-      insertValues,
+      insertValues: insertValueRows[0]?.values ?? [],
+      ...(insertValueRows.length > 0 ? { insertValueRows } : {}),
       whereClause: "",
     };
   }

@@ -84,15 +84,48 @@ function readInsertValue(
   colName: string,
   params: readonly unknown[],
   stringLiterals: readonly string[],
+  placeholderOffset = 0,
 ): unknown {
   const idx = insertColumns.indexOf(colName);
   if (idx < 0 || idx >= insertValues.length) return undefined;
   return resolveBoundOrLiteral(
     insertValues[idx]!,
-    countPlaceholders(insertValues.slice(0, idx).join(",")),
+    placeholderOffset + countPlaceholders(insertValues.slice(0, idx).join(",")),
     params,
     stringLiterals,
   );
+}
+
+function recordSiteSettingMutation(
+  keyVal: string,
+  isPublicVal: unknown,
+  rawJsonVal: unknown,
+  tracker: WriteProvenanceTracker,
+): void {
+  if (IGNORED_SETTING_KEYS.has(keyVal)) return;
+  const siteField = SITE_PUBLIC_FIELD_MAP[keyVal];
+  if (siteField) {
+    tracker.mutatedTags.add(`site:${siteField}`);
+  } else {
+    tracker.mutatedTags.add(`setting:${keyVal}`);
+    if (isPublicVal !== 0 && isPublicVal !== false) {
+      tracker.mutatedTags.add("site:publicSettings");
+      tracker.mutatedTags.add(`site:publicSettings.${keyVal}`);
+      if (typeof rawJsonVal === "string") {
+        try {
+          collectJsonLeafTags(
+            `site:publicSettings.${keyVal}`,
+            JSON.parse(rawJsonVal),
+            tracker.mutatedTags,
+          );
+        } catch {
+          // Ignore non-JSON values
+        }
+      }
+    }
+  }
+  if (keyVal === "site.footer") tracker.mutatedTags.add("site:footerHtml");
+  if (isGlobalStructuralSetting(keyVal)) tracker.structuralTables.add(`setting:${keyVal}`);
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -125,43 +158,65 @@ export function recordWriteForStatement(
 
   if (table === "site_settings") {
     if (tracker.settingsDiffRecorded) return;
-    let keyVal = readWhereEqualityValue(stripped, "key", params, stringLiterals);
-    if (keyVal === undefined && (op === "INSERT" || op === "REPLACE")) {
-      keyVal = readInsertValue(insertColumns, insertValues, "key", params, stringLiterals);
-    }
-    if (typeof keyVal === "string" && !IGNORED_SETTING_KEYS.has(keyVal)) {
-      const siteField = SITE_PUBLIC_FIELD_MAP[keyVal];
-      if (siteField) {
-        tracker.mutatedTags.add(`site:${siteField}`);
-      } else {
-        tracker.mutatedTags.add(`setting:${keyVal}`);
-        const isPublicVal =
-          op === "INSERT" || op === "REPLACE"
-            ? readInsertValue(insertColumns, insertValues, "is_public", params, stringLiterals)
-            : readWhereEqualityValue(stripped, "is_public", params, stringLiterals, true);
-        if (isPublicVal !== 0 && isPublicVal !== false) {
-          tracker.mutatedTags.add("site:publicSettings");
-          tracker.mutatedTags.add(`site:publicSettings.${keyVal}`);
-          const rawJsonVal =
-            op === "INSERT" || op === "REPLACE"
-              ? readInsertValue(insertColumns, insertValues, "value_json", params, stringLiterals)
-              : readWhereEqualityValue(stripped, "value_json", params, stringLiterals, true);
-          if (typeof rawJsonVal === "string") {
-            try {
-              collectJsonLeafTags(
-                `site:publicSettings.${keyVal}`,
-                JSON.parse(rawJsonVal),
-                tracker.mutatedTags,
-              );
-            } catch {
-              // Ignore non-JSON values
-            }
-          }
+    if ((op === "INSERT" || op === "REPLACE") && dml.insertValueRows?.length) {
+      let sawKey = false;
+      for (const row of dml.insertValueRows) {
+        const keyVal = readInsertValue(
+          insertColumns,
+          row.values,
+          "key",
+          params,
+          stringLiterals,
+          row.placeholderOffset,
+        );
+        if (typeof keyVal === "string") {
+          sawKey = true;
+          const isPublicVal = readInsertValue(
+            insertColumns,
+            row.values,
+            "is_public",
+            params,
+            stringLiterals,
+            row.placeholderOffset,
+          );
+          const rawJsonVal = readInsertValue(
+            insertColumns,
+            row.values,
+            "value_json",
+            params,
+            stringLiterals,
+            row.placeholderOffset,
+          );
+          recordSiteSettingMutation(keyVal, isPublicVal, rawJsonVal, tracker);
         }
       }
-      if (keyVal === "site.footer") tracker.mutatedTags.add("site:footerHtml");
-      if (isGlobalStructuralSetting(keyVal)) tracker.structuralTables.add(`setting:${keyVal}`);
+      if (!sawKey) {
+        tracker.mutatedTags.add("table:site_settings");
+        tracker.structuralTables.add("site_settings");
+      }
+      return;
     }
+    const keyVal = readWhereEqualityValue(stripped, "key", params, stringLiterals);
+    if (typeof keyVal === "string") {
+      const isPublicVal = readWhereEqualityValue(
+        stripped,
+        "is_public",
+        params,
+        stringLiterals,
+        true,
+      );
+      const rawJsonVal = readWhereEqualityValue(
+        stripped,
+        "value_json",
+        params,
+        stringLiterals,
+        true,
+      );
+      recordSiteSettingMutation(keyVal, isPublicVal, rawJsonVal, tracker);
+      return;
+    }
+    tracker.mutatedTags.add("table:site_settings");
+    tracker.structuralTables.add("site_settings");
     return;
   }
 
