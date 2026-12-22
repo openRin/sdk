@@ -121,7 +121,10 @@ export function recordSettingDiffTags(
       diffJsonValues(`site:${siteField}`, prevParsed, nextValue, tracker.mutatedTags);
     } else {
       tracker.mutatedTags.add(`setting:${key}`);
+      tracker.mutatedTags.add("site:publicSettings");
+      tracker.mutatedTags.add(`site:publicSettings.${key}`);
       diffJsonValues(`setting:${key}`, prevParsed, nextValue, tracker.mutatedTags);
+      diffJsonValues(`site:publicSettings.${key}`, prevParsed, nextValue, tracker.mutatedTags);
     }
   } else {
     diffJsonValues(`setting:${key}`, prevParsed, nextValue, tracker.mutatedTags);
