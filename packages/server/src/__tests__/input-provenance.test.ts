@@ -7,6 +7,7 @@ import {
   isPublicFallbackTag,
   lookupAffectedPages,
   normalizePageInputDepTags,
+  PAGE_INPUT_DEPS_R2_KEY,
   recordReadForStatement,
   recordSettingDiffTags,
   recordWriteForStatement,
@@ -14,6 +15,7 @@ import {
   registerTableProvenance,
   replacePageInputDeps,
   resetProvenanceRegistry,
+  syncPageInputDepsInR2,
   traceJsonSettingRead,
   wrapD1ForReadTrace,
   wrapD1ForWriteTrace,
@@ -632,5 +634,83 @@ describe("input provenance engine", () => {
     } finally {
       disposeMailbox();
     }
+  });
+
+  test("syncPageInputDepsInR2 and lookupAffectedPages(..., bucket) avoid D1 writes/reads and fall back when absent", async () => {
+    const store = new Map<string, string>();
+    let puts = 0;
+    let gets = 0;
+    const bucket = {
+      async get(key: string) {
+        gets += 1;
+        const val = store.get(key);
+        if (val === undefined) return null;
+        return { text: async () => val };
+      },
+      async put(key: string, value: string) {
+        puts += 1;
+        store.set(key, value);
+        return {};
+      },
+    } as unknown as R2Bucket;
+
+    let d1Calls = 0;
+    const throwingDb = {
+      prepare() {
+        d1Calls += 1;
+        return {
+          bind() {
+            return this;
+          },
+          async all() {
+            return { results: [{ path: "/legacy-d1" }] };
+          },
+          async first() {
+            return { hit: 1 };
+          },
+        };
+      },
+    } as unknown as D1Database;
+
+    // Missing R2 object falls back to D1
+    const fallback = await lookupAffectedPages(throwingDb, ["entry:1"], 200, bucket);
+    expect(fallback).toEqual({ paths: ["/legacy-d1"], overflow: false, hasIndex: true });
+    expect(d1Calls).toBe(1);
+
+    // Writing deps stores in R2 with 0 D1 calls; identical write skips put
+    d1Calls = 0;
+    expect(
+      await syncPageInputDepsInR2(bucket, [
+        { path: "/post/a", tags: ["entry:1", "site:siteName", "table:plugin_tables"] },
+        { path: "/post/b", tags: ["entry:2", "site:siteName"] },
+      ]),
+    ).toBe(true);
+    expect(puts).toBe(1);
+    expect(d1Calls).toBe(0);
+    expect(store.has(PAGE_INPUT_DEPS_R2_KEY)).toBe(true);
+
+    // Identical tags -> no put
+    expect(
+      await syncPageInputDepsInR2(bucket, [
+        { path: "/post/a", tags: ["site:siteName", "entry:1"] },
+      ]),
+    ).toBe(false);
+    expect(puts).toBe(1);
+
+    // Lookup hits R2 with 0 D1 calls
+    const hit = await lookupAffectedPages(throwingDb, ["entry:1"], 200, bucket);
+    expect(hit).toEqual({ paths: ["/post/a"], overflow: false, hasIndex: true });
+    expect(d1Calls).toBe(0);
+
+    // Overflow enforced cleanly
+    const overflow = await lookupAffectedPages(throwingDb, ["site:siteName"], 1, bucket);
+    expect(overflow).toEqual({ paths: [], overflow: true, hasIndex: true });
+    expect(d1Calls).toBe(0);
+
+    // Delete removes path cleanly
+    expect(await syncPageInputDepsInR2(bucket, [], ["/post/a"])).toBe(true);
+    const afterDelete = await lookupAffectedPages(throwingDb, ["entry:1"], 200, bucket);
+    expect(afterDelete).toEqual({ paths: [], overflow: false, hasIndex: true });
+    expect(gets).toBeGreaterThan(0);
   });
 });

@@ -69,11 +69,103 @@ export interface LookupAffectedPagesResult {
   hasIndex: boolean;
 }
 
+export const PAGE_INPUT_DEPS_R2_KEY = "_rin_mirror_deps.json";
+
+interface PageInputDepsR2Payload {
+  version: 1;
+  byPath: Record<string, string[]>;
+}
+
+function sameSortedStringArrays(a: readonly string[] | undefined, b: readonly string[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+async function readPageInputDepsFromR2(
+  bucket: R2Bucket,
+): Promise<{ exists: boolean; byPath: Record<string, string[]> }> {
+  const obj = await bucket.get(PAGE_INPUT_DEPS_R2_KEY);
+  if (!obj) return { exists: false, byPath: {} };
+  try {
+    const parsed = JSON.parse(await obj.text()) as Partial<PageInputDepsR2Payload> | null;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      parsed.byPath &&
+      typeof parsed.byPath === "object"
+    ) {
+      return { exists: true, byPath: parsed.byPath };
+    }
+    console.warn("[page-input-deps] Malformed R2 deps index; resetting to empty.");
+    return { exists: true, byPath: {} };
+  } catch (err) {
+    console.warn("[page-input-deps] Failed parsing R2 deps index:", err);
+    return { exists: true, byPath: {} };
+  }
+}
+
+/**
+ * Diff-updates the reverse dependency index stored in R2 (`_rin_mirror_deps.json`).
+ * Returns `true` if the object was written, `false` if unchanged (0 Class A writes).
+ */
+export async function syncPageInputDepsInR2(
+  bucket: R2Bucket,
+  upserts: readonly PageInputDepsEntry[],
+  deletedPaths: readonly string[] = [],
+): Promise<boolean> {
+  if (upserts.length === 0 && deletedPaths.length === 0) return false;
+  const current = await readPageInputDepsFromR2(bucket);
+  const nextByPath: Record<string, string[]> = { ...current.byPath };
+  let changed = false;
+
+  for (const entry of upserts) {
+    const path = entry.path.trim();
+    if (!path) continue;
+    const normalized = normalizePageInputDepTags(entry.tags).sort();
+    const prev = nextByPath[path];
+    if (normalized.length === 0) {
+      if (prev !== undefined) {
+        delete nextByPath[path];
+        changed = true;
+      }
+      continue;
+    }
+    if (!sameSortedStringArrays(prev, normalized)) {
+      nextByPath[path] = normalized;
+      changed = true;
+    }
+  }
+
+  for (const rawPath of deletedPaths) {
+    const path = rawPath.trim();
+    if (!path) continue;
+    if (path in nextByPath) {
+      delete nextByPath[path];
+      changed = true;
+    }
+  }
+
+  if (!changed && current.exists) return false;
+  const payload: PageInputDepsR2Payload = { version: 1, byPath: nextByPath };
+  await bucket.put(PAGE_INPUT_DEPS_R2_KEY, JSON.stringify(payload), {
+    httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+  });
+  return true;
+}
+
 export async function replacePageInputDeps(
   db: D1Database,
   entries: readonly PageInputDepsEntry[],
+  bucket?: R2Bucket | null,
 ): Promise<void> {
   if (entries.length === 0) return;
+  if (bucket) {
+    await syncPageInputDepsInR2(bucket, entries, []);
+    return;
+  }
   const targetByPath = new Map<string, Set<string>>();
   for (const entry of entries) {
     const path = entry.path.trim();
@@ -153,9 +245,17 @@ export async function replacePageInputDeps(
   }
 }
 
-export async function deletePageInputDeps(db: D1Database, paths: readonly string[]): Promise<void> {
+export async function deletePageInputDeps(
+  db: D1Database,
+  paths: readonly string[],
+  bucket?: R2Bucket | null,
+): Promise<void> {
   const clean = [...new Set(paths.map((p) => p.trim()).filter(Boolean))];
   if (clean.length === 0) return;
+  if (bucket) {
+    await syncPageInputDepsInR2(bucket, [], clean);
+    return;
+  }
   try {
     for (let i = 0; i < clean.length; i += MAX_IN_PARAMS) {
       const chunk = clean.slice(i, i + MAX_IN_PARAMS);
@@ -174,10 +274,33 @@ export async function lookupAffectedPages(
   db: D1Database,
   tags: readonly string[],
   limit = 200,
+  bucket?: R2Bucket | null,
 ): Promise<LookupAffectedPagesResult> {
   const cleanTags = [...new Set(tags.map((t) => t.trim()).filter(Boolean))];
   if (cleanTags.length === 0) {
     return { paths: [], overflow: false, hasIndex: true };
+  }
+  if (bucket) {
+    try {
+      const r2Index = await readPageInputDepsFromR2(bucket);
+      if (r2Index.exists) {
+        const tagSet = new Set(cleanTags);
+        const matched: string[] = [];
+        let hasAny = false;
+        for (const [path, pathTags] of Object.entries(r2Index.byPath)) {
+          hasAny = true;
+          if (Array.isArray(pathTags) && pathTags.some((t) => tagSet.has(t))) {
+            matched.push(path);
+            if (matched.length > limit) {
+              return { paths: [], overflow: true, hasIndex: true };
+            }
+          }
+        }
+        return { paths: matched, overflow: false, hasIndex: hasAny };
+      }
+    } catch (err) {
+      console.warn("[page-input-deps] R2 lookup failed; falling back to D1:", err);
+    }
   }
   const matched = new Set<string>();
   try {

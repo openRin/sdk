@@ -13,6 +13,7 @@ import {
   prepareCacheEpochBumpStatement,
   SETTING_KEYS,
 } from "@openrin/core";
+import { resolveMirrorBucket } from "../bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import type { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
@@ -170,7 +171,12 @@ export function createAdminSettingsRoutes(
 
       let shouldBumpEpoch = hasPublicChanges;
       if (!shouldBumpEpoch && hasAnyChanges && tracker && tracker.mutatedTags.size > 0) {
-        const hit = await lookupAffectedPages(rawDb, [...tracker.mutatedTags], 1);
+        const hit = await lookupAffectedPages(
+          rawDb,
+          [...tracker.mutatedTags],
+          1,
+          resolveMirrorBucket(c.env)?.bucket,
+        );
         shouldBumpEpoch = hit.paths.length > 0 || hit.overflow;
       }
       const cacheEpoch = !hasAnyChanges

@@ -1,7 +1,7 @@
 import type { RinD1Database } from "@openrin/contracts";
 import { bumpCacheEpoch, SETTING_KEYS } from "@openrin/core";
 import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
-import { normalizePrimaryD1Env } from "./bindings/cf-bindings.ts";
+import { normalizePrimaryD1Env, resolveMirrorBucket } from "./bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "./env.ts";
 import {
   type AotPluginDispatch,
@@ -263,7 +263,12 @@ export async function handleQueue(
   let shouldInvalidate = nextEpoch > prevEpoch;
   if (!shouldInvalidate && (mutatedTags.length > 0 || structuralTables.length > 0)) {
     try {
-      const lookup = await lookupAffectedPages(db, mutatedTags);
+      const lookup = await lookupAffectedPages(
+        db,
+        mutatedTags,
+        200,
+        resolveMirrorBucket(resolvedEnv)?.bucket,
+      );
       shouldInvalidate =
         lookup.paths.length > 0 ||
         lookup.overflow ||

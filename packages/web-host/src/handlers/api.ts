@@ -3,6 +3,7 @@ import {
   normalizePrimaryD1Env,
   type RinEnv,
   Router,
+  resolveMirrorBucket,
   type ServerEnv,
 } from "@openrin/server";
 import { invalidateAuthCache } from "@openrin/server/auth";
@@ -101,8 +102,9 @@ export async function handleApiRequest(
   if (mutatedTags.length === 0 && structuralTables.length === 0) return res;
 
   try {
+    const mirrorBucket = resolveMirrorBucket(env)?.bucket;
     const lookup = db
-      ? await lookupAffectedPages(db, mutatedTags)
+      ? await lookupAffectedPages(db, mutatedTags, 200, mirrorBucket)
       : { paths: [], overflow: false, hasIndex: false };
     const shouldInvalidate =
       lookup.paths.length > 0 ||
