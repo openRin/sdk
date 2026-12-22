@@ -4,16 +4,23 @@ import type { ProseEmbedRef } from "./render/embeds.ts";
 export type { ProseEmbedRef };
 
 /**
- * Monotonically incremented whenever the Markdown HTML output or sanitization
- * semantics change in a way that benefits from re-rendering cached entries:
+ * Minimum compatible/safe cached HTML render schema version.
+ *
+ * ONLY increment when an existing cached entry must be re-rendered:
+ * - security/XSS sanitizer tightening that needs historical HTML re-sanitized
+ * - breaking DOM/structure changes to existing Markdown elements
+ *
+ * NEVER increment for purely additive new syntax (e.g. `[[type:key]]` embeds
+ * or ` ```html live ` blocks) that historical articles cannot contain.
+ *
+ * History:
  * - v1: Initial Markdown HTML render
  * - v2: Callout cards and syntax highlighting
  * - v3: Self-closing callout SVG fix and main-aligned callout markup
  * - v4: #616 rich HTML/CSS/SVG + optional <style> sanitizer upgrade
- * - v5: GFM footnotes support
- * - v6: Interactive `html live` sandboxed embeds
+ * - v5: GFM footnotes support (additive `[[type:key]]` & `html live` stay on v5)
  */
-export const RENDER_VERSION = 6;
+export const RENDER_VERSION = 5;
 
 export interface CompiledMarkdownResult {
   renderedHtml: string;

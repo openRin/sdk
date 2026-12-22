@@ -564,8 +564,8 @@ describe("@openrin/markdown", () => {
     expect(syncAllowed.plainText).toBe("Hello Body text");
   });
 
-  test("bumps RENDER_VERSION to 6 and preserves rich UI-mockup inline HTML + expanded safe CSS while blocking XSS", async () => {
-    expect(RENDER_VERSION).toBe(6);
+  test("keeps RENDER_VERSION at 5 and preserves rich UI-mockup inline HTML + expanded safe CSS while blocking XSS", async () => {
+    expect(RENDER_VERSION).toBe(5);
 
     const richUiMockup = [
       '<div style="display: inline-flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; justify-self: center; flex-basis: 120px; order: 2; grid-column: 1 / -1; grid-row: span 2; word-break: break-word; overflow-wrap: anywhere; text-overflow: ellipsis; text-indent: 1em; list-style: none; border-collapse: collapse; visibility: visible; pointer-events: none; user-select: none; position: fixed">',
@@ -581,9 +581,9 @@ describe("@openrin/markdown", () => {
     const browserCompiled = await renderMarkdownWithHooks(richUiMockup);
     const syncCompiled = renderMarkdownEdgeSync(richUiMockup);
 
-    expect(edgeCompiled.renderVersion).toBe(6);
-    expect(browserCompiled.renderVersion).toBe(6);
-    expect(syncCompiled.renderVersion).toBe(6);
+    expect(edgeCompiled.renderVersion).toBe(5);
+    expect(browserCompiled.renderVersion).toBe(5);
+    expect(syncCompiled.renderVersion).toBe(5);
 
     const outputs = [
       await sanitizeRenderedHtml(richUiMockup),

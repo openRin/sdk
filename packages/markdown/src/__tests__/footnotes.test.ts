@@ -13,10 +13,10 @@ describe("GFM footnotes", () => {
     const sync = renderMarkdownEdgeSync(md);
     const raw = renderMarkdownRaw(md);
 
-    expect(RENDER_VERSION).toBe(6);
-    expect(edge.renderVersion).toBe(6);
-    expect(browser.renderVersion).toBe(6);
-    expect(sync.renderVersion).toBe(6);
+    expect(RENDER_VERSION).toBe(5);
+    expect(edge.renderVersion).toBe(5);
+    expect(browser.renderVersion).toBe(5);
+    expect(sync.renderVersion).toBe(5);
 
     for (const html of [edge.renderedHtml, browser.renderedHtml, sync.renderedHtml, raw]) {
       expect(html).not.toContain('href="footnote"');
