@@ -278,4 +278,23 @@ describe("@openrin/db lazy migrations", () => {
       .all() as Array<{ plugin_id: string; table_name: string }>;
     expect(rows).toEqual([{ plugin_id: "evil", table_name: "plugin_evil_ok" }]);
   });
+
+  test("0005 trims redundant background_jobs indexes down to 3 total (2 explicit + PK autoindex)", async () => {
+    const sqlite = new Database(":memory:");
+    const db = createSqliteD1Adapter(sqlite);
+    await applyPendingMigrations(db);
+    const indexes = sqlite.query("PRAGMA index_list(background_jobs)").all() as Array<{
+      name: string;
+      origin: string;
+    }>;
+    expect(indexes).toHaveLength(3);
+    expect(
+      indexes
+        .filter((idx) => idx.origin === "c")
+        .map((idx) => idx.name)
+        .sort(),
+    ).toEqual(["background_jobs_active_dedupe_idx", "background_jobs_status_updated_idx"]);
+    expect(indexes.filter((idx) => idx.origin === "pk")).toHaveLength(1);
+    sqlite.close();
+  });
 });

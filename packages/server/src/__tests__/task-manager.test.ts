@@ -16,6 +16,7 @@ import {
   reapStaleJobs,
   retryBackgroundJob,
   scheduleDebouncedBackgroundJob,
+  updateJobPhase,
 } from "../infra/task-manager.ts";
 import { createAdminTasksRoutes } from "../routes/admin-tasks.ts";
 import { handleQueue } from "../runtime.ts";
@@ -547,5 +548,21 @@ describe("task-manager core invariants", () => {
     expect(executed).toEqual(["auto"]);
     expect(result.invalidated).toBe(true);
     expect(result.mutatedTags).toContain("kv:friend-circle:last");
+  });
+
+  test("updateJobPhase updates phase, meta_json, and optional total in a single write", async () => {
+    const { db } = setupDb();
+    const job = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      dedupeKey: "mirror:phase-total",
+      status: "running",
+      total: 1,
+    });
+    expect(job).not.toBeNull();
+    await updateJobPhase(db, job!.id, "full", { scope: "full" }, 79);
+    const updated = await getJobById(db, job!.id);
+    expect(updated?.phase).toBe("full");
+    expect(updated?.total).toBe(79);
+    expect(updated?.meta).toEqual({ scope: "full" });
   });
 });

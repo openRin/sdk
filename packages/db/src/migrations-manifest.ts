@@ -147,6 +147,14 @@ CREATE TABLE IF NOT EXISTS page_input_deps (
 CREATE INDEX IF NOT EXISTS idx_page_input_deps_path ON page_input_deps (path);
 `;
 
+const TRIM_BACKGROUND_JOBS_INDEXES_SQL = `-- Trim redundant non-unique indexes on background_jobs (table is pruned to <=200 rows).
+-- Keeps PRIMARY KEY (id), background_jobs_status_updated_idx, and background_jobs_active_dedupe_idx
+-- to reduce index count from 6 to 3 (D1 write amplification from 7x to 4x per row write).
+DROP INDEX IF EXISTS background_jobs_status_run_after_idx;
+DROP INDEX IF EXISTS background_jobs_permission_updated_idx;
+DROP INDEX IF EXISTS background_jobs_created_at_idx;
+`;
+
 export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0000_kernel.sql",
@@ -167,6 +175,10 @@ export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0004_page_input_deps.sql",
     sql: PAGE_INPUT_DEPS_SQL,
+  },
+  {
+    name: "0005_trim_background_jobs_indexes.sql",
+    sql: TRIM_BACKGROUND_JOBS_INDEXES_SQL,
   },
 ];
 
