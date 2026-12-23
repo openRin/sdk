@@ -84,6 +84,18 @@ export function findTableProvenanceRule(table: string): TableProvenanceRule | un
   return undefined;
 }
 
+export function findTablesForEntityTag(tag: string): string[] {
+  const trimmed = tag.trim();
+  if (!trimmed) return [];
+  const tables = new Set<string>();
+  for (const rule of tableRules.values()) {
+    if (rule.table && rule.entityTagPrefix && trimmed.startsWith(`${rule.entityTagPrefix}:`)) {
+      tables.add(rule.table);
+    }
+  }
+  return [...tables];
+}
+
 export function isRegisteredIgnoredTable(table: string): boolean {
   return Boolean(findTableProvenanceRule(table)?.ignore);
 }

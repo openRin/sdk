@@ -1,6 +1,8 @@
+import { normalizePluginTablePrefix } from "@openrin/db";
 import { getActiveReadTraceDeps, wrapD1WithRecorder } from "./input-provenance-d1.ts";
 import {
   findTableProvenanceRule,
+  findTablesForEntityTag,
   registerPrivatePluginPrefix,
   registerSettingProvenance,
   registerTableProvenance,
@@ -267,7 +269,9 @@ export {
   syncPageInputDepsInR2,
 } from "./page-input-deps.ts";
 export {
+  findTablesForEntityTag,
   getActiveReadTraceDeps,
+  normalizePluginTablePrefix,
   registerPrivatePluginPrefix,
   registerSettingProvenance,
   registerTableProvenance,

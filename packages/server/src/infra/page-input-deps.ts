@@ -1,5 +1,6 @@
 import { isMissingTableError } from "@openrin/core";
 import {
+  findTablesForEntityTag,
   isRegisteredIgnoredTable,
   isRegisteredPrivateSetting,
   isRegisteredPrivateTable,
@@ -270,6 +271,20 @@ export async function deletePageInputDeps(
   }
 }
 
+function resolveLegacyTableFallbackTags(
+  unmatchedTags: readonly string[],
+  exclude: ReadonlySet<string>,
+): string[] {
+  const out = new Set<string>();
+  for (const tag of unmatchedTags) {
+    for (const table of findTablesForEntityTag(tag)) {
+      const legacyTag = `table:${table}`;
+      if (!exclude.has(legacyTag)) out.add(legacyTag);
+    }
+  }
+  return [...out];
+}
+
 export async function lookupAffectedPages(
   db: D1Database,
   tags: readonly string[],
@@ -280,23 +295,46 @@ export async function lookupAffectedPages(
   if (cleanTags.length === 0) {
     return { paths: [], overflow: false, hasIndex: true };
   }
+  const tagSet = new Set(cleanTags);
   if (bucket) {
     try {
       const r2Index = await readPageInputDepsFromR2(bucket);
       if (r2Index.exists) {
-        const tagSet = new Set(cleanTags);
-        const matched: string[] = [];
+        const matchedSet = new Set<string>();
+        const directHitTags = new Set<string>();
         let hasAny = false;
         for (const [path, pathTags] of Object.entries(r2Index.byPath)) {
           hasAny = true;
-          if (Array.isArray(pathTags) && pathTags.some((t) => tagSet.has(t))) {
-            matched.push(path);
-            if (matched.length > limit) {
+          if (!Array.isArray(pathTags)) continue;
+          let hit = false;
+          for (const t of pathTags) {
+            if (tagSet.has(t)) {
+              directHitTags.add(t);
+              hit = true;
+            }
+          }
+          if (hit) {
+            matchedSet.add(path);
+            if (matchedSet.size > limit) {
               return { paths: [], overflow: true, hasIndex: true };
             }
           }
         }
-        return { paths: matched, overflow: false, hasIndex: hasAny };
+        const unmatchedTags = cleanTags.filter((t) => !directHitTags.has(t));
+        const fallbackTags = resolveLegacyTableFallbackTags(unmatchedTags, tagSet);
+        if (fallbackTags.length > 0) {
+          const fallbackSet = new Set(fallbackTags);
+          for (const [path, pathTags] of Object.entries(r2Index.byPath)) {
+            if (matchedSet.has(path)) continue;
+            if (Array.isArray(pathTags) && pathTags.some((t) => fallbackSet.has(t))) {
+              matchedSet.add(path);
+              if (matchedSet.size > limit) {
+                return { paths: [], overflow: true, hasIndex: true };
+              }
+            }
+          }
+        }
+        return { paths: [...matchedSet], overflow: false, hasIndex: hasAny };
       }
     } catch (err) {
       console.warn("[page-input-deps] R2 lookup failed; falling back to D1:", err);
@@ -316,6 +354,45 @@ export async function lookupAffectedPages(
         if (row.path) matched.add(row.path);
         if (matched.size > limit) {
           return { paths: [], overflow: true, hasIndex: true };
+        }
+      }
+    }
+    const candidateEntityTags = cleanTags.filter((t) => findTablesForEntityTag(t).length > 0);
+    if (candidateEntityTags.length > 0) {
+      let unmatchedTags: string[] = [];
+      if (matched.size === 0) {
+        unmatchedTags = candidateEntityTags;
+      } else if (cleanTags.length > 1) {
+        const directHitTags = new Set<string>();
+        for (let i = 0; i < candidateEntityTags.length; i += MAX_IN_PARAMS) {
+          const chunk = candidateEntityTags.slice(i, i + MAX_IN_PARAMS);
+          const placeholders = chunk.map(() => "?").join(",");
+          const tagRes = await db
+            .prepare(`SELECT DISTINCT tag FROM page_input_deps WHERE tag IN (${placeholders})`)
+            .bind(...chunk)
+            .all<{ tag: string }>();
+          for (const row of tagRes.results ?? []) {
+            if (row.tag) directHitTags.add(row.tag);
+          }
+        }
+        unmatchedTags = candidateEntityTags.filter((t) => !directHitTags.has(t));
+      }
+      const fallbackTags = resolveLegacyTableFallbackTags(unmatchedTags, tagSet);
+      for (let i = 0; i < fallbackTags.length; i += MAX_IN_PARAMS) {
+        const chunk = fallbackTags.slice(i, i + MAX_IN_PARAMS);
+        const placeholders = chunk.map(() => "?").join(",");
+        const remaining = limit + 1 - matched.size;
+        const res = await db
+          .prepare(
+            `SELECT DISTINCT path FROM page_input_deps WHERE tag IN (${placeholders}) LIMIT ?`,
+          )
+          .bind(...chunk, remaining)
+          .all<{ path: string }>();
+        for (const row of res.results ?? []) {
+          if (row.path) matched.add(row.path);
+          if (matched.size > limit) {
+            return { paths: [], overflow: true, hasIndex: true };
+          }
         }
       }
     }
