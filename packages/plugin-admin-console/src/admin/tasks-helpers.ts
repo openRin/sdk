@@ -1,4 +1,4 @@
-import type { AdminTranslateFn } from "@openrin/admin-runtime";
+import { type AdminTranslateFn, formatIsoDateTime } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
 import type { RinBadgeTone } from "@openrin/ui";
 
@@ -17,19 +17,27 @@ export function statusBadgeTone(status: BackgroundJobStatus): RinBadgeTone {
   return STATUS_BADGE_TONES[status] ?? "muted";
 }
 
-export function canRetryTask(job: Pick<BackgroundJobDTO, "retryable" | "status">): boolean {
+export function canRetryTask(
+  job: Pick<BackgroundJobDTO, "retryable" | "status" | "meta">,
+  dismissed = false,
+): boolean {
+  if (dismissed) return false;
+  if (typeof job.meta?.dismissedAt === "string" && job.meta.dismissedAt.trim().length > 0) {
+    return false;
+  }
   return Boolean(job.retryable) && job.status === "failed";
 }
 
 export function hasTaskRowActions(
-  job: Pick<BackgroundJobDTO, "status" | "retryable">,
+  job: Pick<BackgroundJobDTO, "status" | "retryable" | "meta">,
   isDismissibleFailure: boolean,
+  isDismissed = false,
 ): boolean {
   return (
     job.status === "scheduled" ||
     job.status === "queued" ||
     job.status === "running" ||
-    canRetryTask(job) ||
+    canRetryTask(job, isDismissed) ||
     isDismissibleFailure
   );
 }
@@ -129,6 +137,36 @@ export function formatJobDuration(job: BackgroundJobDTO): string {
   if (!Number.isFinite(ms) || ms < 0) return "—";
   if (ms < 1000) return `${Math.round(ms)}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function jobPrimaryTimestamp(
+  job: Pick<BackgroundJobDTO, "status" | "finishedAt" | "startedAt" | "createdAt">,
+): string {
+  if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+    return job.finishedAt || job.createdAt;
+  }
+  if (job.status === "running") {
+    return job.startedAt || job.createdAt;
+  }
+  return job.createdAt;
+}
+
+export function formatJobTimestamp(iso: string | null | undefined, seconds = true): string {
+  return formatIsoDateTime(iso, { seconds });
+}
+
+export function formatJobCompactTime(iso: string | null | undefined, nowMs = Date.now()): string {
+  const formatted = formatIsoDateTime(iso, { seconds: false });
+  if (!formatted) return "";
+  const nowFormatted = formatIsoDateTime(new Date(nowMs).toISOString(), { seconds: false });
+  if (
+    formatted.length >= 16 &&
+    nowFormatted.length >= 4 &&
+    formatted.slice(0, 4) === nowFormatted.slice(0, 4)
+  ) {
+    return formatted.slice(5);
+  }
+  return formatted;
 }
 
 export function buildActiveJobSig(j: BackgroundJobDTO): string {

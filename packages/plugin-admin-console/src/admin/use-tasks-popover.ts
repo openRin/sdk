@@ -6,7 +6,9 @@ import {
   dismissTaskFailure,
   formatRemainingSeconds,
   getAdminSlotItems,
+  getTaskRetentionPolicy,
   hasAdminPermission,
+  isTaskFailureDismissed,
   listTasks,
   refreshTaskSummary,
   resolveAdminPluginMeta,
@@ -15,10 +17,16 @@ import {
   sessionState,
   taskNowMs,
   taskSummaryState,
+  updateTaskRetentionPolicy,
   useAdminI18n,
   visibleRecentFailures,
 } from "@openrin/admin-runtime";
-import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
+import {
+  type BackgroundJobDTO,
+  type BackgroundJobStatus,
+  TASK_RETENTION_DEFAULTS,
+  type TaskRetentionPolicy,
+} from "@openrin/contracts";
 import { confirmDialog } from "@openrin/ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { buildActiveJobSig, isSameLiveJob, type TaskStatusFilter } from "./tasks-helpers.ts";
@@ -28,9 +36,12 @@ export {
   extractJobPaths,
   extractJobReason,
   extractJobSummary,
+  formatJobCompactTime,
   formatJobDuration,
+  formatJobTimestamp,
   hasTaskRowActions,
   jobDisplayTitle,
+  jobPrimaryTimestamp,
   jobProgressPercent,
   statusBadgeTone,
   type TaskStatusFilter,
@@ -52,6 +63,10 @@ export function useTasksPopover() {
   const busyJobId = ref<string | null>(null);
   const selectedJob = ref<BackgroundJobDTO | null>(null);
   const confirmingClear = ref(false);
+  const retentionOpen = ref(false);
+  const retentionLoading = ref(false);
+  const retentionSaving = ref(false);
+  const retentionPolicy = ref<TaskRetentionPolicy>({ ...TASK_RETENTION_DEFAULTS });
 
   const dismissibleFailureIdSet = computed(
     () => new Set(visibleRecentFailures.value.map((j) => j.id)),
@@ -59,8 +74,46 @@ export function useTasksPopover() {
   function isDismissibleFailure(jobId: string): boolean {
     return dismissibleFailureIdSet.value.has(jobId);
   }
+  function isDismissedFailure(job: Pick<BackgroundJobDTO, "id" | "meta">): boolean {
+    return isTaskFailureDismissed(job);
+  }
   function handleDismissFailure(jobId: string): void {
-    dismissTaskFailure(jobId);
+    const dismissedAt = new Date().toISOString();
+    items.value = items.value.map((j) =>
+      j.id === jobId ? { ...j, retryable: false, meta: { ...j.meta, dismissedAt } } : j,
+    );
+    if (selectedJob.value?.id === jobId) {
+      selectedJob.value = {
+        ...selectedJob.value,
+        retryable: false,
+        meta: { ...selectedJob.value.meta, dismissedAt },
+      };
+    }
+    void dismissTaskFailure(jobId);
+  }
+  async function openRetentionDialog(): Promise<void> {
+    retentionOpen.value = true;
+    retentionLoading.value = true;
+    try {
+      retentionPolicy.value = await getTaskRetentionPolicy();
+    } catch {
+      // Keep current/default policy if fetch fails temporarily.
+    } finally {
+      retentionLoading.value = false;
+    }
+  }
+  async function handleSaveRetention(next: TaskRetentionPolicy): Promise<void> {
+    retentionSaving.value = true;
+    try {
+      const res = await updateTaskRetentionPolicy(next);
+      if (!res) return;
+      retentionPolicy.value = res.policy;
+      retentionOpen.value = false;
+      page.value = 1;
+      await loadList();
+    } finally {
+      retentionSaving.value = false;
+    }
   }
   function pluginAdminRoute(pluginId: string): string | null {
     return adminNavItems.value.find((item) => item.pluginId === pluginId)?.to ?? null;
@@ -82,9 +135,10 @@ export function useTasksPopover() {
     return resolveAdminPluginMeta(pluginId, locale.value, tryT).name;
   }
 
-  const canManageCache = computed(
+  const canManageTasks = computed(
     () => sessionState.user?.role === "admin" || hasAdminPermission("site:manage"),
   );
+  const canManageCache = canManageTasks;
   const showCacheTab = computed(
     () =>
       canManageCache.value &&
@@ -267,13 +321,21 @@ export function useTasksPopover() {
     busyJobId,
     selectedJob,
     confirmingClear,
+    retentionOpen,
+    retentionLoading,
+    retentionSaving,
+    retentionPolicy,
+    canManageTasks,
     showCacheTab,
     tabOptions,
     statusOptions,
     pluginDisplayName,
     pluginAdminRoute,
     isDismissibleFailure,
+    isDismissedFailure,
     handleDismissFailure,
+    openRetentionDialog,
+    handleSaveRetention,
     statusLabel,
     scheduledText,
     loadList,

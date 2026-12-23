@@ -110,6 +110,36 @@ export interface TaskHistoryClearResponse {
   deleted: number;
 }
 
+export const TASK_RETENTION_DEFAULTS = {
+  maxAgeDays: 7,
+  maxCount: 200,
+} as const;
+
+export const TASK_RETENTION_LIMITS = {
+  minAgeDays: 0,
+  maxAgeDays: 365,
+  minCount: 0,
+  minEnabledCount: 10,
+  maxCount: 2000,
+} as const;
+
+export interface TaskRetentionPolicy {
+  /** Delete terminal jobs older than this many days (0 = disabled, 1..365). */
+  maxAgeDays: number;
+  /** Keep at most this many recent jobs before pruning older terminal jobs (0 = disabled, 10..2000). */
+  maxCount: number;
+}
+
+export interface TaskRetentionResponse {
+  policy: TaskRetentionPolicy;
+}
+
+export interface TaskRetentionUpdateResponse {
+  ok: boolean;
+  policy: TaskRetentionPolicy;
+  pruned: number;
+}
+
 export const BackgroundJobStatusSchema = v.picklist(BACKGROUND_JOB_STATUSES);
 
 export const TaskListQuerySchema = v.object({

@@ -31,6 +31,7 @@ export const SETTING_KEYS = {
   I18N_CONFIG: "i18n.config",
   MODULES_STATES: "modules.states",
   CACHE_EPOCH: "cache.epoch",
+  TASKS_RETENTION: "tasks.retention",
   AUTH_SIGNING_SECRET: "auth.signing_secret",
   ADMIN_CORS_ORIGINS: "admin.cors_origins",
   OAUTH_GITHUB: "oauth.github",

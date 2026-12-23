@@ -20,6 +20,7 @@ import { handleQueue, handleScheduled } from "../runtime.ts";
 interface QueryTrace {
   kind: "first" | "all" | "run" | "batch";
   sql: string;
+  bindings?: unknown[];
 }
 
 function createTracingD1(sqlite: Database, trace: QueryTrace[]): D1Database {
@@ -27,7 +28,7 @@ function createTracingD1(sqlite: Database, trace: QueryTrace[]): D1Database {
     ({
       bind: (...values: unknown[]) => wrapStmt(query, values),
       first: async <T = unknown>() => {
-        trace.push({ kind: "first", sql: query });
+        trace.push({ kind: "first", sql: query, bindings: bound });
         return (
           (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null
         );
@@ -324,7 +325,10 @@ describe("server SQL & RTT optimizations", () => {
     );
     expect(schedRes).toEqual({ invalidated: true, cacheEpoch: 6 });
     const preEpochReadsSched = trace.filter(
-      (t) => t.kind === "first" && t.sql.includes("site_settings"),
+      (t) =>
+        t.kind === "first" &&
+        t.sql.includes("site_settings") &&
+        !t.bindings?.includes(SETTING_KEYS.TASKS_RETENTION),
     );
     // Only the post-run epochAfter read should run as a standalone site_settings SELECT
     expect(preEpochReadsSched).toHaveLength(1);

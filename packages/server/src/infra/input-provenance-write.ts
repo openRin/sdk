@@ -29,7 +29,7 @@ export const GLOBAL_STRUCTURAL_SETTINGS = new Set([
   "theme.active",
   "site.i18n",
 ]);
-export const IGNORED_SETTING_KEYS = new Set(["cache.epoch"]);
+export const IGNORED_SETTING_KEYS = new Set(["cache.epoch", "tasks.retention"]);
 export const SITE_PUBLIC_FIELD_MAP: Record<string, string> = {
   "site.name": "siteName",
   "site.description": "siteDescription",

@@ -10,6 +10,7 @@ import {
   extractJobReason,
   extractJobSummary,
   formatJobDuration,
+  formatJobTimestamp,
   translateJobPhase,
   translateTaskError,
 } from "./use-tasks-popover.ts";
@@ -22,6 +23,7 @@ const props = defineProps<{
   pluginDisplayName: (pluginId: string) => string;
   statusLabel: (status: BackgroundJobStatus) => string;
   dismissible?: boolean;
+  dismissed?: boolean;
   pluginRoute?: string | null;
   busy?: boolean;
 }>();
@@ -44,7 +46,7 @@ const hasFooterActions = computed(
   () =>
     Boolean(props.pluginRoute) ||
     Boolean(props.dismissible) ||
-    Boolean(props.job && canRetryTask(props.job)),
+    Boolean(props.job && canRetryTask(props.job, Boolean(props.dismissed))),
 );
 
 function handleOpenPlugin() {
@@ -94,6 +96,22 @@ function handleOpenPlugin() {
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailDuration") }}</span>
         <span class="rin-tasks-detail-value">{{ formatJobDuration(job) }}</span>
       </RinRow>
+      <RinRow v-if="job.createdAt" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailCreatedAt") }}</span>
+        <span class="rin-tasks-detail-value">{{ formatJobTimestamp(job.createdAt, true) }}</span>
+      </RinRow>
+      <RinRow v-if="job.status === 'scheduled' && job.runAfter" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailRunAfter") }}</span>
+        <span class="rin-tasks-detail-value">{{ formatJobTimestamp(job.runAfter, true) }}</span>
+      </RinRow>
+      <RinRow v-if="job.startedAt" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailStartedAt") }}</span>
+        <span class="rin-tasks-detail-value">{{ formatJobTimestamp(job.startedAt, true) }}</span>
+      </RinRow>
+      <RinRow v-if="job.finishedAt" align="start" :gap="2" class="rin-tasks-detail-row">
+        <span class="rin-tasks-detail-label">{{ t("adminTasks.detailFinishedAt") }}</span>
+        <span class="rin-tasks-detail-value">{{ formatJobTimestamp(job.finishedAt, true) }}</span>
+      </RinRow>
       <RinRow v-if="reason" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailReason") }}</span>
         <span class="rin-tasks-detail-value">{{ reason }}</span>
@@ -122,6 +140,9 @@ function handleOpenPlugin() {
         <div v-for="(entry, idx) in job.errors" :key="idx" class="rin-tasks-error-entry">
           <strong v-if="entry.item" class="rin-tasks-error-item">{{ entry.item }}</strong>
           <span>{{ translateTaskError(entry.message, t) }}</span>
+          <time v-if="entry.at" class="rin-tasks-error-time" :datetime="entry.at">
+            {{ formatJobTimestamp(entry.at, true) }}
+          </time>
         </div>
       </RinColumn>
       <RinRow v-if="hasFooterActions" align="center" justify="end" :gap="2" class="rin-tasks-detail-footer">
@@ -131,7 +152,7 @@ function handleOpenPlugin() {
         <RinButton v-if="dismissible" type="button" size="sm" variant="secondary" @click="emit('dismiss')">
           {{ t("adminTasks.dismiss") }}
         </RinButton>
-        <RinButton v-if="canRetryTask(job)" type="button" size="sm" variant="primary" :loading="busy" @click="emit('retry')">
+        <RinButton v-if="canRetryTask(job, Boolean(dismissed))" type="button" size="sm" variant="primary" :loading="busy" @click="emit('retry')">
           {{ t("adminTasks.retry") }}
         </RinButton>
       </RinRow>

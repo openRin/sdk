@@ -3,7 +3,11 @@ import type { AdminTranslateFn } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO } from "@openrin/contracts";
 import {
   canRetryTask,
+  formatJobCompactTime,
+  formatJobTimestamp,
+  hasTaskRowActions,
   jobDisplayTitle,
+  jobPrimaryTimestamp,
   translateTaskError,
   translateTaskText,
 } from "../admin/use-tasks-popover.ts";
@@ -49,13 +53,69 @@ describe("tasks popover i18n and retry helpers", () => {
     expect(translateTaskError("", t)).toBe("");
   });
 
-  test("canRetryTask strictly allows only retryable failed jobs", () => {
-    expect(canRetryTask({ retryable: true, status: "failed" })).toBe(true);
-    expect(canRetryTask({ retryable: false, status: "failed" })).toBe(false);
-    expect(canRetryTask({ retryable: true, status: "cancelled" })).toBe(false);
-    expect(canRetryTask({ retryable: true, status: "completed" })).toBe(false);
-    expect(canRetryTask({ retryable: true, status: "running" })).toBe(false);
-    expect(canRetryTask({ retryable: true, status: "scheduled" })).toBe(false);
+  test("canRetryTask strictly allows only non-dismissed retryable failed jobs", () => {
+    expect(canRetryTask({ retryable: true, status: "failed", meta: {} })).toBe(true);
+    expect(canRetryTask({ retryable: true, status: "failed", meta: {} }, true)).toBe(false);
+    expect(
+      canRetryTask({
+        retryable: true,
+        status: "failed",
+        meta: { dismissedAt: "2026-12-23T10:00:00.000Z" },
+      }),
+    ).toBe(false);
+    expect(canRetryTask({ retryable: false, status: "failed", meta: {} })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "cancelled", meta: {} })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "completed", meta: {} })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "running", meta: {} })).toBe(false);
+    expect(canRetryTask({ retryable: true, status: "scheduled", meta: {} })).toBe(false);
+    expect(hasTaskRowActions({ retryable: true, status: "failed", meta: {} }, false, true)).toBe(
+      false,
+    );
+    expect(
+      hasTaskRowActions(
+        { retryable: true, status: "failed", meta: { dismissedAt: "2026-12-23T10:00:00.000Z" } },
+        false,
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  test("jobPrimaryTimestamp and compact/full timestamp formatters pick the right time", () => {
+    expect(
+      jobPrimaryTimestamp({
+        status: "completed",
+        createdAt: "2026-12-23T01:00:00.000Z",
+        startedAt: "2026-12-23T01:00:05.000Z",
+        finishedAt: "2026-12-23T01:00:10.000Z",
+      }),
+    ).toBe("2026-12-23T01:00:10.000Z");
+    expect(
+      jobPrimaryTimestamp({
+        status: "running",
+        createdAt: "2026-12-23T01:00:00.000Z",
+        startedAt: "2026-12-23T01:00:05.000Z",
+        finishedAt: null,
+      }),
+    ).toBe("2026-12-23T01:00:05.000Z");
+    expect(
+      jobPrimaryTimestamp({
+        status: "queued",
+        createdAt: "2026-12-23T01:00:00.000Z",
+        startedAt: null,
+        finishedAt: null,
+      }),
+    ).toBe("2026-12-23T01:00:00.000Z");
+
+    const nowMs = Date.parse("2026-12-23T12:00:00.000Z");
+    expect(formatJobCompactTime("2026-12-23T01:02:03.000Z", nowMs)).toMatch(
+      /^\d{2}-\d{2} \d{2}:\d{2}$/,
+    );
+    expect(formatJobCompactTime("2025-12-23T01:02:03.000Z", nowMs)).toMatch(
+      /^2025-\d{2}-\d{2} \d{2}:\d{2}$/,
+    );
+    expect(formatJobTimestamp("2026-12-23T01:02:03.000Z", true)).toMatch(
+      /^2026-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+    );
   });
 
   test("jobDisplayTitle translates job title keys and falls back to type", () => {

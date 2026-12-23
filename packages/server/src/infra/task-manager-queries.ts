@@ -3,10 +3,13 @@ import {
   type BackgroundJobDTO,
   type BackgroundJobErrorEntry,
   type BackgroundJobStatus,
+  TASK_RETENTION_DEFAULTS,
+  TASK_RETENTION_LIMITS,
+  type TaskRetentionPolicy,
   TERMINAL_BACKGROUND_JOB_STATUSES,
   type UserDTO,
 } from "@openrin/contracts";
-import { isMissingTableError } from "@openrin/core";
+import { isMissingTableError, SETTING_KEYS } from "@openrin/core";
 import { safeJsonParse } from "./utils.ts";
 
 export const MAX_JOB_ERRORS = 20;
@@ -17,8 +20,78 @@ export const MAX_META_BYTES = 16_384;
 export const STALE_RUNNING_JOB_MS = 10 * 60_000;
 export const STALE_SCHEDULED_GRACE_MS = 5 * 60_000;
 export const RECENT_FAILURE_WINDOW_MS = 24 * 60 * 60_000;
-export const PRUNE_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
-export const PRUNE_KEEP_LIMIT = 200;
+export const PRUNE_MAX_AGE_MS = TASK_RETENTION_DEFAULTS.maxAgeDays * 24 * 60 * 60_000;
+export const PRUNE_KEEP_LIMIT = TASK_RETENTION_DEFAULTS.maxCount;
+
+export function normalizeTaskRetentionPolicy(raw: unknown): TaskRetentionPolicy {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...TASK_RETENTION_DEFAULTS };
+  }
+  const rec = raw as { maxAgeDays?: unknown; maxCount?: unknown };
+  const rawAge = Number(rec.maxAgeDays);
+  const rawCount = Number(rec.maxCount);
+  const maxAgeDays = Number.isFinite(rawAge)
+    ? Math.min(TASK_RETENTION_LIMITS.maxAgeDays, Math.max(0, Math.trunc(rawAge)))
+    : TASK_RETENTION_DEFAULTS.maxAgeDays;
+  let maxCount = Number.isFinite(rawCount)
+    ? Math.min(TASK_RETENTION_LIMITS.maxCount, Math.max(0, Math.trunc(rawCount)))
+    : TASK_RETENTION_DEFAULTS.maxCount;
+  if (maxCount > 0 && maxCount < TASK_RETENTION_LIMITS.minEnabledCount) {
+    maxCount = TASK_RETENTION_LIMITS.minEnabledCount;
+  }
+  if (maxAgeDays === 0 && maxCount === 0) {
+    return { ...TASK_RETENTION_DEFAULTS };
+  }
+  return { maxAgeDays, maxCount };
+}
+
+export function validateTaskRetentionPolicyInput(raw: unknown): TaskRetentionPolicy | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as { maxAgeDays?: unknown; maxCount?: unknown };
+  const age = rec.maxAgeDays;
+  const count = rec.maxCount;
+  if (typeof age !== "number" || !Number.isInteger(age)) return null;
+  if (typeof count !== "number" || !Number.isInteger(count)) return null;
+  if (age < TASK_RETENTION_LIMITS.minAgeDays || age > TASK_RETENTION_LIMITS.maxAgeDays) return null;
+  if (
+    count !== 0 &&
+    (count < TASK_RETENTION_LIMITS.minEnabledCount || count > TASK_RETENTION_LIMITS.maxCount)
+  ) {
+    return null;
+  }
+  if (age === 0 && count === 0) return null;
+  return { maxAgeDays: age, maxCount: count };
+}
+
+export async function getTaskRetentionPolicy(db: D1Database): Promise<TaskRetentionPolicy> {
+  try {
+    const row = await db
+      .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+      .bind(SETTING_KEYS.TASKS_RETENTION)
+      .first<{ value_json?: string }>();
+    if (!row?.value_json) return { ...TASK_RETENTION_DEFAULTS };
+    return normalizeTaskRetentionPolicy(safeJsonParse<unknown>(row.value_json, null));
+  } catch (err) {
+    if (isMissingTableError(err)) return { ...TASK_RETENTION_DEFAULTS };
+    throw err;
+  }
+}
+
+export async function saveTaskRetentionPolicy(
+  db: D1Database,
+  policy: TaskRetentionPolicy,
+): Promise<TaskRetentionPolicy> {
+  const normalized = normalizeTaskRetentionPolicy(policy);
+  const nowIso = new Date().toISOString();
+  await db
+    .prepare(
+      "INSERT INTO site_settings (key, value_json, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+    )
+    .bind(SETTING_KEYS.TASKS_RETENTION, JSON.stringify(normalized), nowIso)
+    .run();
+  return normalized;
+}
 
 export interface RawBackgroundJobRow {
   id: string;
@@ -237,7 +310,9 @@ export async function listSummaryJobs(
         .bind(...scope.bindings, ...ACTIVE_BACKGROUND_JOB_STATUSES),
       db
         .prepare(
-          `SELECT * FROM background_jobs WHERE ${scope.clause} AND status = 'failed' AND finished_at >= ? ORDER BY finished_at DESC LIMIT 10`,
+          `SELECT * FROM background_jobs WHERE ${scope.clause} AND status = 'failed' AND finished_at >= ? ` +
+            "AND (CASE WHEN json_valid(meta_json) THEN json_extract(meta_json, '$.dismissedAt') END) IS NULL " +
+            "ORDER BY finished_at DESC LIMIT 10",
         )
         .bind(...scope.bindings, sinceIso),
     ]);

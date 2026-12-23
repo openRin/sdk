@@ -1,4 +1,4 @@
-import type { BackgroundJobDTO } from "@openrin/contracts";
+import type { BackgroundJobDTO, TaskRetentionPolicy } from "@openrin/contracts";
 import type {
   ScheduleDebouncedJobSpec,
   StartBackgroundJobSpec,
@@ -10,10 +10,10 @@ import {
   findActiveJobByDedupeKey,
   getJobById,
   getRawJobById,
+  getTaskRetentionPolicy,
   handleMissingJobsTable,
   mapJobRow,
-  PRUNE_KEEP_LIMIT,
-  PRUNE_MAX_AGE_MS,
+  normalizeTaskRetentionPolicy,
   parseJobMeta,
   STALE_RUNNING_JOB_MS,
   STALE_SCHEDULED_GRACE_MS,
@@ -37,9 +37,13 @@ export {
   clearTerminalJobs,
   findActiveJobByDedupeKey,
   getJobById,
+  getTaskRetentionPolicy,
   hasFullJobVisibility,
   listJobsPaginated,
   listSummaryJobs,
+  normalizeTaskRetentionPolicy,
+  saveTaskRetentionPolicy,
+  validateTaskRetentionPolicyInput,
 } from "./task-manager-queries.ts";
 
 function isUniqueDedupeError(err: unknown): boolean {
@@ -72,29 +76,72 @@ export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise
   }
 }
 
-export async function pruneOldJobs(db: D1Database, nowMs = Date.now()): Promise<number> {
-  const cutoffIso = new Date(nowMs - PRUNE_MAX_AGE_MS).toISOString();
+export async function pruneOldJobs(
+  db: D1Database,
+  nowMs = Date.now(),
+  policy?: TaskRetentionPolicy,
+): Promise<number> {
   try {
-    const [ageRes, limitRes] = await db.batch([
-      db
-        .prepare(
-          "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ?",
-        )
-        .bind(cutoffIso),
-      db
-        .prepare(
-          "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
-            "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?)",
-        )
-        .bind(PRUNE_KEEP_LIMIT),
-    ]);
-    return Number(ageRes?.meta?.changes ?? 0) + Number(limitRes?.meta?.changes ?? 0);
+    const effective = policy
+      ? normalizeTaskRetentionPolicy(policy)
+      : await getTaskRetentionPolicy(db);
+    const stmts: D1PreparedStatement[] = [];
+    if (effective.maxAgeDays > 0) {
+      const cutoffIso = new Date(nowMs - effective.maxAgeDays * 86_400_000).toISOString();
+      stmts.push(
+        db
+          .prepare(
+            "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ?",
+          )
+          .bind(cutoffIso),
+      );
+    }
+    if (effective.maxCount > 0) {
+      stmts.push(
+        db
+          .prepare(
+            "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
+              "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?)",
+          )
+          .bind(effective.maxCount),
+      );
+    }
+    if (stmts.length === 0) return 0;
+    const results = stmts.length === 1 ? [await stmts[0]!.run()] : await db.batch(stmts);
+    return results.reduce((sum, res) => sum + Number(res?.meta?.changes ?? 0), 0);
   } catch (err) {
     if (handleMissingJobsTable(db, err)) return 0;
     if (isD1ReadOnlyOrQuotaError(err)) {
       console.warn("[task-manager] Skipping old job prune while D1 cannot write:", err);
       return 0;
     }
+    throw err;
+  }
+}
+
+export async function dismissFailedBackgroundJob(
+  db: D1Database,
+  jobId: string,
+): Promise<BackgroundJobDTO | null> {
+  const raw = await getRawJobById(db, jobId);
+  if (!raw) return null;
+  if (raw.status !== "failed") return mapJobRow(raw);
+  const nowIso = new Date().toISOString();
+  const meta = parseJobMeta(raw.meta_json);
+  const dismissedAt =
+    typeof meta.dismissedAt === "string" && meta.dismissedAt.trim() ? meta.dismissedAt : nowIso;
+  const nextMeta = safeSerializeMeta({ ...meta, dismissedAt });
+  try {
+    await db
+      .prepare(
+        "UPDATE background_jobs SET retryable = 0, meta_json = ?, updated_at = ? " +
+          "WHERE id = ? AND status = 'failed'",
+      )
+      .bind(nextMeta, nowIso, jobId)
+      .run();
+    return getJobById(db, jobId);
+  } catch (err) {
+    if (handleMissingJobsTable(db, err)) return null;
     throw err;
   }
 }

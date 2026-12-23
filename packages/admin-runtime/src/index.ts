@@ -138,8 +138,10 @@ export {
   clearTasksState,
   dismissTaskFailure,
   formatRemainingSeconds,
+  getTaskRetentionPolicy,
   hasActiveTaskActivity,
   hasOverlayContent,
+  isTaskFailureDismissed,
   listTasks,
   refreshTaskSummary,
   resetTasksStateForTest,
@@ -148,6 +150,7 @@ export {
   taskNowMs,
   taskSummaryState,
   triggerCacheNoticeAction,
+  updateTaskRetentionPolicy,
   visibleRecentFailures,
 } from "./lib/tasks.ts";
 export {

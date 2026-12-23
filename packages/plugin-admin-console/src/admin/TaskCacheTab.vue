@@ -7,7 +7,7 @@ import {
 import { PluginSlot } from "@openrin/admin-ui";
 import { RinBadge, RinButton, RinColumn, RinEmptyState, RinProgress, RinRow } from "@openrin/ui";
 import { ref } from "vue";
-import { translateTaskText } from "./tasks-helpers.ts";
+import { formatJobTimestamp, translateTaskText } from "./tasks-helpers.ts";
 
 const props = defineProps<{
   t: AdminTranslateFn;
@@ -48,7 +48,15 @@ async function runNotice(id: string) {
             </RinBadge>
           </div>
           <p class="rin-task-pop__note">{{ translateTaskText(notice.description, t, notice.params) }}</p>
-          <span v-if="notice.runAfter" class="rin-task-pop__meta">{{ scheduledText(notice.runAfter) }}</span>
+          <span v-if="notice.runAfter" class="rin-task-pop__meta" :title="formatJobTimestamp(notice.runAfter, true)">{{ scheduledText(notice.runAfter) }}</span>
+          <time
+            v-else-if="typeof notice.meta?.updatedAt === 'string' && notice.meta.updatedAt"
+            class="rin-task-pop__meta"
+            :datetime="notice.meta.updatedAt"
+            :title="formatJobTimestamp(notice.meta.updatedAt, true)"
+          >
+            {{ formatJobTimestamp(notice.meta.updatedAt, false) }}
+          </time>
           <RinProgress
             v-if="notice.progress"
             :spinning="!notice.progress.indeterminate"
