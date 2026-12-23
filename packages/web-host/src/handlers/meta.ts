@@ -2,6 +2,7 @@ import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import type { RinEnv } from "@openrin/server";
 import { wrapD1ForReadTrace } from "@openrin/server/input-provenance";
 import { createPublicMetaAppAsync } from "@openrin/server/meta";
+import { ensurePrivatePluginPrefixesRegistered } from "../lib/provenance.ts";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 
 let metaAppPromise: ReturnType<typeof createPublicMetaAppAsync> | null = null;
@@ -26,6 +27,9 @@ export async function handleMetaRequest(
     });
   }
   const metaApp = await metaAppPromise;
+  if (options?.traceDeps) {
+    ensurePrivatePluginPrefixesRegistered(getWorkerAppConfig());
+  }
   const tracedEnv =
     options?.traceDeps && env?.DB
       ? { ...env, DB: wrapD1ForReadTrace(env.DB, options.traceDeps) }

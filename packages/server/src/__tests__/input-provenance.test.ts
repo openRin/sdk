@@ -858,4 +858,113 @@ describe("input provenance engine", () => {
     expect([...insertSelectTracker.mutatedTags]).toEqual(["table:site_settings"]);
     expect([...insertSelectTracker.structuralTables]).toEqual(["site_settings"]);
   });
+
+  test("lookupAffectedPages falls back to legacy table:<name> tags for unmatched entity tags (R2 and D1)", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec(`
+      CREATE TABLE page_input_deps (tag TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (tag, path));
+      CREATE INDEX idx_page_input_deps_path ON page_input_deps (path);
+    `);
+    const db = createSqliteD1(sqlite);
+
+    const store = new Map<string, string>();
+    const bucket = {
+      async get(key: string) {
+        const val = store.get(key);
+        if (val === undefined) return null;
+        return { text: async () => val } as unknown as R2ObjectBody;
+      },
+      async put(key: string, value: string) {
+        store.set(key, value);
+        return {} as R2Object;
+      },
+    } as unknown as R2Bucket;
+
+    // Legacy index: both posts still indexed under table:comments
+    await syncPageInputDepsInR2(bucket, [
+      { path: "/post/a", tags: ["site:siteName", "table:comments"] },
+      { path: "/post/b", tags: ["site:siteName", "table:comments"] },
+    ]);
+    await replacePageInputDeps(db, [
+      { path: "/post/a", tags: ["site:siteName", "table:comments"] },
+      { path: "/post/b", tags: ["site:siteName", "table:comments"] },
+    ]);
+
+    const r2Legacy = await lookupAffectedPages(db, ["comments:entry:42"], 200, bucket);
+    expect([...r2Legacy.paths].sort()).toEqual(["/post/a", "/post/b"]);
+    expect(r2Legacy.overflow).toBe(false);
+    expect(r2Legacy.hasIndex).toBe(true);
+
+    const d1Legacy = await lookupAffectedPages(db, ["comments:entry:42"], 200);
+    expect([...d1Legacy.paths].sort()).toEqual(["/post/a", "/post/b"]);
+    expect(d1Legacy.overflow).toBe(false);
+    expect(d1Legacy.hasIndex).toBe(true);
+
+    // Legacy overflow
+    const r2Overflow = await lookupAffectedPages(db, ["comments:entry:42"], 1, bucket);
+    expect(r2Overflow).toEqual({ paths: [], overflow: true, hasIndex: true });
+    const d1Overflow = await lookupAffectedPages(db, ["comments:entry:42"], 1);
+    expect(d1Overflow).toEqual({ paths: [], overflow: true, hasIndex: true });
+
+    // Mixed migration state: /post/1 migrated, /post/2 still legacy
+    store.clear();
+    await syncPageInputDepsInR2(bucket, [
+      { path: "/post/1", tags: ["site:siteName", "comments:entry:1"] },
+      { path: "/post/2", tags: ["site:siteName", "table:comments"] },
+    ]);
+    await replacePageInputDeps(db, [
+      { path: "/post/1", tags: ["site:siteName", "comments:entry:1"] },
+      { path: "/post/2", tags: ["site:siteName", "table:comments"] },
+    ]);
+    // Remove stale table:comments from /post/1 and stale /post/a, /post/b in D1
+    await deletePageInputDeps(db, ["/post/a", "/post/b"]);
+
+    expect((await lookupAffectedPages(db, ["comments:entry:1"], 200, bucket)).paths).toEqual([
+      "/post/1",
+    ]);
+    expect((await lookupAffectedPages(db, ["comments:entry:1"], 200)).paths).toEqual(["/post/1"]);
+
+    expect((await lookupAffectedPages(db, ["comments:entry:2"], 200, bucket)).paths).toEqual([
+      "/post/2",
+    ]);
+    expect((await lookupAffectedPages(db, ["comments:entry:2"], 200)).paths).toEqual(["/post/2"]);
+
+    // Mixed batch with non-entity hit alongside unmatched entity tag
+    expect(
+      [
+        ...(await lookupAffectedPages(db, ["site:siteName", "comments:entry:2"], 200, bucket))
+          .paths,
+      ].sort(),
+    ).toEqual(["/post/1", "/post/2"]);
+    expect(
+      [
+        ...(await lookupAffectedPages(db, ["comments:entry:1", "comments:entry:2"], 200, bucket))
+          .paths,
+      ].sort(),
+    ).toEqual(["/post/1", "/post/2"]);
+    expect(
+      [
+        ...(await lookupAffectedPages(db, ["comments:entry:1", "comments:entry:2"], 200)).paths,
+      ].sort(),
+    ).toEqual(["/post/1", "/post/2"]);
+
+    // Fully migrated state: no false positives for unmatched entry id
+    await syncPageInputDepsInR2(bucket, [
+      { path: "/post/2", tags: ["site:siteName", "comments:entry:2"] },
+    ]);
+    await replacePageInputDeps(db, [
+      { path: "/post/2", tags: ["site:siteName", "comments:entry:2"] },
+    ]);
+
+    expect(await lookupAffectedPages(db, ["comments:entry:999"], 200, bucket)).toEqual({
+      paths: [],
+      overflow: false,
+      hasIndex: true,
+    });
+    expect(await lookupAffectedPages(db, ["comments:entry:999"], 200)).toEqual({
+      paths: [],
+      overflow: false,
+      hasIndex: true,
+    });
+  });
 });

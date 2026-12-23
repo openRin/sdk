@@ -2,6 +2,7 @@ import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import { renderHtmlDocument } from "@openrin/jsx";
 import type { RinEnv } from "@openrin/server";
 import { createFieldTraceProxy, wrapD1ForReadTrace } from "@openrin/server/input-provenance";
+import { ensurePrivatePluginPrefixesRegistered } from "../lib/provenance.ts";
 import { applyPublicPageHeaders } from "../lib/render-context.ts";
 import { loadRoute, tryLoadRawPluginPage } from "../lib/route-loader.ts";
 import { getWorkerAppConfig } from "../runtime-config.ts";
@@ -69,6 +70,9 @@ export async function handleSsrRequest(
     });
   }
   let route: Awaited<ReturnType<typeof loadRoute>>;
+  if (options?.traceDeps) {
+    ensurePrivatePluginPrefixesRegistered(config);
+  }
   const tracedEnv = options?.traceDeps
     ? { ...env, DB: wrapD1ForReadTrace(env.DB, options.traceDeps) }
     : env;
