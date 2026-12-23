@@ -8,6 +8,7 @@ import {
 } from "@openrin/admin-runtime";
 import type {
   CreateGitHubAppManifestInput,
+  OfficialPluginCatalogDTO,
   PluginDeployRunDTO,
   PluginDeployStatusDTO,
   ReleaseChannelsDTO,
@@ -124,6 +125,21 @@ export const pluginDeployApi = {
     }>("PUT", "/api/v1/admin/plugins/version", { version, deploy });
     setCache("/api/v1/admin/plugins/status", res.status);
     setCache("/api/v1/admin/plugins/release-channels", res.releaseChannels);
+    return res;
+  },
+
+  peekOfficialCatalog(): OfficialPluginCatalogDTO | undefined {
+    return peekCache<OfficialPluginCatalogDTO>("/api/v1/admin/plugins/catalog");
+  },
+
+  async getOfficialCatalog(refresh = false): Promise<OfficialPluginCatalogDTO> {
+    if (!refresh) {
+      return cachedGet<OfficialPluginCatalogDTO>("/api/v1/admin/plugins/catalog", false);
+    }
+    const res = await apiRequest<OfficialPluginCatalogDTO>(
+      "/api/v1/admin/plugins/catalog?refresh=1",
+    );
+    setCache("/api/v1/admin/plugins/catalog", res);
     return res;
   },
 };

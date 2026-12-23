@@ -16,6 +16,7 @@ import { usePluginDeploy } from "./use-plugin-deploy.ts";
 
 const emit = defineEmits<{
   statusChange: [status: PluginDeployStatusDTO];
+  browseOfficial: [];
 }>();
 
 const versionDialogOpen = ref(false);
@@ -144,6 +145,7 @@ function handleVersionDeployed(next: PluginDeployStatusDTO) {
         @refresh="loadStatus(false, true, true)"
         @add-repo="addRepoDialogOpen = true"
         @deploy="handleDeployNow"
+        @browse-official="emit('browseOfficial')"
       />
     </RinColumn>
 
