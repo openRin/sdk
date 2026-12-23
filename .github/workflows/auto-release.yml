@@ -81,9 +81,13 @@ jobs:
         run: |
           HEAD_SHA=$(git rev-parse HEAD)
           if [ "${FORCE}" != "true" ]; then
-            CHECK_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs")
+            CHECK_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100")
             CI_STATUS=$(echo "${CHECK_JSON}" | jq -r '
-              [.check_runs[] | select(.name != "Evaluate Adaptive Patch Release Window")] as $runs |
+              [.check_runs[] | select(.name != "Evaluate Adaptive Patch Release Window")]
+              | group_by(.name)
+              | map(max_by(.id))
+              | map(select(.name != "Release v<version> directly from main" or .status != "completed"))
+              as $runs |
               if ($runs | any(.status != "completed")) then "pending"
               elif ($runs | any(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")) then "failed"
               elif ($runs | any(.name == "Lint, Type-Check, Test & Verify Tarballs" and .conclusion == "success")) then "ready"
