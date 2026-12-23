@@ -1,9 +1,7 @@
 import {
-  checkPendingMigrations,
   coreApi,
   getPluginSettingsSlotId,
   setModuleStates,
-  toastApiError,
   useAdminI18n,
 } from "@openrin/admin-runtime";
 import {
@@ -13,7 +11,7 @@ import {
   type PluginRuntimeInfoDTO,
   resolveLocalizedMetadata,
 } from "@openrin/contracts";
-import { confirmDialog, toast } from "@openrin/ui";
+import { toast } from "@openrin/ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -22,6 +20,12 @@ import {
   resolveModulesRouteState,
 } from "../plugin-deploy/helpers.ts";
 import { pluginDeployApi } from "./deploy-api.ts";
+import {
+  buildUnifiedExtensionsList,
+  countOfficialCatalogMatches,
+} from "./official-catalog-helpers.ts";
+import { useExtensionsCatalog } from "./use-extensions-catalog.ts";
+import { useModuleActions } from "./use-module-actions.ts";
 import {
   matchesPluginSearch,
   resolvePluginDisplayLabel,
@@ -52,16 +56,9 @@ export function useModulesPage() {
   const deployStatus = ref<PluginDeployStatusDTO | null>(
     pluginDeployApi.peekPluginDeployStatus() ?? null,
   );
-  const { highlightedPluginId } = useModuleHighlight({
-    route,
-    plugins,
-    activeTab,
-    searchQuery,
-  });
-
-  function openPluginSettings(slotId: string) {
+  const { highlightedPluginId } = useModuleHighlight({ route, plugins, activeTab, searchQuery });
+  const openPluginSettings = (slotId: string) =>
     void router.push({ path: "/settings", query: { section: slotId } });
-  }
 
   const getPluginLabel = (plugin: PluginRuntimeInfoDTO): string =>
     resolvePluginDisplayLabel(plugin, locale.value, tryT);
@@ -70,26 +67,44 @@ export function useModulesPage() {
   const matchesQuery = (plugin: PluginRuntimeInfoDTO, q: string): boolean =>
     matchesPluginSearch(plugin, q, locale.value, tryT);
 
+  const extensions = useExtensionsCatalog({ t, locale, deployStatus, getPluginLabel });
+
   const builtinPlugins = computed(() => plugins.value.filter((p) => !p.community));
   const communityPlugins = computed(() => plugins.value.filter((p) => p.community));
   const installedThemes = computed(() => plugins.value.filter((p) => p.kind === "theme"));
   const themesModuleEnabled = computed(() => modules.value?.themes !== false);
 
   const trimmedSearch = computed(() => searchQuery.value.trim());
-  const currentTabPlugins = computed(() =>
-    activeTab.value === "builtin" ? builtinPlugins.value : communityPlugins.value,
-  );
-  const otherTabPlugins = computed(() =>
-    activeTab.value === "builtin" ? communityPlugins.value : builtinPlugins.value,
-  );
   const filteredPlugins = computed(() =>
-    currentTabPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)),
+    builtinPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)),
   );
-  const otherTabMatchCount = computed(() =>
-    trimmedSearch.value
-      ? otherTabPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)).length
-      : 0,
+  const unifiedExtensions = computed(() =>
+    buildUnifiedExtensionsList({
+      allPlugins: plugins.value,
+      communityPlugins: communityPlugins.value,
+      catalogItems: extensions.catalogItems.value,
+      deploySpecs: deployStatus.value?.plugins ?? [],
+      filter: extensions.extensionFilter.value,
+      searchQuery: trimmedSearch.value,
+      locale: locale.value,
+      matchesRuntimePlugin: matchesQuery,
+    }),
   );
+  const otherTabMatchCount = computed(() => {
+    if (!trimmedSearch.value) return 0;
+    if (activeTab.value === "builtin") {
+      return (
+        communityPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)).length +
+        countOfficialCatalogMatches({
+          allPlugins: plugins.value,
+          catalogItems: extensions.catalogItems.value,
+          searchQuery: trimmedSearch.value,
+          locale: locale.value,
+        })
+      );
+    }
+    return builtinPlugins.value.filter((p) => matchesQuery(p, trimmedSearch.value)).length;
+  });
 
   const manageBadgeMeta = computed(() => {
     if (!deployStatus.value) return null;
@@ -151,6 +166,12 @@ export function useModulesPage() {
     applyRouteQuery,
   );
 
+  watch(activeTab, (next) => {
+    if (next === "community" && !extensions.catalog.value && !extensions.catalogLoading.value) {
+      void extensions.loadCatalog(false);
+    }
+  });
+
   onMounted(async () => {
     applyRouteQuery();
     if (activeTab.value !== "deploy") {
@@ -161,38 +182,19 @@ export function useModulesPage() {
         })
         .catch(() => {});
     }
+    if (activeTab.value === "community") {
+      void extensions.loadCatalog(false);
+    }
     await refreshAll(false);
   });
 
-  async function toggleModule(id: string) {
-    if (!modules.value) return;
-    saving.value = true;
-    const nextEnabled = !modules.value[id];
-    const next = { ...modules.value, [id]: nextEnabled };
-    try {
-      await coreApi.updateModules({ modules: { [id]: nextEnabled } });
-      modules.value = next;
-      setModuleStates(next);
-      await refreshAll(true);
-      void checkPendingMigrations(true);
-      toast.success(t("adminModules.saved"));
-    } catch (err) {
-      toastApiError(err, t("common.error"));
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  async function confirmDisableModule(plugin: PluginRuntimeInfoDTO) {
-    const ok = await confirmDialog({
-      title: t("adminConfirm.disableModuleTitle"),
-      description: t("adminConfirm.disableModuleDesc", { name: getPluginLabel(plugin) }),
-      confirmLabel: t("common.disable"),
-      cancelLabel: t("common.cancel"),
-      tone: "danger",
-    });
-    if (ok) await toggleModule(plugin.id);
-  }
+  const {
+    toggleModule,
+    confirmDisableModule,
+    findFallbackTheme,
+    activateTheme,
+    confirmDisableTheme,
+  } = useModuleActions({ t, modules, saving, installedThemes, getPluginLabel, refreshAll });
 
   const openConfig = (plugin: PluginRuntimeInfoDTO) => {
     activeConfigPlugin.value = plugin;
@@ -203,53 +205,7 @@ export function useModulesPage() {
     activePurgeName.value = name;
     purgeDialogOpen.value = true;
   };
-  const findFallbackTheme = (plugin: PluginRuntimeInfoDTO): PluginRuntimeInfoDTO | null =>
-    installedThemes.value.find((t) => t.id !== plugin.id) ?? null;
   const switchToOtherTab = () => setTab(activeTab.value === "builtin" ? "community" : "builtin");
-
-  async function activateTheme(plugin: PluginRuntimeInfoDTO) {
-    saving.value = true;
-    try {
-      await coreApi.updateTheme({ activeThemeId: plugin.id });
-      await refreshAll(true);
-      toast.success(t("adminModules.themeActivated", { name: getPluginLabel(plugin) }));
-    } catch (err) {
-      toastApiError(err, t("common.error"));
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  async function confirmDisableTheme(plugin: PluginRuntimeInfoDTO) {
-    const fallback = findFallbackTheme(plugin);
-    if (!fallback) return;
-    const ok = await confirmDialog({
-      title: t("adminConfirm.disableThemeTitle"),
-      description: t("adminConfirm.disableThemeDesc", {
-        name: getPluginLabel(plugin),
-        fallback: getPluginLabel(fallback),
-      }),
-      confirmLabel: t("common.disable"),
-      cancelLabel: t("common.cancel"),
-      tone: "danger",
-    });
-    if (!ok) return;
-    saving.value = true;
-    try {
-      await coreApi.updateTheme({ activeThemeId: fallback.id });
-      await refreshAll(true);
-      toast.success(
-        t("adminModules.themeDisabled", {
-          name: getPluginLabel(plugin),
-          fallback: getPluginLabel(fallback),
-        }),
-      );
-    } catch (err) {
-      toastApiError(err, t("common.error"));
-    } finally {
-      saving.value = false;
-    }
-  }
 
   return {
     t,
@@ -271,8 +227,10 @@ export function useModulesPage() {
     themesModuleEnabled,
     trimmedSearch,
     filteredPlugins,
+    unifiedExtensions,
     otherTabMatchCount,
     manageBadgeMeta,
+    extensions,
     getPluginLabel,
     getPluginDescription,
     getPluginSettingsSlotId,

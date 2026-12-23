@@ -235,6 +235,30 @@ export interface PluginDeployStatusDTO {
   availableWorkflows?: PluginDeployWorkflowOptionDTO[];
 }
 
+export interface OfficialPluginCatalogItemDTO {
+  id: string;
+  kind: "plugin" | "theme";
+  repo: string;
+  ref: string;
+  spec: string;
+  name: string;
+  description: string;
+  version?: string;
+  author?: string;
+  i18n?: LocalizedMetaMap;
+  docsPath: string;
+  repoUrl: string;
+}
+
+export interface OfficialPluginCatalogDTO {
+  schemaVersion: number;
+  generatedAt: string;
+  docsBaseUrl: string;
+  plugins: OfficialPluginCatalogItemDTO[];
+  checkedAt: string;
+  fetchError?: string;
+}
+
 export const CreateGitHubAppManifestSchema = v.object({
   appName: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(34))),
   org: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64))),

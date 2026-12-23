@@ -47,6 +47,60 @@
   justify-content: flex-end;
 }
 
+.modules-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: var(--rin-control-h-sm, 2rem);
+  box-sizing: border-box;
+  padding: 0.125rem;
+  border-radius: var(--rin-radius-md);
+  border: 1px solid var(--rin-border);
+  background: color-mix(in srgb, var(--rin-surface-muted) 30%, var(--rin-surface));
+}
+
+.modules-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 0.5625rem;
+  border: 0;
+  border-radius: var(--rin-radius-sm);
+  background: transparent;
+  color: var(--rin-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--rin-motion-fast), color var(--rin-motion-fast);
+
+  &:hover {
+    color: var(--rin-text);
+  }
+
+  &:focus-visible {
+    color: var(--rin-text);
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+
+  &[data-active="true"] {
+    background: var(--rin-surface);
+    color: var(--rin-text);
+    box-shadow: var(--rin-shadow-sm);
+  }
+}
+
+.plugin-spin {
+  animation: rin-plugin-spin 0.9s linear infinite;
+}
+
+@keyframes rin-plugin-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 640px) {
   .modules-tabs {
     height: auto;
@@ -55,6 +109,10 @@
 
   .modules-tab {
     min-height: 2rem;
+  }
+
+  .modules-toolbar-right {
+    justify-content: flex-start;
   }
 }
 

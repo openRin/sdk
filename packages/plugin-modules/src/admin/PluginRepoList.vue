@@ -26,6 +26,7 @@ const emit = defineEmits<{
   refresh: [];
   addRepo: [];
   deploy: [];
+  browseOfficial: [];
 }>();
 
 const { t } = useAdminI18n();
@@ -119,10 +120,16 @@ const { t } = useAdminI18n();
     <div v-else class="deploy-empty-wrap">
       <RinEmptyState :icon="Package" :title="t('adminPlugins.emptyRepos')">
         <template #action>
-          <RinButton size="sm" variant="secondary" @click="emit('addRepo')">
-            <Plus :size="14" />
-            <span>{{ t("adminPlugins.addRepo") }}</span>
-          </RinButton>
+          <RinRow :gap="2" align="center" wrap justify="center">
+            <RinButton size="sm" variant="secondary" @click="emit('browseOfficial')">
+              <Package :size="14" />
+              <span>{{ t("adminModules.browseOfficialPlugins") }}</span>
+            </RinButton>
+            <RinButton size="sm" variant="secondary" @click="emit('addRepo')">
+              <Plus :size="14" />
+              <span>{{ t("adminPlugins.addRepo") }}</span>
+            </RinButton>
+          </RinRow>
         </template>
       </RinEmptyState>
     </div>
