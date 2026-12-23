@@ -7,6 +7,8 @@ import {
   type TaskActionResponse,
   type TaskHistoryClearResponse,
   type TaskListResponse,
+  type TaskRetentionResponse,
+  type TaskRetentionUpdateResponse,
   type TaskSummaryResponse,
 } from "@openrin/contracts";
 import { getRolePermissions } from "@openrin/core";
@@ -19,14 +21,19 @@ import {
   canAccessJob,
   cancelBackgroundJob,
   clearTerminalJobs,
+  dismissFailedBackgroundJob,
   getJobById,
+  getTaskRetentionPolicy,
   hasFullJobVisibility,
   listJobsPaginated,
   listSummaryJobs,
   promoteScheduledJobForRunNow,
+  pruneOldJobs,
   reapStaleJobs,
   restoreScheduledJob,
   retryBackgroundJob,
+  saveTaskRetentionPolicy,
+  validateTaskRetentionPolicyInput,
 } from "../infra/task-manager.ts";
 import { enqueueTask } from "../infra/task-queue.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -47,7 +54,9 @@ function parseStatusParam(raw: string | undefined): BackgroundJobStatus | undefi
 }
 
 const REAP_COOLDOWN_MS = 60_000;
+const PRUNE_COOLDOWN_MS = 10 * 60_000;
 let lastReapAtMs = 0;
+let lastPruneAtMs = 0;
 
 async function maybeReapStaleJobs(
   db: D1Database,
@@ -56,13 +65,17 @@ async function maybeReapStaleJobs(
 ): Promise<void> {
   if (!buildJobScopeWhere(user, permissions)) return;
   const now = Date.now();
-  if (now - lastReapAtMs < REAP_COOLDOWN_MS) return;
-  lastReapAtMs = now;
+  const shouldReap = now - lastReapAtMs >= REAP_COOLDOWN_MS;
+  const shouldPrune = now - lastPruneAtMs >= PRUNE_COOLDOWN_MS;
+  if (!shouldReap && !shouldPrune) return;
+  if (shouldReap) lastReapAtMs = now;
+  if (shouldPrune) lastPruneAtMs = now;
   try {
-    await reapStaleJobs(db, now);
+    if (shouldReap) await reapStaleJobs(db, now);
+    if (shouldPrune) await pruneOldJobs(db, now);
   } catch (err) {
     if (isD1ReadOnlyOrQuotaError(err)) {
-      console.warn("[tasks] Skipping stale job reap while D1 cannot write:", err);
+      console.warn("[tasks] Skipping stale job maintenance while D1 cannot write:", err);
       return;
     }
     throw err;
@@ -135,6 +148,49 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
     return c.json(result satisfies TaskListResponse);
   });
 
+  app.get("/retention", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const user = c.get("user")!;
+    const activeHost = c.get("pluginHost") ?? host;
+    const permissions = resolveUserPermissions(activeHost, user.role);
+    if (!hasFullJobVisibility(user, permissions)) {
+      throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
+    }
+    const policy = await getTaskRetentionPolicy(c.get("rawDb"));
+    return c.json({ policy } satisfies TaskRetentionResponse);
+  });
+
+  app.put("/retention", async (c) => {
+    const user = c.get("user")!;
+    const activeHost = c.get("pluginHost") ?? host;
+    const permissions = resolveUserPermissions(activeHost, user.role);
+    if (!hasFullJobVisibility(user, permissions)) {
+      throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      throw AppError.raw(
+        "VALIDATION_ERROR",
+        400,
+        "Enable at least one rule (days: 1-365, count: 10-2000).",
+      );
+    }
+    const valid = validateTaskRetentionPolicyInput(body);
+    if (!valid) {
+      throw AppError.raw(
+        "VALIDATION_ERROR",
+        400,
+        "Enable at least one rule (days: 1-365, count: 10-2000).",
+      );
+    }
+    const db = c.get("rawDb");
+    const policy = await saveTaskRetentionPolicy(db, valid);
+    const pruned = await pruneOldJobs(db, Date.now(), policy);
+    return c.json({ ok: true, policy, pruned } satisfies TaskRetentionUpdateResponse);
+  });
+
   app.get("/:id", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const id = c.req.param("id")?.trim();
@@ -163,6 +219,25 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
       throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
     }
     const job = await cancelBackgroundJob(db, id);
+    return c.json({ ok: true, job } satisfies TaskActionResponse);
+  });
+
+  app.post("/:id/dismiss", async (c) => {
+    const id = c.req.param("id")?.trim();
+    if (!id) throw AppError.raw("BAD_REQUEST", 400, "Missing task id");
+    const user = c.get("user")!;
+    const activeHost = c.get("pluginHost") ?? host;
+    const permissions = resolveUserPermissions(activeHost, user.role);
+    const db = c.get("rawDb");
+    const existing = await getJobById(db, id);
+    if (!existing) throw AppError.raw("NOT_FOUND", 404, "Task not found");
+    if (!canAccessJob(user, permissions, existing)) {
+      throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
+    }
+    if (existing.status !== "failed") {
+      return c.json({ ok: false, job: existing } satisfies TaskActionResponse, 409);
+    }
+    const job = await dismissFailedBackgroundJob(db, id);
     return c.json({ ok: true, job } satisfies TaskActionResponse);
   });
 

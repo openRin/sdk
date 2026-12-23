@@ -2,10 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { apiRequest } from "../lib/http.ts";
 import {
   acquireTaskLivePolling,
+  dismissTaskFailure,
+  getTaskRetentionPolicy,
+  isTaskFailureDismissed,
   refreshTaskSummary,
   resetTasksStateForTest,
   taskSummaryState,
   triggerCacheNoticeAction,
+  updateTaskRetentionPolicy,
 } from "../lib/tasks.ts";
 
 describe("admin-runtime task polling resilience", () => {
@@ -314,5 +318,81 @@ describe("admin-runtime task polling resilience", () => {
 
     expect(ok).toBe(true);
     expect(rerenderCalls).toBe(1);
+  });
+
+  test("dismissTaskFailure updates local state optimistically and calls POST /:id/dismiss", async () => {
+    const calls: Array<{ url: string; method?: string }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, method: init?.method });
+      if (url.includes("/summary")) {
+        return new Response(
+          JSON.stringify({
+            activeJobs: [],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: "2026-01-01T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, job: null }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    expect(isTaskFailureDismissed({ id: "job-f1", meta: {} })).toBe(false);
+    expect(
+      isTaskFailureDismissed({
+        id: "job-f2",
+        meta: { dismissedAt: "2026-12-23T10:00:00.000Z" },
+      }),
+    ).toBe(true);
+
+    const p = dismissTaskFailure("job-f1");
+    expect(isTaskFailureDismissed({ id: "job-f1", meta: {} })).toBe(true);
+    await p;
+    expect(calls.some((c) => c.url.endsWith("/tasks/job-f1/dismiss") && c.method === "POST")).toBe(
+      true,
+    );
+  });
+
+  test("getTaskRetentionPolicy and updateTaskRetentionPolicy call retention endpoints", async () => {
+    const calls: Array<{ url: string; method?: string; body?: string }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, method: init?.method, body: init?.body ? String(init.body) : undefined });
+      if (url.endsWith("/retention") && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify({ policy: { maxAgeDays: 14, maxCount: 500 } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.endsWith("/retention") && init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({ ok: true, policy: { maxAgeDays: 3, maxCount: 50 }, pruned: 12 }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          activeJobs: [],
+          recentFailures: [],
+          cacheNotices: [],
+          serverTime: "2026-01-01T00:00:00.000Z",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const current = await getTaskRetentionPolicy();
+    expect(current).toEqual({ maxAgeDays: 14, maxCount: 500 });
+
+    const updated = await updateTaskRetentionPolicy({ maxAgeDays: 3, maxCount: 50 });
+    expect(updated).toEqual({ ok: true, policy: { maxAgeDays: 3, maxCount: 50 }, pruned: 12 });
+    const putCall = calls.find((c) => c.method === "PUT");
+    expect(putCall?.url.endsWith("/tasks/retention")).toBe(true);
+    expect(JSON.parse(putCall?.body ?? "{}")).toEqual({ maxAgeDays: 3, maxCount: 50 });
   });
 });

@@ -11,10 +11,14 @@ import {
   canAccessJob,
   cancelBackgroundJob,
   createBackgroundJob,
+  dismissFailedBackgroundJob,
   getJobById,
+  getTaskRetentionPolicy,
+  listSummaryJobs,
   pruneOldJobs,
   reapStaleJobs,
   retryBackgroundJob,
+  saveTaskRetentionPolicy,
   scheduleDebouncedBackgroundJob,
   updateJobPhase,
 } from "../infra/task-manager.ts";
@@ -24,6 +28,7 @@ import { handleQueue } from "../runtime.ts";
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
     ({
+      __query: query,
       bind: (...values: unknown[]) => wrapStmt(query, values),
       first: async <T = unknown>() =>
         (sqlite.prepare(query).get(...(bound as SQLQueryBindings[])) as T | undefined) ?? null,
@@ -45,9 +50,10 @@ function createTestD1(sqlite: Database): D1Database {
     batch: async <T = unknown>(stmts: D1PreparedStatement[]) => {
       const out = [];
       for (const s of stmts) {
-        if (String(s).length >= 0) out.push(await s.all<T>());
+        const q = (s as unknown as { __query?: string }).__query ?? "";
+        out.push(/^\s*(SELECT|WITH)\b/i.test(q) ? await s.all<T>() : await s.run());
       }
-      return out;
+      return out as unknown as D1Result<T>[];
     },
     exec: async (query: string) => {
       sqlite.exec(query);
@@ -317,6 +323,7 @@ describe("task-manager core invariants", () => {
         const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql);
         const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
           ({
+            __query: sql,
             bind: (...args: unknown[]) => wrap(stmt.bind(...args)),
             first: (col?: string) => (col ? stmt.first(col) : stmt.first()),
             all: () => stmt.all(),
@@ -625,5 +632,72 @@ describe("task-manager core invariants", () => {
     expect(injectedRace).toBe(true);
     expect(res.job?.meta.paths).toEqual(["/a", "/b", "/c"]);
     expect(res.job?.generation).toBe(3);
+  });
+
+  test("pruneOldJobs honors age-only, count-only, and persisted retention policies", async () => {
+    const { db, sqlite } = setupDb();
+    const nowMs = Date.parse("2026-12-23T12:00:00.000Z");
+    const insertJob = (id: string, status: string, ageDays: number) => {
+      const ts = new Date(nowMs - ageDays * 86_400_000).toISOString();
+      sqlite
+        .prepare(
+          "INSERT INTO background_jobs (id, type, plugin_id, title, status, phase, permission, created_at, updated_at, finished_at) VALUES (?, 't', 'core', 't', ?, '', 'site:manage', ?, ?, ?)",
+        )
+        .run(id, status, ts, ts, status === "running" ? null : ts);
+    };
+
+    for (let i = 0; i < 12; i += 1) {
+      insertJob(`c-${i}`, "completed", i < 4 ? 10 : 1);
+    }
+    insertJob("active-old", "running", 30);
+
+    // Age-only (maxAgeDays=5, maxCount=0): deletes 4 old completed jobs, keeps active-old & 8 recent.
+    expect(await pruneOldJobs(db, nowMs, { maxAgeDays: 5, maxCount: 0 })).toBe(4);
+    expect(await getJobById(db, "active-old")).not.toBeNull();
+    expect(
+      (sqlite.prepare("SELECT COUNT(*) AS cnt FROM background_jobs").get() as { cnt: number }).cnt,
+    ).toBe(9);
+
+    // Persist count-only policy (maxAgeDays=0, maxCount=10) via site_settings, add 5 more recent jobs.
+    await saveTaskRetentionPolicy(db, { maxAgeDays: 0, maxCount: 10 });
+    expect(await getTaskRetentionPolicy(db)).toEqual({ maxAgeDays: 0, maxCount: 10 });
+    for (let i = 0; i < 5; i += 1) {
+      insertJob(`new-${i}`, "completed", 0.1 * i);
+    }
+    // 14 total rows (1 active older than all + 13 completed) -> top 10 newest are all completed,
+    // so the 3 remaining oldest completed rows are deleted while active-old is preserved.
+    expect(await pruneOldJobs(db, nowMs)).toBe(3);
+    expect(await getJobById(db, "active-old")).not.toBeNull();
+    expect(
+      (sqlite.prepare("SELECT COUNT(*) AS cnt FROM background_jobs").get() as { cnt: number }).cnt,
+    ).toBe(11);
+  });
+
+  test("dismissFailedBackgroundJob marks retryable=0, sets dismissedAt, and hides from recentFailures", async () => {
+    const { db } = setupDb();
+    const job = await createBackgroundJob(db, {
+      type: "mirror:sync",
+      permission: "site:manage",
+      retryable: true,
+      retryPayload: { scope: "full" },
+      status: "running",
+    });
+    const failed = await db
+      .prepare(
+        "UPDATE background_jobs SET status = 'failed', finished_at = ?, updated_at = ? WHERE id = ?",
+      )
+      .bind(new Date().toISOString(), new Date().toISOString(), job!.id)
+      .run();
+    expect(failed.meta.changes).toBe(1);
+
+    const before = await listSummaryJobs(db, { id: 1, role: "admin" } as never, ["site:manage"]);
+    expect(before.recentFailures.some((j) => j.id === job!.id)).toBe(true);
+
+    const dismissed = await dismissFailedBackgroundJob(db, job!.id);
+    expect(dismissed?.retryable).toBe(false);
+    expect(typeof dismissed?.meta.dismissedAt).toBe("string");
+
+    const after = await listSummaryJobs(db, { id: 1, role: "admin" } as never, ["site:manage"]);
+    expect(after.recentFailures.some((j) => j.id === job!.id)).toBe(false);
   });
 });

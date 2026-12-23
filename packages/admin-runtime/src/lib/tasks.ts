@@ -5,6 +5,9 @@ import type {
   TaskActionResponse,
   TaskHistoryClearResponse,
   TaskListResponse,
+  TaskRetentionPolicy,
+  TaskRetentionResponse,
+  TaskRetentionUpdateResponse,
   TaskSummaryResponse,
 } from "@openrin/contracts";
 import { toast } from "@openrin/ui";
@@ -387,11 +390,55 @@ export async function triggerCacheNoticeAction(notice: CacheNoticeDTO): Promise<
   }
 }
 
-export function dismissTaskFailure(jobId: string): void {
+export function isTaskFailureDismissed(job: Pick<BackgroundJobDTO, "id" | "meta">): boolean {
+  if (taskSummaryState.dismissedFailureIds.includes(job.id)) return true;
+  return typeof job.meta?.dismissedAt === "string" && job.meta.dismissedAt.trim().length > 0;
+}
+
+export async function dismissTaskFailure(jobId: string): Promise<TaskActionResponse | null> {
   if (!taskSummaryState.dismissedFailureIds.includes(jobId)) {
     const next = [...taskSummaryState.dismissedFailureIds, jobId].slice(-MAX_DISMISSED_FAILURE_IDS);
     taskSummaryState.dismissedFailureIds = next;
     saveDismissedFailureIds(next);
+  }
+  try {
+    const res = await mutateJson<TaskActionResponse>(
+      "POST",
+      `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}/dismiss`,
+    );
+    void refreshTaskSummary(true);
+    return res;
+  } catch {
+    // Keep optimistic local dismissal even on older servers without /dismiss.
+    return null;
+  }
+}
+
+export async function getTaskRetentionPolicy(): Promise<TaskRetentionPolicy> {
+  const res = await apiRequest<TaskRetentionResponse>(`${TASKS_BASE_PATH}/retention`);
+  return res.policy;
+}
+
+export async function updateTaskRetentionPolicy(
+  policy: TaskRetentionPolicy,
+): Promise<TaskRetentionUpdateResponse | null> {
+  const { t } = useAdminI18n();
+  try {
+    const res = await mutateJson<TaskRetentionUpdateResponse>(
+      "PUT",
+      `${TASKS_BASE_PATH}/retention`,
+      policy,
+    );
+    if (res.pruned > 0) {
+      toast.success(t("adminTasks.retentionSavedPrunedToast", { count: res.pruned }));
+    } else {
+      toast.success(t("adminTasks.retentionSavedToast"));
+    }
+    await refreshTaskSummary(true);
+    return res;
+  } catch (err) {
+    toastApiError(err, t("adminTasks.actionFailed"));
+    return null;
   }
 }
 

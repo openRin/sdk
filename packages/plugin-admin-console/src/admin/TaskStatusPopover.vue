@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { taskSummaryState, visibleRecentFailures } from "@openrin/admin-runtime";
+import { taskNowMs, taskSummaryState, visibleRecentFailures } from "@openrin/admin-runtime";
 import { AdminPagination } from "@openrin/admin-ui";
 import {
   RinBadge,
@@ -12,15 +12,19 @@ import {
   RinSegmented,
   RinSpinner,
 } from "@openrin/ui";
-import { Activity, RefreshCw, Trash2 } from "lucide-vue-next";
+import { Activity, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import TaskCacheTab from "./TaskCacheTab.vue";
 import TaskDetailDialog from "./TaskDetailDialog.vue";
+import TaskRetentionDialog from "./TaskRetentionDialog.vue";
 import {
   canRetryTask,
+  formatJobCompactTime,
   formatJobDuration,
+  formatJobTimestamp,
   hasTaskRowActions,
   jobDisplayTitle,
+  jobPrimaryTimestamp,
   jobProgressPercent,
   statusBadgeTone,
   translateTaskError,
@@ -40,13 +44,21 @@ const {
   busyJobId,
   selectedJob,
   confirmingClear,
+  retentionOpen,
+  retentionLoading,
+  retentionSaving,
+  retentionPolicy,
+  canManageTasks,
   showCacheTab,
   tabOptions,
   statusOptions,
   pluginDisplayName,
   pluginAdminRoute,
   isDismissibleFailure,
+  isDismissedFailure,
   handleDismissFailure,
+  openRetentionDialog,
+  handleSaveRetention,
   statusLabel,
   scheduledText,
   refreshAll,
@@ -75,7 +87,7 @@ const hasDangerAttention = computed(
     align="end"
     :side-offset="8"
     backdrop
-    :dismiss-disabled="Boolean(selectedJob) || confirmingClear"
+    :dismiss-disabled="Boolean(selectedJob) || confirmingClear || retentionOpen"
     content-class="rin-task-pop__content"
   >
     <template #trigger>
@@ -110,6 +122,9 @@ const hasDangerAttention = computed(
         <RinRow align="center" :gap="1">
           <RinButton type="button" variant="ghost" size="sm" :loading="loading" :aria-label="t('adminTasks.refresh')" :title="t('adminTasks.refresh')" @click="void refreshAll()">
             <RefreshCw :size="14" />
+          </RinButton>
+          <RinButton v-if="activeTab === 'tasks' && canManageTasks" type="button" variant="ghost" size="sm" :aria-label="t('adminTasks.autoCleanupTitle')" :title="t('adminTasks.autoCleanupTitle')" @click="void openRetentionDialog()">
+            <SlidersHorizontal :size="14" />
           </RinButton>
           <RinButton v-if="activeTab === 'tasks'" type="button" variant="ghost" size="sm" :aria-label="t('adminTasks.clearHistory')" :title="t('adminTasks.clearHistory')" @click="void handleClearHistory()">
             <Trash2 :size="14" />
@@ -151,11 +166,18 @@ const hasDangerAttention = computed(
                     <span v-if="job.status !== 'scheduled'">
                       {{ t("adminTasks.progressLabel", { done: job.completed + job.skipped + job.failed, total: job.total }) }}
                     </span>
-                    <span v-if="job.status === 'scheduled' && job.runAfter">{{ scheduledText(job.runAfter) }}</span>
-                    <span v-else>{{ formatJobDuration(job) }}</span>
+                    <span v-if="job.status === 'scheduled' && job.runAfter" :title="formatJobTimestamp(job.runAfter, true)">{{ scheduledText(job.runAfter) }}</span>
+                    <span v-else-if="formatJobDuration(job) !== '—'">{{ formatJobDuration(job) }}</span>
+                    <time
+                      class="rin-task-pop__time"
+                      :datetime="jobPrimaryTimestamp(job)"
+                      :title="formatJobTimestamp(jobPrimaryTimestamp(job), true)"
+                    >
+                      {{ formatJobCompactTime(jobPrimaryTimestamp(job), taskNowMs.value) }}
+                    </time>
                   </div>
                   <button
-                    v-if="!hasTaskRowActions(job, isDismissibleFailure(job.id))"
+                    v-if="!hasTaskRowActions(job, isDismissibleFailure(job.id), isDismissedFailure(job))"
                     type="button"
                     class="rin-task-pop__detail-link"
                     @click="openJobDetails(job)"
@@ -168,7 +190,7 @@ const hasDangerAttention = computed(
                   {{ translateTaskError(job.lastError, t) }}
                 </p>
                 <RinRow
-                  v-if="hasTaskRowActions(job, isDismissibleFailure(job.id))"
+                  v-if="hasTaskRowActions(job, isDismissibleFailure(job.id), isDismissedFailure(job))"
                   align="center"
                   justify="end"
                   :gap="1"
@@ -180,7 +202,7 @@ const hasDangerAttention = computed(
                   <RinButton v-if="job.status === 'scheduled' || job.status === 'queued' || job.status === 'running'" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleCancel(job.id)">
                     {{ t("adminTasks.cancel") }}
                   </RinButton>
-                  <RinButton v-if="canRetryTask(job)" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleRetry(job.id)">
+                  <RinButton v-if="canRetryTask(job, isDismissedFailure(job))" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleRetry(job.id)">
                     {{ t("adminTasks.retry") }}
                   </RinButton>
                   <RinButton v-if="isDismissibleFailure(job.id)" type="button" size="sm" variant="secondary" @click="handleDismissFailure(job.id)">
@@ -213,12 +235,22 @@ const hasDangerAttention = computed(
     :plugin-display-name="pluginDisplayName"
     :status-label="statusLabel"
     :dismissible="Boolean(selectedJob && isDismissibleFailure(selectedJob.id))"
+    :dismissed="Boolean(selectedJob && isDismissedFailure(selectedJob))"
     :plugin-route="selectedJob ? pluginAdminRoute(selectedJob.pluginId) : null"
     :busy="Boolean(selectedJob && busyJobId === selectedJob.id)"
     @close="selectedJob = null"
     @dismiss="selectedJob && handleDismissFailure(selectedJob.id)"
     @retry="selectedJob && void handleRetry(selectedJob.id)"
     @navigate="selectedJob = null; popoverOpen = false"
+  />
+
+  <TaskRetentionDialog
+    v-model:open="retentionOpen"
+    :policy="retentionPolicy"
+    :t="t"
+    :loading="retentionLoading"
+    :saving="retentionSaving"
+    @save="void handleSaveRetention($event)"
   />
 </template>
 
