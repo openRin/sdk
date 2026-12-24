@@ -4,6 +4,7 @@ import {
   type OfficialPluginCatalogItemDTO,
   PLUGIN_ID_REGEX,
 } from "@openrin/contracts";
+import { normalizeRepoKey } from "../admin/official-catalog-helpers.ts";
 import { normalizePluginRepoSpec } from "./github-app-auth.ts";
 
 export const DEFAULT_OFFICIAL_CATALOG_URL = "https://docs.openrin.org/plugins.json";
@@ -42,13 +43,16 @@ function sanitizeDocsBaseUrl(raw: unknown): string {
   try {
     const parsed = new URL(candidate);
     if (
-      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.protocol !== "https:" ||
       parsed.username ||
-      parsed.password
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
     ) {
       return DEFAULT_DOCS_BASE_URL;
     }
-    return candidate.replace(/\/+$/, "");
+    const cleanPath = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${cleanPath}`;
   } catch {
     return DEFAULT_DOCS_BASE_URL;
   }
@@ -62,12 +66,24 @@ function sanitizeDocsPath(raw: unknown): string | undefined {
   return candidate.split("/").some((seg) => seg === "..") ? undefined : candidate;
 }
 
-function sanitizeRepoUrl(raw: unknown): string | undefined {
+function sanitizeRepoUrl(raw: unknown, repo: string): string | undefined {
   const candidate = asNonEmptyString(raw);
   if (!candidate?.startsWith("https://github.com/")) return undefined;
   try {
     const parsed = new URL(candidate);
-    if (parsed.hostname !== "github.com" || parsed.username || parsed.password) return undefined;
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.hostname !== "github.com" ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return undefined;
+    }
+    const lowerPath = parsed.pathname.toLowerCase();
+    const expectedPrefix = `/${repo.toLowerCase()}`;
+    if (lowerPath !== expectedPrefix && !lowerPath.startsWith(`${expectedPrefix}/`)) {
+      return undefined;
+    }
     return candidate;
   } catch {
     return undefined;
@@ -197,15 +213,23 @@ function parseCatalogItem(rawItem: unknown): OfficialPluginCatalogItemDTO {
   if (!name) throw new Error(`Missing catalog name for "${id}"`);
   const docsPath = sanitizeDocsPath(item.docsPath);
   if (!docsPath) throw new Error(`Invalid catalog docsPath for "${id}"`);
-  const repoUrl = sanitizeRepoUrl(item.repoUrl);
+  const repo = normalizedRepo.split("#")[0]!;
+  const repoUrl = sanitizeRepoUrl(item.repoUrl, repo);
   if (!repoUrl) throw new Error(`Invalid catalog repoUrl for "${id}"`);
 
-  const repo = normalizedRepo.split("#")[0]!;
   const ref = asNonEmptyString(item.ref) ?? "main";
   const specRaw = asNonEmptyString(item.spec);
   const normalizedSpec = specRaw ? normalizePluginRepoSpec(specRaw) : null;
-  const spec =
-    normalizedSpec && !normalizedSpec.startsWith("builtin:") ? normalizedSpec : `${repo}#${ref}`;
+  let spec = `${repo}#${ref}`;
+  if (specRaw) {
+    if (!normalizedSpec || normalizedSpec.startsWith("builtin:")) {
+      throw new Error(`Invalid catalog spec for "${id}": ${String(item.spec)}`);
+    }
+    if (normalizeRepoKey(normalizedSpec) !== normalizeRepoKey(repo)) {
+      throw new Error(`Catalog spec "${normalizedSpec}" does not match repo "${repo}" for "${id}"`);
+    }
+    spec = normalizedSpec;
+  }
   const description = typeof item.description === "string" ? item.description.trim() : "";
   const version = asNonEmptyString(item.version);
   const author = asNonEmptyString(item.author);
@@ -260,8 +284,13 @@ export async function fetchOfficialPluginCatalog(options?: {
   try {
     const res = await (options?.fetchImpl ?? fetch)(url, {
       headers: { Accept: "application/json" },
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return fail(`Official plugin catalog returned unexpected redirect (HTTP ${res.status})`);
+    }
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
       return fail(`Official plugin catalog returned HTTP ${res.status}`);

@@ -3,6 +3,7 @@ import type { Role, UserStatus } from "@openrin/contracts";
 import { getReadSession } from "@openrin/core";
 import type { RinEnv } from "@openrin/server";
 import { getAuthCacheEpoch, onAuthCacheInvalidated } from "@openrin/server/auth";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
@@ -337,12 +338,20 @@ export async function handleMcpFastRequest(
     return jsonRes({ error: { code: "NOT_FOUND", message: "API endpoint not found" } }, 404);
   }
 
+  let degradedWriteQuota = false;
   if (shouldTouchPat(env.DB, tokenId, nowMs)) {
     await env.DB.prepare("UPDATE api_tokens SET last_used_at = ? WHERE id = ?")
       .bind(nowIso, tokenId)
       .run()
-      .catch(() => {});
+      .catch((err) => {
+        if (isD1ReadOnlyOrQuotaError(err)) {
+          degradedWriteQuota = true;
+        } else {
+          console.warn("[mcp-fast] Failed to update PAT last_used_at:", err);
+        }
+      });
   }
+  const extraHeaders = degradedWriteQuota ? { "X-Rin-Degraded": "d1-write-quota" } : undefined;
 
   if (batchItems) {
     const responses: JsonRpcResponse[] = [];
@@ -350,11 +359,11 @@ export async function handleMcpFastRequest(
       const res = processFastMessage(item);
       if (res) responses.push(res);
     }
-    if (responses.length === 0) return new Response(null, { status: 202 });
-    return jsonRes(responses, 200);
+    if (responses.length === 0) return new Response(null, { status: 202, headers: extraHeaders });
+    return jsonRes(responses, 200, extraHeaders);
   }
 
   const res = processFastMessage(payload as JsonRpcRequest);
-  if (!res) return new Response(null, { status: 202 });
-  return jsonRes(res, 200);
+  if (!res) return new Response(null, { status: 202, headers: extraHeaders });
+  return jsonRes(res, 200, extraHeaders);
 }

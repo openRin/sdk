@@ -1,4 +1,5 @@
-const D1_UNAVAILABLE_RE = /D1_ERROR|exceeded.*limit|code:\s*7500|SQLITE_BUSY|database is locked/i;
+const D1_UNAVAILABLE_RE =
+  /D1_ERROR|exceeded.*limit|code:\s*7500|SQLITE_BUSY|database is locked|SQLITE_READONLY|readonly database/i;
 
 export function isDatabaseUnavailableError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);

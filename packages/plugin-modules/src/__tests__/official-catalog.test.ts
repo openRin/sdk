@@ -221,6 +221,83 @@ describe("official-catalog server fetcher", () => {
     expect(Object.hasOwn(parsed.plugins[0]?.i18n ?? {}, "constructor")).toBe(false);
   });
 
+  test("rejects mismatched spec repo, invalid repoUrl path, unsafe docsBaseUrl, and redirects", async () => {
+    expect(() =>
+      parseOfficialPluginCatalog({
+        schemaVersion: 1,
+        plugins: [
+          {
+            ...SAMPLE_CATALOG_JSON.plugins[0],
+            spec: "evil/plugin-reactions#main",
+          },
+        ],
+      }),
+    ).toThrow(/does not match repo/);
+
+    expect(() =>
+      parseOfficialPluginCatalog({
+        schemaVersion: 1,
+        plugins: [
+          {
+            ...SAMPLE_CATALOG_JSON.plugins[0],
+            repoUrl: "https://github.com/openRin/plugin-reactions-evil",
+          },
+        ],
+      }),
+    ).toThrow(/repoUrl/);
+
+    expect(() =>
+      parseOfficialPluginCatalog({
+        schemaVersion: 1,
+        plugins: [
+          {
+            ...SAMPLE_CATALOG_JSON.plugins[0],
+            repoUrl: "https://github.com/other/repo",
+          },
+        ],
+      }),
+    ).toThrow(/repoUrl/);
+
+    const sanitized = parseOfficialPluginCatalog({
+      ...SAMPLE_CATALOG_JSON,
+      docsBaseUrl: "http://docs.openrin.org/sub/?q=1#frag",
+    });
+    expect(sanitized.docsBaseUrl).toBe("https://docs.openrin.org");
+
+    const withPath = parseOfficialPluginCatalog({
+      ...SAMPLE_CATALOG_JSON,
+      docsBaseUrl: "https://docs.example.org/docs/?a=1#b",
+    });
+    expect(withPath.docsBaseUrl).toBe("https://docs.openrin.org");
+
+    const cleanWithPath = parseOfficialPluginCatalog({
+      ...SAMPLE_CATALOG_JSON,
+      docsBaseUrl: "https://docs.example.org/docs/",
+    });
+    expect(cleanWithPath.docsBaseUrl).toBe("https://docs.example.org/docs");
+
+    let seenRedirect: RequestRedirect | undefined;
+    let canceled = false;
+    const redirectRes = await fetchOfficialPluginCatalog({
+      catalogUrl: "https://docs.openrin.org/redirect.json",
+      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+        seenRedirect = init?.redirect;
+        return {
+          ok: false,
+          status: 302,
+          body: {
+            cancel: async () => {
+              canceled = true;
+            },
+          },
+        } as unknown as Response;
+      }) as typeof fetch,
+    });
+    expect(seenRedirect).toBe("manual");
+    expect(canceled).toBe(true);
+    expect(redirectRes.fetchError).toContain("unexpected redirect (HTTP 302)");
+  });
+
   test("GET /catalog route requires site:manage permission", async () => {
     const routes = createPluginDeployRoutes();
     routes.onError((err, c) => {

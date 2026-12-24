@@ -658,4 +658,15 @@ describe("Hidden file input accessibility in upload components", () => {
     expect(tpl).toMatch(/<input[\s\S]*?type="file"[\s\S]*?aria-hidden="true"/);
     expect(tpl).toContain('@click="triggerFilePicker"');
   });
+
+  test("RinSelect accepts optional ariaLabel prop and binds it to combobox button", () => {
+    const componentPath = resolve(import.meta.dir, "../components/RinSelect.vue");
+    const source = readFileSync(componentPath, "utf8");
+    const { descriptor } = parse(source, { filename: componentPath });
+    const script = descriptor.scriptSetup?.content ?? "";
+    const tpl = descriptor.template?.content ?? "";
+
+    expect(script).toContain("ariaLabel?: string;");
+    expect(tpl).toMatch(/role="combobox"[\s\S]*?:aria-label="props\.ariaLabel"/);
+  });
 });

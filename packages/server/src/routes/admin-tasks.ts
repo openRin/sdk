@@ -62,24 +62,29 @@ async function maybeReapStaleJobs(
   db: D1Database,
   user: Parameters<typeof buildJobScopeWhere>[0],
   permissions: readonly string[],
-): Promise<void> {
-  if (!buildJobScopeWhere(user, permissions)) return;
+): Promise<boolean> {
+  if (!buildJobScopeWhere(user, permissions)) return false;
   const now = Date.now();
   const shouldReap = now - lastReapAtMs >= REAP_COOLDOWN_MS;
   const shouldPrune = now - lastPruneAtMs >= PRUNE_COOLDOWN_MS;
-  if (!shouldReap && !shouldPrune) return;
+  if (!shouldReap && !shouldPrune) return false;
   if (shouldReap) lastReapAtMs = now;
   if (shouldPrune) lastPruneAtMs = now;
+  let degraded = false;
+  const onWriteDegraded = () => {
+    degraded = true;
+  };
   try {
-    if (shouldReap) await reapStaleJobs(db, now);
-    if (shouldPrune) await pruneOldJobs(db, now);
+    if (shouldReap) await reapStaleJobs(db, now, onWriteDegraded);
+    if (shouldPrune) await pruneOldJobs(db, now, undefined, onWriteDegraded);
   } catch (err) {
     if (isD1ReadOnlyOrQuotaError(err)) {
       console.warn("[tasks] Skipping stale job maintenance while D1 cannot write:", err);
-      return;
+      return true;
     }
     throw err;
   }
+  return degraded;
 }
 
 export function createAdminTasksRoutes(host?: ServerPluginHost) {
@@ -93,7 +98,9 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
     const permissions = resolveUserPermissions(activeHost, user.role);
     const db = c.get("rawDb");
 
-    await maybeReapStaleJobs(db, user, permissions);
+    if (await maybeReapStaleJobs(db, user, permissions)) {
+      c.header("X-Rin-Degraded", "d1-write-quota");
+    }
     const { activeJobs, recentFailures } = await listSummaryJobs(db, user, permissions);
 
     const notices: CacheNoticeDTO[] = [];
@@ -130,7 +137,9 @@ export function createAdminTasksRoutes(host?: ServerPluginHost) {
     const permissions = resolveUserPermissions(activeHost, user.role);
     const db = c.get("rawDb");
 
-    await maybeReapStaleJobs(db, user, permissions);
+    if (await maybeReapStaleJobs(db, user, permissions)) {
+      c.header("X-Rin-Degraded", "d1-write-quota");
+    }
     const status = parseStatusParam(c.req.query("status")?.trim());
     const rawType = c.req.query("type")?.trim();
     const type = rawType ? rawType.slice(0, 120) : undefined;

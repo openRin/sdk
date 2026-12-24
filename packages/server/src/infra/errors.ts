@@ -144,8 +144,8 @@ export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Pro
 
   const errDetail =
     err instanceof Error ? `${err.name}: ${err.message}\n${err.stack ?? ""}` : String(err);
-  if (isD1QuotaError(err)) {
-    console.error("D1 quota limit exceeded:", errDetail);
+  if (isD1ReadOnlyOrQuotaError(err)) {
+    console.error("D1 quota limit or read-only error:", errDetail);
     return c.json(
       errorPayload(
         "SERVICE_UNAVAILABLE",

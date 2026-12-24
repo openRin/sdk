@@ -9,7 +9,7 @@ import {
   ServerPluginHost,
 } from "./host/plugin-host.ts";
 import { Router } from "./host/router.ts";
-import { isD1QuotaError } from "./infra/errors.ts";
+import { isD1ReadOnlyOrQuotaError } from "./infra/errors.ts";
 import {
   createWriteProvenanceTracker,
   isPublicFallbackTag,
@@ -87,19 +87,36 @@ export async function handleScheduled(
   });
 
   const epochAfter = await readCacheEpoch(db);
-  if (
-    epochAfter > epochBefore ||
-    tracker.mutatedTags.size > 0 ||
-    tracker.structuralTables.size > 0
-  ) {
+  const mutatedTags = [...tracker.mutatedTags];
+  const structuralTables = [...tracker.structuralTables];
+  let shouldInvalidate = epochAfter > epochBefore || structuralTables.length > 0;
+  if (!shouldInvalidate && mutatedTags.length > 0) {
+    try {
+      const lookup = await lookupAffectedPages(
+        db,
+        mutatedTags,
+        200,
+        resolveMirrorBucket(resolvedEnv)?.bucket,
+      );
+      shouldInvalidate =
+        lookup.paths.length > 0 ||
+        lookup.overflow ||
+        (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) {
+        console.error("[cron] Skipping provenance lookup due to D1 quota/readonly error:", err);
+        return { invalidated: false };
+      }
+      throw err;
+    }
+  }
+  if (shouldInvalidate) {
     invalidateIsolateCache(db);
     return {
       invalidated: true,
       cacheEpoch: epochAfter,
-      ...(tracker.mutatedTags.size > 0 ? { mutatedTags: [...tracker.mutatedTags] } : {}),
-      ...(tracker.structuralTables.size > 0
-        ? { structuralTables: [...tracker.structuralTables] }
-        : {}),
+      ...(mutatedTags.length > 0 ? { mutatedTags } : {}),
+      ...(structuralTables.length > 0 ? { structuralTables } : {}),
     };
   }
 
@@ -234,9 +251,9 @@ export async function handleQueue(
       }
       message.ack();
     } catch (err) {
-      if (isD1QuotaError(err)) {
+      if (isD1ReadOnlyOrQuotaError(err)) {
         console.error(
-          `[queue] Dropping task "${taskType ?? "unknown"}" due to D1 quota limit:`,
+          `[queue] Dropping task "${taskType ?? "unknown"}" due to D1 quota/readonly error:`,
           err,
         );
         message.ack();
@@ -275,8 +292,8 @@ export async function handleQueue(
         structuralTables.length > 0 ||
         (!lookup.hasIndex && mutatedTags.some(isPublicFallbackTag));
     } catch (err) {
-      if (isD1QuotaError(err)) {
-        console.error("[queue] Skipping provenance lookup due to D1 quota limit:", err);
+      if (isD1ReadOnlyOrQuotaError(err)) {
+        console.error("[queue] Skipping provenance lookup due to D1 quota/readonly error:", err);
         return { invalidated: false };
       }
       throw err;
@@ -286,8 +303,8 @@ export async function handleQueue(
     try {
       nextEpoch = await bumpCacheEpoch(db);
     } catch (err) {
-      if (isD1QuotaError(err)) {
-        console.error("[queue] Skipping cache epoch bump due to D1 quota limit:", err);
+      if (isD1ReadOnlyOrQuotaError(err)) {
+        console.error("[queue] Skipping cache epoch bump due to D1 quota/readonly error:", err);
         return { invalidated: false };
       }
       throw err;

@@ -12,11 +12,13 @@ import {
   getRawJobById,
   getTaskRetentionPolicy,
   handleMissingJobsTable,
+  MAX_META_BYTES,
   mapJobRow,
   normalizeTaskRetentionPolicy,
   parseJobMeta,
   STALE_RUNNING_JOB_MS,
   STALE_SCHEDULED_GRACE_MS,
+  safeSerializeBoundedJson,
   safeSerializeMeta,
   safeSerializeRetryPayload,
 } from "./task-manager-queries.ts";
@@ -51,11 +53,24 @@ function isUniqueDedupeError(err: unknown): boolean {
   return /UNIQUE constraint failed.*dedupe_key/i.test(msg);
 }
 
-export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise<number> {
+export async function reapStaleJobs(
+  db: D1Database,
+  nowMs = Date.now(),
+  onWriteDegraded?: () => void,
+): Promise<number> {
   const nowIso = new Date(nowMs).toISOString();
   const runningCutoff = new Date(nowMs - STALE_RUNNING_JOB_MS).toISOString();
   const scheduledCutoff = new Date(nowMs - STALE_SCHEDULED_GRACE_MS).toISOString();
   try {
+    const candidate = await db
+      .prepare(
+        "SELECT 1 AS hit FROM background_jobs " +
+          "WHERE (status IN ('running', 'queued') AND updated_at < ?) " +
+          "OR (status = 'scheduled' AND run_after IS NOT NULL AND run_after < ?) LIMIT 1",
+      )
+      .bind(runningCutoff, scheduledCutoff)
+      .first<{ hit?: number }>();
+    if (!candidate) return 0;
     const res = await db
       .prepare(
         "UPDATE background_jobs SET status = 'failed', finished_at = ?, updated_at = ?, " +
@@ -70,6 +85,7 @@ export async function reapStaleJobs(db: D1Database, nowMs = Date.now()): Promise
     if (handleMissingJobsTable(db, err)) return 0;
     if (isD1ReadOnlyOrQuotaError(err)) {
       console.warn("[task-manager] Skipping stale job reap while D1 cannot write:", err);
+      onWriteDegraded?.();
       return 0;
     }
     throw err;
@@ -80,6 +96,7 @@ export async function pruneOldJobs(
   db: D1Database,
   nowMs = Date.now(),
   policy?: TaskRetentionPolicy,
+  onWriteDegraded?: () => void,
 ): Promise<number> {
   try {
     const effective = policy
@@ -88,23 +105,46 @@ export async function pruneOldJobs(
     const stmts: D1PreparedStatement[] = [];
     if (effective.maxAgeDays > 0) {
       const cutoffIso = new Date(nowMs - effective.maxAgeDays * 86_400_000).toISOString();
-      stmts.push(
-        db
-          .prepare(
-            "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ?",
-          )
-          .bind(cutoffIso),
-      );
+      const hasExpired = await db
+        .prepare(
+          "SELECT 1 AS hit FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ? LIMIT 1",
+        )
+        .bind(cutoffIso)
+        .first<{ hit?: number }>();
+      if (hasExpired) {
+        stmts.push(
+          db
+            .prepare(
+              "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') AND created_at < ?",
+            )
+            .bind(cutoffIso),
+        );
+      }
     }
     if (effective.maxCount > 0) {
-      stmts.push(
-        db
+      const hasOverflow = await db
+        .prepare("SELECT 1 AS hit FROM background_jobs ORDER BY created_at DESC LIMIT 1 OFFSET ?")
+        .bind(effective.maxCount)
+        .first<{ hit?: number }>();
+      if (hasOverflow) {
+        const hasPrunableOverflow = await db
           .prepare(
-            "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
-              "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?)",
+            "SELECT 1 AS hit FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
+              "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?) LIMIT 1",
           )
-          .bind(effective.maxCount),
-      );
+          .bind(effective.maxCount)
+          .first<{ hit?: number }>();
+        if (hasPrunableOverflow) {
+          stmts.push(
+            db
+              .prepare(
+                "DELETE FROM background_jobs WHERE status IN ('completed', 'failed', 'cancelled') " +
+                  "AND id NOT IN (SELECT id FROM background_jobs ORDER BY created_at DESC LIMIT ?)",
+              )
+              .bind(effective.maxCount),
+          );
+        }
+      }
     }
     if (stmts.length === 0) return 0;
     const results = stmts.length === 1 ? [await stmts[0]!.run()] : await db.batch(stmts);
@@ -113,6 +153,7 @@ export async function pruneOldJobs(
     if (handleMissingJobsTable(db, err)) return 0;
     if (isD1ReadOnlyOrQuotaError(err)) {
       console.warn("[task-manager] Skipping old job prune while D1 cannot write:", err);
+      onWriteDegraded?.();
       return 0;
     }
     throw err;
@@ -126,11 +167,16 @@ export async function dismissFailedBackgroundJob(
   const raw = await getRawJobById(db, jobId);
   if (!raw) return null;
   if (raw.status !== "failed") return mapJobRow(raw);
-  const nowIso = new Date().toISOString();
   const meta = parseJobMeta(raw.meta_json);
-  const dismissedAt =
-    typeof meta.dismissedAt === "string" && meta.dismissedAt.trim() ? meta.dismissedAt : nowIso;
-  const nextMeta = safeSerializeMeta({ ...meta, dismissedAt });
+  const existingDismissedAt =
+    typeof meta.dismissedAt === "string" && meta.dismissedAt.trim() ? meta.dismissedAt : null;
+  if (existingDismissedAt && !raw.retryable) {
+    return mapJobRow(raw);
+  }
+  const nowIso = new Date().toISOString();
+  const dismissedAt = existingDismissedAt ?? nowIso;
+  const serializedMeta = safeSerializeBoundedJson({ ...meta, dismissedAt }, MAX_META_BYTES);
+  const nextMeta = serializedMeta ?? JSON.stringify({ dismissedAt });
   try {
     await db
       .prepare(

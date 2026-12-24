@@ -1,4 +1,5 @@
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 
 export const authServerPlugin = defineServerPlugin({
   id: "auth",
@@ -40,12 +41,22 @@ export const authServerPlugin = defineServerPlugin({
       const cron = cronCtx.require("cron");
       cronCtx.onDispose(
         cron.register("auth:prune-sessions", async (cCtx) => {
+          const db = cCtx.db as unknown as D1Database;
           const nowIso = new Date().toISOString();
-          await (cCtx.db as unknown as D1Database)
-            .prepare("DELETE FROM sessions WHERE expires_at < ?")
-            .bind(nowIso)
-            .run()
-            .catch(() => {});
+          try {
+            const expired = await db
+              .prepare("SELECT 1 AS hit FROM sessions WHERE expires_at < ? LIMIT 1")
+              .bind(nowIso)
+              .first<{ hit?: number }>();
+            if (!expired) return;
+            await db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(nowIso).run();
+          } catch (err) {
+            if (isD1ReadOnlyOrQuotaError(err)) {
+              console.warn("[auth] Skipping expired session prune while D1 cannot write:", err);
+              return;
+            }
+            console.warn("[auth] Failed to prune expired sessions:", err);
+          }
         }),
       );
     });

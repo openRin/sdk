@@ -15,6 +15,7 @@ const props = withDefaults(
     modelValue: string;
     options: readonly RinSelectOption[];
     label?: string;
+    ariaLabel?: string;
     placeholder?: string;
     size?: "sm" | "md" | "lg";
     disabled?: boolean;
@@ -160,6 +161,7 @@ useDismissableLayer({
       ref="triggerRef"
       type="button"
       role="combobox"
+      :aria-label="props.ariaLabel"
       :disabled="props.disabled"
       aria-haspopup="listbox"
       :aria-expanded="open ? 'true' : 'false'"
