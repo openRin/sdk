@@ -1,6 +1,6 @@
 {
   "name": "@openrin/cli",
-  "version": "1.2.10",
+  "version": "1.2.11-dev",
   "description": "Shared plugin sync, Vite build, local dev, and Cloudflare Workers deploy CLI for OpenRin apps.",
   "license": "MIT",
   "repository": {
