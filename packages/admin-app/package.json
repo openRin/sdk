@@ -1,6 +1,6 @@
 {
   "name": "@openrin/admin-app",
-  "version": "1.2.11",
+  "version": "1.2.12-dev",
   "description": "Shared Vue 3 Admin SPA shell and resource workspace for OpenRin applications.",
   "license": "MIT",
   "repository": {
