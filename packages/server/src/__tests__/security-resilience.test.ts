@@ -3,17 +3,24 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { readSetting } from "@openrin/core";
-import type { RinEnv } from "../env.ts";
+import type { RinEnv, ServerEnv } from "../env.ts";
 import { readServerPluginSnapshot } from "../host/plugin-host-snapshot.ts";
+import { Router } from "../host/router.ts";
 import { createApiApp } from "../index.ts";
 import { runAiChatCompletion } from "../infra/ai-provider.ts";
-import { getOrCreateSigningSecret } from "../infra/crypto.ts";
+import {
+  getOrCreateSigningSecret,
+  getSigningSecretReadOnly,
+  sha256Hex,
+  signAccessToken,
+} from "../infra/crypto.ts";
 import {
   isBlockedRemoteHost,
   isCloudMetadataHost,
   readResponseBytesLimited,
   safeFetchRemoteBytes,
 } from "../infra/utils.ts";
+import { resolveAuthMiddleware } from "../middleware/auth.ts";
 import { handleQueue } from "../runtime.ts";
 import { buildSafeBlobHeaders } from "../storage/headers.ts";
 import { signAndFetchS3 } from "../storage/s3-signing.ts";
@@ -608,5 +615,96 @@ describe("error hygiene & queue exponential backoff", () => {
       fakeHost as never,
     );
     expect(retries).toEqual([{ delaySeconds: 10 }, { delaySeconds: 20 }, { delaySeconds: 300 }]);
+  });
+
+  test("getSigningSecretReadOnly and auth middleware avoid INSERT on GET JWT verification and emit X-Rin-Degraded on PAT write quota", async () => {
+    let writes = 0;
+    const emptyDb = {
+      prepare: (sql: string) => {
+        const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
+        const wrap = (): D1PreparedStatement =>
+          ({
+            bind: () => wrap(),
+            first: async () => null,
+            all: async () => ({ success: true, results: [], meta: {} }),
+            run: async () => {
+              if (isWrite) writes += 1;
+              return { success: true, results: [], meta: { changes: 0 } };
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap();
+      },
+    } as unknown as D1Database;
+
+    expect(await getSigningSecretReadOnly(emptyDb)).toBeNull();
+    expect(writes).toBe(0);
+
+    const jwt = await signAccessToken({ sub: 1, sid: "s1" }, "super-secret-signing-key-123456");
+    const app = new Router<ServerEnv>();
+    app.use("*", async (c, next) => {
+      c.set("db", emptyDb);
+      await next();
+    });
+    app.use("*", resolveAuthMiddleware);
+    app.get("/check", (c) => c.json({ user: c.get("user") }));
+
+    const jwtRes = await app.fetch(
+      new Request("https://rin.example/check", {
+        headers: { Authorization: `Bearer ${jwt}` },
+      }),
+      { DB: emptyDb } as RinEnv,
+    );
+    expect(jwtRes.status).toBe(200);
+    expect((await jwtRes.json()) as { user: unknown }).toEqual({ user: null });
+    expect(writes).toBe(0);
+
+    const pat = "rin_pat_degraded_test_token";
+    const patHash = await sha256Hex(pat);
+    const patDb = {
+      prepare: (sql: string) => {
+        const wrap = (): D1PreparedStatement =>
+          ({
+            bind: () => wrap(),
+            first: async () =>
+              sql.includes("FROM api_tokens")
+                ? {
+                    token_id: 9,
+                    expires_at: null,
+                    id: 1,
+                    username: "admin",
+                    display_name: "Admin",
+                    email: null,
+                    avatar_url: null,
+                    role: "admin",
+                    status: "active",
+                    created_at: "2026-01-01T00:00:00.000Z",
+                    token_hash: patHash,
+                  }
+                : null,
+            all: async () => ({ success: true, results: [], meta: {} }),
+            run: async () => {
+              throw new Error("D1_ERROR: daily row write limit exceeded");
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap();
+      },
+    } as unknown as D1Database;
+
+    const patApp = new Router<ServerEnv>();
+    patApp.use("*", async (c, next) => {
+      c.set("db", patDb);
+      await next();
+    });
+    patApp.use("*", resolveAuthMiddleware);
+    patApp.get("/check", (c) => c.json({ role: c.get("user")?.role }));
+
+    const patRes = await patApp.fetch(
+      new Request("https://rin.example/check", {
+        headers: { Authorization: `Bearer ${pat}` },
+      }),
+      { DB: patDb } as RinEnv,
+    );
+    expect(patRes.status).toBe(200);
+    expect(patRes.headers.get("X-Rin-Degraded")).toBe("d1-write-quota");
   });
 });

@@ -26,6 +26,10 @@ const DROPPED_PAGE_DEP_TAGS = new Set([
   "table:page_input_deps",
   "table:d1_migrations",
   "table:plugin_tables",
+  "table:sessions",
+  "table:api_tokens",
+  "table:oauth_accounts",
+  "table:site_assets",
 ]);
 
 const DROPPED_PAGE_DEP_PREFIXES = [
@@ -85,32 +89,39 @@ function sameSortedStringArrays(a: readonly string[] | undefined, b: readonly st
   return true;
 }
 
-async function readPageInputDepsFromR2(
-  bucket: R2Bucket,
-): Promise<{ exists: boolean; byPath: Record<string, string[]> }> {
+const MAX_R2_CAS_ATTEMPTS = 5;
+
+async function readPageInputDepsFromR2(bucket: R2Bucket): Promise<{
+  exists: boolean;
+  etag?: string;
+  malformed: boolean;
+  byPath: Record<string, string[]>;
+}> {
   const obj = await bucket.get(PAGE_INPUT_DEPS_R2_KEY);
-  if (!obj) return { exists: false, byPath: {} };
+  if (!obj) return { exists: false, malformed: false, byPath: {} };
   try {
     const parsed = JSON.parse(await obj.text()) as Partial<PageInputDepsR2Payload> | null;
     if (
       parsed &&
       typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
       parsed.byPath &&
-      typeof parsed.byPath === "object"
+      typeof parsed.byPath === "object" &&
+      !Array.isArray(parsed.byPath)
     ) {
-      return { exists: true, byPath: parsed.byPath };
+      return { exists: true, etag: obj.etag, malformed: false, byPath: parsed.byPath };
     }
-    console.warn("[page-input-deps] Malformed R2 deps index; resetting to empty.");
-    return { exists: true, byPath: {} };
+    console.warn("[page-input-deps] Malformed R2 deps index; skipping destructive overwrite.");
+    return { exists: true, etag: obj.etag, malformed: true, byPath: {} };
   } catch (err) {
     console.warn("[page-input-deps] Failed parsing R2 deps index:", err);
-    return { exists: true, byPath: {} };
+    return { exists: true, etag: obj.etag, malformed: true, byPath: {} };
   }
 }
 
 /**
  * Diff-updates the reverse dependency index stored in R2 (`_rin_mirror_deps.json`).
- * Returns `true` if the object was written, `false` if unchanged (0 Class A writes).
+ * Returns `true` if the object was written, `false` if unchanged or skipped (0 Class A writes).
  */
 export async function syncPageInputDepsInR2(
   bucket: R2Bucket,
@@ -118,43 +129,61 @@ export async function syncPageInputDepsInR2(
   deletedPaths: readonly string[] = [],
 ): Promise<boolean> {
   if (upserts.length === 0 && deletedPaths.length === 0) return false;
-  const current = await readPageInputDepsFromR2(bucket);
-  const nextByPath: Record<string, string[]> = { ...current.byPath };
-  let changed = false;
+  for (let attempt = 0; attempt < MAX_R2_CAS_ATTEMPTS; attempt += 1) {
+    const current = await readPageInputDepsFromR2(bucket);
+    if (current.malformed) {
+      console.warn(
+        "[page-input-deps] Refusing to overwrite malformed R2 deps index; repair or delete the object first.",
+      );
+      return false;
+    }
+    const nextByPath: Record<string, string[]> = { ...current.byPath };
+    let changed = false;
 
-  for (const entry of upserts) {
-    const path = entry.path.trim();
-    if (!path) continue;
-    const normalized = normalizePageInputDepTags(entry.tags).sort();
-    const prev = nextByPath[path];
-    if (normalized.length === 0) {
-      if (prev !== undefined) {
+    for (const entry of upserts) {
+      const path = entry.path.trim();
+      if (!path) continue;
+      const normalized = normalizePageInputDepTags(entry.tags).sort();
+      const prev = nextByPath[path];
+      if (normalized.length === 0) {
+        if (prev !== undefined) {
+          delete nextByPath[path];
+          changed = true;
+        }
+        continue;
+      }
+      if (!sameSortedStringArrays(prev, normalized)) {
+        nextByPath[path] = normalized;
+        changed = true;
+      }
+    }
+
+    for (const rawPath of deletedPaths) {
+      const path = rawPath.trim();
+      if (!path) continue;
+      if (path in nextByPath) {
         delete nextByPath[path];
         changed = true;
       }
+    }
+
+    if (!changed && current.exists) return false;
+    const payload: PageInputDepsR2Payload = { version: 1, byPath: nextByPath };
+    const onlyIf: R2Conditional = current.exists
+      ? { etagMatches: current.etag }
+      : { etagDoesNotMatch: "*" };
+    const putRes = await bucket.put(PAGE_INPUT_DEPS_R2_KEY, JSON.stringify(payload), {
+      httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+      onlyIf,
+    });
+    if (putRes === null) {
       continue;
     }
-    if (!sameSortedStringArrays(prev, normalized)) {
-      nextByPath[path] = normalized;
-      changed = true;
-    }
+    return true;
   }
-
-  for (const rawPath of deletedPaths) {
-    const path = rawPath.trim();
-    if (!path) continue;
-    if (path in nextByPath) {
-      delete nextByPath[path];
-      changed = true;
-    }
-  }
-
-  if (!changed && current.exists) return false;
-  const payload: PageInputDepsR2Payload = { version: 1, byPath: nextByPath };
-  await bucket.put(PAGE_INPUT_DEPS_R2_KEY, JSON.stringify(payload), {
-    httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
-  });
-  return true;
+  throw new Error(
+    `[page-input-deps] Failed to update R2 deps index after ${MAX_R2_CAS_ATTEMPTS} CAS attempts`,
+  );
 }
 
 export async function replacePageInputDeps(

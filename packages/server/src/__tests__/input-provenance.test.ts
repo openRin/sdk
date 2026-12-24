@@ -967,4 +967,111 @@ describe("input provenance engine", () => {
       hasIndex: true,
     });
   });
+
+  test("ignores site_assets in recordWriteForStatement while dropping auth/asset tags from page deps", () => {
+    const tracker = createWriteProvenanceTracker();
+    recordWriteForStatement("DELETE FROM site_assets WHERE key = ?", ["k"], [], tracker);
+    expect([...tracker.mutatedTags]).toEqual([]);
+    expect([...tracker.structuralTables]).toEqual([]);
+
+    // Auth tables remain tracked on WriteProvenanceTracker for api.ts cache invalidation,
+    // but are stripped from page_input_deps and rejected by isPublicFallbackTag.
+    recordWriteForStatement("DELETE FROM sessions WHERE expires_at < ?", ["x"], [], tracker);
+    recordWriteForStatement(
+      "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
+      ["x", 1],
+      [],
+      tracker,
+    );
+    recordWriteForStatement("INSERT INTO oauth_accounts (user_id) VALUES (?)", [1], [], tracker);
+    expect([...tracker.mutatedTags].sort()).toEqual([
+      "table:api_tokens",
+      "table:oauth_accounts",
+      "table:sessions",
+    ]);
+    expect(normalizePageInputDepTags([...tracker.mutatedTags])).toEqual([]);
+    for (const tag of tracker.mutatedTags) {
+      expect(isPublicFallbackTag(tag)).toBe(false);
+    }
+  });
+
+  test("syncPageInputDepsInR2 skips malformed index and enforces etag CAS with bounded retry", async () => {
+    let raw: string | null = "{not-valid-json";
+    let etag = "etag-1";
+    let puts = 0;
+    const seenOnlyIf: Array<R2Conditional | undefined> = [];
+    const bucket = {
+      async get() {
+        if (raw === null) return null;
+        return { etag, text: async () => raw } as unknown as R2ObjectBody;
+      },
+      async put(_key: string, value: string, opts?: R2PutOptions) {
+        puts += 1;
+        seenOnlyIf.push(opts?.onlyIf as R2Conditional | undefined);
+        raw = value;
+        etag = `etag-${puts + 1}`;
+        return { etag } as R2Object;
+      },
+    } as unknown as R2Bucket;
+
+    const origWarn = console.warn;
+    console.warn = () => {};
+    try {
+      expect(await syncPageInputDepsInR2(bucket, [{ path: "/a", tags: ["entry:1"] }])).toBe(false);
+      expect(puts).toBe(0);
+      expect(raw).toBe("{not-valid-json");
+
+      raw = JSON.stringify({ version: 1, byPath: [] });
+      expect(await syncPageInputDepsInR2(bucket, [{ path: "/a", tags: ["entry:1"] }])).toBe(false);
+      expect(puts).toBe(0);
+    } finally {
+      console.warn = origWarn;
+    }
+
+    // Create path uses etagDoesNotMatch: "*"
+    raw = null;
+    expect(await syncPageInputDepsInR2(bucket, [{ path: "/a", tags: ["entry:1"] }])).toBe(true);
+    expect(seenOnlyIf[0]).toEqual({ etagDoesNotMatch: "*" });
+
+    // Update path uses etagMatches and retries on null CAS conflict
+    let conflictsLeft = 2;
+    const casBucket = {
+      async get() {
+        return {
+          etag,
+          text: async () => raw ?? '{"version":1,"byPath":{}}',
+        } as unknown as R2ObjectBody;
+      },
+      async put(_key: string, value: string, opts?: R2PutOptions) {
+        seenOnlyIf.push(opts?.onlyIf as R2Conditional | undefined);
+        if (conflictsLeft > 0) {
+          conflictsLeft -= 1;
+          etag = `etag-conflict-${conflictsLeft}`;
+          return null;
+        }
+        raw = value;
+        etag = "etag-final";
+        return { etag } as R2Object;
+      },
+    } as unknown as R2Bucket;
+
+    expect(await syncPageInputDepsInR2(casBucket, [{ path: "/b", tags: ["entry:2"] }])).toBe(true);
+    expect(seenOnlyIf.at(-1)).toEqual({ etagMatches: "etag-conflict-0" });
+
+    // Exhausting retries throws
+    const alwaysConflictBucket = {
+      async get() {
+        return {
+          etag: "stuck",
+          text: async () => '{"version":1,"byPath":{}}',
+        } as unknown as R2ObjectBody;
+      },
+      async put() {
+        return null;
+      },
+    } as unknown as R2Bucket;
+    await expect(
+      syncPageInputDepsInR2(alwaysConflictBucket, [{ path: "/c", tags: ["entry:3"] }]),
+    ).rejects.toThrow(/5 CAS attempts/);
+  });
 });

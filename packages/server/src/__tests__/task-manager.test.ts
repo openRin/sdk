@@ -700,4 +700,153 @@ describe("task-manager core invariants", () => {
     const after = await listSummaryJobs(db, { id: 1, role: "admin" } as never, ["site:manage"]);
     expect(after.recentFailures.some((j) => j.id === job!.id)).toBe(false);
   });
+
+  test("reapStaleJobs and pruneOldJobs execute 0 D1 writes when idle or overflow is active-only", async () => {
+    const { db, sqlite } = setupDb();
+    let writes = 0;
+    const countingDb: D1Database = {
+      prepare(sql: string) {
+        const inner = db.prepare(sql);
+        const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql);
+        const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
+          ({
+            __query: sql,
+            bind: (...args: unknown[]) => wrap(stmt.bind(...args)),
+            first: (col?: string) => (col ? stmt.first(col) : stmt.first()),
+            all: () => stmt.all(),
+            run: async () => {
+              if (isWrite) writes += 1;
+              return stmt.run();
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap(inner);
+      },
+      batch: async (stmts: D1PreparedStatement[]) => {
+        for (const s of stmts) {
+          const q = (s as unknown as { __query?: string }).__query ?? "";
+          if (/^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(q)) {
+            writes += 1;
+          }
+        }
+        return db.batch(stmts);
+      },
+    } as unknown as D1Database;
+
+    const nowMs = Date.parse("2026-12-24T00:00:00.000Z");
+    const recentIso = new Date(nowMs - 60_000).toISOString();
+    sqlite
+      .prepare(
+        "INSERT INTO background_jobs (id, type, plugin_id, title, status, phase, permission, created_at, updated_at) VALUES ('active-1', 't', 'core', 't', 'running', '', 'site:manage', ?, ?)",
+      )
+      .run(recentIso, recentIso);
+    sqlite
+      .prepare(
+        "INSERT INTO background_jobs (id, type, plugin_id, title, status, phase, permission, created_at, updated_at) VALUES ('active-2', 't', 'core', 't', 'running', '', 'site:manage', ?, ?)",
+      )
+      .run(new Date(nowMs - 120_000).toISOString(), recentIso);
+
+    expect(await reapStaleJobs(countingDb, nowMs)).toBe(0);
+    expect(await pruneOldJobs(countingDb, nowMs, { maxAgeDays: 7, maxCount: 1 })).toBe(0);
+    expect(writes).toBe(0);
+  });
+
+  test("dismissFailedBackgroundJob skips redundant UPDATE and preserves dismissedAt on >16KiB meta overflow", async () => {
+    const { db, sqlite } = setupDb();
+    let updates = 0;
+    const countingDb: D1Database = {
+      prepare(sql: string) {
+        const inner = db.prepare(sql);
+        const isUpdate = /^\s*UPDATE\b/i.test(sql);
+        const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
+          ({
+            __query: sql,
+            bind: (...args: unknown[]) => wrap(stmt.bind(...args)),
+            first: (col?: string) => (col ? stmt.first(col) : stmt.first()),
+            all: () => stmt.all(),
+            run: async () => {
+              if (isUpdate) updates += 1;
+              return stmt.run();
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap(inner);
+      },
+      batch: (stmts: D1PreparedStatement[]) => db.batch(stmts),
+    } as unknown as D1Database;
+
+    const nowIso = new Date().toISOString();
+    sqlite
+      .prepare(
+        "INSERT INTO background_jobs (id, type, plugin_id, title, status, phase, permission, retryable, meta_json, created_at, updated_at, finished_at) VALUES ('big-fail', 't', 'core', 't', 'failed', '', 'site:manage', 1, ?, ?, ?, ?)",
+      )
+      .run(JSON.stringify({ blob: "x".repeat(20_000) }), nowIso, nowIso, nowIso);
+
+    const first = await dismissFailedBackgroundJob(countingDb, "big-fail");
+    expect(updates).toBe(1);
+    expect(first?.retryable).toBe(false);
+    expect(typeof first?.meta.dismissedAt).toBe("string");
+    expect(first?.meta.blob).toBeUndefined();
+
+    // Second dismiss on already-dismissed non-retryable job skips UPDATE completely
+    const second = await dismissFailedBackgroundJob(countingDb, "big-fail");
+    expect(updates).toBe(1);
+    expect(second?.meta.dismissedAt).toBe(first?.meta.dismissedAt);
+  });
+
+  test("admin tasks GET /summary sets X-Rin-Degraded when D1 cannot write during reap", async () => {
+    const { db } = setupDb();
+    await createBackgroundJob(db, {
+      type: "mirror:sync",
+      permission: "site:manage",
+      status: "running",
+      runAfter: null,
+    });
+    // Force job to be stale so pre-check matches and triggers UPDATE
+    await db.prepare("UPDATE background_jobs SET updated_at = '2020-01-01T00:00:00.000Z'").run();
+
+    const readOnlyDb: D1Database = {
+      prepare(sql: string) {
+        const inner = db.prepare(sql);
+        const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql);
+        const wrap = (stmt: D1PreparedStatement): D1PreparedStatement =>
+          ({
+            __query: sql,
+            bind: (...args: unknown[]) => wrap(stmt.bind(...args)),
+            first: (col?: string) => (col ? stmt.first(col) : stmt.first()),
+            all: () => stmt.all(),
+            run: async () => {
+              if (isWrite) throw new Error("SQLITE_READONLY: attempt to write a readonly database");
+              return stmt.run();
+            },
+          }) as unknown as D1PreparedStatement;
+        return wrap(inner);
+      },
+      batch: (stmts: D1PreparedStatement[]) => db.batch(stmts),
+    } as unknown as D1Database;
+
+    const tasksApp = createAdminTasksRoutes();
+    const root = new Router<{
+      Bindings: { DB: D1Database };
+      Variables: Record<string, unknown>;
+    }>();
+    root.use("*", async (c, next) => {
+      c.set("user", { id: 1, role: "admin" });
+      c.set("rawDb", readOnlyDb);
+      c.set("db", readOnlyDb);
+      await next();
+    });
+    root.route("/tasks", tasksApp as never);
+
+    const origWarn = console.warn;
+    const origNow = Date.now;
+    console.warn = () => {};
+    Date.now = () => origNow() + 120_000;
+    try {
+      const res = await root.request("/tasks/summary", undefined, { DB: readOnlyDb });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Rin-Degraded")).toBe("d1-write-quota");
+    } finally {
+      Date.now = origNow;
+      console.warn = origWarn;
+    }
+  });
 });

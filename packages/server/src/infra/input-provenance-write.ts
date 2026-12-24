@@ -48,11 +48,17 @@ export const SITE_PUBLIC_FIELD_MAP: Record<string, string> = {
   "theme.active": "theme",
 };
 
+// NOTE: `sessions`, `api_tokens`, and `oauth_accounts` must NOT be added here because
+// `packages/web-host/src/handlers/api.ts` (`touchesAuthTables`) relies on their write
+// provenance tags to invalidate auth & MCP PAT caches immediately on mutation.
+// They are excluded from public page invalidation via `DROPPED_PAGE_DEP_TAGS` and
+// `PRIVATE_FALLBACK_TAG_PREFIXES` in `page-input-deps.ts`.
 const IGNORED_WRITE_TABLES = new Set([
   "background_jobs",
   "page_input_deps",
   "d1_migrations",
   "plugin_tables",
+  "site_assets",
 ]);
 
 export function isGlobalStructuralSetting(key: string): boolean {

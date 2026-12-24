@@ -232,11 +232,11 @@ function parseSigningSecret(valueJson: string | undefined): string | null {
   }
 }
 
-export async function getOrCreateSigningSecret(
+export async function getSigningSecretReadOnly(
   db: D1Database,
   envSecret?: string,
   cacheKey?: D1Database,
-): Promise<string> {
+): Promise<string | null> {
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
@@ -252,12 +252,23 @@ export async function getOrCreateSigningSecret(
     .first<{ value_json?: string }>();
 
   const existing = parseSigningSecret(row?.value_json);
+  if (existing && bucket) {
+    bucket.signingSecret = existing;
+  }
+  return existing;
+}
+
+export async function getOrCreateSigningSecret(
+  db: D1Database,
+  envSecret?: string,
+  cacheKey?: D1Database,
+): Promise<string> {
+  const existing = await getSigningSecretReadOnly(db, envSecret, cacheKey);
   if (existing) {
-    if (bucket) {
-      bucket.signingSecret = existing;
-    }
     return existing;
   }
+
+  const bucket = cacheKey ? getIsolateCache(cacheKey) : null;
 
   const generated = generateOpaqueToken(32);
   let upserted: { value_json?: string } | null;

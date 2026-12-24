@@ -8,7 +8,7 @@ import {
 } from "../auth/session-cookies.ts";
 import type { ServerEnv } from "../env.ts";
 import { getCookie, type MiddlewareHandler } from "../host/router.ts";
-import { getOrCreateSigningSecret, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
+import { getSigningSecretReadOnly, sha256Hex, verifyAccessToken } from "../infra/crypto.ts";
 import { AppError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import {
   type AuthCacheInvalidationListener,
@@ -174,7 +174,9 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
             .bind(nowIso, matchedTokenId)
             .run()
             .catch((err) => {
-              if (!isD1ReadOnlyOrQuotaError(err)) {
+              if (isD1ReadOnlyOrQuotaError(err)) {
+                c.header("X-Rin-Degraded", "d1-write-quota");
+              } else {
                 console.warn("[auth] Failed to update PAT last_used_at:", err);
               }
             });
@@ -185,8 +187,8 @@ export const resolveAuthMiddleware: MiddlewareHandler<ServerEnv> = async (c, nex
     }
 
     if (token.split(".").length === 3) {
-      const secret = await getOrCreateSigningSecret(db, c.env.JWT_SECRET, c.env.DB);
-      const payload = await verifyAccessToken(token, secret);
+      const secret = await getSigningSecretReadOnly(db, c.env.JWT_SECRET, c.env.DB);
+      const payload = secret ? await verifyAccessToken(token, secret) : null;
       if (payload) {
         const nowMs = Date.now();
         const cacheKey = `jwt:${payload.sid}:${payload.sub}`;

@@ -155,6 +155,10 @@ DROP INDEX IF EXISTS background_jobs_permission_updated_idx;
 DROP INDEX IF EXISTS background_jobs_created_at_idx;
 `;
 
+const BACKGROUND_JOBS_STATUS_CREATED_IDX_SQL = `-- Support zero-write LIMIT 1 / OFFSET pruning pre-checks on terminal background_jobs rows.
+CREATE INDEX IF NOT EXISTS background_jobs_status_created_idx ON background_jobs (status, created_at);
+`;
+
 export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0000_kernel.sql",
@@ -179,6 +183,10 @@ export const KERNEL_MIGRATIONS: readonly BundledMigration[] = [
   {
     name: "0005_trim_background_jobs_indexes.sql",
     sql: TRIM_BACKGROUND_JOBS_INDEXES_SQL,
+  },
+  {
+    name: "0006_background_jobs_status_created_idx.sql",
+    sql: BACKGROUND_JOBS_STATUS_CREATED_IDX_SQL,
   },
 ];
 

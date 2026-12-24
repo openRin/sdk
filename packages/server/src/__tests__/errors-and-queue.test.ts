@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { RinEnv, ServerEnv } from "../env.ts";
 import { Router } from "../host/router.ts";
-import { handleAppError, isD1QuotaError } from "../infra/errors.ts";
-import { handleQueue } from "../runtime.ts";
+import { handleAppError, isD1QuotaError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
+import { handleQueue, handleScheduled } from "../runtime.ts";
 
 const D1_WRITE_QUOTA_MSG =
   "D1_ERROR: Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
@@ -121,5 +121,132 @@ describe("D1 quota error detection and handling", () => {
     } finally {
       console.error = origErr;
     }
+  });
+
+  test("handleAppError and handleQueue treat SQLITE_READONLY errors like quota errors", async () => {
+    const readonlyMsg = "SQLITE_READONLY: attempt to write a readonly database";
+    expect(isD1ReadOnlyOrQuotaError(new Error(readonlyMsg))).toBe(true);
+
+    const app = new Router<ServerEnv>();
+    app.onError(handleAppError);
+    app.get("/ro", () => {
+      throw new Error(readonlyMsg);
+    });
+
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      const res = await app.fetch(
+        new Request("https://rin.example/ro", { headers: { "Accept-Language": "en-US" } }),
+        { DB: {} as D1Database } as RinEnv,
+      );
+      expect(res.status).toBe(503);
+
+      let acked = 0;
+      let retried = 0;
+      const roDb = {
+        prepare: () => ({
+          bind: function () {
+            return this;
+          },
+          first: async () => ({ id: "job-ro", type: "demo:task", status: "queued", generation: 1 }),
+          all: async () => ({ success: true, results: [], meta: {} }),
+          run: async () => {
+            throw new Error(readonlyMsg);
+          },
+        }),
+        batch: async () => {
+          throw new Error(readonlyMsg);
+        },
+      } as unknown as D1Database;
+      const batch = {
+        queue: "rin-demo-tasks",
+        messages: [
+          {
+            id: "m-ro",
+            timestamp: new Date(),
+            attempts: 1,
+            body: { type: "demo:task", data: {}, _job: { id: "job-ro", generation: 1 } },
+            ack: () => {
+              acked += 1;
+            },
+            retry: () => {
+              retried += 1;
+            },
+          },
+        ],
+        ackAll: () => {},
+        retryAll: () => {},
+      } as unknown as MessageBatch<unknown>;
+      const qRes = await handleQueue(
+        batch,
+        { DB: roDb } as RinEnv,
+        { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext,
+      );
+      expect(qRes.invalidated).toBe(false);
+      expect(acked).toBe(1);
+      expect(retried).toBe(0);
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  test("handleScheduled filters mutatedTags via lookupAffectedPages and isPublicFallbackTag", async () => {
+    const mkDb = () =>
+      ({
+        prepare: (sql: string) => ({
+          bind: function () {
+            return this;
+          },
+          first: async () => {
+            if (sql.includes("site_settings")) return { value_json: "1" };
+            return null;
+          },
+          all: async () => ({ success: true, results: [], meta: {} }),
+          run: async () => ({ success: true, results: [], meta: { changes: 1 } }),
+        }),
+        batch: async () => [],
+      }) as unknown as D1Database;
+
+    const privateHost = {
+      reconcileForCron: async () => {},
+      runCronAll: async (ctx: { db: D1Database }) => {
+        await ctx.db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind("2020-01-01").run();
+        await ctx.db
+          .prepare(
+            "INSERT INTO site_settings (key, value_json, is_public) VALUES ('ai.apiKey', '\"secret\"', 0)",
+          )
+          .run();
+      },
+    };
+    const privRes = await handleScheduled(
+      {} as ScheduledController,
+      { DB: mkDb() } as RinEnv,
+      {} as ExecutionContext,
+      [],
+      [],
+      privateHost as never,
+    );
+    expect(privRes.invalidated).toBe(false);
+
+    const publicHost = {
+      reconcileForCron: async () => {},
+      runCronAll: async (ctx: { db: D1Database }) => {
+        await ctx.db
+          .prepare("UPDATE site_settings SET value_json = ? WHERE key = ?")
+          .bind('"New Name"', "site.name")
+          .run();
+      },
+    };
+    const pubRes = await handleScheduled(
+      {} as ScheduledController,
+      { DB: mkDb() } as RinEnv,
+      {} as ExecutionContext,
+      [],
+      [],
+      publicHost as never,
+    );
+    expect(pubRes.invalidated).toBe(true);
+    expect(pubRes.mutatedTags).toContain("site:siteName");
   });
 });
