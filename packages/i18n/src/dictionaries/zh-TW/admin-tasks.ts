@@ -6,7 +6,9 @@ const _zh_TW_admin_tasks = {
     pillActive: "{{count}} 項進行中",
     pillAttention: "{{count}} 項待處理",
     runNow: "立即執行",
-    cancel: "取消",
+    cancel: "取消任務",
+    cancelConfirm:
+      "確定取消任務「{{title}}」？等待中或執行中的操作將被中止，未完成的快取重新整理可能不會生效。",
     retry: "重試",
     refresh: "重新整理",
     clearHistory: "清理歷史",

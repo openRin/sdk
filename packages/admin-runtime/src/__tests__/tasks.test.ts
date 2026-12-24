@@ -3,10 +3,13 @@ import { apiRequest } from "../lib/http.ts";
 import {
   acquireTaskLivePolling,
   dismissTaskFailure,
+  formatRemainingSeconds,
+  getTaskById,
   getTaskRetentionPolicy,
   isTaskFailureDismissed,
   refreshTaskSummary,
   resetTasksStateForTest,
+  taskNowMs,
   taskSummaryState,
   triggerCacheNoticeAction,
   updateTaskRetentionPolicy,
@@ -394,5 +397,144 @@ describe("admin-runtime task polling resilience", () => {
     const putCall = calls.find((c) => c.method === "PUT");
     expect(putCall?.url.endsWith("/tasks/retention")).toBe(true);
     expect(JSON.parse(putCall?.body ?? "{}")).toEqual({ maxAgeDays: 3, maxCount: 50 });
+  });
+
+  test("aligns next poll to scheduled runAfter boundary and fast-polls briefly once due", async () => {
+    const baseMs = Date.now();
+    const makeScheduledJob = (runAfterMs: number) => ({
+      id: "job-sched-1",
+      type: "mirror:sync",
+      pluginId: "r2-mirror",
+      title: "Scheduled sync",
+      status: "scheduled" as const,
+      phase: "",
+      permission: "site:manage" as const,
+      createdBy: 1,
+      dedupeKey: "mirror:deps",
+      generation: 1,
+      total: 1,
+      completed: 0,
+      skipped: 0,
+      failed: 0,
+      retryable: true,
+      meta: {},
+      errors: [],
+      lastError: null,
+      cacheScope: null,
+      runAfter: new Date(runAfterMs).toISOString(),
+      startedAt: null,
+      finishedAt: null,
+      createdAt: new Date(baseMs - 5000).toISOString(),
+      updatedAt: new Date(baseMs - 1000).toISOString(),
+    });
+
+    // 1. Future runAfter within POLL_INTERVAL_MS (500ms ahead) -> aligns to ~650ms
+    let serverMs = baseMs;
+    let runAfterMs = baseMs + 500;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          activeJobs: [makeScheduledJob(runAfterMs)],
+          recentFailures: [],
+          cacheNotices: [],
+          serverTime: new Date(serverMs).toISOString(),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    await refreshTaskSummary(true);
+    const alignedDelay = scheduled.filter((t) => !t.cleared)[0]?.delay ?? 0;
+    expect(alignedDelay).toBeGreaterThanOrEqual(550);
+    expect(alignedDelay).toBeLessThanOrEqual(750);
+
+    // 2. Recently due (2s overdue <= 10s window) -> fast-polls at 600ms
+    scheduled = [];
+    serverMs = baseMs;
+    runAfterMs = baseMs - 2000;
+    await refreshTaskSummary(true);
+    expect(scheduled.filter((t) => !t.cleared)[0]?.delay).toBe(600);
+
+    // 3. Long overdue (15s overdue > 10s window) -> relaxes back to 1800ms
+    scheduled = [];
+    serverMs = baseMs;
+    runAfterMs = baseMs - 15_000;
+    await refreshTaskSummary(true);
+    expect(scheduled.filter((t) => !t.cleared)[0]?.delay).toBe(1800);
+  });
+
+  test("aligns taskNowMs to serverTime offset so countdown matches server clock", async () => {
+    const localNow = Date.now();
+    const serverNow = localNow + 30_000;
+    const runAfter = new Date(serverNow + 5_000).toISOString();
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          activeJobs: [],
+          recentFailures: [],
+          cacheNotices: [
+            {
+              id: "r2-mirror:scheduled:1",
+              pluginId: "r2-mirror",
+              tone: "info",
+              title: "Scheduled",
+              description: "Soon",
+              detailTab: "cache",
+              runAfter,
+            },
+          ],
+          serverTime: new Date(serverNow).toISOString(),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    await refreshTaskSummary(true);
+    expect(Math.abs(taskNowMs.value - serverNow)).toBeLessThan(200);
+    expect(formatRemainingSeconds(runAfter, taskNowMs.value)).toBe(5);
+  });
+
+  test("getTaskById fetches single task and returns null on failure", async () => {
+    let fail = false;
+    const seenUrls: string[] = [];
+    const job = {
+      id: "job-single",
+      type: "mirror:sync",
+      pluginId: "r2-mirror",
+      title: "Full sync",
+      status: "completed" as const,
+      phase: "",
+      permission: "site:manage" as const,
+      createdBy: 1,
+      dedupeKey: "mirror:full",
+      generation: 1,
+      total: 10,
+      completed: 10,
+      skipped: 0,
+      failed: 0,
+      retryable: false,
+      meta: {},
+      errors: [],
+      lastError: null,
+      cacheScope: null,
+      runAfter: null,
+      startedAt: "2026-01-01T00:00:00.000Z",
+      finishedAt: "2026-01-01T00:00:02.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:02.000Z",
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      seenUrls.push(String(input));
+      if (fail) return new Response("Not Found", { status: 404 });
+      return new Response(JSON.stringify({ job }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const fetched = await getTaskById("job-single");
+    expect(fetched).toEqual(job);
+    expect(seenUrls[0]?.endsWith("/api/v1/admin/tasks/job-single")).toBe(true);
+
+    fail = true;
+    expect(await getTaskById("job-single")).toBeNull();
   });
 });

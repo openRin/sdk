@@ -1,4 +1,8 @@
-import { type AdminTranslateFn, formatIsoDateTime } from "@openrin/admin-runtime";
+import {
+  type AdminTranslateFn,
+  formatIsoDateTime,
+  formatRemainingSeconds,
+} from "@openrin/admin-runtime";
 import type { BackgroundJobDTO, BackgroundJobStatus } from "@openrin/contracts";
 import type { RinBadgeTone } from "@openrin/ui";
 
@@ -28,18 +32,31 @@ export function canRetryTask(
   return Boolean(job.retryable) && job.status === "failed";
 }
 
+export function isActiveTaskStatus(status: BackgroundJobStatus): boolean {
+  return status === "scheduled" || status === "queued" || status === "running";
+}
+
+export function canCancelTask(job: Pick<BackgroundJobDTO, "status">): boolean {
+  return isActiveTaskStatus(job.status);
+}
+
+export function isScheduledTaskDue(
+  job: Pick<BackgroundJobDTO, "status" | "runAfter">,
+  nowMs: number,
+): boolean {
+  return (
+    job.status === "scheduled" &&
+    Boolean(job.runAfter) &&
+    formatRemainingSeconds(job.runAfter, nowMs) === 0
+  );
+}
+
 export function hasTaskRowActions(
   job: Pick<BackgroundJobDTO, "status" | "retryable" | "meta">,
   isDismissibleFailure: boolean,
   isDismissed = false,
 ): boolean {
-  return (
-    job.status === "scheduled" ||
-    job.status === "queued" ||
-    job.status === "running" ||
-    canRetryTask(job, isDismissed) ||
-    isDismissibleFailure
-  );
+  return job.status === "scheduled" || canRetryTask(job, isDismissed) || isDismissibleFailure;
 }
 
 export function extractJobPaths(meta: Record<string, unknown> | undefined): string[] {
@@ -170,7 +187,7 @@ export function formatJobCompactTime(iso: string | null | undefined, nowMs = Dat
 }
 
 export function buildActiveJobSig(j: BackgroundJobDTO): string {
-  return `${j.id}:${j.status}:${j.completed}:${j.skipped}:${j.failed}:${j.total}:${j.phase}:${j.updatedAt}`;
+  return `${j.id}:${j.status}:${j.completed}:${j.skipped}:${j.failed}:${j.total}:${j.phase}:${j.runAfter ?? ""}:${j.updatedAt}`;
 }
 
 export function isSameLiveJob(a: BackgroundJobDTO, b: BackgroundJobDTO): boolean {
@@ -181,6 +198,7 @@ export function isSameLiveJob(a: BackgroundJobDTO, b: BackgroundJobDTO): boolean
     a.failed === b.failed &&
     a.status === b.status &&
     a.total === b.total &&
-    a.phase === b.phase
+    a.phase === b.phase &&
+    a.runAfter === b.runAfter
   );
 }

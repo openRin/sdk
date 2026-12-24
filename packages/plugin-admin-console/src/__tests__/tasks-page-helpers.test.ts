@@ -2,15 +2,19 @@ import { describe, expect, test } from "bun:test";
 import type { AdminTranslateFn } from "@openrin/admin-runtime";
 import type { BackgroundJobDTO } from "@openrin/contracts";
 import {
+  buildActiveJobSig,
+  canCancelTask,
   canRetryTask,
   formatJobCompactTime,
   formatJobTimestamp,
   hasTaskRowActions,
+  isSameLiveJob,
+  isScheduledTaskDue,
   jobDisplayTitle,
   jobPrimaryTimestamp,
   translateTaskError,
   translateTaskText,
-} from "../admin/use-tasks-popover.ts";
+} from "../admin/tasks-helpers.ts";
 
 describe("tasks popover i18n and retry helpers", () => {
   const dict: Record<string, string> = {
@@ -156,5 +160,87 @@ describe("tasks popover i18n and retry helpers", () => {
     const src = readFileSync(resolve(import.meta.dir, "../admin/use-tasks-popover.ts"), "utf8");
     expect(src).toContain('getAdminSlotItems("tasks:cache-panel").length > 0');
     expect(src).not.toContain('isModuleEnabled("r2-mirror")');
+  });
+
+  test("canCancelTask, hasTaskRowActions, isScheduledTaskDue, and runAfter change detection", () => {
+    expect(canCancelTask({ status: "scheduled" })).toBe(true);
+    expect(canCancelTask({ status: "queued" })).toBe(true);
+    expect(canCancelTask({ status: "running" })).toBe(true);
+    expect(canCancelTask({ status: "completed" })).toBe(false);
+    expect(canCancelTask({ status: "failed" })).toBe(false);
+    expect(canCancelTask({ status: "cancelled" })).toBe(false);
+
+    expect(hasTaskRowActions({ status: "queued", retryable: false, meta: {} }, false)).toBe(false);
+    expect(hasTaskRowActions({ status: "running", retryable: false, meta: {} }, false)).toBe(false);
+    expect(hasTaskRowActions({ status: "scheduled", retryable: true, meta: {} }, false)).toBe(true);
+    expect(hasTaskRowActions({ status: "failed", retryable: true, meta: {} }, false)).toBe(true);
+    expect(hasTaskRowActions({ status: "failed", retryable: false, meta: {} }, true)).toBe(true);
+
+    const nowMs = Date.parse("2026-12-24T12:00:00.000Z");
+    expect(
+      isScheduledTaskDue({ status: "scheduled", runAfter: "2026-12-24T11:59:59.000Z" }, nowMs),
+    ).toBe(true);
+    expect(
+      isScheduledTaskDue({ status: "scheduled", runAfter: "2026-12-24T12:00:00.000Z" }, nowMs),
+    ).toBe(true);
+    expect(
+      isScheduledTaskDue({ status: "scheduled", runAfter: "2026-12-24T12:00:05.000Z" }, nowMs),
+    ).toBe(false);
+    expect(
+      isScheduledTaskDue({ status: "running", runAfter: "2026-12-24T11:59:59.000Z" }, nowMs),
+    ).toBe(false);
+    expect(isScheduledTaskDue({ status: "scheduled", runAfter: null }, nowMs)).toBe(false);
+
+    const baseJob: BackgroundJobDTO = {
+      id: "j-sched",
+      type: "mirror:sync",
+      pluginId: "r2-mirror",
+      title: "Sync",
+      status: "scheduled",
+      phase: "",
+      permission: "site:manage",
+      createdBy: null,
+      dedupeKey: "mirror:deps",
+      generation: 1,
+      total: 1,
+      completed: 0,
+      skipped: 0,
+      failed: 0,
+      retryable: true,
+      meta: {},
+      errors: [],
+      lastError: null,
+      cacheScope: null,
+      runAfter: "2026-12-24T12:00:05.000Z",
+      startedAt: null,
+      finishedAt: null,
+      createdAt: "2026-12-24T12:00:00.000Z",
+      updatedAt: "2026-12-24T12:00:00.000Z",
+    };
+    const rescheduled = { ...baseJob, runAfter: "2026-12-24T12:00:15.000Z" };
+    expect(isSameLiveJob(baseJob, baseJob)).toBe(true);
+    expect(isSameLiveJob(baseJob, rescheduled)).toBe(false);
+    expect(buildActiveJobSig(baseJob)).not.toBe(buildActiveJobSig(rescheduled));
+  });
+
+  test("cancel action lives only inside TaskDetailDialog and requires confirmation", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const popoverSrc = readFileSync(
+      resolve(import.meta.dir, "../admin/TaskStatusPopover.vue"),
+      "utf8",
+    );
+    const detailSrc = readFileSync(
+      resolve(import.meta.dir, "../admin/TaskDetailDialog.vue"),
+      "utf8",
+    );
+    const hookSrc = readFileSync(resolve(import.meta.dir, "../admin/use-tasks-popover.ts"), "utf8");
+
+    expect(popoverSrc.match(/handleCancel/g)?.length).toBe(2);
+    expect(popoverSrc).toContain('@cancel="selectedJob && void handleCancel(selectedJob)"');
+    expect(detailSrc).toContain('variant="danger"');
+    expect(detailSrc).toContain("canCancelTask(job)");
+    expect(hookSrc).toContain('t("adminTasks.cancelConfirm"');
+    expect(hookSrc).toContain("confirmDialog(");
   });
 });

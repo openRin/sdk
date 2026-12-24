@@ -6,6 +6,7 @@ import {
   dismissTaskFailure,
   formatRemainingSeconds,
   getAdminSlotItems,
+  getTaskById,
   getTaskRetentionPolicy,
   hasAdminPermission,
   isTaskFailureDismissed,
@@ -29,9 +30,17 @@ import {
 } from "@openrin/contracts";
 import { confirmDialog } from "@openrin/ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { buildActiveJobSig, isSameLiveJob, type TaskStatusFilter } from "./tasks-helpers.ts";
+import {
+  buildActiveJobSig,
+  canCancelTask,
+  isActiveTaskStatus,
+  isSameLiveJob,
+  jobDisplayTitle,
+  type TaskStatusFilter,
+} from "./tasks-helpers.ts";
 
 export {
+  canCancelTask,
   canRetryTask,
   extractJobPaths,
   extractJobReason,
@@ -40,6 +49,8 @@ export {
   formatJobDuration,
   formatJobTimestamp,
   hasTaskRowActions,
+  isActiveTaskStatus,
+  isScheduledTaskDue,
   jobDisplayTitle,
   jobPrimaryTimestamp,
   jobProgressPercent,
@@ -62,7 +73,7 @@ export function useTasksPopover() {
   const loading = ref(false);
   const busyJobId = ref<string | null>(null);
   const selectedJob = ref<BackgroundJobDTO | null>(null);
-  const confirmingClear = ref(false);
+  const confirmingAction = ref(false);
   const retentionOpen = ref(false);
   const retentionLoading = ref(false);
   const retentionSaving = ref(false);
@@ -226,8 +237,43 @@ export function useTasksPopover() {
     }
   }
 
+  async function handleRunNow(jobId: string) {
+    await runJobAction(jobId, async (id) => {
+      const res = await runTaskNow(id);
+      if (res?.job && selectedJob.value?.id === id) {
+        selectedJob.value = res.job;
+      }
+      return res;
+    });
+  }
+
+  async function handleCancel(job: BackgroundJobDTO) {
+    if (!canCancelTask(job)) return;
+    confirmingAction.value = true;
+    let ok = false;
+    try {
+      ok = await confirmDialog({
+        title: t("adminTasks.cancel"),
+        description: t("adminTasks.cancelConfirm", { title: jobDisplayTitle(job, t) }),
+        confirmLabel: t("adminTasks.cancel"),
+        cancelLabel: t("common.cancel"),
+        tone: "danger",
+      });
+    } finally {
+      confirmingAction.value = false;
+    }
+    if (!ok) return;
+    await runJobAction(job.id, async (id) => {
+      const res = await cancelTask(id);
+      if (res?.job && selectedJob.value?.id === id) {
+        selectedJob.value = res.job;
+      }
+      return res;
+    });
+  }
+
   async function handleClearHistory() {
-    confirmingClear.value = true;
+    confirmingAction.value = true;
     let ok = false;
     try {
       ok = await confirmDialog({
@@ -238,7 +284,7 @@ export function useTasksPopover() {
         tone: "danger",
       });
     } finally {
-      confirmingClear.value = false;
+      confirmingAction.value = false;
     }
     if (!ok) return;
     await clearTaskHistory();
@@ -266,6 +312,12 @@ export function useTasksPopover() {
     }
   });
 
+  watch(activeTab, (tab) => {
+    if (popoverOpen.value && tab === "tasks") {
+      void loadList(true);
+    }
+  });
+
   watch(statusFilter, () => {
     page.value = 1;
     if (popoverOpen.value) void loadList();
@@ -288,10 +340,22 @@ export function useTasksPopover() {
       if (patched) items.value = nextItems;
       if (selectedJob.value) {
         const liveSelected = activeMap.get(selectedJob.value.id);
-        if (liveSelected) selectedJob.value = liveSelected;
+        if (liveSelected) {
+          selectedJob.value = liveSelected;
+        } else if (isActiveTaskStatus(selectedJob.value.status)) {
+          const targetId = selectedJob.value.id;
+          void getTaskById(targetId).then((fresh) => {
+            if (fresh && selectedJob.value?.id === targetId) {
+              selectedJob.value = fresh;
+            }
+          });
+        }
       }
       const currentIds = new Set(activeMap.keys());
       const disappeared = [...prevActiveIds].some((id) => !currentIds.has(id));
+      const hasStaleActiveRow = items.value.some(
+        (row) => isActiveTaskStatus(row.status) && !activeMap.has(row.id),
+      );
       const existingIds = new Set(items.value.map((j) => j.id));
       const hasMissingNew =
         popoverOpen.value &&
@@ -302,7 +366,11 @@ export function useTasksPopover() {
             !existingIds.has(job.id) && (!statusFilter.value || statusFilter.value === job.status),
         );
       prevActiveIds = currentIds;
-      if ((disappeared || hasMissingNew) && popoverOpen.value && activeTab.value === "tasks") {
+      if (
+        (disappeared || hasStaleActiveRow || hasMissingNew) &&
+        popoverOpen.value &&
+        activeTab.value === "tasks"
+      ) {
         void loadList(true);
       }
     },
@@ -320,7 +388,7 @@ export function useTasksPopover() {
     loading,
     busyJobId,
     selectedJob,
-    confirmingClear,
+    confirmingAction,
     retentionOpen,
     retentionLoading,
     retentionSaving,
@@ -341,8 +409,8 @@ export function useTasksPopover() {
     loadList,
     refreshAll,
     handlePageChange,
-    handleRunNow: (id: string) => runJobAction(id, runTaskNow),
-    handleCancel: (id: string) => runJobAction(id, cancelTask),
+    handleRunNow,
+    handleCancel,
     handleRetry: (id: string) => runJobAction(id, retryTask),
     handleClearHistory,
     openJobDetails,

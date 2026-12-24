@@ -5,6 +5,7 @@ import { RinButton, RinColumn, RinDialog, RinRow } from "@openrin/ui";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import {
+  canCancelTask,
   canRetryTask,
   extractJobPaths,
   extractJobReason,
@@ -22,6 +23,7 @@ const props = defineProps<{
   t: AdminTranslateFn;
   pluginDisplayName: (pluginId: string) => string;
   statusLabel: (status: BackgroundJobStatus) => string;
+  scheduledText?: (runAfter: string | null | undefined) => string;
   dismissible?: boolean;
   dismissed?: boolean;
   pluginRoute?: string | null;
@@ -31,6 +33,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   dismiss: [];
+  runNow: [];
+  cancel: [];
   retry: [];
   navigate: [];
 }>();
@@ -46,6 +50,8 @@ const hasFooterActions = computed(
   () =>
     Boolean(props.pluginRoute) ||
     Boolean(props.dismissible) ||
+    Boolean(props.job && canCancelTask(props.job)) ||
+    Boolean(props.job && props.job.status === "scheduled") ||
     Boolean(props.job && canRetryTask(props.job, Boolean(props.dismissed))),
 );
 
@@ -102,7 +108,9 @@ function handleOpenPlugin() {
       </RinRow>
       <RinRow v-if="job.status === 'scheduled' && job.runAfter" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailRunAfter") }}</span>
-        <span class="rin-tasks-detail-value">{{ formatJobTimestamp(job.runAfter, true) }}</span>
+        <span class="rin-tasks-detail-value">
+          {{ formatJobTimestamp(job.runAfter, true) }}<template v-if="scheduledText"> · {{ scheduledText(job.runAfter) }}</template>
+        </span>
       </RinRow>
       <RinRow v-if="job.startedAt" align="start" :gap="2" class="rin-tasks-detail-row">
         <span class="rin-tasks-detail-label">{{ t("adminTasks.detailStartedAt") }}</span>
@@ -145,12 +153,18 @@ function handleOpenPlugin() {
           </time>
         </div>
       </RinColumn>
-      <RinRow v-if="hasFooterActions" align="center" justify="end" :gap="2" class="rin-tasks-detail-footer">
+      <RinRow v-if="hasFooterActions" align="center" justify="end" :gap="2" wrap class="rin-tasks-detail-footer">
+        <RinButton v-if="canCancelTask(job)" type="button" size="sm" variant="danger" :loading="busy" class="rin-tasks-detail-cancel" @click="emit('cancel')">
+          {{ t("adminTasks.cancel") }}
+        </RinButton>
         <RinButton v-if="pluginRoute" type="button" size="sm" variant="secondary" @click="handleOpenPlugin">
           {{ t("adminTasks.openPlugin") }}
         </RinButton>
         <RinButton v-if="dismissible" type="button" size="sm" variant="secondary" @click="emit('dismiss')">
           {{ t("adminTasks.dismiss") }}
+        </RinButton>
+        <RinButton v-if="job.status === 'scheduled'" type="button" size="sm" variant="primary" :loading="busy" @click="emit('runNow')">
+          {{ t("adminTasks.runNow") }}
         </RinButton>
         <RinButton v-if="canRetryTask(job, Boolean(dismissed))" type="button" size="sm" variant="primary" :loading="busy" @click="emit('retry')">
           {{ t("adminTasks.retry") }}
