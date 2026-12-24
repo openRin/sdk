@@ -23,6 +23,7 @@ import {
   formatJobDuration,
   formatJobTimestamp,
   hasTaskRowActions,
+  isScheduledTaskDue,
   jobDisplayTitle,
   jobPrimaryTimestamp,
   jobProgressPercent,
@@ -43,7 +44,7 @@ const {
   loading,
   busyJobId,
   selectedJob,
-  confirmingClear,
+  confirmingAction,
   retentionOpen,
   retentionLoading,
   retentionSaving,
@@ -87,7 +88,7 @@ const hasDangerAttention = computed(
     align="end"
     :side-offset="8"
     backdrop
-    :dismiss-disabled="Boolean(selectedJob) || confirmingClear || retentionOpen"
+    :dismiss-disabled="Boolean(selectedJob) || confirmingAction || retentionOpen"
     content-class="rin-task-pop__content"
   >
     <template #trigger>
@@ -185,7 +186,12 @@ const hasDangerAttention = computed(
                     {{ t("adminTasks.viewDetails") }}
                   </button>
                 </div>
-                <RinProgress v-if="job.status === 'running' || job.status === 'queued'" spinning :indeterminate="job.status === 'queued' || job.total <= 1" :value="jobProgressPercent(job)" />
+                <RinProgress
+                  v-if="job.status === 'running' || job.status === 'queued' || isScheduledTaskDue(job, taskNowMs.value)"
+                  spinning
+                  :indeterminate="job.status !== 'running' || job.total <= 1"
+                  :value="jobProgressPercent(job)"
+                />
                 <p v-if="job.lastError" :class="job.status === 'cancelled' ? 'rin-task-pop__note' : 'rin-task-pop__error'">
                   {{ translateTaskError(job.lastError, t) }}
                 </p>
@@ -198,9 +204,6 @@ const hasDangerAttention = computed(
                 >
                   <RinButton v-if="job.status === 'scheduled'" type="button" size="sm" variant="primary" :loading="busyJobId === job.id" @click="void handleRunNow(job.id)">
                     {{ t("adminTasks.runNow") }}
-                  </RinButton>
-                  <RinButton v-if="job.status === 'scheduled' || job.status === 'queued' || job.status === 'running'" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleCancel(job.id)">
-                    {{ t("adminTasks.cancel") }}
                   </RinButton>
                   <RinButton v-if="canRetryTask(job, isDismissedFailure(job))" type="button" size="sm" variant="secondary" :loading="busyJobId === job.id" @click="void handleRetry(job.id)">
                     {{ t("adminTasks.retry") }}
@@ -234,12 +237,15 @@ const hasDangerAttention = computed(
     :t="t"
     :plugin-display-name="pluginDisplayName"
     :status-label="statusLabel"
+    :scheduled-text="scheduledText"
     :dismissible="Boolean(selectedJob && isDismissibleFailure(selectedJob.id))"
     :dismissed="Boolean(selectedJob && isDismissedFailure(selectedJob))"
     :plugin-route="selectedJob ? pluginAdminRoute(selectedJob.pluginId) : null"
     :busy="Boolean(selectedJob && busyJobId === selectedJob.id)"
     @close="selectedJob = null"
     @dismiss="selectedJob && handleDismissFailure(selectedJob.id)"
+    @run-now="selectedJob && void handleRunNow(selectedJob.id)"
+    @cancel="selectedJob && void handleCancel(selectedJob)"
     @retry="selectedJob && void handleRetry(selectedJob.id)"
     @navigate="selectedJob = null; popoverOpen = false"
   />

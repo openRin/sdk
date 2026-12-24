@@ -3,7 +3,9 @@ export const en_admin_tasks = {
     pillActive: "{{count}} active",
     pillAttention: "{{count}} notice",
     runNow: "Run now",
-    cancel: "Cancel",
+    cancel: "Cancel task",
+    cancelConfirm:
+      'Cancel "{{title}}"? Waiting or in-progress work will stop and pending cache refreshes may remain incomplete.',
     retry: "Retry",
     refresh: "Refresh",
     clearHistory: "Clear history",

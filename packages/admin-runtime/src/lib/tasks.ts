@@ -19,6 +19,10 @@ import { toastApiError } from "./ui-utils.ts";
 const SUMMARY_PATH = "/api/v1/admin/tasks/summary";
 const TASKS_BASE_PATH = "/api/v1/admin/tasks";
 const POLL_INTERVAL_MS = 1800;
+const DUE_POLL_INTERVAL_MS = 600;
+const DUE_FAST_POLL_WINDOW_MS = 10_000;
+const RUN_AFTER_BOUNDARY_BUFFER_MS = 150;
+const MIN_BOUNDARY_POLL_MS = 100;
 const IDLE_WATCH_POLL_MS = 4000;
 const MAX_POLL_ERRORS = 5;
 const FOLLOWUP_REFRESH_DELAY_MS = 1000;
@@ -74,9 +78,71 @@ let liveWatchers = 0;
 let visibilityBound = false;
 let mutationHookUnregister: (() => void) | null = null;
 let currentNowTick = 0;
+let serverClockOffsetMs = 0;
+const dueBoundaryFired = new Set<string>();
 
 export const taskNowMs = reactive({ value: Date.now() });
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function getServerNowMs(): number {
+  return Date.now() + serverClockOffsetMs;
+}
+
+function collectScheduledDeadlines(): Array<{ key: string; targetMs: number }> {
+  const out: Array<{ key: string; targetMs: number }> = [];
+  for (const job of taskSummaryState.activeJobs) {
+    if (job.status === "scheduled" && job.runAfter) {
+      const targetMs = Date.parse(job.runAfter);
+      if (Number.isFinite(targetMs)) {
+        out.push({ key: `job:${job.id}:${job.runAfter}`, targetMs });
+      }
+    }
+  }
+  for (const notice of taskSummaryState.cacheNotices) {
+    if (notice.runAfter) {
+      const targetMs = Date.parse(notice.runAfter);
+      if (Number.isFinite(targetMs)) {
+        out.push({ key: `notice:${notice.id}:${notice.runAfter}`, targetMs });
+      }
+    }
+  }
+  return out;
+}
+
+function pruneDueBoundaryFired(): void {
+  if (dueBoundaryFired.size === 0) return;
+  const activeKeys = new Set(collectScheduledDeadlines().map((d) => d.key));
+  for (const key of dueBoundaryFired) {
+    if (!activeKeys.has(key)) dueBoundaryFired.delete(key);
+  }
+}
+
+function computeNextPollDelayMs(delayOverrideMs?: number): number {
+  if (!hasActiveTaskActivity.value) {
+    return liveWatchers > 0 ? (delayOverrideMs ?? IDLE_WATCH_POLL_MS) : -1;
+  }
+  if (delayOverrideMs !== undefined) return delayOverrideMs;
+  const deadlines = collectScheduledDeadlines();
+  if (deadlines.length === 0) return POLL_INTERVAL_MS;
+  const nowMs = getServerNowMs();
+  let earliestFutureDelta: number | null = null;
+  let hasRecentlyDue = false;
+  for (const { targetMs } of deadlines) {
+    const delta = targetMs - nowMs;
+    if (delta <= 0) {
+      if (-delta <= DUE_FAST_POLL_WINDOW_MS) {
+        hasRecentlyDue = true;
+      }
+    } else if (earliestFutureDelta === null || delta < earliestFutureDelta) {
+      earliestFutureDelta = delta;
+    }
+  }
+  if (hasRecentlyDue) return DUE_POLL_INTERVAL_MS;
+  if (earliestFutureDelta !== null && earliestFutureDelta <= POLL_INTERVAL_MS) {
+    return Math.max(MIN_BOUNDARY_POLL_MS, earliestFutureDelta + RUN_AFTER_BOUNDARY_BUFFER_MS);
+  }
+  return POLL_INTERVAL_MS;
+}
 
 function ensureCountdownTimer() {
   if (typeof window === "undefined") return;
@@ -84,9 +150,19 @@ function ensureCountdownTimer() {
     taskSummaryState.activeJobs.some((j) => j.status === "scheduled" && Boolean(j.runAfter)) ||
     taskSummaryState.cacheNotices.some((n) => Boolean(n.runAfter));
   if (needsTick && countdownTimer === null) {
-    taskNowMs.value = Date.now();
+    taskNowMs.value = getServerNowMs();
     countdownTimer = setInterval(() => {
-      taskNowMs.value = Date.now();
+      const nowMs = getServerNowMs();
+      taskNowMs.value = nowMs;
+      const dueKeys = collectScheduledDeadlines()
+        .filter((d) => d.targetMs <= nowMs && !dueBoundaryFired.has(d.key))
+        .map((d) => d.key);
+      if (dueKeys.length > 0) {
+        for (const key of dueKeys) dueBoundaryFired.add(key);
+        if (isDocumentVisible() && !inflightSummary) {
+          void refreshTaskSummary(true);
+        }
+      }
     }, 1000);
   } else if (!needsTick && countdownTimer !== null) {
     clearInterval(countdownTimer);
@@ -134,11 +210,7 @@ function clearFollowupTimer() {
 function scheduleNextPoll(delayOverrideMs?: number) {
   stopPolling();
   if (!isDocumentVisible()) return;
-  const delay = hasActiveTaskActivity.value
-    ? (delayOverrideMs ?? POLL_INTERVAL_MS)
-    : liveWatchers > 0
-      ? (delayOverrideMs ?? IDLE_WATCH_POLL_MS)
-      : -1;
+  const delay = computeNextPollDelayMs(delayOverrideMs);
   if (delay < 0) return;
   pollTimer = setTimeout(() => {
     void refreshTaskSummary(true);
@@ -212,9 +284,16 @@ export async function refreshTaskSummary(force = false): Promise<TaskSummaryResp
         : [];
       taskSummaryState.cacheNotices = Array.isArray(res?.cacheNotices) ? res.cacheNotices : [];
       taskSummaryState.serverTime = typeof res?.serverTime === "string" ? res.serverTime : "";
+      if (taskSummaryState.serverTime) {
+        const parsedServerMs = Date.parse(taskSummaryState.serverTime);
+        if (Number.isFinite(parsedServerMs)) {
+          serverClockOffsetMs = parsedServerMs - Date.now();
+        }
+      }
       taskSummaryState.loaded = true;
       currentNowTick += 1;
-      if (currentNowTick > 0) taskNowMs.value = Date.now();
+      if (currentNowTick > 0) taskNowMs.value = getServerNowMs();
+      pruneDueBoundaryFired();
       consecutivePollErrors = 0;
       ensureCountdownTimer();
       scheduleNextPoll();
@@ -257,6 +336,17 @@ export async function listTasks(params: {
   if (params.pageSize) qs.set("pageSize", String(params.pageSize));
   const suffix = qs.toString();
   return apiRequest<TaskListResponse>(`${TASKS_BASE_PATH}${suffix ? `?${suffix}` : ""}`);
+}
+
+export async function getTaskById(jobId: string): Promise<BackgroundJobDTO | null> {
+  try {
+    const res = await apiRequest<{ job: BackgroundJobDTO }>(
+      `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}`,
+    );
+    return res?.job ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function cancelTask(jobId: string): Promise<TaskActionResponse | null> {
@@ -454,6 +544,8 @@ export function clearTasksState(): void {
   inflightSummary = null;
   consecutivePollErrors = 0;
   liveWatchers = 0;
+  serverClockOffsetMs = 0;
+  dueBoundaryFired.clear();
   stopPolling();
   clearFollowupTimer();
   if (mutationRefreshTimer !== null) {

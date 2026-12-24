@@ -6,7 +6,9 @@ const _ja_admin_tasks = {
     pillActive: "{{count}} 件実行中",
     pillAttention: "{{count}} 件の通知",
     runNow: "今すぐ実行",
-    cancel: "キャンセル",
+    cancel: "タスクをキャンセル",
+    cancelConfirm:
+      "タスク「{{title}}」をキャンセルしますか？待機中または実行中の処理が中断され、未完了のキャッシュ更新が反映されない場合があります。",
     retry: "再試行",
     refresh: "更新",
     clearHistory: "履歴を削除",

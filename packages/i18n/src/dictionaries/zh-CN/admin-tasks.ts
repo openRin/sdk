@@ -6,7 +6,9 @@ const _zh_CN_admin_tasks = {
     pillActive: "{{count}} 项进行中",
     pillAttention: "{{count}} 项待处理",
     runNow: "立即执行",
-    cancel: "取消",
+    cancel: "取消任务",
+    cancelConfirm:
+      "确定取消任务“{{title}}”？正在等待或执行中的操作将被中止，未完成的缓存刷新可能不会生效。",
     retry: "重试",
     refresh: "刷新",
     clearHistory: "清理历史",

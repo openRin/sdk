@@ -138,6 +138,7 @@ export {
   clearTasksState,
   dismissTaskFailure,
   formatRemainingSeconds,
+  getTaskById,
   getTaskRetentionPolicy,
   hasActiveTaskActivity,
   hasOverlayContent,
