@@ -19,11 +19,9 @@ import type { ServerPluginHost } from "../host/plugin-host.ts";
 import { Router } from "../host/router.ts";
 import { AppError, validateJson } from "../infra/errors.ts";
 import { lookupAffectedPages, recordSettingDiffTags } from "../infra/input-provenance.ts";
-import { DEFAULT_STORAGE_S3, type StoredStorageConfig } from "../infra/settings-store.ts";
 import { safeJsonParse } from "../infra/utils.ts";
 import { requirePermission } from "../middleware/auth.ts";
 import { invalidateCorsOriginsCache } from "../middleware/cors.ts";
-import { normalizeHttpUrl } from "../storage/headers.ts";
 import { buildChangedSettingsDiff } from "./admin-settings-diff.ts";
 import {
   buildAdminSettingsResponse,
@@ -126,14 +124,6 @@ export function createAdminSettingsRoutes(
         });
 
       const effectiveInput = effectiveSections ? { ...input, sections: effectiveSections } : input;
-      let prevAccessHost: string | undefined;
-      if (effectiveInput.sections?.storage !== undefined) {
-        const prevCfg = safeJsonParse<StoredStorageConfig>(
-          prevByKey.get(SETTING_KEYS.STORAGE_S3),
-          DEFAULT_STORAGE_S3,
-        );
-        prevAccessHost = normalizeHttpUrl(prevCfg.s3AccessHost ?? "");
-      }
 
       const { changedInput, hasPublicChanges, changedKeys } = buildChangedSettingsDiff({
         input: effectiveInput,
@@ -251,40 +241,6 @@ export function createAdminSettingsRoutes(
             });
           } catch (err) {
             console.error("[settings] settings:updated hook failed:", err);
-          }
-        }
-      }
-
-      // Deprecated compat fallback until media plugin migrates to `settings:updated`
-      if (
-        responseMeta.mediaUrlRewriteQueued === undefined &&
-        changedInput.sections?.storage !== undefined
-      ) {
-        const storageUpdate =
-          changedUpdates.find((u) => u.key === SETTING_KEYS.STORAGE_S3)?.value ??
-          changedPreserveSecrets.find((p) => p.key === SETTING_KEYS.STORAGE_S3)?.value;
-        const nextAccessHost = normalizeHttpUrl(
-          String((storageUpdate as { s3AccessHost?: unknown } | undefined)?.s3AccessHost ?? ""),
-        );
-        if (prevAccessHost !== undefined && prevAccessHost !== nextAccessHost) {
-          try {
-            const rewriteRes = (await c.get("pluginHost")?.kernel.emit.bail(
-              "media:start-url-rewrite" as never,
-              {
-                db: rawDb,
-                env: c.env,
-                opts: {
-                  targetHost: nextAccessHost,
-                  oldHosts: prevAccessHost ? [prevAccessHost] : [],
-                  siteOrigin: c.env.SITE_ORIGIN?.trim() || new URL(c.req.url).origin,
-                },
-              } as never,
-            )) as { queued?: boolean } | undefined;
-            if (rewriteRes?.queued) {
-              responseMeta.mediaUrlRewriteQueued = true;
-            }
-          } catch (err) {
-            console.error("[settings:storage] failed to start media URL rewrite job:", err);
           }
         }
       }

@@ -26,30 +26,6 @@ export const SETTINGS_GROUP_TITLE_KEYS: Readonly<Record<AdminSettingsGroup, stri
   extensions: "adminSettings.groupExtensions",
 };
 
-interface KnownSlotFallback {
-  readonly i18nKey?: string;
-  readonly group: AdminSettingsGroup;
-  readonly keywords?: readonly string[];
-}
-
-/**
- * @deprecated Legacy fallback metadata for pre-migration slots that do not declare
- * `titleKey`/`group`/`keywords` directly on `admin.addSlot("settings:sections", ...)`.
- * SDK platform plugins declare these fields explicitly on their slot definitions.
- */
-const LEGACY_SLOT_FALLBACKS: Readonly<Record<string, KnownSlotFallback>> = {
-  "media-storage": {
-    i18nKey: "adminSettings.s3Section",
-    group: "content",
-    keywords: ["media", "storage", "r2", "s3"],
-  },
-  "entries-ai": {
-    i18nKey: "adminSettings.aiSection",
-    group: "content",
-    keywords: ["ai", "summary", "llm", "workers ai"],
-  },
-};
-
 function inferFallbackGroup(slot: RegisteredAdminSlotItem): AdminSettingsGroup {
   const id = slot.id.toLowerCase();
   if (/(mirror|cache|cdn|perf)/.test(id)) return "performance";
@@ -90,28 +66,25 @@ export function resolveSettingsSections(
   tryT: (key: string) => string | undefined,
 ): ResolvedSettingsSection[] {
   return slots.map((slot) => {
-    const fallback = LEGACY_SLOT_FALLBACKS[slot.id];
     const pluginMeta = slot.pluginId
       ? resolveAdminPluginMeta(slot.pluginId, locale, tryT)
       : undefined;
     const explicitTitle = slot.titleKey ? tryT(slot.titleKey) : undefined;
-    const fallbackTitle = fallback?.i18nKey ? tryT(fallback.i18nKey) : undefined;
     const dynamicKey = inferDynamicSectionKey(slot.id);
     const dynamicTitle = dynamicKey ? tryT(dynamicKey) : undefined;
-    const title = explicitTitle ?? fallbackTitle ?? dynamicTitle ?? pluginMeta?.name ?? slot.id;
+    const title = explicitTitle ?? dynamicTitle ?? pluginMeta?.name ?? slot.id;
     const isExternalPlugin = Boolean(
       slot.pluginId && !isCoreAdminPluginId(slot.pluginId) && pluginMeta && !pluginMeta.builtin,
     );
     const group: AdminSettingsGroup = isExternalPlugin
       ? "extensions"
-      : (slot.group ?? fallback?.group ?? inferFallbackGroup(slot));
+      : (slot.group ?? inferFallbackGroup(slot));
     const searchTokens = [
       title,
       slot.id,
       slot.pluginId ?? "",
       pluginMeta?.name ?? "",
       ...(slot.keywords ?? []),
-      ...(fallback?.keywords ?? []),
     ];
     return {
       id: slot.id,

@@ -1,13 +1,10 @@
-import type { MediaAssetDTO } from "@openrin/contracts";
 import type { RinAvatarUploadLabels } from "@openrin/ui";
 import { encodeImageFileBlurHash } from "@openrin/ui/blurhash";
 import { computed } from "vue";
 import { peekAdminPluginHost } from "./admin-kernel-singleton.ts";
-import { invalidateCache } from "./cache.ts";
 import { apiRequest } from "./http.ts";
 import { useAdminI18n } from "./i18n.ts";
 import { compressBlobToVariants } from "./image-compressor.ts";
-import { isModuleEnabled } from "./modules.ts";
 
 export type AvatarUploader = (file: File) => Promise<string>;
 
@@ -83,19 +80,7 @@ export function useAvatarUpload() {
     if (kernelUploader) {
       return kernelUploader(file);
     }
-    // Deprecated compat fallback until media plugin registers `avatarUploader`
-    if (!isModuleEnabled("media")) {
-      return uploadAvatarToDefaultAssets(file);
-    }
-    const form = new FormData();
-    form.append("file", file);
-    await appendImageUploadMetadata(form, file);
-    const { item } = await apiRequest<{ item: MediaAssetDTO }>("/api/v1/admin/media/upload", {
-      method: "POST",
-      body: form,
-    });
-    invalidateCache("/api/v1/admin/media");
-    return item.url;
+    return uploadAvatarToDefaultAssets(file);
   }
 
   const avatarLabels = computed<Partial<RinAvatarUploadLabels>>(() => ({

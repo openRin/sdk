@@ -69,14 +69,13 @@ async function setupEnv(): Promise<{ env: RinEnv; authHeader: string; sqlite: Da
 }
 
 describe("settings section metadata and lifecycle hooks", () => {
-  test("dispatches settings:before-save and settings:updated with responseMeta and suppresses legacy rewrite fallback", async () => {
+  test("dispatches settings:before-save and settings:updated with responseMeta", async () => {
     const { env, authHeader, sqlite } = await setupEnv();
     sqlite
       .prepare("INSERT INTO site_settings (key, value_json, is_public) VALUES (?, ?, 0)")
       .run(SETTING_KEYS.STORAGE_S3, JSON.stringify({ s3AccessHost: "https://old.example.test" }));
 
     const updatedEvents: SettingsUpdatedPayload[] = [];
-    let legacyBailCalled = false;
 
     const testPlugin = defineServerPlugin({
       id: "test-settings-hook",
@@ -123,13 +122,6 @@ describe("settings section metadata and lifecycle hooks", () => {
             payload.responseMeta.cacheEpoch = -1;
           }
         });
-        ctx.on(
-          "media:start-url-rewrite" as never,
-          (() => {
-            legacyBailCalled = true;
-            return { queued: true };
-          }) as never,
-        );
       },
     });
 
@@ -173,7 +165,6 @@ describe("settings section metadata and lifecycle hooks", () => {
     expect(json.cacheEpoch).toBeGreaterThan(0);
     expect(json.mediaUrlRewriteQueued).toBe(true);
     expect(json.customFlag).toBe("handled");
-    expect(legacyBailCalled).toBe(false);
 
     const row = sqlite
       .prepare("SELECT value_json FROM site_settings WHERE key = 'plugin.notes'")

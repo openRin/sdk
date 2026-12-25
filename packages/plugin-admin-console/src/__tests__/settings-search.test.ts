@@ -404,8 +404,9 @@ describe("settings-search", () => {
 
     expect(searchSrc).not.toContain('".nav-row"');
     expect(searchSrc).toContain('"[data-rin-search-unit]"');
-    expect(searchSrc).toContain('".r2-cache-rule-card"');
+    expect(searchSrc).not.toContain('".r2-cache-rule-card"');
     expect(lessSrc).not.toContain(".nav-row");
+    expect(lessSrc).not.toContain(".r2-cache-rule-card");
     expect(lessSrc).toContain(":not([data-rin-search-unit])");
     expect(generalSrc).not.toContain("opacity: 0.6");
     expect(generalSrc).toContain(":aria-pressed=");

@@ -67,12 +67,12 @@ describe("useAvatarUpload", () => {
     expect(url).toBe("/blob/_site/abc123.png");
   });
 
-  test("uploads to /api/v1/admin/media/upload when media module is enabled", async () => {
+  test("falls back to /api/v1/admin/assets/upload even when media module is enabled without registered uploader", async () => {
     await setModuleStates({ auth: true, media: true });
     let capturedUrl = "";
     globalThis.fetch = (async (input: string | URL | Request) => {
       capturedUrl = String(input);
-      return new Response(JSON.stringify({ item: { url: "/blob/media/avatar.webp" } }), {
+      return new Response(JSON.stringify({ url: "/blob/_site/avatar.png" }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -81,8 +81,8 @@ describe("useAvatarUpload", () => {
     const { uploadAvatar } = useAvatarUpload();
     const file = new File(["png"], "avatar.png", { type: "image/png" });
     const url = await uploadAvatar(file);
-    expect(capturedUrl).toBe("/api/v1/admin/media/upload");
-    expect(url).toBe("/blob/media/avatar.webp");
+    expect(capturedUrl).toBe("/api/v1/admin/assets/upload");
+    expect(url).toBe("/blob/_site/avatar.png");
   });
 
   test("registerAvatarUploader overrides fallback and disposer restores cleanly", async () => {
