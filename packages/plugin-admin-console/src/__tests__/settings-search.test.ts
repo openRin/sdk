@@ -394,7 +394,7 @@ describe("settings-search", () => {
     expect(resolveLastVisibleSectionId(resolved, true, "a", new Set())).toBe("");
   });
 
-  test("removes stale .nav-row selector and avoids opacity dimming on locale tags", () => {
+  test("removes stale .nav-row selector, supports [data-rin-search-unit], and avoids opacity dimming on locale tags", () => {
     const searchSrc = readFileSync(resolve(import.meta.dir, "../admin/settings-search.ts"), "utf8");
     const lessSrc = readFileSync(resolve(import.meta.dir, "../admin/settings-page.less"), "utf8");
     const generalSrc = readFileSync(
@@ -403,8 +403,19 @@ describe("settings-search", () => {
     );
 
     expect(searchSrc).not.toContain('".nav-row"');
+    expect(searchSrc).toContain('"[data-rin-search-unit]"');
+    expect(searchSrc).toContain('".r2-cache-rule-card"');
     expect(lessSrc).not.toContain(".nav-row");
+    expect(lessSrc).toContain(":not([data-rin-search-unit])");
     expect(generalSrc).not.toContain("opacity: 0.6");
     expect(generalSrc).toContain(":aria-pressed=");
+
+    const unit = el({
+      attrs: { "data-rin-search-unit": "" },
+      children: [el({ tag: "span", text: "Custom Rule Pattern" })],
+    });
+    const root = el({ classes: ["settings-section-content"], children: [unit] });
+    applySearchHighlights(asDomElement(root), parseSearchTerms("rule pattern"));
+    expect(unit.getAttribute(SEARCH_MATCH_ATTR)).toBe("true");
   });
 });

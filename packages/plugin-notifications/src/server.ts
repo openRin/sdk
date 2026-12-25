@@ -18,7 +18,6 @@ export { NOTIFICATIONS_MIGRATIONS };
 const webhookSettingsSection = createJsonSettingsSection<StoredWebhookConfig>({
   id: "webhook",
   key: SETTING_KEYS.WEBHOOK_CONFIG,
-  cacheScope: "none",
   affectsPublicSite: false,
   defaults: DEFAULT_WEBHOOK_CONFIG,
   secretField: "secret",

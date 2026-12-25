@@ -159,7 +159,6 @@ export async function handleQueue(
     let trackedGeneration = envJob?.generation ?? 1;
     let autoCreatedJob = false;
     let handlerUpdatedJob = false;
-    let jobCacheScopeOverride: string | null = null;
 
     try {
       if (taskType) {
@@ -179,13 +178,6 @@ export async function handleQueue(
               continue;
             }
             trackedGeneration = existingJob.generation;
-            if (
-              !jobCacheScopeOverride &&
-              existingJob.cacheScope &&
-              existingJob.cacheScope !== "none"
-            ) {
-              jobCacheScopeOverride = existingJob.cacheScope;
-            }
             if (existingJob.status === "scheduled" || existingJob.status === "queued") {
               await markJobRunning(db, trackedJobId);
             }
@@ -221,9 +213,6 @@ export async function handleQueue(
         const jobHandle = trackedJobId
           ? createQueueTaskJobHandle(db, trackedJobId, trackedGeneration, (info) => {
               if (info.terminal) handlerUpdatedJob = true;
-              if (info.cacheScope && info.cacheScope !== "none") {
-                jobCacheScopeOverride = info.cacheScope;
-              }
             })
           : undefined;
 

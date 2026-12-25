@@ -21,7 +21,6 @@ export interface McpToolCallResult {
   data: unknown;
   isError?: boolean;
   mutated?: boolean;
-  cacheScope?: string;
 }
 
 export interface McpToolDefinition {
@@ -78,7 +77,7 @@ export async function callMcpApi(
   ctx: McpToolContext,
   path: string,
   init: { method?: string; body?: unknown } = {},
-): Promise<{ ok: boolean; status: number; data: unknown; cacheScope?: string }> {
+): Promise<{ ok: boolean; status: number; data: unknown }> {
   const headers = new Headers();
   for (const key of ["authorization", "cookie", "accept-language", "x-rin-locale"]) {
     const val = ctx.headers.get(key);
@@ -118,7 +117,7 @@ export async function callMcpApi(
 }
 
 export function toMcpResult(
-  res: { ok: boolean; status: number; data: unknown; cacheScope?: string },
+  res: { ok: boolean; status: number; data: unknown },
   mutating: boolean,
   transform?: (data: unknown) => unknown,
 ): McpToolCallResult {
@@ -126,7 +125,7 @@ export function toMcpResult(
     return { data: res.data ?? { error: { message: `HTTP ${res.status}` } }, isError: true };
   }
   const data = transform ? transform(res.data) : res.data;
-  return { data, mutated: mutating, ...(res.cacheScope ? { cacheScope: res.cacheScope } : {}) };
+  return { data, mutated: mutating };
 }
 
 export const mcpQuery = (params: Record<string, string | number | undefined>): string => {

@@ -21,32 +21,8 @@ import { requirePermission } from "../middleware/auth.ts";
 import { createAdminBootstrapHandler } from "./admin-bootstrap.ts";
 import { invalidateMetaSettingCaches } from "./meta.ts";
 
-/**
- * @deprecated Legacy fallback for pre-migration plugins whose `rin.plugin.json`
- * omits `affectsPublicSite`. Prefer declaring `"affectsPublicSite": false` on manifests
- * and using `isModuleAdminOnly(id, manifest)`.
- */
-export const ADMIN_ONLY_MODULE_IDS: ReadonlySet<string> = new Set([
-  "admin-console",
-  "auth",
-  "modules",
-  "media",
-  "r2-mirror",
-  "ai-summary",
-  "importer",
-  "notifications",
-  "oauth-oidc",
-  "mcp",
-  "mailbox",
-  "db-migrator",
-  "demo-mode",
-]);
-
-export function isModuleAdminOnly(id: string, manifest?: FeatureManifest): boolean {
-  if (typeof manifest?.affectsPublicSite === "boolean") {
-    return !manifest.affectsPublicSite;
-  }
-  return ADMIN_ONLY_MODULE_IDS.has(id);
+export function isModuleAdminOnly(_id: string, manifest?: FeatureManifest): boolean {
+  return manifest?.affectsPublicSite === false;
 }
 
 export function createAdminSystemRoutes(

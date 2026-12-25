@@ -18,6 +18,7 @@ import {
   sessionState,
   taskNowMs,
   taskSummaryState,
+  toastApiError,
   updateTaskRetentionPolicy,
   useAdminI18n,
   visibleRecentFailures,
@@ -132,6 +133,7 @@ export function useTasksPopover() {
 
   let releaseLivePolling: (() => void) | null = null;
   let prevActiveIds = new Set(taskSummaryState.activeJobs.map((j) => j.id));
+  let listSeq = 0;
 
   function stopLivePolling() {
     releaseLivePolling?.();
@@ -203,9 +205,11 @@ export function useTasksPopover() {
   }
 
   async function loadList(silent = false) {
+    const seq = ++listSeq;
     if (!silent) loading.value = true;
     try {
       const res = await listTasks({ status: statusFilter.value, page: page.value, pageSize });
+      if (seq !== listSeq) return;
       items.value = res.items;
       total.value = res.total;
       page.value = res.page;
@@ -213,8 +217,13 @@ export function useTasksPopover() {
         const match = res.items.find((j) => j.id === selectedJob.value?.id);
         if (match) selectedJob.value = match;
       }
+    } catch (err) {
+      if (seq !== listSeq) return;
+      if (!silent) {
+        toastApiError(err, t("adminTasks.actionFailed"));
+      }
     } finally {
-      if (!silent) loading.value = false;
+      if (!silent && seq === listSeq) loading.value = false;
     }
   }
 
@@ -263,7 +272,13 @@ export function useTasksPopover() {
       confirmingAction.value = false;
     }
     if (!ok) return;
-    await runJobAction(job.id, async (id) => {
+    const latestJob =
+      taskSummaryState.activeJobs.find((j) => j.id === job.id) ??
+      (selectedJob.value?.id === job.id ? selectedJob.value : null) ??
+      items.value.find((j) => j.id === job.id) ??
+      job;
+    if (!canCancelTask(latestJob)) return;
+    await runJobAction(latestJob.id, async (id) => {
       const res = await cancelTask(id);
       if (res?.job && selectedJob.value?.id === id) {
         selectedJob.value = res.job;
@@ -342,13 +357,20 @@ export function useTasksPopover() {
         const liveSelected = activeMap.get(selectedJob.value.id);
         if (liveSelected) {
           selectedJob.value = liveSelected;
-        } else if (isActiveTaskStatus(selectedJob.value.status)) {
+        } else if (
+          isActiveTaskStatus(selectedJob.value.status) &&
+          busyJobId.value !== selectedJob.value.id
+        ) {
           const targetId = selectedJob.value.id;
-          void getTaskById(targetId).then((fresh) => {
-            if (fresh && selectedJob.value?.id === targetId) {
-              selectedJob.value = fresh;
-            }
-          });
+          void getTaskById(targetId)
+            .then((fresh) => {
+              if (fresh && selectedJob.value?.id === targetId) {
+                selectedJob.value = fresh;
+              }
+            })
+            .catch(() => {
+              // Keep existing selectedJob state intact on transient fetch errors.
+            });
         }
       }
       const currentIds = new Set(activeMap.keys());
@@ -369,7 +391,8 @@ export function useTasksPopover() {
       if (
         (disappeared || hasStaleActiveRow || hasMissingNew) &&
         popoverOpen.value &&
-        activeTab.value === "tasks"
+        activeTab.value === "tasks" &&
+        busyJobId.value === null
       ) {
         void loadList(true);
       }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
+import { getFocusableElements, restoreFocus } from "../composables/useDialogFocus.ts";
 import { useDismissableLayer } from "../composables/useDismissableLayer.ts";
 import { useFloatingPosition } from "../composables/useFloatingPosition.ts";
 
@@ -11,6 +12,8 @@ const props = withDefaults(
     contentClass?: string;
     backdrop?: boolean;
     dismissDisabled?: boolean;
+    ariaLabel?: string;
+    ariaLabelledby?: string;
   }>(),
   {
     open: undefined,
@@ -19,6 +22,8 @@ const props = withDefaults(
     contentClass: "",
     backdrop: false,
     dismissDisabled: false,
+    ariaLabel: undefined,
+    ariaLabelledby: undefined,
   },
 );
 
@@ -43,6 +48,23 @@ function toggle() {
   setOpen(!isOpen.value);
 }
 
+function restoreTriggerFocus() {
+  const trigger = triggerRef.value;
+  if (!trigger) return;
+  const focusables = getFocusableElements(trigger);
+  if (focusables.length > 0) {
+    restoreFocus(focusables[0]!);
+    return;
+  }
+  const tabindexAttr = trigger.getAttribute("tabindex");
+  if (
+    (tabindexAttr !== null && !Number.isNaN(Number(tabindexAttr)) && Number(tabindexAttr) >= 0) ||
+    (tabindexAttr === null && typeof trigger.tabIndex === "number" && trigger.tabIndex >= 0)
+  ) {
+    restoreFocus(trigger);
+  }
+}
+
 const { coords } = useFloatingPosition({
   open: isOpen,
   triggerRef,
@@ -54,7 +76,18 @@ const { coords } = useFloatingPosition({
 useDismissableLayer({
   open: isOpen,
   refs: [triggerRef, contentRef],
-  onDismiss: () => setOpen(false),
+  onDismiss: (reason) => {
+    const hadFocusInside = Boolean(
+      contentRef.value &&
+        typeof document !== "undefined" &&
+        document.activeElement &&
+        contentRef.value.contains(document.activeElement),
+    );
+    setOpen(false);
+    if (reason === "escape" || hadFocusInside) {
+      void nextTick().then(restoreTriggerFocus);
+    }
+  },
   capturePointerDown: false,
   disabled: computed(() => props.dismissDisabled),
 });
@@ -81,6 +114,8 @@ useDismissableLayer({
       v-if="isOpen"
       ref="contentRef"
       role="dialog"
+      :aria-label="props.ariaLabel || undefined"
+      :aria-labelledby="props.ariaLabelledby || undefined"
       :class="['rin-popover-content', props.contentClass]"
       :style="{ position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px` }"
     >

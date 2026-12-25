@@ -6,7 +6,7 @@ import type { FeatureManifest } from "@openrin/contracts";
 import type { RinEnv } from "../env.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
-import { ADMIN_ONLY_MODULE_IDS, isModuleAdminOnly } from "../routes/admin-system.ts";
+import { isModuleAdminOnly } from "../routes/admin-system.ts";
 
 function createTestD1(sqlite: Database): D1Database {
   const wrapStmt = (query: string, bound: unknown[] = []): D1PreparedStatement =>
@@ -115,10 +115,9 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     // Disabling public-affecting module alongside admin-only toggle -> full
     const mixedToggle = await patchModules({ mcp: false, comments: false });
     expect(mixedToggle.status).toBe(200);
-    expect(ADMIN_ONLY_MODULE_IDS.has("analytics-insights")).toBe(false);
   });
 
-  test("manifest affectsPublicSite strictly overrides legacy ADMIN_ONLY_MODULE_IDS fallback", async () => {
+  test("isModuleAdminOnly checks manifest affectsPublicSite strictly without legacy fallback", async () => {
     expect(
       isModuleAdminOnly("custom-admin", {
         id: "custom-admin",
@@ -139,7 +138,7 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
         affectsPublicSite: true,
       }),
     ).toBe(false);
-    expect(isModuleAdminOnly("mcp")).toBe(true);
+    expect(isModuleAdminOnly("mcp")).toBe(false);
     expect(isModuleAdminOnly("custom-public")).toBe(false);
 
     const { env, authHeader } = await setupEnv();

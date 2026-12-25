@@ -492,8 +492,8 @@ describe("admin-runtime task polling resilience", () => {
     expect(formatRemainingSeconds(runAfter, taskNowMs.value)).toBe(5);
   });
 
-  test("getTaskById fetches single task and returns null on failure", async () => {
-    let fail = false;
+  test("getTaskById returns null only on HTTP 404 and rethrows other errors", async () => {
+    let mode: "ok" | "404" | "500" | "network" = "ok";
     const seenUrls: string[] = [];
     const job = {
       id: "job-single",
@@ -523,7 +523,9 @@ describe("admin-runtime task polling resilience", () => {
     };
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       seenUrls.push(String(input));
-      if (fail) return new Response("Not Found", { status: 404 });
+      if (mode === "404") return new Response("Not Found", { status: 404 });
+      if (mode === "500") return new Response("Server Error", { status: 500 });
+      if (mode === "network") throw new TypeError("Offline");
       return new Response(JSON.stringify({ job }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -534,7 +536,198 @@ describe("admin-runtime task polling resilience", () => {
     expect(fetched).toEqual(job);
     expect(seenUrls[0]?.endsWith("/api/v1/admin/tasks/job-single")).toBe(true);
 
-    fail = true;
+    mode = "404";
     expect(await getTaskById("job-single")).toBeNull();
+
+    mode = "500";
+    await expect(getTaskById("job-single")).rejects.toMatchObject({ status: 500 });
+
+    mode = "network";
+    await expect(getTaskById("job-single")).rejects.toThrow("Offline");
+  });
+
+  test("refreshTaskSummary clears pending poll timer and poll callback ignores in-flight request", async () => {
+    let resolveInflight: ((res: Response) => void) | undefined;
+    let fetchCalls = 0;
+    const makeSummaryResponse = () =>
+      new Response(
+        JSON.stringify({
+          activeJobs: [
+            {
+              id: "job-overlap",
+              type: "mirror:sync",
+              pluginId: "r2-mirror",
+              title: "Sync",
+              status: "running",
+              phase: "full",
+              permission: "site:manage",
+              createdBy: 1,
+              dedupeKey: "mirror:full",
+              generation: 1,
+              total: 10,
+              completed: 1,
+              skipped: 0,
+              failed: 0,
+              retryable: true,
+              meta: {},
+              errors: [],
+              lastError: null,
+              cacheScope: null,
+              runAfter: null,
+              startedAt: "2026-01-01T00:00:00.000Z",
+              finishedAt: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:01.000Z",
+            },
+          ],
+          recentFailures: [],
+          cacheNotices: [],
+          serverTime: "2026-01-01T00:00:01.000Z",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    globalThis.fetch = (() => {
+      fetchCalls += 1;
+      if (fetchCalls === 1) {
+        return Promise.resolve(makeSummaryResponse());
+      }
+      return new Promise<Response>((resolve) => {
+        resolveInflight = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    await refreshTaskSummary(true);
+    const pendingTimer = scheduled.find((t) => !t.cleared);
+    expect(pendingTimer).toBeDefined();
+
+    // Forced refresh cancels previously scheduled timer immediately.
+    const forcedReq = refreshTaskSummary(true);
+    expect(pendingTimer?.cleared).toBe(true);
+    expect(fetchCalls).toBe(2);
+
+    // Even if a stale timer callback fires while inflightSummary is active, it must not overlap.
+    pendingTimer?.fn();
+    expect(fetchCalls).toBe(2);
+
+    resolveInflight?.(makeSummaryResponse());
+    await forcedReq;
+  });
+
+  test("stops countdown timer on visibility hidden and after MAX_POLL_ERRORS", async () => {
+    const origWindow = globalThis.window;
+    const origDocument = globalThis.document;
+    const origSetInterval = globalThis.setInterval;
+    const origClearInterval = globalThis.clearInterval;
+    const intervals: Array<{ id: number; cleared: boolean }> = [];
+    let nextIntervalId = 1;
+    const docListeners = new Map<string, Set<() => void>>();
+    let visibilityState: "visible" | "hidden" = "visible";
+
+    globalThis.window = {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+      },
+    } as unknown as Window & typeof globalThis;
+    globalThis.document = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener(type: string, fn: () => void) {
+        let set = docListeners.get(type);
+        if (!set) {
+          set = new Set();
+          docListeners.set(type, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener(type: string, fn: () => void) {
+        docListeners.get(type)?.delete(fn);
+      },
+    } as unknown as Document;
+    globalThis.setInterval = ((_fn: () => void) => {
+      const id = nextIntervalId++;
+      intervals.push({ id, cleared: false });
+      return id as unknown as ReturnType<typeof setInterval>;
+    }) as typeof setInterval;
+    globalThis.clearInterval = ((id: ReturnType<typeof setInterval>) => {
+      const entry = intervals.find((t) => t.id === (id as unknown as number));
+      if (entry) entry.cleared = true;
+    }) as typeof clearInterval;
+
+    try {
+      let shouldFail = false;
+      const runAfter = new Date(Date.now() + 30_000).toISOString();
+      globalThis.fetch = (async () => {
+        if (shouldFail) throw new Error("Network down");
+        return new Response(
+          JSON.stringify({
+            activeJobs: [
+              {
+                id: "job-countdown",
+                type: "mirror:sync",
+                pluginId: "r2-mirror",
+                title: "Scheduled sync",
+                status: "scheduled",
+                phase: "",
+                permission: "site:manage",
+                createdBy: 1,
+                dedupeKey: "mirror:sched",
+                generation: 1,
+                total: 1,
+                completed: 0,
+                skipped: 0,
+                failed: 0,
+                retryable: true,
+                meta: {},
+                errors: [],
+                lastError: null,
+                cacheScope: null,
+                runAfter,
+                startedAt: null,
+                finishedAt: null,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+            recentFailures: [],
+            cacheNotices: [],
+            serverTime: new Date().toISOString(),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as unknown as typeof fetch;
+
+      await refreshTaskSummary(true);
+      expect(intervals.filter((i) => !i.cleared).length).toBe(1);
+
+      // Hide document -> stops both poll and countdown timers
+      visibilityState = "hidden";
+      for (const fn of docListeners.get("visibilitychange") ?? []) fn();
+      expect(intervals.filter((i) => !i.cleared).length).toBe(0);
+      expect(scheduled.filter((t) => !t.cleared).length).toBe(0);
+
+      // Show document -> restarts countdown timer and triggers refresh
+      visibilityState = "visible";
+      for (const fn of docListeners.get("visibilitychange") ?? []) fn();
+      expect(intervals.filter((i) => !i.cleared).length).toBe(1);
+      await Promise.resolve();
+
+      // Exhaust MAX_POLL_ERRORS -> stops countdown timer as well as poll timer
+      shouldFail = true;
+      for (let i = 0; i < 5; i += 1) {
+        await refreshTaskSummary(true);
+      }
+      expect(scheduled.filter((t) => !t.cleared).length).toBe(0);
+      expect(intervals.filter((i) => !i.cleared).length).toBe(0);
+    } finally {
+      resetTasksStateForTest();
+      globalThis.window = origWindow;
+      globalThis.document = origDocument;
+      globalThis.setInterval = origSetInterval;
+      globalThis.clearInterval = origClearInterval;
+    }
   });
 });
