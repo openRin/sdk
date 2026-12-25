@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-renderer-jsx",
-  "version": "1.2.12",
+  "version": "1.2.13-dev",
   "description": "Synchronous Micro-JSX SSR document renderer service",
   "license": "MIT",
   "repository": {
