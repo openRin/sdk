@@ -19,6 +19,7 @@ const DIRECT_FIELD_CANDIDATE_SELECTOR = [
   ".admin-setting-row",
   ".admin-field-row",
   ".r2-cache-rule-card",
+  "[data-rin-search-unit]",
   ".schema-group",
   '.rin-column[data-gap="1"]',
 ].join(", ");

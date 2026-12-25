@@ -12,7 +12,7 @@ import type {
 } from "@openrin/contracts";
 import { toast } from "@openrin/ui";
 import { computed, reactive } from "vue";
-import { apiRequest, mutateJson, onApiResponse } from "./http.ts";
+import { ApiClientError, apiRequest, mutateJson, onApiResponse } from "./http.ts";
 import { useAdminI18n } from "./i18n.ts";
 import { toastApiError } from "./ui-utils.ts";
 
@@ -144,6 +144,13 @@ function computeNextPollDelayMs(delayOverrideMs?: number): number {
   return POLL_INTERVAL_MS;
 }
 
+function stopCountdownTimer() {
+  if (countdownTimer !== null) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
 function ensureCountdownTimer() {
   if (typeof window === "undefined") return;
   const needsTick =
@@ -165,8 +172,7 @@ function ensureCountdownTimer() {
       }
     }, 1000);
   } else if (!needsTick && countdownTimer !== null) {
-    clearInterval(countdownTimer);
-    countdownTimer = null;
+    stopCountdownTimer();
   }
 }
 
@@ -213,7 +219,9 @@ function scheduleNextPoll(delayOverrideMs?: number) {
   const delay = computeNextPollDelayMs(delayOverrideMs);
   if (delay < 0) return;
   pollTimer = setTimeout(() => {
-    void refreshTaskSummary(true);
+    if (!inflightSummary) {
+      void refreshTaskSummary(true);
+    }
   }, delay);
 }
 
@@ -241,9 +249,11 @@ export function acquireTaskLivePolling(): () => void {
 
 function handleVisibilityChange() {
   if (isDocumentVisible() && (hasActiveTaskActivity.value || liveWatchers > 0)) {
+    ensureCountdownTimer();
     void refreshTaskSummary(true);
   } else if (!isDocumentVisible()) {
     stopPolling();
+    stopCountdownTimer();
   }
 }
 
@@ -272,6 +282,7 @@ function bindLifecycleListeners() {
 export async function refreshTaskSummary(force = false): Promise<TaskSummaryResponse | null> {
   bindLifecycleListeners();
   if (inflightSummary && !force) return inflightSummary;
+  stopPolling();
   const seq = ++summarySeq;
   taskSummaryState.loading = true;
   const req = (async () => {
@@ -309,6 +320,9 @@ export async function refreshTaskSummary(force = false): Promise<TaskSummaryResp
           scheduleNextPoll(Math.min(15_000, POLL_INTERVAL_MS * 2 ** consecutivePollErrors));
         } else {
           stopPolling();
+          if (consecutivePollErrors >= MAX_POLL_ERRORS) {
+            stopCountdownTimer();
+          }
         }
       }
       return null;
@@ -344,8 +358,11 @@ export async function getTaskById(jobId: string): Promise<BackgroundJobDTO | nul
       `${TASKS_BASE_PATH}/${encodeURIComponent(jobId)}`,
     );
     return res?.job ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 404) {
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -552,10 +569,7 @@ export function clearTasksState(): void {
     clearTimeout(mutationRefreshTimer);
     mutationRefreshTimer = null;
   }
-  if (countdownTimer !== null) {
-    clearInterval(countdownTimer);
-    countdownTimer = null;
-  }
+  stopCountdownTimer();
   taskSummaryState.activeJobs = [];
   taskSummaryState.recentFailures = [];
   taskSummaryState.cacheNotices = [];

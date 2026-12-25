@@ -50,7 +50,7 @@ async function handleJsonRpcMessage(
   c: RouterContext<ServerEnv>,
   toolCtx: McpToolContext,
   mcpService: McpService,
-): Promise<{ response: JsonRpcResponse | null; mutated: boolean; cacheScope?: string }> {
+): Promise<{ response: JsonRpcResponse | null; mutated: boolean }> {
   const hasId = msg.id !== undefined;
   const rpcId = hasId ? (msg.id as string | number | null) : null;
 
@@ -156,7 +156,6 @@ async function handleJsonRpcMessage(
           },
         },
         mutated: Boolean(outcome.mutated && !outcome.isError),
-        ...(outcome.cacheScope ? { cacheScope: outcome.cacheScope } : {}),
       };
     }
 
