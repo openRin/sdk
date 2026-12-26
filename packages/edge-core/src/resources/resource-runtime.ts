@@ -160,6 +160,18 @@ export class ResourceRuntimeService {
       if (tags.length > 0) await options.onInvalidateTags(tags, c);
     };
 
+    const parseJsonObjectBody = async (
+      c: Parameters<MiddlewareHandler<TEnv>>[0],
+    ): Promise<Record<string, unknown> | null> => {
+      try {
+        const parsed = await c.req.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+        return parsed as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    };
+
     app.get("/manifest", (c) => c.json({ resources: this.getManifest() }));
 
     app.get("/:pluginId/:resourceId", async (c) => {
@@ -189,7 +201,8 @@ export class ResourceRuntimeService {
       if (entry.spec.form?.create === false) {
         return c.json({ error: "Create not supported" }, 405);
       }
-      const rawBody = (await c.req.json()) as Record<string, unknown>;
+      const rawBody = await parseJsonObjectBody(c);
+      if (!rawBody) return c.json({ error: "Invalid JSON body" }, 400);
       const fields = entry.spec.form?.fields ?? [];
       let validated = rawBody;
       if (fields.length > 0) {
@@ -223,7 +236,8 @@ export class ResourceRuntimeService {
         return c.json({ error: "Edit not supported" }, 405);
       }
       const rowId = c.req.param("rowId");
-      const rawBody = (await c.req.json()) as Record<string, unknown>;
+      const rawBody = await parseJsonObjectBody(c);
+      if (!rawBody) return c.json({ error: "Invalid JSON body" }, 400);
       const allowedKeys = entry.allowedWriteCols;
       if (allowedKeys.size === 0) {
         return c.json({ error: "No writable fields configured" }, 400);
@@ -284,7 +298,8 @@ export class ResourceRuntimeService {
       const actionId = c.req.param("actionId");
       const action = entry.actionsById.get(actionId);
       if (!action) return c.json({ error: `Action "${actionId}" not found` }, 404);
-      const body = (await c.req.json()) as { ids?: unknown };
+      const body = await parseJsonObjectBody(c);
+      if (!body) return c.json({ error: "Invalid JSON body" }, 400);
       const parsed = parseActionIds(body.ids, action.maxBatchIds);
       if (!parsed.ok) return c.json({ error: parsed.error }, 400);
       const { ids } = parsed;

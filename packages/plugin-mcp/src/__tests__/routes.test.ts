@@ -103,4 +103,31 @@ describe("createMcpRoutes", () => {
     expect(JSON.parse(callJson.result.content[0]!.text)).toEqual({ error: "Forbidden" });
     expect(called).toEqual([{ name: "rin_get_site_info", role: "viewer" }]);
   });
+
+  test("rejects oversized JSON-RPC batch arrays (> 20) with HTTP 400 and code -32600", async () => {
+    const mcpService: McpService = {
+      registerTool: () => () => {},
+      registerApiTool: () => () => {},
+      listTools: () => [],
+      executeTool: async () => null,
+    };
+    const app = createApp(mcpService);
+    const oversized = Array.from({ length: 21 }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i + 1,
+      method: "ping",
+    }));
+    const res = await app.request(
+      "/mcp",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(oversized),
+      },
+      {} as RinEnv,
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: number; message: string } };
+    expect(body.error.code).toBe(-32600);
+  });
 });

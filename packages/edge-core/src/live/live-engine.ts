@@ -1,6 +1,9 @@
 import type { Disposer } from "@openrin/plugin-kernel";
 import { CF_LIVE_BOOT_SCRIPT } from "./live-boot.ts";
 
+export const MAX_LIVE_QUERY_BYTES = 8 * 1024;
+export const MAX_LIVE_BATCH_ITEMS = 32;
+
 export interface LiveFragmentContext {
   readonly req: Request;
   readonly url: string;
@@ -113,7 +116,7 @@ export class LiveEngineService {
     let minMaxAge = 3600;
 
     const results = await Promise.all(
-      items.slice(0, 32).map(async (item): Promise<LiveBatchItemResult> => {
+      items.slice(0, MAX_LIVE_BATCH_ITEMS).map(async (item): Promise<LiveBatchItemResult> => {
         const def = this.fragments.get(item.name);
         if (!def) {
           allCacheable = false;
@@ -190,6 +193,12 @@ export class LiveEngineService {
           headers: { "content-type": "application/json" },
         });
       }
+      if (new TextEncoder().encode(encoded).byteLength > MAX_LIVE_QUERY_BYTES) {
+        return new Response(JSON.stringify({ error: "Batch parameter too large" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
       let items: LiveBatchItemInput[] = [];
       let pageUrl = "/";
       try {
@@ -198,6 +207,12 @@ export class LiveEngineService {
           items?: LiveBatchItemInput[];
         };
         items = Array.isArray(parsed.items) ? parsed.items : [];
+        if (items.length > MAX_LIVE_BATCH_ITEMS) {
+          return new Response(JSON.stringify({ error: "Too many batch items" }), {
+            status: 400,
+            headers: { "content-type": "application/json" },
+          });
+        }
         if (typeof parsed.url === "string") pageUrl = parsed.url;
       } catch {
         return new Response(JSON.stringify({ error: "Invalid batch encoding" }), {

@@ -8,6 +8,7 @@ import { getWorkerAppConfig } from "../runtime-config.ts";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+const MAX_MCP_BATCH_SIZE = 20;
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
 const MAX_PAT_LAST_USED_ENTRIES = 256;
 const MCP_AUTH_CACHE_TTL_MS = 15_000;
@@ -251,6 +252,12 @@ export async function handleMcpFastRequest(
   }
 
   const batchItems = Array.isArray(payload) ? (payload as unknown[]) : null;
+  if (batchItems && batchItems.length > MAX_MCP_BATCH_SIZE) {
+    return jsonRes(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } },
+      400,
+    );
+  }
   const canFastHandle = batchItems
     ? batchItems.length > 0 && batchItems.every(isFastPathMessage)
     : isFastPathMessage(payload);

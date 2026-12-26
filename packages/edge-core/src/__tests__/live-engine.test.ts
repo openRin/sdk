@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { LiveEngineService } from "../live/live-engine.ts";
+import {
+  LiveEngineService,
+  MAX_LIVE_BATCH_ITEMS,
+  MAX_LIVE_QUERY_BYTES,
+} from "../live/live-engine.ts";
 
 describe("LiveEngineService (<cf-live>)", () => {
   it("serves boot script, sanitizes Mode A fragments, and handles disabled fragments gracefully", async () => {
@@ -80,5 +84,27 @@ describe("LiveEngineService (<cf-live>)", () => {
       items: Array<{ id: string; status: string; html?: string }>;
     };
     expect(payload.items[0]?.html).toBe("<span>Safe</span>");
+  });
+
+  it("rejects oversized query parameters and excessive batch items on GET /_live/f with 400", async () => {
+    const live = new LiveEngineService();
+    const hugeQuery = "a".repeat(MAX_LIVE_QUERY_BYTES + 1);
+    const hugeRes = await live.handleRequest(
+      new Request(`https://example.com/_live/f?b=${hugeQuery}`),
+    );
+    expect(hugeRes?.status).toBe(400);
+
+    const tooManyItems = Array.from({ length: MAX_LIVE_BATCH_ITEMS + 1 }, (_, i) => ({
+      id: `i${i}`,
+      name: "gb:stats",
+    }));
+    const encoded = btoa(JSON.stringify({ url: "/", items: tooManyItems }))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const batchRes = await live.handleRequest(
+      new Request(`https://example.com/_live/f?b=${encoded}`),
+    );
+    expect(batchRes?.status).toBe(400);
   });
 });

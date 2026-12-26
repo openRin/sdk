@@ -7,8 +7,53 @@ import { AppError } from "@openrin/server/errors";
 import { normalizePluginRepoSpec, signGitHubAppJwt } from "./github-app-auth.ts";
 
 const GITHUB_API_BASE = "https://api.github.com";
+const MAX_GITHUB_API_RESPONSE_BYTES = 2 * 1024 * 1024;
 const RELEASE_CHANNEL_SET = new Set<string>(RELEASE_CHANNELS);
 const STRICT_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+export async function readResponseTextWithCap(
+  res: Response,
+  maxBytes: number,
+  label = "Response",
+): Promise<string> {
+  const contentLengthHeader = res.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`${label} exceeds maximum size (${maxBytes} bytes)`);
+    }
+  }
+
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`${label} exceeds maximum size (${maxBytes} bytes)`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
 
 export async function ghRequest<T>(
   path: string,
@@ -33,9 +78,16 @@ export async function ghRequest<T>(
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
 
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel().catch(() => {});
+    throw new AppError("INTERNAL_ERROR", 502, "plugins.githubApiError", {
+      params: { status: res.status },
+    });
+  }
   if (res.status === 204 || res.status === 404 || options.allowStatuses?.includes(res.status)) {
     await res.body?.cancel().catch(() => {});
     return { status: res.status, data: undefined as T };
@@ -46,7 +98,14 @@ export async function ghRequest<T>(
       params: { status: res.status },
     });
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await readResponseTextWithCap(res, MAX_GITHUB_API_RESPONSE_BYTES, "GitHub API response");
+  } catch {
+    throw new AppError("INTERNAL_ERROR", 502, "plugins.githubApiError", {
+      params: { status: res.status },
+    });
+  }
   return { status: res.status, data: (text ? JSON.parse(text) : undefined) as T };
 }
 

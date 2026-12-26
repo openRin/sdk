@@ -7,6 +7,7 @@ import type { McpToolContext } from "@openrin/server/mcp-helpers";
 
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+export const MAX_MCP_BATCH_SIZE = 20;
 
 interface JsonRpcRequest {
   jsonrpc?: unknown;
@@ -207,7 +208,7 @@ export function createMcpRoutes(dispatch: McpAppDispatch, mcpService: McpService
     };
 
     if (Array.isArray(payload)) {
-      if (payload.length === 0) {
+      if (payload.length === 0 || payload.length > MAX_MCP_BATCH_SIZE) {
         return c.json(jsonRpcError(null, -32600, "Invalid Request"), 400);
       }
       const responses: JsonRpcResponse[] = [];
