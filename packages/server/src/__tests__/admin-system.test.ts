@@ -265,4 +265,153 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     );
     expect(purgeRes.status).toBe(200);
   });
+
+  test("PATCH /v1/admin/modules skips cacheEpoch bump for admin-only or no-op toggles and bumps for public changes", async () => {
+    const { env, authHeader } = await setupEnv();
+    const api = createApiApp({
+      featureManifests: [
+        {
+          id: "admin-only-mod",
+          name: "Admin Only",
+          description: "",
+          defaultEnabled: false,
+          affectsPublicSite: false,
+          slots: [],
+        },
+        {
+          id: "public-mod",
+          name: "Public Mod",
+          description: "",
+          defaultEnabled: true,
+          affectsPublicSite: true,
+          slots: [],
+        },
+      ],
+    });
+
+    const patchModules = async (modules: Record<string, boolean>) => {
+      const res = await api.fetch(
+        new Request("https://example.test/v1/admin/modules", {
+          method: "PATCH",
+          headers: { Authorization: authHeader, "Content-Type": "application/json" },
+          body: JSON.stringify({ modules }),
+        }),
+        env,
+      );
+      expect(res.status).toBe(200);
+      return (await res.json()) as { cacheEpoch: number };
+    };
+
+    const r1 = await patchModules({ "admin-only-mod": true });
+    expect(r1.cacheEpoch).toBe(1);
+
+    const r2 = await patchModules({ "public-mod": true });
+    expect(r2.cacheEpoch).toBe(1);
+
+    const r3 = await patchModules({ "public-mod": false });
+    expect(r3.cacheEpoch).toBe(2);
+
+    const r4 = await patchModules({ "admin-only-mod": false });
+    expect(r4.cacheEpoch).toBe(2);
+  });
+
+  test("GET /v1/admin/plugins/runtime reconciles with session-scoped rawDb instead of env.DB", async () => {
+    const { env, authHeader } = await setupEnv();
+    let seenDb: D1Database | undefined;
+    const origWithSession = env.DB.withSession.bind(env.DB);
+    const sessionWrappedEnv = {
+      ...env,
+      DB: {
+        ...env.DB,
+        withSession: () => origWithSession("first-unconstrained"),
+      } as unknown as D1Database,
+    };
+
+    const api = createApiApp({
+      plugins: [
+        {
+          id: "spy-plugin",
+          defaultEnabled: true,
+          manifest: {
+            id: "spy-plugin",
+            name: "Spy",
+            description: "",
+            defaultEnabled: true,
+            slots: [],
+          },
+          load: () => ({ id: "spy-plugin", defaultEnabled: true, apply() {} }),
+        },
+      ],
+    });
+
+    const { getHostForApp } = await import("../host/plugin-host.ts");
+    const host = getHostForApp(api)!;
+    const origReconcile = host.reconcile.bind(host);
+    host.reconcile = (e, db) => {
+      seenDb = db;
+      return origReconcile(e, db);
+    };
+
+    const res = await api.fetch(
+      new Request("https://example.test/v1/admin/plugins/runtime", {
+        headers: { Authorization: authHeader },
+      }),
+      sessionWrappedEnv,
+    );
+    expect(res.status).toBe(200);
+    expect(seenDb).toBeDefined();
+    expect(seenDb).not.toBe(sessionWrappedEnv.DB);
+  });
+
+  test("/v1/admin/resources onInvalidateTags checks lookupAffectedPages before bumping cacheEpoch", async () => {
+    const { env, authHeader } = await setupEnv();
+    const api = createApiApp({});
+
+    const { getHostForApp } = await import("../host/plugin-host.ts");
+    const host = getHostForApp(api)!;
+    host.resources.register<{ id: number; name?: string }>("res-plugin", {
+      id: "items",
+      label: "Items",
+      permission: "site:manage",
+      columns: [
+        { key: "id", label: "ID" },
+        { key: "name", label: "Name" },
+      ],
+      form: { fields: [{ key: "name", label: "Name", type: "string" }] },
+      invalidateTags: (item) => [item.name === "private" ? "table:sessions" : "site:siteName"],
+      source: {
+        kind: "adapter",
+        list: async () => ({ items: [], total: 0 }),
+        create: async (data) => ({ id: 1, name: String(data.name ?? "") }),
+      },
+    });
+    let bumpCount = 0;
+    const origBump = host.state.bumpCacheEpoch;
+    host.state.bumpCacheEpoch = async () => {
+      bumpCount += 1;
+      return origBump();
+    };
+
+    const privRes = await api.fetch(
+      new Request("https://example.test/v1/admin/resources/res-plugin/items", {
+        method: "POST",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "private" }),
+      }),
+      env,
+    );
+    expect(privRes.status).toBe(201);
+    expect(bumpCount).toBe(0);
+
+    const pubRes = await api.fetch(
+      new Request("https://example.test/v1/admin/resources/res-plugin/items", {
+        method: "POST",
+        headers: { Authorization: authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "public" }),
+      }),
+      env,
+    );
+    expect(pubRes.status).toBe(201);
+    expect(bumpCount).toBe(1);
+  });
 });

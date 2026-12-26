@@ -356,4 +356,33 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
     expect(matchesIfNoneMatch("*", commaEtag)).toBe(true);
     expect(matchesIfNoneMatch(null, commaEtag)).toBe(false);
   });
+
+  test("cold R2 HEAD with matching If-None-Match returns 304 and skips range sniffing", async () => {
+    installMockCachesDefault();
+    const sqlite = new Database(":memory:");
+    sqlite.exec("CREATE TABLE site_settings (key TEXT PRIMARY KEY, value_json TEXT)");
+
+    const r2 = createMockR2Bucket({
+      "files/bin.dat": {
+        bytes: TINY_PNG,
+        contentType: "application/octet-stream",
+        etag: '"etag-bin-1"',
+      },
+    });
+    const env = { DB: createCountingD1(sqlite), MEDIA_BUCKET: r2.bucket } as unknown as RinEnv;
+    const meta = createPublicMetaApp();
+
+    const res = await meta.fetch(
+      new Request("https://example.test/blob/files/bin.dat", {
+        method: "HEAD",
+        headers: { "If-None-Match": 'W/"etag-bin-1"' },
+      }),
+      env,
+    );
+    expect(res.status).toBe(304);
+    expect(res.headers.get("etag")).toBe('"etag-bin-1"');
+    expect(res.headers.get("cache-control")).toBeTruthy();
+    expect(await res.text()).toBe("");
+    expect(r2.getCounts()).toEqual({ getCalls: 0, headCalls: 1 });
+  });
 });

@@ -83,13 +83,31 @@ export function createAdminSystemRoutes(
         lockedIds,
       );
 
+      const prevOverrides = safeJsonParse<Record<string, boolean>>(rawPrevStates, {});
       const nowIso = new Date().toISOString();
       const forcedPatch: Record<string, boolean> = { ...input.modules };
       for (const id of lockedIds) {
         forcedPatch[id] = true;
       }
       const defaultMerged = resolveBundledModuleStates(forcedPatch, moduleManifests, lockedIds);
+      const nextResolved = resolveBundledModuleStates(
+        { ...prevOverrides, ...forcedPatch },
+        moduleManifests,
+        lockedIds,
+      );
+      let shouldBumpEpoch = false;
+      for (const id of new Set([...Object.keys(prevResolved), ...Object.keys(nextResolved)])) {
+        if (!isModuleAdminOnly(id, manifestById.get(id)) && nextResolved[id] !== prevResolved[id]) {
+          shouldBumpEpoch = true;
+          break;
+        }
+      }
       const patchJson = JSON.stringify(forcedPatch);
+      const epochStmt = shouldBumpEpoch
+        ? prepareCacheEpochBumpStatement(rawDb, nowIso)
+        : rawDb
+            .prepare("SELECT value_json FROM site_settings WHERE key = ? LIMIT 1")
+            .bind(SETTING_KEYS.CACHE_EPOCH);
       const batchResults = await timing.time("modules_write", () =>
         rawDb.batch([
           rawDb
@@ -97,7 +115,7 @@ export function createAdminSystemRoutes(
               "INSERT INTO site_settings (key, value_json, is_public, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(key) DO UPDATE SET value_json = json_patch(COALESCE(site_settings.value_json, '{}'), ?), is_public = 1, updated_at = excluded.updated_at RETURNING value_json",
             )
             .bind(SETTING_KEYS.MODULES_STATES, JSON.stringify(defaultMerged), nowIso, patchJson),
-          prepareCacheEpochBumpStatement(rawDb, nowIso),
+          epochStmt,
         ]),
       );
 
@@ -108,7 +126,15 @@ export function createAdminSystemRoutes(
         moduleManifests,
         lockedIds,
       );
-      const cacheEpoch = parseCacheEpochFromBatchResult(batchResults[1]);
+      const cacheEpoch = shouldBumpEpoch
+        ? parseCacheEpochFromBatchResult(batchResults[1])
+        : (() => {
+            const rawEpoch = (batchResults[1]?.results?.[0] as { value_json?: string } | undefined)
+              ?.value_json;
+            const parsedEpoch =
+              rawEpoch !== undefined ? Number(safeJsonParse<unknown>(rawEpoch, 1)) : 1;
+            return Number.isFinite(parsedEpoch) && parsedEpoch > 0 ? parsedEpoch : 1;
+          })();
       const newlyEnabledIds = Object.keys(merged).filter((id) => merged[id] && !prevResolved[id]);
       invalidateServerPluginSnapshot(c.env.DB);
       if (host) {

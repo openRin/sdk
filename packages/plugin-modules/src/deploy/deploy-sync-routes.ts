@@ -5,7 +5,7 @@ import {
 } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
 import type { ServerEnv } from "@openrin/server";
-import { AppError, validateJson } from "@openrin/server/errors";
+import { AppError, isD1ReadOnlyOrQuotaError, validateJson } from "@openrin/server/errors";
 import {
   readDeployConfig,
   type StoredPluginDeployConfig,
@@ -80,7 +80,11 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
         ]);
         if (latestRun && JSON.stringify(latestRun) !== JSON.stringify(cfg.lastDeploy)) {
           cfg.lastDeploy = latestRun;
-          await saveDeployConfig(db, cfg);
+          try {
+            await saveDeployConfig(db, cfg);
+          } catch (saveErr) {
+            if (!isD1ReadOnlyOrQuotaError(saveErr)) throw saveErr;
+          }
         }
         return c.json(
           toPublicStatus(cfg, plugins, {
