@@ -378,9 +378,7 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
         { key: "name", label: "Name" },
       ],
       form: { fields: [{ key: "name", label: "Name", type: "string" }] },
-      invalidateTags: (item) => [
-        item.name === "private" ? "table:sessions" : "site:siteName",
-      ],
+      invalidateTags: (item) => [item.name === "private" ? "table:sessions" : "site:siteName"],
       source: {
         kind: "adapter",
         list: async () => ({ items: [], total: 0 }),

@@ -387,7 +387,7 @@ describe("D1 quota error detection and handling", () => {
         prepare: (sql: string) => {
           let params: unknown[] = [];
           const stmt = {
-            bind: function (...values: unknown[]) {
+            bind: (...values: unknown[]) => {
               params = values;
               return stmt;
             },

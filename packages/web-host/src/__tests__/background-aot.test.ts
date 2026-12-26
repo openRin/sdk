@@ -74,7 +74,7 @@ describe("web-host background handlers forward aotDispatch and cacheEpoch", () =
       prepare: (sql: string) => {
         let params: unknown[] = [];
         const stmt = {
-          bind: function (...values: unknown[]) {
+          bind: (...values: unknown[]) => {
             params = values;
             return stmt;
           },
