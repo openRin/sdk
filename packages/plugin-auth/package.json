@@ -1,6 +1,6 @@
 {
   "name": "@openrin/plugin-auth",
-  "version": "1.2.13",
+  "version": "1.2.14-dev",
   "description": "Session authentication, API tokens, users, and initial setup",
   "license": "MIT",
   "repository": {
