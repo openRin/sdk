@@ -74,7 +74,7 @@ const advancedExpanded = ref(true);
 
 .admin-advanced-chevron {
   color: var(--rin-text-muted);
-  transition: transform 0.16s ease;
+  transition: transform var(--rin-motion-fast);
   flex-shrink: 0;
 
   &[data-expanded="true"] {

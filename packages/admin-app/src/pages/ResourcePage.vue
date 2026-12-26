@@ -98,6 +98,7 @@ const {
             <RinRow :gap="3" align="start" style="min-width: 0; flex: 1;">
               <RinCheckbox
                 style="margin-top: 0.125rem;"
+                :aria-label="t('adminBatch.selectItem', { label: structuredColumns.title.map((col) => String(row[col.key] ?? '')).filter(Boolean).join(' ') || rowKey(row) })"
                 :model-value="selectedIds.includes(rowKey(row))"
                 @update:model-value="toggleSelection(rowKey(row), $event)"
               />

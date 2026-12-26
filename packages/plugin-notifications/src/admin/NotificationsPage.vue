@@ -273,7 +273,7 @@ async function handleDelete(ch: NotificationChannelDTO) {
                     <Pencil :size="14" />
                     <span>{{ t("common.edit") }}</span>
                   </RinButton>
-                  <RinButton type="button" size="sm" variant="ghost" @click="handleDelete(ch)">
+                  <RinButton type="button" size="sm" variant="ghost" :aria-label="t('common.delete')" :title="t('common.delete')" @click="handleDelete(ch)">
                     <Trash2 :size="14" />
                   </RinButton>
                 </RinRow>

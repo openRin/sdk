@@ -187,6 +187,11 @@ function compileRinPopoverFactory() {
       triggerRef: Vue.Ref<HTMLElement | null>;
       contentRef: Vue.Ref<HTMLElement | null>;
       isOpen: Vue.ComputedRef<boolean>;
+      triggerAttrs: Vue.ComputedRef<{
+        "aria-haspopup": "dialog";
+        "aria-expanded": "true" | "false";
+      }>;
+      onBackdropClick: () => void;
     };
   };
   return { descriptor, comp: factory(...Object.values(runtime)) };
@@ -200,9 +205,76 @@ describe("RinPopover accessibility and focus management", () => {
 
     expect(script).toContain("ariaLabel?: string;");
     expect(script).toContain("ariaLabelledby?: string;");
+    expect(script).toContain("triggerAttrs");
     expect(tpl).toContain('role="dialog"');
     expect(tpl).toContain(':aria-label="props.ariaLabel || undefined"');
     expect(tpl).toContain(':aria-labelledby="props.ariaLabelledby || undefined"');
+    expect(tpl).not.toMatch(/<span[^>]*class="rin-popover-trigger"[^>]*aria-haspopup/);
+    expect(tpl).not.toMatch(/<span[^>]*class="rin-popover-trigger"[^>]*aria-expanded/);
+    expect(tpl).toContain(':trigger-attrs="triggerAttrs"');
+    expect(tpl).toContain('@click="onBackdropClick"');
+  });
+
+  test("exposes reactive triggerAttrs and restores trigger focus on backdrop click", async () => {
+    const { fakeDoc } = installFakeDom();
+    const { comp } = compileRinPopoverFactory();
+
+    const triggerWrap = new FakeDomElement("span", "trigger-wrap");
+    const triggerBtn = new FakeDomElement("button", "trigger-btn");
+    triggerWrap.append(triggerBtn);
+    const contentEl = new FakeDomElement("div", "popover-content");
+    const innerBtn = new FakeDomElement("button", "inner-btn");
+    contentEl.append(innerBtn);
+    fakeDoc.activeElement = innerBtn;
+
+    const props = Vue.reactive({
+      open: false,
+      align: "end" as const,
+      sideOffset: 8,
+      contentClass: "",
+      backdrop: true,
+      dismissDisabled: false,
+      ariaLabel: "Tasks",
+    });
+
+    const scope = Vue.effectScope();
+    const state = scope.run(() =>
+      comp.setup(props, {
+        emit: (event, val) => {
+          if (event === "update:open") props.open = val;
+        },
+        expose: () => {},
+      }),
+    )!;
+    state.triggerRef.value = triggerWrap as unknown as HTMLElement;
+    state.contentRef.value = contentEl as unknown as HTMLElement;
+
+    expect(state.triggerAttrs.value).toEqual({
+      "aria-haspopup": "dialog",
+      "aria-expanded": "false",
+    });
+
+    props.open = true;
+    await Vue.nextTick();
+    expect(state.triggerAttrs.value).toEqual({
+      "aria-haspopup": "dialog",
+      "aria-expanded": "true",
+    });
+
+    state.onBackdropClick();
+    expect(props.open).toBe(false);
+    await Vue.nextTick();
+    expect(fakeDoc.activeElement).toBe(triggerBtn);
+    expect(triggerBtn.focusCalls.at(-1)).toEqual({ preventScroll: true });
+
+    // dismissDisabled blocks backdrop close
+    props.open = true;
+    props.dismissDisabled = true;
+    await Vue.nextTick();
+    state.onBackdropClick();
+    expect(props.open).toBe(true);
+
+    scope.stop();
   });
 
   test("restores focus to first focusable descendant in trigger on Escape", async () => {

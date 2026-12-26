@@ -60,7 +60,12 @@ const {
         </RinColumn>
       </div>
 
-      <div class="admin-theme-list" role="listbox" :aria-label="t('adminThemes.title')">
+      <div
+        v-if="filteredThemes.length > 0"
+        class="admin-theme-list"
+        role="listbox"
+        :aria-label="t('adminThemes.title')"
+      >
         <button
           v-for="theme in filteredThemes"
           :key="theme.id"
@@ -85,16 +90,15 @@ const {
             </span>
           </RinColumn>
         </button>
-
-        <p
-          v-if="filteredThemes.length === 0"
-          class="admin-theme-empty rin-text"
-          data-size="xs"
-          data-tone="muted"
-        >
-          {{ t("adminThemes.noMatches") }}
-        </p>
       </div>
+      <p
+        v-else
+        class="admin-theme-empty rin-text"
+        data-size="xs"
+        data-tone="muted"
+      >
+        {{ t("adminThemes.noMatches") }}
+      </p>
 
       <div class="admin-theme-rail-footer">
         <RinButton

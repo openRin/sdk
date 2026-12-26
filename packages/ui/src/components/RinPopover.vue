@@ -31,8 +31,24 @@ const emit = defineEmits<{
   "update:open": [value: boolean];
 }>();
 
+defineSlots<{
+  trigger?: (props: {
+    open: boolean;
+    toggle: () => void;
+    triggerAttrs: {
+      "aria-haspopup": "dialog";
+      "aria-expanded": "true" | "false";
+    };
+  }) => unknown;
+  default?: () => unknown;
+}>();
+
 const internalOpen = ref(false);
 const isOpen = computed(() => (props.open !== undefined ? props.open : internalOpen.value));
+const triggerAttrs = computed(() => ({
+  "aria-haspopup": "dialog" as const,
+  "aria-expanded": isOpen.value ? ("true" as const) : ("false" as const),
+}));
 
 const triggerRef = ref<HTMLElement | null>(null);
 const contentRef = ref<HTMLElement | null>(null);
@@ -91,24 +107,24 @@ useDismissableLayer({
   capturePointerDown: false,
   disabled: computed(() => props.dismissDisabled),
 });
+
+function onBackdropClick() {
+  if (props.dismissDisabled) return;
+  setOpen(false);
+  void nextTick().then(restoreTriggerFocus);
+}
 </script>
 
 <template>
-  <span
-    ref="triggerRef"
-    class="rin-popover-trigger"
-    aria-haspopup="dialog"
-    :aria-expanded="isOpen ? 'true' : 'false'"
-    @click="toggle"
-  >
-    <slot name="trigger" />
+  <span ref="triggerRef" class="rin-popover-trigger" @click="toggle">
+    <slot name="trigger" :open="isOpen" :toggle="toggle" :trigger-attrs="triggerAttrs" />
   </span>
   <Teleport to="body">
     <div
       v-if="isOpen && props.backdrop"
       class="rin-popover-backdrop"
       aria-hidden="true"
-      @click="!props.dismissDisabled && setOpen(false)"
+      @click="onBackdropClick"
     />
     <div
       v-if="isOpen"

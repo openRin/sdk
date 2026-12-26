@@ -77,7 +77,6 @@ let consecutivePollErrors = 0;
 let liveWatchers = 0;
 let visibilityBound = false;
 let mutationHookUnregister: (() => void) | null = null;
-let currentNowTick = 0;
 let serverClockOffsetMs = 0;
 const dueBoundaryFired = new Set<string>();
 
@@ -302,8 +301,7 @@ export async function refreshTaskSummary(force = false): Promise<TaskSummaryResp
         }
       }
       taskSummaryState.loaded = true;
-      currentNowTick += 1;
-      if (currentNowTick > 0) taskNowMs.value = getServerNowMs();
+      taskNowMs.value = getServerNowMs();
       pruneDueBoundaryFired();
       consecutivePollErrors = 0;
       ensureCountdownTimer();
