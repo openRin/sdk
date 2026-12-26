@@ -188,7 +188,7 @@ const {
               @update:model-value="handleRoleChange(u, $event as Role)"
             />
           </div>
-          <RinButton variant="ghost" size="sm" :title="t('common.edit')" @click="openEditUser(u)">
+          <RinButton variant="ghost" size="sm" :aria-label="t('common.edit')" :title="t('common.edit')" @click="openEditUser(u)">
             <Pencil :size="15" />
           </RinButton>
           <RinButton v-if="u.status !== 'active'" variant="secondary" size="sm" @click="handleStatusToggle(u)">

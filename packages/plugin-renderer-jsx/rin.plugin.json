@@ -21,6 +21,7 @@
   "version": "1.2.13-dev",
   "author": "Rin",
   "defaultEnabled": true,
+  "affectsPublicSite": true,
   "locked": true,
   "ssr": "./src/ssr.tsx"
 }

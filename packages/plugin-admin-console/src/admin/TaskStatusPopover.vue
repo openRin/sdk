@@ -88,13 +88,15 @@ const hasDangerAttention = computed(
     align="end"
     :side-offset="8"
     backdrop
+    :aria-label="t('admin.tasks')"
     :dismiss-disabled="Boolean(selectedJob) || confirmingAction || retentionOpen"
     content-class="rin-task-pop__content"
   >
-    <template #trigger>
+    <template #trigger="{ triggerAttrs }">
       <button
         type="button"
         class="rin-task-pop__trigger"
+        v-bind="triggerAttrs"
         :class="{
           'is-active': activeCount > 0,
           'is-attention': activeCount === 0 && attentionCount > 0,

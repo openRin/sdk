@@ -347,7 +347,7 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
   test("matchesIfNoneMatch preserves commas inside quoted ETags (RFC 9110)", () => {
     const commaEtag = 'W/"epoch=3|site-mirror,notifications|general,storage"';
     expect(matchesIfNoneMatch(commaEtag, commaEtag)).toBe(true);
-    expect(matchesIfNoneMatch('"other", ' + commaEtag + ', "another"', commaEtag)).toBe(true);
+    expect(matchesIfNoneMatch(`"other", ${commaEtag}, "another"`, commaEtag)).toBe(true);
     expect(
       matchesIfNoneMatch('"epoch=3|site-mirror,notifications|general,storage"', commaEtag),
     ).toBe(true);
