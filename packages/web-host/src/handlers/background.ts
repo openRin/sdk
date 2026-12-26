@@ -57,11 +57,13 @@ export async function handleScheduled(
     ctx,
     config.serverPlugins,
     config.forcedModuleIds,
+    undefined,
+    config.aotDispatch,
   );
   if (result.invalidated) {
     invalidateIsolateCaches();
     if (env.SITE_ORIGIN) {
-      await invalidateEdgeEpoch(env.SITE_ORIGIN);
+      await invalidateEdgeEpoch(env.SITE_ORIGIN, result.cacheEpoch);
     }
   }
 }
@@ -72,5 +74,13 @@ export async function handleEmail(
   ctx: ExecutionContext,
 ): Promise<void> {
   const config = getWorkerAppConfig();
-  await serverHandleEmail(message, env, ctx, config.serverPlugins, config.forcedModuleIds);
+  await serverHandleEmail(
+    message,
+    env,
+    ctx,
+    config.serverPlugins,
+    config.forcedModuleIds,
+    undefined,
+    config.aotDispatch,
+  );
 }

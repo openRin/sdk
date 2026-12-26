@@ -10,6 +10,7 @@ import type { ReconcilePluginEntry } from "@openrin/plugin-kernel";
 import type { PluginConfigSchema } from "@openrin/plugin-kernel/schema";
 import type { PluginMigration, ServerPluginDefinition } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "../env.ts";
+import { isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import {
   type CachedReconcileSnapshot,
   getIsolateCache,
@@ -108,6 +109,7 @@ export async function readServerPluginSnapshot(
   db: D1Database,
   manifests: readonly FeatureManifest[],
   forcedRawEnv?: string,
+  fallback?: CachedReconcileSnapshot,
 ): Promise<CachedReconcileSnapshot> {
   const lockedSet = parseLockedModuleIds(forcedRawEnv, manifests);
   let overrides: Partial<Record<string, boolean>> = {};
@@ -139,10 +141,19 @@ export async function readServerPluginSnapshot(
       }
     }
   } catch (err) {
-    if (!isMissingTableError(err)) {
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.error(
+        "[plugin-host] Falling back to cached/default plugin snapshot due to D1 quota/readonly error:",
+        err,
+      );
+      const cached = fallback ?? getIsolateCache(db).pluginSnapshot?.value;
+      if (cached) {
+        return { ...cached, expiresAt: Date.now() + SNAPSHOT_TTL_MS };
+      }
+    } else if (!isMissingTableError(err)) {
       throw err;
     }
-    // Uninitialized DB (before migrations) uses default states cleanly
+    // Uninitialized DB (before migrations) or D1 quota/readonly error uses default states cleanly
   }
 
   const states = resolveBundledModuleStates(overrides, manifests, lockedSet);
@@ -165,8 +176,9 @@ export async function getOrLoadServerPluginSnapshot(
     if (current.pending) return current.pending;
   }
 
+  const staleCached = current && current.forcedEnv === forcedEnv ? current.value : undefined;
   const slot: PluginSnapshotSlot = { forcedEnv };
-  const pending = readServerPluginSnapshot(db, manifests, forcedEnv).then(
+  const pending = readServerPluginSnapshot(db, manifests, forcedEnv, staleCached).then(
     (snap) => {
       if (bucket.pluginSnapshot === slot) {
         slot.value = snap;

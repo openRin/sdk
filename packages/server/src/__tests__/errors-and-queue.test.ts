@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { FeatureManifest } from "@openrin/contracts";
+import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "../env.ts";
+import { readServerPluginSnapshot } from "../host/plugin-host-snapshot.ts";
 import { Router } from "../host/router.ts";
 import { handleAppError, isD1QuotaError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
-import { handleQueue, handleScheduled } from "../runtime.ts";
+import { handleEmail, handleQueue, handleScheduled } from "../runtime.ts";
 
 const D1_WRITE_QUOTA_MSG =
   "D1_ERROR: Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
@@ -248,5 +251,206 @@ describe("D1 quota error detection and handling", () => {
     );
     expect(pubRes.invalidated).toBe(true);
     expect(pubRes.mutatedTags).toContain("site:siteName");
+  });
+
+  test("readServerPluginSnapshot falls back to cached or default states on D1 quota/readonly error", async () => {
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      const manifests: FeatureManifest[] = [
+        { id: "alpha", name: "Alpha", description: "", defaultEnabled: true, slots: [] },
+        { id: "beta", name: "Beta", description: "", defaultEnabled: false, slots: [] },
+      ];
+      const quotaDb = {
+        prepare: () => ({
+          bind: function () {
+            return this;
+          },
+          all: async () => {
+            throw new Error(D1_WRITE_QUOTA_MSG);
+          },
+        }),
+      } as unknown as D1Database;
+
+      const defaultSnap = await readServerPluginSnapshot(quotaDb, manifests);
+      expect(defaultSnap.states.alpha).toBe(true);
+      expect(defaultSnap.states.beta).toBe(false);
+      expect(defaultSnap.epoch).toBe(1);
+
+      const fallbackSnap = await readServerPluginSnapshot(quotaDb, manifests, undefined, {
+        states: { alpha: false, beta: true },
+        configs: { beta: { k: "v" } },
+        epoch: 7,
+        expiresAt: 0,
+      });
+      expect(fallbackSnap.states).toEqual({ alpha: false, beta: true });
+      expect(fallbackSnap.configs).toEqual({ beta: { k: "v" } });
+      expect(fallbackSnap.epoch).toBe(7);
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  test("handleQueue/handleScheduled/handleEmail guard reconcile quota errors cleanly", async () => {
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      const db = {} as D1Database;
+      const quotaHost = {
+        reconcileForQueue: async () => {
+          throw new Error(D1_WRITE_QUOTA_MSG);
+        },
+        reconcileForCron: async () => {
+          throw new Error("SQLITE_READONLY: attempt to write a readonly database");
+        },
+        reconcileForEmail: async () => {
+          throw new Error(D1_WRITE_QUOTA_MSG);
+        },
+      };
+
+      let acked = 0;
+      let retried = 0;
+      const qRes = await handleQueue(
+        {
+          queue: "rin-tasks",
+          messages: [
+            {
+              id: "m1",
+              timestamp: new Date(),
+              attempts: 1,
+              body: { type: "demo:task", data: {} },
+              ack: () => {
+                acked += 1;
+              },
+              retry: () => {
+                retried += 1;
+              },
+            },
+            {
+              id: "m2",
+              timestamp: new Date(),
+              attempts: 1,
+              body: { type: "demo:task", data: {} },
+              ack: () => {
+                acked += 1;
+              },
+              retry: () => {
+                retried += 1;
+              },
+            },
+          ],
+          ackAll: () => {},
+          retryAll: () => {},
+        } as unknown as MessageBatch<unknown>,
+        { DB: db } as RinEnv,
+        {} as ExecutionContext,
+        [],
+        [],
+        quotaHost as never,
+      );
+      expect(qRes.invalidated).toBe(false);
+      expect(acked).toBe(2);
+      expect(retried).toBe(0);
+
+      const sRes = await handleScheduled(
+        {} as ScheduledController,
+        { DB: db } as RinEnv,
+        {} as ExecutionContext,
+        [],
+        [],
+        quotaHost as never,
+      );
+      expect(sRes.invalidated).toBe(false);
+
+      const eRes = await handleEmail(
+        {
+          from: "a@example.com",
+          to: "b@example.com",
+          setReject: () => {},
+        } as unknown as InboundEmailMessage,
+        { DB: db } as RinEnv,
+        {} as ExecutionContext,
+        [],
+        [],
+        quotaHost as never,
+      );
+      expect(eRes.handled).toBe(false);
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  test("handleScheduled bumps cacheEpoch when invalidating without an explicit bump and handles bump quota errors", async () => {
+    let bumped = 0;
+    const mkCronDb = (failBump: boolean) =>
+      ({
+        prepare: (sql: string) => {
+          let params: unknown[] = [];
+          const stmt = {
+            bind: function (...values: unknown[]) {
+              params = values;
+              return stmt;
+            },
+            first: async () => {
+              if (sql.includes("INSERT INTO site_settings") && params.includes("cache.epoch")) {
+                if (failBump) throw new Error(D1_WRITE_QUOTA_MSG);
+                bumped += 1;
+                return { value_json: "2" };
+              }
+              if (sql.includes("site_settings")) return { value_json: "1" };
+              return null;
+            },
+            all: async () => {
+              if (sql.includes("INSERT INTO site_settings") && params.includes("cache.epoch")) {
+                if (failBump) throw new Error(D1_WRITE_QUOTA_MSG);
+                bumped += 1;
+                return { success: true, results: [{ value_json: "2" }], meta: {} };
+              }
+              return { success: true, results: [], meta: {} };
+            },
+            run: async () => ({ success: true, results: [], meta: { changes: 1 } }),
+          };
+          return stmt;
+        },
+        batch: async () => [],
+      }) as unknown as D1Database;
+
+    const mutatingHost = {
+      reconcileForCron: async () => {},
+      runCronAll: async (ctx: { db: D1Database }) => {
+        await ctx.db
+          .prepare("UPDATE site_settings SET value_json = ? WHERE key = ?")
+          .bind('"Updated"', "site.name")
+          .run();
+      },
+    };
+
+    const okRes = await handleScheduled(
+      {} as ScheduledController,
+      { DB: mkCronDb(false) } as RinEnv,
+      {} as ExecutionContext,
+      [],
+      [],
+      mutatingHost as never,
+    );
+    expect(okRes.invalidated).toBe(true);
+    expect(okRes.cacheEpoch).toBe(2);
+    expect(bumped).toBe(1);
+
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      const failRes = await handleScheduled(
+        {} as ScheduledController,
+        { DB: mkCronDb(true) } as RinEnv,
+        {} as ExecutionContext,
+        [],
+        [],
+        mutatingHost as never,
+      );
+      expect(failRes.invalidated).toBe(false);
+    } finally {
+      console.error = origErr;
+    }
   });
 });

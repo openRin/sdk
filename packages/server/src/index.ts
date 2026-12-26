@@ -10,7 +10,11 @@ import type {
 import { hasPermission } from "@openrin/core";
 import { EdgeD1Driver } from "@openrin/edge-core/drivers";
 import type { Kernel } from "@openrin/plugin-kernel";
-import { normalizePrimaryD1Env, resolvePrimaryD1 } from "./bindings/cf-bindings.ts";
+import {
+  normalizePrimaryD1Env,
+  resolveMirrorBucket,
+  resolvePrimaryD1,
+} from "./bindings/cf-bindings.ts";
 import type { RinEnv, ServerEnv } from "./env.ts";
 import {
   type AotPluginDispatch,
@@ -20,6 +24,7 @@ import {
 } from "./host/plugin-host.ts";
 import { Router } from "./host/router.ts";
 import { AppError, handleAppError, localizedErrorPayload } from "./infra/errors.ts";
+import { isPublicFallbackTag, lookupAffectedPages } from "./infra/input-provenance.ts";
 import { serverTimingMiddleware } from "./infra/timing.ts";
 import { requireAuth, resolveAuthMiddleware } from "./middleware/auth.ts";
 import { dynamicCorsMiddleware } from "./middleware/cors.ts";
@@ -166,7 +171,7 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
 
   app.lazy("/v1/admin/resources", async () =>
     host.resources.createRouter<ServerEnv>({
-      getDb: (c) => new EdgeD1Driver(c.get("rawDb")),
+      getDb: (c) => new EdgeD1Driver(c.get("db")),
       requireAuth: requireAuth,
       checkPermission: (c, perm) => {
         const user = c.get("user");
@@ -174,8 +179,21 @@ export function createApiApp(options: CreateApiAppOptions = {}): Router<ServerEn
           throw new AppError("FORBIDDEN", 403, "common.insufficientPermissions");
         }
       },
-      onInvalidateTags: async () => {
-        await host.state.bumpCacheEpoch();
+      onInvalidateTags: async (tags, c) => {
+        if (tags.length === 0) return;
+        const lookup = await lookupAffectedPages(
+          c.get("rawDb"),
+          tags,
+          200,
+          resolveMirrorBucket(c.env)?.bucket,
+        );
+        if (
+          lookup.paths.length > 0 ||
+          lookup.overflow ||
+          (!lookup.hasIndex && tags.some(isPublicFallbackTag))
+        ) {
+          await host.state.bumpCacheEpoch();
+        }
       },
     }),
   );

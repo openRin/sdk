@@ -361,6 +361,9 @@ export async function serveBlobKey(
         }
         if (headObj.httpEtag) sourceHeaders.set("ETag", headObj.httpEtag);
         sourceHeaders.set("Content-Length", String(headObj.size));
+        if (headObj.httpEtag && matchesIfNoneMatch(ifNoneMatch, headObj.httpEtag)) {
+          return new Response(null, { status: 304, headers: applyHeaders(sourceHeaders) });
+        }
         if (isGenericBinaryMime(sourceHeaders.get("content-type"))) {
           try {
             const rangeObj = await r2.bucket.get(key, { range: { offset: 0, length: 16 } });

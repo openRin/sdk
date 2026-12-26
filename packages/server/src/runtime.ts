@@ -73,7 +73,15 @@ export async function handleScheduled(
   }
   const host =
     existingHost ?? createBackgroundHost(db, communityPlugins, staticLockedIds, aotDispatch);
-  await host.reconcileForCron(resolvedEnv, db);
+  try {
+    await host.reconcileForCron(resolvedEnv, db);
+  } catch (err) {
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.error("[cron] Skipping scheduled run due to D1 quota/readonly error:", err);
+      return { invalidated: false };
+    }
+    throw err;
+  }
   const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
   const epochBefore = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
 
@@ -86,10 +94,10 @@ export async function handleScheduled(
     execCtx: ctx,
   });
 
-  const epochAfter = await readCacheEpoch(db);
+  let nextEpoch = await readCacheEpoch(db);
   const mutatedTags = [...tracker.mutatedTags];
   const structuralTables = [...tracker.structuralTables];
-  let shouldInvalidate = epochAfter > epochBefore || structuralTables.length > 0;
+  let shouldInvalidate = nextEpoch > epochBefore || structuralTables.length > 0;
   if (!shouldInvalidate && mutatedTags.length > 0) {
     try {
       const lookup = await lookupAffectedPages(
@@ -110,11 +118,22 @@ export async function handleScheduled(
       throw err;
     }
   }
+  if (shouldInvalidate && nextEpoch <= epochBefore) {
+    try {
+      nextEpoch = await bumpCacheEpoch(db);
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) {
+        console.error("[cron] Skipping cache epoch bump due to D1 quota/readonly error:", err);
+        return { invalidated: false };
+      }
+      throw err;
+    }
+  }
   if (shouldInvalidate) {
     invalidateIsolateCache(db);
     return {
       invalidated: true,
-      cacheEpoch: epochAfter,
+      cacheEpoch: nextEpoch,
       ...(mutatedTags.length > 0 ? { mutatedTags } : {}),
       ...(structuralTables.length > 0 ? { structuralTables } : {}),
     };
@@ -139,7 +158,18 @@ export async function handleQueue(
   }
   const host =
     existingHost ?? createBackgroundHost(db, communityPlugins, staticLockedIds, aotDispatch);
-  await host.reconcileForQueue(resolvedEnv, db);
+  try {
+    await host.reconcileForQueue(resolvedEnv, db);
+  } catch (err) {
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.error("[queue] Dropping batch due to D1 quota/readonly error:", err);
+      for (const message of batch.messages) {
+        message.ack();
+      }
+      return { invalidated: false };
+    }
+    throw err;
+  }
   const snapEpoch = getIsolateCache(resolvedEnv.DB ?? db).pluginSnapshot?.value?.epoch;
   const prevEpoch = snapEpoch !== undefined ? snapEpoch : await readCacheEpoch(db);
 
@@ -328,7 +358,15 @@ export async function handleEmail(
   }
   const host =
     existingHost ?? createBackgroundHost(db, communityPlugins, staticLockedIds, aotDispatch);
-  await host.reconcileForEmail(resolvedEnv, db);
+  try {
+    await host.reconcileForEmail(resolvedEnv, db);
+  } catch (err) {
+    if (isD1ReadOnlyOrQuotaError(err)) {
+      console.error("[email] Skipping email handling due to D1 quota/readonly error:", err);
+      return { handled: false };
+    }
+    throw err;
+  }
   const count = await host.runEmailAll({
     db: db as unknown as RinD1Database,
     env: resolvedEnv as unknown as Record<string, unknown>,
