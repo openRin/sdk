@@ -9,6 +9,7 @@ import { fetchS3Object, signAndFetchS3 } from "./s3-signing.ts";
 export { readResponseBytesLimited };
 
 const MAX_STORAGE_READ_BYTES = 10 * 1024 * 1024;
+export const MAX_S3_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 function hasS3Config(cfg: StoredStorageConfig | null | undefined): cfg is StoredStorageConfig {
   return Boolean(cfg?.s3Endpoint && cfg?.s3Bucket && cfg?.s3AccessKeyId && cfg?.s3SecretAccessKey);
@@ -32,8 +33,27 @@ export async function putStorageObjectStream(
   if (!hasS3Config(s3Cfg)) {
     throw new AppError("BAD_REQUEST", 400, "media.storageNotConfigured");
   }
-  const bytes =
-    body instanceof Uint8Array ? body : new Uint8Array(await new Response(body).arrayBuffer());
+  let bytes: Uint8Array;
+  if (body instanceof Uint8Array) {
+    if (body.byteLength > MAX_S3_UPLOAD_BYTES) {
+      throw AppError.raw(
+        "BAD_REQUEST",
+        413,
+        `Upload exceeds maximum size (${MAX_S3_UPLOAD_BYTES} bytes)`,
+      );
+    }
+    bytes = body;
+  } else {
+    const read = await readResponseBytesLimited(new Response(body), MAX_S3_UPLOAD_BYTES);
+    if (!read) {
+      throw AppError.raw(
+        "BAD_REQUEST",
+        413,
+        `Upload exceeds maximum size (${MAX_S3_UPLOAD_BYTES} bytes)`,
+      );
+    }
+    bytes = read;
+  }
   const uploaded = await signAndFetchS3(s3Cfg, "PUT", key, bytes, contentType);
   return { url: uploaded.publicUrl, backend: "s3" };
 }

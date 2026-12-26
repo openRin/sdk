@@ -75,6 +75,9 @@ function isSameOriginRequest(
 
   const rawFwdProto = getHeader("X-Forwarded-Proto")?.split(",")[0]?.trim().toLowerCase();
   if (rawFwdProto === "http" || rawFwdProto === "https") {
+    if (requestUrl.protocol === "https:" && rawFwdProto === "http") {
+      return false;
+    }
     const rawFwdHost = getHeader("X-Forwarded-Host")?.split(",")[0]?.trim();
     const rawHeaderHost = getHeader("Host")?.trim();
     const candidateHost = rawFwdHost || rawHeaderHost || requestUrl.host;
@@ -82,7 +85,8 @@ function isSameOriginRequest(
       try {
         const parsedForwarded = new URL(`${rawFwdProto}://${candidateHost}`);
         const trustedHost =
-          isLoopbackHostname(requestUrl.hostname) ||
+          (isLoopbackHostname(requestUrl.hostname) &&
+            isLoopbackHostname(parsedForwarded.hostname)) ||
           parsedForwarded.host === requestUrl.host.toLowerCase() ||
           (siteOriginUrl !== null && parsedForwarded.host === siteOriginUrl.host.toLowerCase());
         if (trustedHost && parsedForwarded.origin === origin) {

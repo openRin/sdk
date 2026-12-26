@@ -591,4 +591,23 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
     const createdPayload = (await createTokenRes.json()) as { token: string };
     expect((await mcpPing(createdPayload.token)).status).toBe(200);
   });
+
+  test("mcp-fast rejects oversized JSON-RPC batch arrays (> 20) with HTTP 400 and code -32600", async () => {
+    const oversized = Array.from({ length: 21 }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i + 1,
+      method: "ping",
+    }));
+    const res = await handleMcpFastRequest(
+      new Request("https://example.test/mcp", {
+        method: "POST",
+        headers: { Authorization: "Bearer rin_pat_test_batch", "Content-Type": "application/json" },
+        body: JSON.stringify(oversized),
+      }),
+      { DB: {} as D1Database } as RinEnv,
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: number; message: string } };
+    expect(body.error.code).toBe(-32600);
+  });
 });

@@ -21,8 +21,10 @@ import {
   safeFetchRemoteBytes,
 } from "../infra/utils.ts";
 import { resolveAuthMiddleware } from "../middleware/auth.ts";
+import { dynamicCorsMiddleware } from "../middleware/cors.ts";
 import { handleQueue } from "../runtime.ts";
 import { buildSafeBlobHeaders } from "../storage/headers.ts";
+import { MAX_S3_UPLOAD_BYTES, putStorageObjectStream } from "../storage/operations.ts";
 import { signAndFetchS3 } from "../storage/s3-signing.ts";
 
 function createFailingDb(message: string): D1Database {
@@ -282,8 +284,9 @@ describe("HTTP security headers & CORS CSRF guard", () => {
     );
     expect(forwardedAllowed.status).toBe(401);
 
-    // Reverse proxy with multi-value X-Forwarded-Proto / X-Forwarded-Host
-    const forwardedHostAllowed = await app.fetch(
+    // Reverse proxy with multi-value X-Forwarded-Proto / X-Forwarded-Host:
+    // rejected without SITE_ORIGIN when host is non-loopback, allowed when SITE_ORIGIN matches
+    const untrustedLoopbackFwdHost = await app.fetch(
       new Request("http://127.0.0.1:3000/v1/admin/settings", {
         method: "PATCH",
         headers: {
@@ -295,6 +298,21 @@ describe("HTTP security headers & CORS CSRF guard", () => {
         body: "{}",
       }),
       env,
+    );
+    expect(untrustedLoopbackFwdHost.status).toBe(403);
+
+    const forwardedHostAllowed = await app.fetch(
+      new Request("http://127.0.0.1:3000/v1/admin/settings", {
+        method: "PATCH",
+        headers: {
+          Origin: "https://blog.example",
+          "X-Forwarded-Proto": "https, http",
+          "X-Forwarded-Host": "blog.example, 127.0.0.1:3000",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      }),
+      { ...env, SITE_ORIGIN: "https://blog.example" },
     );
     expect(forwardedHostAllowed.status).toBe(401);
 
@@ -706,5 +724,100 @@ describe("error hygiene & queue exponential backoff", () => {
     );
     expect(patRes.status).toBe(200);
     expect(patRes.headers.get("X-Rin-Degraded")).toBe("d1-write-quota");
+  });
+
+  test("putStorageObjectStream enforces MAX_S3_UPLOAD_BYTES in S3 fallback", async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent > MAX_S3_UPLOAD_BYTES + 2 * 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const s3Cfg = {
+      s3Endpoint: "https://s3.example.com",
+      s3Bucket: "media",
+      s3Region: "auto",
+      s3AccessKeyId: "AKIA",
+      s3SecretAccessKey: "SECRET",
+      s3AccessHost: "",
+      s3ForcePathStyle: false,
+    };
+    await expect(
+      putStorageObjectStream({} as RinEnv, s3Cfg, "big.bin", stream, "application/octet-stream"),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(cancelled).toBe(true);
+  });
+
+  test("dynamicCorsMiddleware disallows https->http downgrade and non-loopback X-Forwarded-Host on loopback", async () => {
+    const emptyCorsDb = {
+      prepare: () => {
+        const stmt = {
+          bind: () => stmt,
+          first: async () => null,
+          all: async () => ({ success: true, results: [], meta: {} }),
+          run: async () => ({ success: true, results: [], meta: {} }),
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+    const app = new Router<ServerEnv>();
+    app.use("*", async (c, next) => {
+      c.set("db", emptyCorsDb);
+      await next();
+    });
+    app.use("*", dynamicCorsMiddleware);
+    app.post("/mutate", (c) => c.json({ ok: true }));
+
+    const downgradeRes = await app.fetch(
+      new Request("https://rin.example/mutate", {
+        method: "POST",
+        headers: {
+          Origin: "http://rin.example",
+          "X-Forwarded-Proto": "http",
+          "X-Forwarded-Host": "rin.example",
+        },
+      }),
+      {
+        DB: emptyCorsDb,
+        SITE_ORIGIN: "https://rin.example",
+      } as unknown as RinEnv,
+    );
+    expect(downgradeRes.status).toBe(403);
+
+    const evilLoopbackRes = await app.fetch(
+      new Request("http://127.0.0.1:8787/mutate", {
+        method: "POST",
+        headers: {
+          Origin: "https://evil.example",
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "evil.example",
+        },
+      }),
+      { DB: emptyCorsDb } as unknown as RinEnv,
+    );
+    expect(evilLoopbackRes.status).toBe(403);
+
+    const validLoopbackRes = await app.fetch(
+      new Request("http://127.0.0.1:8787/mutate", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          "X-Forwarded-Proto": "http",
+          "X-Forwarded-Host": "localhost:5173",
+        },
+      }),
+      { DB: emptyCorsDb } as unknown as RinEnv,
+    );
+    expect(validLoopbackRes.status).toBe(200);
   });
 });

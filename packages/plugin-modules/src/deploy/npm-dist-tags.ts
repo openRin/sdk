@@ -1,9 +1,14 @@
 import type { BuildInfoDTO, ReleaseChannel, ReleaseChannelsDTO } from "@openrin/contracts";
-import { isReleaseChannel, normalizeRinVersionSpec } from "./github-app-api.ts";
+import {
+  isReleaseChannel,
+  normalizeRinVersionSpec,
+  readResponseTextWithCap,
+} from "./github-app-api.ts";
 
 const TTL_MS = 5 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 const MAX_CACHE_ENTRIES = 16;
+const MAX_NPM_DIST_TAGS_BYTES = 64 * 1024;
 const DEFAULT_PKG = "@openrin/cli";
 
 export interface FetchDistTagsResult {
@@ -52,13 +57,23 @@ export async function fetchNpmDistTags(
     const url = `https://registry.npmjs.org/-/package/${encodeURIComponent(pkg)}/dist-tags`;
     const res = await (options?.fetchImpl ?? fetch)(url, {
       headers: { Accept: "application/json" },
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return fail(`npm registry redirect rejected (HTTP ${res.status})`);
+    }
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
       return fail(`npm registry returned HTTP ${res.status}`);
     }
-    const channels = mapNpmDistTags((await res.json()) as Record<string, unknown>);
+    const text = await readResponseTextWithCap(
+      res,
+      MAX_NPM_DIST_TAGS_BYTES,
+      "npm dist-tags response",
+    );
+    const channels = mapNpmDistTags(JSON.parse(text) as Record<string, unknown>);
     if (cache.size >= MAX_CACHE_ENTRIES && !cache.has(pkg)) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);

@@ -13,7 +13,7 @@ import {
 import { SETTING_KEYS, upsertSiteSetting } from "@openrin/core";
 import { createApiApp, type RinEnv } from "@openrin/server";
 import type { StoredPluginDeployConfig } from "../deploy/deploy-store.ts";
-import { normalizeRinVersionSpec } from "../deploy/github-app-api.ts";
+import { ghRequest, normalizeRinVersionSpec } from "../deploy/github-app-api.ts";
 import { pickDefaultDeployWorkflow } from "../deploy/github-app-workflows.ts";
 import {
   buildReleaseChannelsDto,
@@ -776,5 +776,55 @@ describe("release-channels & version routes", () => {
       shouldCanonicalize: true,
       canonicalQuery: { tab: "deploy" },
     });
+  });
+
+  test("ghRequest and fetchNpmDistTags enforce redirect:manual, reject 3xx, and cap response bytes", async () => {
+    const redirects: Array<RequestRedirect | undefined> = [];
+    let cancelled = false;
+    const redirectFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      redirects.push(init?.redirect);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("redirect"));
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        { status: 302, headers: { Location: "https://evil.example" } },
+      );
+    }) as unknown as typeof fetch;
+
+    await expect(ghRequest("/repos/a/b", { fetchImpl: redirectFetch })).rejects.toThrow();
+    expect(redirects.at(-1)).toBe("manual");
+    expect(cancelled).toBe(true);
+
+    cancelled = false;
+    const npmRedirect = await fetchNpmDistTags("@openrin/cli", {
+      refresh: true,
+      fetchImpl: redirectFetch,
+    });
+    expect(redirects.at(-1)).toBe("manual");
+    expect(cancelled).toBe(true);
+    expect(npmRedirect.fetchError).toContain("302");
+
+    const hugeFetch = (async () =>
+      new Response(JSON.stringify({ release: "x".repeat(70 * 1024) }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as unknown as typeof fetch;
+    const npmHuge = await fetchNpmDistTags("@openrin/cli", {
+      refresh: true,
+      fetchImpl: hugeFetch,
+    });
+    expect(npmHuge.fetchError).toContain("maximum size");
+
+    const ghHugeFetch = (async () =>
+      new Response("x".repeat(2 * 1024 * 1024 + 1024), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as unknown as typeof fetch;
+    await expect(ghRequest("/repos/a/b", { fetchImpl: ghHugeFetch })).rejects.toThrow();
   });
 });

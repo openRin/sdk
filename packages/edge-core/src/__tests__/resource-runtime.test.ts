@@ -320,4 +320,52 @@ describe("ResourceRuntimeService (admin.registerResource)", () => {
     expect(await d1.isTableOwnedBy("notes", "notes_items")).toBe(true);
     expect(seen).toHaveLength(0);
   });
+
+  it("returns 400 Invalid JSON body on malformed JSON or non-object payload in POST/PATCH/action", async () => {
+    const runtime = new ResourceRuntimeService();
+    runtime.register("demo", {
+      id: "items",
+      label: "Items",
+      permission: "site:manage",
+      columns: [{ key: "name", label: "Name" }],
+      form: { fields: [{ key: "name", label: "Name", type: "string" }] },
+      actions: [
+        {
+          id: "ping",
+          label: "Ping",
+          scope: "batch",
+          handler: async () => ({}),
+        },
+      ],
+      source: {
+        kind: "adapter",
+        list: async () => ({ items: [], total: 0 }),
+        create: async (data) => data,
+        update: async (_id, data) => data,
+      },
+    });
+    const app = runtime.createRouter({ getDb: () => ({}) as EdgeD1Driver });
+
+    for (const [path, method] of [
+      ["/demo/items", "POST"],
+      ["/demo/items/1", "PATCH"],
+      ["/demo/items/actions/ping", "POST"],
+    ] as const) {
+      const badJsonRes = await app.request(path, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+      });
+      expect(badJsonRes.status).toBe(400);
+      expect(await badJsonRes.json()).toEqual({ error: "Invalid JSON body" });
+
+      const arrayRes = await app.request(path, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([1, 2, 3]),
+      });
+      expect(arrayRes.status).toBe(400);
+      expect(await arrayRes.json()).toEqual({ error: "Invalid JSON body" });
+    }
+  });
 });
