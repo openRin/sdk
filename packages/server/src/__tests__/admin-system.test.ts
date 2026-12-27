@@ -3,7 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { FeatureManifest } from "@openrin/contracts";
-import type { RinEnv } from "../env.ts";
+import type { RinEnv, ServerEnv } from "../env.ts";
+import {
+  invalidateServerPluginSnapshot,
+  type RegisteredServerPluginEntry,
+} from "../host/plugin-host.ts";
+import { Router } from "../host/router.ts";
 import { createApiApp } from "../index.ts";
 import { sha256Hex } from "../infra/crypto.ts";
 import { isModuleAdminOnly } from "../routes/admin-system.ts";
@@ -413,5 +418,112 @@ describe("PATCH /v1/admin/modules smart cache scope", () => {
     );
     expect(pubRes.status).toBe(201);
     expect(bumpCount).toBe(1);
+  });
+
+  test("admin-only module toggles and config updates reconcile immediately without bumping cacheEpoch", async () => {
+    const { env, authHeader } = await setupEnv();
+    const observedConfigs: Array<{ mode?: string }> = [];
+
+    const makePlugins = (): RegisteredServerPluginEntry[] => [
+      {
+        id: "admin-active",
+        defaultEnabled: true,
+        manifest: {
+          id: "admin-active",
+          name: "Admin Active",
+          description: "",
+          defaultEnabled: true,
+          affectsPublicSite: false,
+          slots: [],
+        },
+        load: () => ({
+          id: "admin-active",
+          defaultEnabled: true,
+          apply(ctx, config) {
+            observedConfigs.push({ mode: config.mode as string | undefined });
+            const sub = new Router<ServerEnv>();
+            sub.get("/ping", (c) => c.json({ ok: true, mode: config.mode ?? "default" }));
+            ctx.onDispose(ctx.require("router").route("/v1/admin/admin-active", sub));
+          },
+        }),
+      },
+      {
+        id: "admin-off",
+        defaultEnabled: false,
+        manifest: {
+          id: "admin-off",
+          name: "Admin Off",
+          description: "",
+          defaultEnabled: false,
+          affectsPublicSite: false,
+          slots: [],
+        },
+        load: () => ({
+          id: "admin-off",
+          defaultEnabled: false,
+          apply(ctx) {
+            const sub = new Router<ServerEnv>();
+            sub.get("/ping", (c) => c.json({ ok: true }));
+            ctx.onDispose(ctx.require("router").route("/v1/admin/admin-off", sub));
+          },
+        }),
+      },
+    ];
+
+    const api1 = createApiApp({ plugins: makePlugins() });
+    const api2 = createApiApp({ plugins: makePlugins() });
+
+    const req = (app: ReturnType<typeof createApiApp>, path: string, init?: RequestInit) =>
+      app.fetch(
+        new Request(`https://example.test${path}`, {
+          ...init,
+          headers: {
+            Authorization: authHeader,
+            ...(init?.body ? { "Content-Type": "application/json" } : {}),
+            ...init?.headers,
+          },
+        }),
+        env,
+      );
+
+    // Warm both isolates on cacheEpoch=1
+    expect((await req(api1, "/v1/admin/admin-active/ping")).status).toBe(200);
+    expect((await req(api1, "/v1/admin/admin-off/ping")).status).toBe(404);
+    expect((await req(api2, "/v1/admin/admin-active/ping")).status).toBe(200);
+    expect((await req(api2, "/v1/admin/admin-off/ping")).status).toBe(404);
+
+    // Toggle both admin-only plugins: cacheEpoch stays 1, routes flip immediately on api1
+    const toggleRes = await req(api1, "/v1/admin/modules", {
+      method: "PATCH",
+      body: JSON.stringify({ modules: { "admin-active": false, "admin-off": true } }),
+    });
+    expect(toggleRes.status).toBe(200);
+    expect(((await toggleRes.json()) as { cacheEpoch: number }).cacheEpoch).toBe(1);
+    expect((await req(api1, "/v1/admin/admin-active/ping")).status).toBe(404);
+    expect((await req(api1, "/v1/admin/admin-off/ping")).status).toBe(200);
+
+    // Second isolate sees updated state after snapshot expiry/invalidation, even with cacheEpoch still 1
+    invalidateServerPluginSnapshot(env.DB);
+    expect((await req(api2, "/v1/admin/admin-active/ping")).status).toBe(404);
+    expect((await req(api2, "/v1/admin/admin-off/ping")).status).toBe(200);
+
+    // Re-enable admin-active and update its config without bumping cacheEpoch
+    const reenableRes = await req(api1, "/v1/admin/modules", {
+      method: "PATCH",
+      body: JSON.stringify({ modules: { "admin-active": true } }),
+    });
+    expect(reenableRes.status).toBe(200);
+    expect(((await reenableRes.json()) as { cacheEpoch: number }).cacheEpoch).toBe(1);
+    const cfgRes = await req(api1, "/v1/admin/plugins/admin-active/config", {
+      method: "PUT",
+      body: JSON.stringify({ config: { mode: "strict" } }),
+    });
+    expect(cfgRes.status).toBe(200);
+    expect(((await cfgRes.json()) as { cacheEpoch: number }).cacheEpoch).toBe(1);
+
+    const pingAfterCfg = await req(api1, "/v1/admin/admin-active/ping");
+    expect(pingAfterCfg.status).toBe(200);
+    expect(((await pingAfterCfg.json()) as { mode: string }).mode).toBe("strict");
+    expect(observedConfigs.some((c) => c.mode === "strict")).toBe(true);
   });
 });

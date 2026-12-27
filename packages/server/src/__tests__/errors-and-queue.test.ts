@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import type { FeatureManifest } from "@openrin/contracts";
 import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
 import type { RinEnv, ServerEnv } from "../env.ts";
-import { readServerPluginSnapshot } from "../host/plugin-host-snapshot.ts";
+import {
+  computeSnapshotFingerprint,
+  readServerPluginSnapshot,
+} from "../host/plugin-host-snapshot.ts";
 import { Router } from "../host/router.ts";
 import { handleAppError, isD1QuotaError, isD1ReadOnlyOrQuotaError } from "../infra/errors.ts";
 import { handleEmail, handleQueue, handleScheduled } from "../runtime.ts";
@@ -281,6 +284,11 @@ describe("D1 quota error detection and handling", () => {
         states: { alpha: false, beta: true },
         configs: { beta: { k: "v" } },
         epoch: 7,
+        fingerprint: computeSnapshotFingerprint(
+          7,
+          { alpha: false, beta: true },
+          { beta: { k: "v" } },
+        ),
         expiresAt: 0,
       });
       expect(fallbackSnap.states).toEqual({ alpha: false, beta: true });

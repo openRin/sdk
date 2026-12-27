@@ -48,6 +48,34 @@ export function invalidateServerPluginSnapshot(d1?: D1Database): void {
   invalidateIsolateCache();
 }
 
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeJsonValue);
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalizeJsonValue((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function computeSnapshotFingerprint(
+  epoch: number,
+  states: Readonly<Record<string, boolean>>,
+  configs: Readonly<Record<string, Record<string, unknown>>>,
+): string {
+  const statesPart = Object.keys(states)
+    .sort()
+    .map((key) => `${key}:${states[key] ? 1 : 0}`)
+    .join(",");
+  const hasConfigs = Object.keys(configs).length > 0;
+  const configsPart = hasConfigs ? JSON.stringify(canonicalizeJsonValue(configs)) : "";
+  return `${epoch}|${statesPart}|${configsPart}`;
+}
+
 export function buildSnapshotFromSettingsMap(
   manifests: readonly FeatureManifest[],
   byKey: ReadonlyMap<string, string>,
@@ -81,7 +109,13 @@ export function buildSnapshotFromSettingsMap(
     // Ignore malformed JSON row
   }
   const states = resolveBundledModuleStates(overrides, manifests, lockedSet);
-  return { states, configs, epoch, expiresAt: Date.now() + SNAPSHOT_TTL_MS };
+  return {
+    states,
+    configs,
+    epoch,
+    fingerprint: computeSnapshotFingerprint(epoch, states, configs),
+    expiresAt: Date.now() + SNAPSHOT_TTL_MS,
+  };
 }
 
 export function primePluginSnapshotSlot(
@@ -157,7 +191,13 @@ export async function readServerPluginSnapshot(
   }
 
   const states = resolveBundledModuleStates(overrides, manifests, lockedSet);
-  return { states, configs, epoch, expiresAt: Date.now() + SNAPSHOT_TTL_MS };
+  return {
+    states,
+    configs,
+    epoch,
+    fingerprint: computeSnapshotFingerprint(epoch, states, configs),
+    expiresAt: Date.now() + SNAPSHOT_TTL_MS,
+  };
 }
 
 export async function getOrLoadServerPluginSnapshot(

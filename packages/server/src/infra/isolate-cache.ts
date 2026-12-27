@@ -5,6 +5,7 @@ export interface CachedReconcileSnapshot {
   states: Record<string, boolean>;
   configs: Record<string, Record<string, unknown>>;
   epoch: number;
+  fingerprint: string;
   expiresAt: number;
 }
 
