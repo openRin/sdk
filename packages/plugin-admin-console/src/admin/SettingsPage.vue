@@ -39,6 +39,7 @@ import {
   type SectionDomSearchEntry,
   syncSectionHighlights,
 } from "./settings-search.ts";
+import { validateSettingsFormControls } from "./settings-validation.ts";
 
 const route = useRoute();
 const router = useRouter();
@@ -54,6 +55,7 @@ const baselineRevision = ref(0);
 
 const sectionContentRefs = new Map<string, HTMLElement>();
 const domSearchMap = ref<Record<string, SectionDomSearchEntry>>({});
+const formRef = ref<HTMLFormElement | null>(null);
 const workspaceRef = ref<HTMLElement | null>(null);
 
 const rawSlots = computed(() => getAdminSlotItems("settings:sections"));
@@ -181,6 +183,19 @@ function handleReset() {
 }
 
 async function handleSave() {
+  if (saving.value) return;
+  const valid = await validateSettingsFormControls({
+    formEl: formRef.value,
+    isSectionVisible,
+    revealSection: async (sectionId) => {
+      selectSection(sectionId);
+      await nextTick();
+    },
+    onHiddenInvalid: (message) => toast.error(message),
+    fallbackMessage: t("adminSettings.saveFailed"),
+  });
+  if (!valid) return;
+
   saving.value = true;
   try {
     await coreApi.updateSiteSettings(buildSettingsUpdatePayload(form));
@@ -201,7 +216,7 @@ async function handleSave() {
 <template>
   <div class="settings-page">
     <div v-if="loading" class="settings-skeleton-wrap"><AdminSkeleton variant="form" /></div>
-    <form v-else class="admin-settings-form" @submit.prevent="handleSave">
+    <form v-else ref="formRef" class="admin-settings-form" novalidate @submit.prevent="handleSave">
       <div class="settings-layout">
         <aside class="settings-sidebar" :aria-label="t('admin.settings')">
           <div class="settings-sidebar-inner">
@@ -257,6 +272,7 @@ async function handleSave() {
             v-for="section in resolvedSections"
             :key="section.id"
             v-show="isSectionVisible(section.id)"
+            :data-section-id="section.id"
             class="settings-section-host"
             :data-has-divider="isSearching && section.id !== lastVisibleSectionId ? 'true' : undefined"
           >
