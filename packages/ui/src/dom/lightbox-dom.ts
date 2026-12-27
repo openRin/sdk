@@ -160,6 +160,8 @@ export function buildLightboxDom(
   const img = new Image();
   img.className = "rin-lightbox-img";
   img.draggable = false;
+  // Lightbox renders its own loading/hero transition; never let BlurHash pre-hide CSS suppress it for 8s.
+  img.dataset.rinBlurhashDisabled = "1";
   const spinner = el("div", {
     class: "rin-lightbox-spinner",
     role: "status",

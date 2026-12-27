@@ -1,13 +1,15 @@
 @media (scripting: enabled) {
   img[data-rin-blurhash]:not([data-rin-blurhash="1"]):not([data-rin-blurhash-loaded="1"]):not(
       [data-rin-blurhash-disabled="1"]
-    ),
-  img[src*="#blurhash="]:not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]) {
+    ):not(.rin-lightbox-img),
+  img[src*="#blurhash="]:not([data-rin-blurhash-loaded="1"]):not(
+      [data-rin-blurhash-disabled="1"]
+    ):not(.rin-lightbox-img) {
     opacity: 0;
     animation: rin-blurhash-safety 0s linear 8s forwards;
   }
 
-  img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]) {
+  img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not(.rin-lightbox-img) {
     opacity: 0;
     animation: none;
   }

@@ -707,4 +707,38 @@ describe("openLightbox DOM behavior", () => {
 
     handle.close();
   });
+
+  test("marks lightbox image as blurhash-disabled and blurhash.less excludes .rin-lightbox-img", () => {
+    const { body, createdImages } = setupDom({ lang: "en", reducedMotion: true });
+    const handle = openLightbox([
+      {
+        src: "/blob/uploads/photo.jpg#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=1280&height=1707",
+        previewSrc:
+          "/blob/_variants/uploads/photo.jpg/md.webp#blurhash=LEHV6nWB2yk8pyo0adR*.7kCMdnj&width=1280&height=1707",
+        alt: "Photo",
+      },
+    ]);
+
+    const img = createdImages[0]!;
+    expect(img.className).toBe("rin-lightbox-img");
+    expect(img.dataset.rinBlurhashDisabled).toBe("1");
+
+    const blurhashCss = readFileSync(
+      resolve(import.meta.dir, "../styles/blurhash.less"),
+      "utf8",
+    ).replace(/\s+/g, "");
+    expect(blurhashCss).toContain(
+      'img[data-rin-blurhash]:not([data-rin-blurhash="1"]):not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]):not(.rin-lightbox-img)',
+    );
+    expect(blurhashCss).toContain(
+      'img[src*="#blurhash="]:not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]):not(.rin-lightbox-img)',
+    );
+    expect(blurhashCss).toContain(
+      'img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not(.rin-lightbox-img)',
+    );
+
+    const dialog = body.children[0] as FakeEl;
+    expect(dialog.dataset.open).toBe("true");
+    handle.close();
+  });
 });
