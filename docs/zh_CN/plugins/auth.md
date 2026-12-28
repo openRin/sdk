@@ -172,7 +172,7 @@ export default defineServerPlugin({
 | `POST /v1/auth/refresh` | 限流 `60次/60秒`（`auth:refresh`） | 轮换 `refreshToken` 并签发新 Access Token |
 | `POST /v1/auth/logout` | 公开 | 吊销当前 Session、清理 Isolate 认证缓存并清除 `rin_session` 与 `rin_logged_in` Cookie |
 | `GET /v1/auth/me` | `requireAuth` | 返回 `{ user, authMode, permissions }` |
-| `PATCH /v1/auth/profile` | `requireAuth` | 修改昵称、邮箱、头像（仅允许 `/blob/` 或 `http(s)://`）及密码；修改昵称/头像时递增 `cacheEpoch` |
+| `PATCH /v1/auth/profile` | `requireAuth` | 修改昵称、邮箱、头像（允许以 `/` 开头的相对路径或 `http(s)://`）及密码；修改昵称/头像时递增 `cacheEpoch` |
 | `GET /v1/auth/methods` | 公开 | 评估所有已注册 `AuthMethodDefinition`，按 `order` 返回 `{ passwordEnabled: true, methods }` |
 | `GET /v1/auth/roles` | `requireAuth` | 返回 `{ items }`，列出全部内置与自定义角色及权限 |
 | `GET /v1/auth/identities` | `requireAuth` | 返回 `{ hasPassword, items }`，列出当前用户绑定的外部账号 |

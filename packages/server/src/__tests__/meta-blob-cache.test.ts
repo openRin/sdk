@@ -385,4 +385,41 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
     expect(await res.text()).toBe("");
     expect(r2.getCounts()).toEqual({ getCalls: 0, headCalls: 1 });
   });
+
+  test("dynamic favicon redirects safe root-relative paths and prevents self-redirect loops and unsafe targets", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("CREATE TABLE site_settings (key TEXT PRIMARY KEY, value_json TEXT)");
+    const env = { DB: createCountingD1(sqlite) } as unknown as RinEnv;
+    const meta = createPublicMetaApp();
+
+    const setFavicon = (value: string) => {
+      invalidateMetaSettingCaches();
+      sqlite
+        .prepare("INSERT OR REPLACE INTO site_settings (key, value_json) VALUES (?, ?)")
+        .run("site.favicon", JSON.stringify(value));
+    };
+
+    setFavicon("/assets/favicon.png");
+    const relRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(relRes.status).toBe(302);
+    expect(relRes.headers.get("location")).toBe("/assets/favicon.png");
+
+    setFavicon("/favicon.ico");
+    const selfLoopRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(selfLoopRes.status).toBe(404);
+
+    setFavicon("/favicon.ico?v=2");
+    const selfLoopQueryRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(selfLoopQueryRes.status).toBe(404);
+
+    setFavicon("//evil.com/icon.png");
+    const protoRelRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(protoRelRes.status).toBe(404);
+
+    setFavicon("/bad\\icon.png");
+    const backslashRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(backslashRes.status).toBe(404);
+
+    sqlite.close();
+  });
 });

@@ -28,8 +28,17 @@ export interface PublicMetaAppOptions {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control chars in redirect targets
 const REDIRECT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 
-function isSafeRedirectLocation(raw: string): boolean {
+function isSafeRedirectLocation(raw: string, requestPath?: string): boolean {
   if (!raw || raw.includes("\\") || REDIRECT_CONTROL_CHAR_RE.test(raw)) return false;
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    try {
+      const resolvedPath = new URL(raw, "https://local.invalid").pathname;
+      if (requestPath && resolvedPath === requestPath) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return /^https?:\/\//i.test(raw);
 }
 
@@ -86,7 +95,7 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
           // Degrade gracefully on transient storage failures
         }
       }
-    } else if (isSafeRedirectLocation(siteFavicon)) {
+    } else if (isSafeRedirectLocation(siteFavicon, c.req.path)) {
       return new Response(null, {
         status: 302,
         headers: {

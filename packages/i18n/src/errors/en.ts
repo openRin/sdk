@@ -28,7 +28,7 @@ export const EN_SERVER_ERRORS = {
   "users.invalidId": "Invalid user ID",
   "users.notFound": "User not found",
   "users.cannotDowngradeLastAdmin": "Cannot downgrade or disable the last active administrator",
-  "users.invalidAvatarUrl": "Avatar URL must be an http(s) URL or /blob/ path",
+  "users.invalidAvatarUrl": "Avatar URL must be an http(s) URL or a relative path starting with /",
   "users.cannotDeleteSelf": "Cannot delete your own account",
   "users.cannotDeleteLastAdmin": "Cannot delete the last active administrator",
   "users.cannotDeleteOwner":

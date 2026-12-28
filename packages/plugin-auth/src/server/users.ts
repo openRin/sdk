@@ -17,6 +17,7 @@ import { invalidateAuthCache, requirePermission } from "@openrin/server/auth";
 import { hashPassword } from "@openrin/server/crypto";
 import { AppError, type ServerErrorKey, validateJson } from "@openrin/server/errors";
 import { parseIdParam, toUserDto } from "@openrin/server/utils";
+import { sanitizeUserAvatarUrl } from "./avatar-url.ts";
 
 interface UserWithAdminCountRow extends TableRow<"users"> {
   active_admins: number;
@@ -72,6 +73,18 @@ export function createUserRoutes(providedAuthService?: AuthService) {
     const input = c.req.valid<InferOutput<typeof CreateUserSchema>>("json");
     checkRoleRegistered(input.role, c);
 
+    let avatarUrl: string | null = null;
+    if (input.avatarUrl !== undefined && input.avatarUrl !== null) {
+      const trimmedAvatar = input.avatarUrl.trim();
+      if (trimmedAvatar) {
+        const safeAvatar = sanitizeUserAvatarUrl(trimmedAvatar);
+        if (!safeAvatar) {
+          throw new AppError("VALIDATION_ERROR", 400, "users.invalidAvatarUrl");
+        }
+        avatarUrl = safeAvatar;
+      }
+    }
+
     const nowIso = new Date().toISOString();
     const passwordHash = await hashPassword(input.password);
     const createdResult = await db
@@ -82,7 +95,7 @@ export function createUserRoutes(providedAuthService?: AuthService) {
         input.username,
         input.displayName || input.username,
         input.email ?? null,
-        input.avatarUrl ?? null,
+        avatarUrl,
         passwordHash,
         input.role,
         "active",
@@ -122,10 +135,12 @@ export function createUserRoutes(providedAuthService?: AuthService) {
       const trimmedAvatar = input.avatarUrl?.trim() ?? "";
       if (!trimmedAvatar) {
         nextAvatarUrl = null;
-      } else if (trimmedAvatar.startsWith("/blob/") || /^https?:\/\//i.test(trimmedAvatar)) {
-        nextAvatarUrl = trimmedAvatar;
       } else {
-        throw new AppError("VALIDATION_ERROR", 400, "users.invalidAvatarUrl");
+        const safeAvatar = sanitizeUserAvatarUrl(trimmedAvatar);
+        if (!safeAvatar) {
+          throw new AppError("VALIDATION_ERROR", 400, "users.invalidAvatarUrl");
+        }
+        nextAvatarUrl = safeAvatar;
       }
     }
 

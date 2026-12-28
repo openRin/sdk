@@ -31,7 +31,7 @@ const _ZH_CN_SERVER_ERRORS = {
   "users.invalidId": "用户 ID 无效",
   "users.notFound": "用户不存在",
   "users.cannotDowngradeLastAdmin": "无法降级或禁用最后一位活跃管理员",
-  "users.invalidAvatarUrl": "头像链接必须为 http(s) 地址或 /blob/ 路径",
+  "users.invalidAvatarUrl": "头像链接必须为 http(s) 地址或以 / 开头的相对路径",
   "users.cannotDeleteSelf": "不能删除当前登录的账号",
   "users.cannotDeleteLastAdmin": "不能删除最后一位活跃管理员",
   "users.cannotDeleteOwner": "无法删除名下仍有内容的用户，请改为禁用该账号",

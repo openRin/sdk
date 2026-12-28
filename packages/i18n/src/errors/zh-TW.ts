@@ -31,7 +31,7 @@ const _ZH_TW_SERVER_ERRORS = {
   "users.invalidId": "使用者 ID 無效",
   "users.notFound": "使用者不存在",
   "users.cannotDowngradeLastAdmin": "無法降級或停用最後一位活躍管理員",
-  "users.invalidAvatarUrl": "頭像連結必須為 http(s) 網址或 /blob/ 路徑",
+  "users.invalidAvatarUrl": "頭像連結必須為 http(s) 網址或以 / 開頭的相對路徑",
   "users.cannotDeleteSelf": "不能刪除目前登入的帳號",
   "users.cannotDeleteLastAdmin": "不能刪除最後一位活躍管理員",
   "users.cannotDeleteOwner": "無法刪除名下仍有內容的使用者，請改為停用該帳號",

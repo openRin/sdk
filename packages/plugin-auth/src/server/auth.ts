@@ -36,6 +36,7 @@ import {
   SESSION_TTL_SECONDS,
   type SecretRow,
 } from "./auth-session.ts";
+import { sanitizeUserAvatarUrl } from "./avatar-url.ts";
 
 interface SessionIdRow {
   id: string;
@@ -200,10 +201,12 @@ export function createAuthRoutes(providedAuthService?: AuthService) {
         const trimmedAvatar = input.avatarUrl?.trim() ?? "";
         if (!trimmedAvatar) {
           nextAvatarUrl = null;
-        } else if (trimmedAvatar.startsWith("/blob/") || /^https?:\/\//i.test(trimmedAvatar)) {
-          nextAvatarUrl = trimmedAvatar;
         } else {
-          throw new AppError("VALIDATION_ERROR", 400, "users.invalidAvatarUrl");
+          const safeAvatar = sanitizeUserAvatarUrl(trimmedAvatar);
+          if (!safeAvatar) {
+            throw new AppError("VALIDATION_ERROR", 400, "users.invalidAvatarUrl");
+          }
+          nextAvatarUrl = safeAvatar;
         }
       }
 

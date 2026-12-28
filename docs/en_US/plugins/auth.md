@@ -172,7 +172,7 @@ Add `"user:before-delete"` to `serverCapabilities.events` in your plugin's `rin.
 | `POST /v1/auth/refresh` | `rateLimit` 60/60s (`auth:refresh`) | Rotates `refreshToken` and issues a fresh access token |
 | `POST /v1/auth/logout` | Public | Revokes active session, invalidates isolate auth cache, and clears `rin_session` and `rin_logged_in` |
 | `GET /v1/auth/me` | `requireAuth` | Returns `{ user, authMode, permissions }` |
-| `PATCH /v1/auth/profile` | `requireAuth` | Updates display name, email, avatar (`/blob/` or `http(s)://`), and password; bumps `cacheEpoch` when display name or avatar changes |
+| `PATCH /v1/auth/profile` | `requireAuth` | Updates display name, email, avatar (`/...` relative path or `http(s)://`), and password; bumps `cacheEpoch` when display name or avatar changes |
 | `GET /v1/auth/methods` | Public | Evaluates all registered `AuthMethodDefinition` entries and returns `{ passwordEnabled: true, methods }` sorted by `order` |
 | `GET /v1/auth/roles` | `requireAuth` | Returns `{ items }` listing all built-in and plugin-registered roles with permissions |
 | `GET /v1/auth/identities` | `requireAuth` | Returns `{ hasPassword, items }` listing external `oauth_accounts` linked to the user |

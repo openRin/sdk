@@ -31,7 +31,8 @@ const _JA_SERVER_ERRORS = {
   "users.invalidId": "ユーザー ID が無効です",
   "users.notFound": "ユーザーが見つかりません",
   "users.cannotDowngradeLastAdmin": "最後の有効な管理者を降格または無効化できません",
-  "users.invalidAvatarUrl": "アバター URL は http(s) URL または /blob/ パスである必要があります",
+  "users.invalidAvatarUrl":
+    "アバター URL は http(s) URL または / で始まる相対パスである必要があります",
   "users.cannotDeleteSelf": "自分自身のアカウントは削除できません",
   "users.cannotDeleteLastAdmin": "最後の有効な管理者は削除できません",
   "users.cannotDeleteOwner":
