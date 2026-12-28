@@ -200,6 +200,33 @@ describe("code-guard", () => {
     expect(clean.some((v) => v.rule === "no-password-hash-null-fallback")).toBe(false);
   });
 
+  test("no-in-memory-rate-limit rejects in-memory rate-limit maps, sets, and local helper functions", () => {
+    const samples = [
+      "const localImageRateWindows = new Map<string, number[]>();",
+      "const rateLimitMap = new Map();",
+      "const ipCooldowns = new Set<string>();",
+      "let throttleBuckets = new Map();",
+      "function checkLocalRateLimit(key: string) { return key; }",
+    ];
+    for (const sample of samples) {
+      const violations = checkCodeSource("plugins/comments/src/server/limit.ts", sample);
+      expect(violations.some((v) => v.rule === "no-in-memory-rate-limit")).toBe(true);
+    }
+
+    // Cannot be suppressed with allow-guard comment
+    const suppressed = checkCodeSource(
+      "plugins/comments/src/server/limit.ts",
+      "// allow-guard:no-in-memory-rate-limit: trying to bypass\nconst rateLimitMap = new Map();\n",
+    );
+    expect(suppressed.some((v) => v.rule === "no-in-memory-rate-limit")).toBe(true);
+
+    const clean = checkCodeSource(
+      "plugins/comments/src/server/limit.ts",
+      'const cache = new Map<string, string>();\nawait checkRateLimit(c.env, { scope: "comments:image-create", key, limit: 5, windowSec: 3600 });\n',
+    );
+    expect(clean.some((v) => v.rule === "no-in-memory-rate-limit")).toBe(false);
+  });
+
   test("checkGuardsCommand throws when target --cwd does not exist", async () => {
     const { checkGuardsCommand } = await import("../commands/check-guards.ts");
     expect(() => checkGuardsCommand("/nonexistent-openrin-audit-dir-xyz", [])).toThrow(

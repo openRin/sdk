@@ -12,7 +12,7 @@
 | Local Admin SPA HMR dev | `openrin dev --admin` | Runs `sync` and starts Admin Vite HMR (default port `4322`, proxies `/api`) |
 | Deploy to Cloudflare Workers | `openrin deploy` | Builds, provisions D1/Queue, preserves remote bindings, and deploys |
 | Static i18n audit | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | Checks duplicates, parity, missing/unused keys, and placeholders |
-| Static style & code guardrails | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | Enforces no-left-border CSS rules, input/textarea/select focus rules (`input-focus-outline`, `input-focus-inset-ring`, `input-focus-utility`), and 11 Worker/security/hygiene guardrails |
+| Static style & code guardrails | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | Enforces no-left-border CSS rules, input/textarea/select focus rules (`input-focus-outline`, `input-focus-inset-ring`, `input-focus-utility`), and 12 Worker/security/hygiene guardrails |
 
 <details>
 <summary>Expand <code>.rin/generated/*</code> and build output layout</summary>
@@ -185,6 +185,7 @@ openrin check-guards --json       # Output machine-readable JSON report
 | `no-svg-html-sanitizer` | Yes | Passing SVG arguments into `sanitizeRenderedHtml(...)` (use `sanitizeSvg`) |
 | `no-empty-catch` | Yes | Unexplained empty `catch {}` blocks that swallow failures silently (document inside `catch { // reason }` or via `allow-guard`) |
 | `no-dummy-rate-limit-env` | Yes | Passing `{}` to `*rateLimit*(...)` helpers instead of `c.env` |
+| `no-in-memory-rate-limit` | No | In-memory rate-limit/cooldown/throttle `Map`/`Set` or local limiter helpers in Worker runtime code; use Cloudflare `RATE_LIMITER` binding via `checkRateLimit(c.env, ...)` |
 | `no-bare-ui-style-import` | No | Bare `@import "@openrin/ui/styles/*.less"` outside host shells |
 | `no-tailwind-import` | No | `@import "tailwindcss"` in `.less`, `.css`, or Vue `<style>` blocks |
 | `no-mjs-files` | No | Any `*.mjs` file under `packages`, `plugins`, `src`, `scripts`, or `tests` |
