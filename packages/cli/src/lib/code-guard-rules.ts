@@ -6,6 +6,7 @@ export type CodeGuardRuleId =
   | "no-svg-html-sanitizer"
   | "no-empty-catch"
   | "no-dummy-rate-limit-env"
+  | "no-in-memory-rate-limit"
   | "no-bare-ui-style-import"
   | "no-tailwind-import"
   | "no-mjs-files"
@@ -36,6 +37,7 @@ export interface PatternGuardRule {
 
 export const NON_SUPPRESSIBLE_RULES: ReadonlySet<CodeGuardRuleId> = new Set([
   "no-password-name-attr",
+  "no-in-memory-rate-limit",
   "no-bare-ui-style-import",
   "no-tailwind-import",
   "no-mjs-files",
@@ -114,6 +116,15 @@ export const CODE_PATTERN_RULES: readonly PatternGuardRule[] = [
     mode: "strip-strings",
     allowOptOut: true,
     message: "Always pass the real c.env binding to rate limiters — never pass a dummy {} object.",
+  },
+  {
+    id: "no-in-memory-rate-limit",
+    regex:
+      /\b(?:const|let|var)\s+\w*(?:rate[_-]?limit|rate[_-]?window|throttle|cooldown|limiter)\w*\s*(?::[^=]+)?=\s*new\s+(?:Map|Set)\b|\bfunction\s+\w*(?:local|memory|inMemory)\w*(?:RateLimit|Cooldown|Throttle)\w*\s*\(/gi,
+    mode: "strip-strings",
+    allowOptOut: false,
+    message:
+      "In-memory rate limiting is ineffective in ephemeral Cloudflare Workers isolates (and D1 rate limiting causes read/write amplification); use Cloudflare's native RATE_LIMITER binding via checkRateLimit(c.env, ...) instead.",
   },
 ];
 

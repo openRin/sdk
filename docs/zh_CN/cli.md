@@ -12,7 +12,7 @@
 | 本地热更新调试管理后台 | `openrin dev --admin` | 执行 `sync` 后启动 Admin Vite HMR（默认端口 `4322`，代理 `/api`） |
 | 一键部署至 Cloudflare | `openrin deploy` | 构建、自动创建 D1/Queue、保留远端绑定并执行部署 |
 | 静态检查多语言完整度 | `openrin check-i18n [--sdk] [--cwd dir] [--json]` | 检查重复键、语种对齐、缺失/冗余键与占位符一致性 |
-| 静态样式与代码安全守卫 | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | 检查禁止左边框规则、输入框 focus 样式规则（`input-focus-outline`、`input-focus-inset-ring`、`input-focus-utility`）及 11 项 Worker/安全/工程底线 |
+| 静态样式与代码安全守卫 | `openrin check-styles` / `openrin check-guards [--cwd dir] [--json]` | 检查禁止左边框规则、输入框 focus 样式规则（`input-focus-outline`、`input-focus-inset-ring`、`input-focus-utility`）及 12 项 Worker/安全/工程底线 |
 
 <details>
 <summary>展开 <code>.rin/generated/*</code> 与构建产物目录明细</summary>
@@ -185,6 +185,7 @@ openrin check-guards --json       # 输出机器可读的 JSON 报告
 | `no-svg-html-sanitizer` | 是 | 将 SVG 参数传入 `sanitizeRenderedHtml(...)`（请改用 `sanitizeSvg`） |
 | `no-empty-catch` | 是 | 无说明的静默空 `catch {}` 代码块（可在块内写 `catch { // 原因 }` 或使用 `allow-guard`） |
 | `no-dummy-rate-limit-env` | 是 | 向 `*rateLimit*(...)` 传入空对象 `{}` 而非真实 `c.env` |
+| `no-in-memory-rate-limit` | 否 | Worker 运行时中的内存限流/冷却/节流 `Map`/`Set` 或本地限频函数；请改用 Cloudflare 原生 `RATE_LIMITER` 绑定（`checkRateLimit(c.env, ...)`） |
 | `no-bare-ui-style-import` | 否 | 宿主外壳之外的裸 `@import "@openrin/ui/styles/*.less"` |
 | `no-tailwind-import` | 否 | `.less`、`.css` 或 Vue `<style>` 块中的 `@import "tailwindcss"` |
 | `no-mjs-files` | 否 | `packages`、`plugins`、`src`、`scripts`、`tests` 下的任意 `*.mjs` 文件 |
