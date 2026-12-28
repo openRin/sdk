@@ -180,7 +180,7 @@ const {
       />
 
       <RinColumn :gap="2" style="flex: 1 1 14rem; min-width: 0;">
-        <RinInput :id="urlInputId" type="url" :model-value="modelValue" :placeholder="placeholder || 'https://...'" :aria-label="label ? undefined : mergedLabels.downloadFromUrl" :disabled="disabled || busy" @update:model-value="handleUrlInput" />
+        <RinInput :id="urlInputId" inputmode="url" :model-value="modelValue" :placeholder="placeholder || 'https://...'" :aria-label="label ? undefined : mergedLabels.downloadFromUrl" :disabled="disabled || busy" @update:model-value="handleUrlInput" />
         <RinRow :gap="2" wrap>
           <RinButton type="button" variant="secondary" size="sm" :disabled="disabled || busy" @click="triggerFilePicker">
             <Upload :size="14" />

@@ -659,6 +659,17 @@ describe("Hidden file input accessibility in upload components", () => {
     expect(tpl).toContain('@click="triggerFilePicker"');
   });
 
+  test("RinAvatarUpload does not set type='url' so relative paths like /blob/... pass form validation", () => {
+    const componentPath = resolve(import.meta.dir, "../components/RinAvatarUpload.vue");
+    const source = readFileSync(componentPath, "utf8");
+    const { descriptor } = parse(source, { filename: componentPath });
+    const tpl = descriptor.template?.content ?? "";
+
+    const rinInputMatch = tpl.match(/<RinInput\b[^>]*>/);
+    expect(rinInputMatch).not.toBeNull();
+    expect(rinInputMatch?.[0]).not.toMatch(/\btype\s*=\s*["']url["']/);
+  });
+
   test("RinSelect accepts optional ariaLabel prop and binds it to combobox button", () => {
     const componentPath = resolve(import.meta.dir, "../components/RinSelect.vue");
     const source = readFileSync(componentPath, "utf8");
