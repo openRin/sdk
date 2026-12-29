@@ -56,11 +56,17 @@ function openInModules() {
     @mouseenter="maybeLoadPluginMeta"
     @focusin="maybeLoadPluginMeta"
   >
-    <RinPopover v-model:open="open" :align="props.align" :side-offset="6">
-      <template #trigger>
+    <RinPopover
+      v-model:open="open"
+      :align="props.align"
+      :side-offset="6"
+      :aria-label="t('adminProvenance.triggerAria', { name: meta.name })"
+    >
+      <template #trigger="{ triggerAttrs }">
         <button
           type="button"
           class="rin-provenance-trigger"
+          v-bind="triggerAttrs"
           :data-variant="props.variant"
           :data-open="open ? 'true' : undefined"
           :aria-label="t('adminProvenance.triggerAria', { name: meta.name })"

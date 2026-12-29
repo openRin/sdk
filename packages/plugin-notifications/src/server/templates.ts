@@ -42,6 +42,14 @@ const GENERIC_DEFAULT_TEMPLATES: Record<SupportedLocale, NotificationEventTempla
   },
 };
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function readString(obj: Record<string, unknown> | null | undefined, key: string): string {
   if (!obj) return "";
   const val = obj[key];
@@ -154,9 +162,12 @@ export function buildTemplateVariables(input: {
   } = input;
   const resolvedSiteName = siteName || "Rin";
   const normalizedOrigin = siteOrigin.trim().replace(/\/+$/, "");
-  const rawUrl = readString(payload, "url");
-  const resolvedUrl =
-    rawUrl.startsWith("/") && !rawUrl.startsWith("//") && normalizedOrigin
+  const rawUrl = readString(payload, "url").trim();
+  const isUnsafeUrl =
+    !rawUrl || rawUrl.startsWith("//") || rawUrl.includes("\\") || hasControlChar(rawUrl);
+  const resolvedUrl = isUnsafeUrl
+    ? normalizedOrigin
+    : rawUrl.startsWith("/") && normalizedOrigin
       ? `${normalizedOrigin}${rawUrl}`
       : rawUrl || normalizedOrigin;
   const vars: Record<string, string> = {

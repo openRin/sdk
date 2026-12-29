@@ -115,12 +115,13 @@ function clearAllIcons() {
           target-slot="default"
           :value="icon"
           :error="props.iconError"
+          :aria-label="hasAnyIconInput ? t('adminSettings.navIconChange') : t('adminSettings.navIconChoose')"
           align="end"
           @select-pair="handleSelectPair"
           @select-single="handleSelectDefaultSingle"
         >
-          <template #trigger>
-            <RinButton type="button" variant="secondary" size="sm">
+          <template #trigger="{ triggerAttrs }">
+            <RinButton type="button" variant="secondary" size="sm" v-bind="triggerAttrs">
               {{ hasAnyIconInput ? t("adminSettings.navIconChange") : t("adminSettings.navIconChoose") }}
             </RinButton>
           </template>
@@ -144,11 +145,12 @@ function clearAllIcons() {
         target-slot="active"
         :value="activeIcon"
         :error="props.activeIconError"
+        :aria-label="hasActiveInput ? t('adminSettings.navIconChangeActive') : t('adminSettings.navIconSetActive')"
         align="start"
         @select-single="handleSelectActiveSingle"
       >
-        <template #trigger>
-          <button type="button" class="nav-active-link">
+        <template #trigger="{ triggerAttrs }">
+          <button type="button" class="nav-active-link" v-bind="triggerAttrs">
             <Plus v-if="!hasActiveInput" :size="13" />
             <span>
               {{

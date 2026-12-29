@@ -51,6 +51,23 @@ describe("SettingsPage validation", () => {
     expect(src).toContain("validateSettingsFormControls");
   });
 
+  test("SettingsPage.vue catches load errors on mount and locks saving before async validation", () => {
+    const src = readFileSync(resolve(import.meta.dir, "../admin/SettingsPage.vue"), "utf8");
+    const onMountedBlock = src.match(/onMounted\(async \(\) => \{[\s\S]*?\n\}\);/)?.[0] ?? "";
+    expect(onMountedBlock).toContain("catch (err)");
+    expect(onMountedBlock).toContain('toastApiError(err, t("common.error"))');
+    expect(onMountedBlock).toContain("finally");
+
+    const saveBlock = src.match(/async function handleSave\(\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    const guardIdx = saveBlock.indexOf("if (saving.value) return;");
+    const lockIdx = saveBlock.indexOf("saving.value = true;");
+    const validateIdx = saveBlock.indexOf("await validateSettingsFormControls(");
+    expect(guardIdx).toBeGreaterThan(-1);
+    expect(lockIdx).toBeGreaterThan(guardIdx);
+    expect(validateIdx).toBeGreaterThan(lockIdx);
+    expect(saveBlock).toMatch(/finally\s*\{\s*saving\.value = false;\s*\}/);
+  });
+
   test("returns true when all controls are valid", async () => {
     const okCtrl = makeControl({ valid: true, sectionId: "general-settings" });
     let revealed = false;

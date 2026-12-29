@@ -64,13 +64,17 @@ function handleSelect(item: RinDropdownMenuItem) {
     v-model:open="open"
     :align="props.align"
     :side-offset="props.sideOffset"
+    role="menu"
+    aria-haspopup="menu"
+    :aria-label="props.ariaLabel"
     content-class="rin-dropdown-popover"
   >
-    <template #trigger>
-      <slot name="trigger">
+    <template #trigger="{ triggerAttrs }">
+      <slot name="trigger" :trigger-attrs="triggerAttrs">
         <RinButton
           variant="ghost"
           :size="props.size"
+          v-bind="triggerAttrs"
           :aria-label="props.ariaLabel"
           :title="props.ariaLabel"
         >
@@ -78,7 +82,7 @@ function handleSelect(item: RinDropdownMenuItem) {
         </RinButton>
       </slot>
     </template>
-    <div role="menu" class="rin-dropdown-list">
+    <div class="rin-dropdown-list">
       <template v-for="(item, idx) in props.items" :key="item.id">
         <div
           v-if="shouldRenderSeparator(idx, item)"

@@ -284,11 +284,28 @@ export async function decodeImageFile(
   }
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function isSafeRelativeUrl(raw: string): boolean {
+  return (
+    raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\") && !hasControlChar(raw)
+  );
+}
+
 export type ImageFetchErrorCode = "INVALID_URL" | "FILE_TOO_LARGE" | "CORS_ERROR";
 
 export async function fetchImageFileFromUrl(rawUrl: string, maxSizeBytes: number): Promise<File> {
   const raw = rawUrl.trim();
-  const isRelative = raw.startsWith("/") && !raw.startsWith("//");
+  if (!raw || raw.includes("\\") || hasControlChar(raw)) {
+    throw new Error("INVALID_URL");
+  }
+  const isRelative = isSafeRelativeUrl(raw);
   let fetchTarget = raw;
   if (!isRelative) {
     let parsed: URL;

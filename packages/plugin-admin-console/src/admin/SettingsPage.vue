@@ -167,6 +167,8 @@ onMounted(async () => {
   try {
     const s = await coreApi.getAdminSettings();
     if (!hasChanges.value) applySettings(s);
+  } catch (err) {
+    toastApiError(err, t("common.error"));
   } finally {
     loading.value = false;
     scheduleDomIndexRefresh();
@@ -184,20 +186,20 @@ function handleReset() {
 
 async function handleSave() {
   if (saving.value) return;
-  const valid = await validateSettingsFormControls({
-    formEl: formRef.value,
-    isSectionVisible,
-    revealSection: async (sectionId) => {
-      selectSection(sectionId);
-      await nextTick();
-    },
-    onHiddenInvalid: (message) => toast.error(message),
-    fallbackMessage: t("adminSettings.saveFailed"),
-  });
-  if (!valid) return;
-
   saving.value = true;
   try {
+    const valid = await validateSettingsFormControls({
+      formEl: formRef.value,
+      isSectionVisible,
+      revealSection: async (sectionId) => {
+        selectSection(sectionId);
+        await nextTick();
+      },
+      onHiddenInvalid: (message) => toast.error(message),
+      fallbackMessage: t("adminSettings.saveFailed"),
+    });
+    if (!valid) return;
+
     await coreApi.updateSiteSettings(buildSettingsUpdatePayload(form));
     commitSettingsSecrets(form);
     lastSavedSettings.value = coreApi.peekAdminSettings() ?? lastSavedSettings.value;

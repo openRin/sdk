@@ -179,6 +179,8 @@ function compileRinPopoverFactory() {
         contentClass?: string;
         backdrop?: boolean;
         dismissDisabled?: boolean;
+        role?: "dialog" | "menu";
+        ariaHaspopup?: "dialog" | "menu";
         ariaLabel?: string;
         ariaLabelledby?: string;
       },
@@ -188,7 +190,7 @@ function compileRinPopoverFactory() {
       contentRef: Vue.Ref<HTMLElement | null>;
       isOpen: Vue.ComputedRef<boolean>;
       triggerAttrs: Vue.ComputedRef<{
-        "aria-haspopup": "dialog";
+        "aria-haspopup": "dialog" | "menu";
         "aria-expanded": "true" | "false";
       }>;
       onBackdropClick: () => void;
@@ -198,21 +200,110 @@ function compileRinPopoverFactory() {
 }
 
 describe("RinPopover accessibility and focus management", () => {
-  test("declares and binds optional ariaLabel and ariaLabelledby props on role=dialog", () => {
+  test("declares and binds optional role, ariaHaspopup, ariaLabel and ariaLabelledby props", () => {
     const { descriptor } = compileRinPopoverFactory();
     const script = descriptor.scriptSetup?.content ?? "";
     const tpl = descriptor.template?.content ?? "";
 
+    expect(script).toContain('role?: "dialog" | "menu";');
+    expect(script).toContain('ariaHaspopup?: "dialog" | "menu";');
     expect(script).toContain("ariaLabel?: string;");
     expect(script).toContain("ariaLabelledby?: string;");
     expect(script).toContain("triggerAttrs");
-    expect(tpl).toContain('role="dialog"');
+    expect(tpl).toContain(':role="props.role"');
     expect(tpl).toContain(':aria-label="props.ariaLabel || undefined"');
     expect(tpl).toContain(':aria-labelledby="props.ariaLabelledby || undefined"');
     expect(tpl).not.toMatch(/<span[^>]*class="rin-popover-trigger"[^>]*aria-haspopup/);
     expect(tpl).not.toMatch(/<span[^>]*class="rin-popover-trigger"[^>]*aria-expanded/);
     expect(tpl).toContain(':trigger-attrs="triggerAttrs"');
     expect(tpl).toContain('@click="onBackdropClick"');
+  });
+
+  test("supports role=menu and matching aria-haspopup=menu via triggerAttrs", async () => {
+    const { comp } = compileRinPopoverFactory();
+    const props = Vue.reactive({
+      open: false,
+      align: "end" as const,
+      sideOffset: 6,
+      contentClass: "rin-dropdown-popover",
+      backdrop: false,
+      dismissDisabled: false,
+      role: "menu" as const,
+      ariaHaspopup: undefined as "dialog" | "menu" | undefined,
+      ariaLabel: "More actions",
+    });
+
+    const scope = Vue.effectScope();
+    const state = scope.run(() =>
+      comp.setup(props, {
+        emit: () => {},
+        expose: () => {},
+      }),
+    )!;
+
+    expect(state.triggerAttrs.value).toEqual({
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+    });
+
+    props.open = true;
+    await Vue.nextTick();
+    expect(state.triggerAttrs.value).toEqual({
+      "aria-haspopup": "menu",
+      "aria-expanded": "true",
+    });
+
+    props.ariaHaspopup = "dialog";
+    await Vue.nextTick();
+    expect(state.triggerAttrs.value).toEqual({
+      "aria-haspopup": "dialog",
+      "aria-expanded": "true",
+    });
+
+    scope.stop();
+  });
+
+  test("all remaining RinPopover callers bind triggerAttrs, ariaLabel, and avoid role=menu inside role=dialog", () => {
+    const read = (rel: string) => readFileSync(resolve(import.meta.dir, rel), "utf8");
+
+    const dropdown = read("../components/RinDropdownMenu.vue");
+    expect(dropdown).toContain('role="menu"');
+    expect(dropdown).toContain('aria-haspopup="menu"');
+    expect(dropdown).toContain(':aria-label="props.ariaLabel"');
+    expect(dropdown).toContain('#trigger="{ triggerAttrs }"');
+    expect(dropdown).toContain('v-bind="triggerAttrs"');
+    expect(dropdown).not.toMatch(/<div[^>]*role="menu"[^>]*class="rin-dropdown-list"/);
+
+    const provenance = read("../../../admin-ui/src/components/PluginProvenancePopover.vue");
+    expect(provenance).toContain('#trigger="{ triggerAttrs }"');
+    expect(provenance).toContain('v-bind="triggerAttrs"');
+    expect(provenance).toContain(":aria-label=\"t('adminProvenance.triggerAria'");
+
+    const navPicker = read("../../../plugin-admin-console/src/admin/NavIconPickerPopover.vue");
+    expect(navPicker).toContain('#trigger="{ triggerAttrs }"');
+    expect(navPicker).toContain(':trigger-attrs="triggerAttrs"');
+    expect(navPicker).toContain(
+      ":aria-label=\"props.ariaLabel || t('adminSettings.navIconLabel')\"",
+    );
+
+    const navField = read("../../../plugin-admin-console/src/admin/NavIconField.vue");
+    expect(navField.match(/#trigger="\{ triggerAttrs \}"/g)?.length).toBe(2);
+    expect(navField.match(/v-bind="triggerAttrs"/g)?.length).toBe(2);
+
+    const tokensGuide = read("../../../plugin-auth/src/admin/TokensGuidePopover.vue");
+    expect(tokensGuide).toContain('#trigger="{ triggerAttrs }"');
+    expect(tokensGuide).toContain('v-bind="triggerAttrs"');
+    expect(tokensGuide).toContain(":aria-label=\"t('adminTokens.usageHeading')\"");
+
+    const tokensPage = read("../../../plugin-auth/src/admin/TokensPage.vue");
+    expect(tokensPage).toContain('#trigger="{ triggerAttrs }"');
+    expect(tokensPage).toContain('v-bind="triggerAttrs"');
+    expect(tokensPage).toContain(":aria-label=\"t('adminTokens.generateHeading')\"");
+
+    const notifPage = read("../../../plugin-notifications/src/admin/NotificationsPage.vue");
+    expect(notifPage).toContain('#trigger="{ triggerAttrs }"');
+    expect(notifPage).toContain('v-bind="triggerAttrs"');
+    expect(notifPage).toContain(":aria-label=\"t('adminNotifications.providersTitle')\"");
   });
 
   test("exposes reactive triggerAttrs and restores trigger focus on backdrop click", async () => {
