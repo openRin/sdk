@@ -12,6 +12,8 @@ const props = withDefaults(
     contentClass?: string;
     backdrop?: boolean;
     dismissDisabled?: boolean;
+    role?: "dialog" | "menu";
+    ariaHaspopup?: "dialog" | "menu";
     ariaLabel?: string;
     ariaLabelledby?: string;
   }>(),
@@ -22,6 +24,8 @@ const props = withDefaults(
     contentClass: "",
     backdrop: false,
     dismissDisabled: false,
+    role: "dialog",
+    ariaHaspopup: undefined,
     ariaLabel: undefined,
     ariaLabelledby: undefined,
   },
@@ -36,7 +40,7 @@ defineSlots<{
     open: boolean;
     toggle: () => void;
     triggerAttrs: {
-      "aria-haspopup": "dialog";
+      "aria-haspopup": "dialog" | "menu";
       "aria-expanded": "true" | "false";
     };
   }) => unknown;
@@ -45,8 +49,9 @@ defineSlots<{
 
 const internalOpen = ref(false);
 const isOpen = computed(() => (props.open !== undefined ? props.open : internalOpen.value));
+const resolvedHaspopup = computed(() => props.ariaHaspopup ?? props.role ?? "dialog");
 const triggerAttrs = computed(() => ({
-  "aria-haspopup": "dialog" as const,
+  "aria-haspopup": resolvedHaspopup.value,
   "aria-expanded": isOpen.value ? ("true" as const) : ("false" as const),
 }));
 
@@ -129,7 +134,7 @@ function onBackdropClick() {
     <div
       v-if="isOpen"
       ref="contentRef"
-      role="dialog"
+      :role="props.role"
       :aria-label="props.ariaLabel || undefined"
       :aria-labelledby="props.ariaLabelledby || undefined"
       :class="['rin-popover-content', props.contentClass]"

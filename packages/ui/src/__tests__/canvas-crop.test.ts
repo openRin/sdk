@@ -3,7 +3,9 @@ import {
   clampCropOffsets,
   DEFAULT_CROP_QUALITY,
   exportCroppedImageBlob,
+  fetchImageFileFromUrl,
   getCropBaseScale,
+  isSafeRelativeUrl,
   normalizeCropQuality,
   normalizeRadiusRatio,
   resolveCropVariantSpecs,
@@ -154,6 +156,55 @@ describe("canvas-crop helpers", () => {
     } finally {
       if (prevDocument === undefined) delete g.document;
       else g.document = prevDocument;
+    }
+  });
+
+  test("isSafeRelativeUrl and fetchImageFileFromUrl reject backslash, protocol-relative, and control characters", async () => {
+    expect(isSafeRelativeUrl("/blob/avatar.png")).toBe(true);
+    expect(isSafeRelativeUrl("/api/media/1?w=128")).toBe(true);
+
+    const badRelativeUrls = [
+      "//evil.com/a.png",
+      "/\\evil.com/a.png",
+      "/blob/a\\b.png",
+      "/blob/a\x00.png",
+      "/blob/a\nb.png",
+      "/blob/a\rb.png",
+      "/blob/a\x1fb.png",
+      "/blob/a\x7fb.png",
+      "https://example.com/a.png",
+    ];
+    for (const bad of badRelativeUrls) {
+      expect(isSafeRelativeUrl(bad)).toBe(false);
+    }
+
+    const origFetch = globalThis.fetch;
+    let fetchCalled = false;
+    globalThis.fetch = (async () => {
+      fetchCalled = true;
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "Content-Type": "image/png" },
+      });
+    }) as unknown as typeof fetch;
+    try {
+      for (const bad of [
+        "/\\evil.com/a.png",
+        "//evil.com/a.png",
+        "/blob/a\x00.png",
+        "/blob/a\r\nb.png",
+        "/blob/a\x7fb.png",
+        "https://evil.com/a\\b.png",
+      ]) {
+        await expect(fetchImageFileFromUrl(bad, 1024)).rejects.toThrow("INVALID_URL");
+      }
+      expect(fetchCalled).toBe(false);
+
+      const file = await fetchImageFileFromUrl("/blob/avatar.png", 1024);
+      expect(fetchCalled).toBe(true);
+      expect(file.type).toBe("image/png");
+    } finally {
+      globalThis.fetch = origFetch;
     }
   });
 });

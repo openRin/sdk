@@ -177,9 +177,10 @@ async function handleDelete(ch: NotificationChannelDTO) {
               v-model:open="providersOpen"
               align="end"
               content-class="notifications-providers-popover"
+              :aria-label="t('adminNotifications.providersTitle')"
             >
-              <template #trigger>
-                <RinButton type="button" variant="secondary" size="sm">
+              <template #trigger="{ triggerAttrs }">
+                <RinButton type="button" variant="secondary" size="sm" v-bind="triggerAttrs">
                   <Info :size="14" />
                   <span>{{ t("adminNotifications.providersTitle") }}</span>
                 </RinButton>

@@ -259,4 +259,29 @@ describe("localized defaultTemplates resolution and precedence", () => {
       'Visit &quot;<a href="https://a.test/x" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">https://a.test/x</a>&quot;, please.',
     );
   });
+
+  test("falls back to siteOrigin when payload.url contains backslash, protocol-relative prefix, or control chars", () => {
+    for (const badUrl of [
+      "/\\evil.com/phish",
+      "//evil.com/phish",
+      "/posts/a\\b",
+      "/posts/a\x00b",
+      "/posts/a\r\nHeader: x",
+      "/posts/a\x1fb",
+      "/posts/a\x7fb",
+    ]) {
+      const rendered = renderNotificationTemplate({
+        event: "unknown.event",
+        payload: { title: "Alert", content: "Body", url: badUrl },
+        siteName: "Rin",
+        siteOrigin: "https://blog.example/",
+        locale: "en",
+        timestamp: fixedIso,
+      });
+      expect(rendered.text).toContain("Link: https://blog.example\n");
+      expect(rendered.text).not.toContain("evil.com");
+      expect(rendered.text).not.toContain("\\");
+      expect(rendered.html).not.toContain("evil.com");
+    }
+  });
 });

@@ -734,7 +734,7 @@ describe("openLightbox DOM behavior", () => {
       'img[src*="#blurhash="]:not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]):not(.rin-lightbox-img)',
     );
     expect(blurhashCss).toContain(
-      'img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not(.rin-lightbox-img)',
+      'img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not([data-rin-blurhash-disabled="1"]):not(.rin-lightbox-img)',
     );
 
     const dialog = body.children[0] as FakeEl;

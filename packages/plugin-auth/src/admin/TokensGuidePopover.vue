@@ -21,9 +21,14 @@ const open = ref(false);
 </script>
 
 <template>
-  <RinPopover v-model:open="open" align="end" content-class="rin-tokens-guide-popover">
-    <template #trigger>
-      <RinButton type="button" variant="secondary" size="sm">
+  <RinPopover
+    v-model:open="open"
+    align="end"
+    content-class="rin-tokens-guide-popover"
+    :aria-label="t('adminTokens.usageHeading')"
+  >
+    <template #trigger="{ triggerAttrs }">
+      <RinButton type="button" variant="secondary" size="sm" v-bind="triggerAttrs">
         <BookOpen :size="14" />
         <span>{{ t("adminTokens.usageHeading") }}</span>
       </RinButton>

@@ -30,8 +30,9 @@ const props = withDefaults(
     value: string;
     error?: string;
     align?: "start" | "center" | "end";
+    ariaLabel?: string;
   }>(),
-  { error: undefined, align: "end" },
+  { error: undefined, align: "end", ariaLabel: undefined },
 );
 
 const emit = defineEmits<{
@@ -223,9 +224,14 @@ function handleCustomInput(next: string) {
 </script>
 
 <template>
-  <RinPopover v-model:open="open" :align="props.align" :side-offset="6">
-    <template #trigger>
-      <slot name="trigger" />
+  <RinPopover
+    v-model:open="open"
+    :align="props.align"
+    :side-offset="6"
+    :aria-label="props.ariaLabel || t('adminSettings.navIconLabel')"
+  >
+    <template #trigger="{ triggerAttrs }">
+      <slot name="trigger" :trigger-attrs="triggerAttrs" />
     </template>
 
     <RinColumn :gap="3" class="nav-icon-picker-panel" @keydown.escape.stop="open = false">

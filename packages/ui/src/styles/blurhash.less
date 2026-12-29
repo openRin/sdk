@@ -9,7 +9,9 @@
     animation: rin-blurhash-safety 0s linear 8s forwards;
   }
 
-  img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not(.rin-lightbox-img) {
+  img[data-rin-blurhash-hydrated="1"]:not([data-rin-blurhash-loaded="1"]):not(
+      [data-rin-blurhash-disabled="1"]
+    ):not(.rin-lightbox-img) {
     opacity: 0;
     animation: none;
   }

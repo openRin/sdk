@@ -2,7 +2,7 @@
 import { Crop, Download, Image as ImageIcon, Upload, X, ZoomIn } from "lucide-vue-next";
 import { computed, useId } from "vue";
 import { useAvatarCropper } from "../composables/useAvatarCropper.ts";
-import type { ImageCropVariantSpec } from "../utils/canvas-crop.ts";
+import { type ImageCropVariantSpec, isSafeRelativeUrl } from "../utils/canvas-crop.ts";
 import RinButton from "./RinButton.vue";
 import RinColumn from "./RinColumn.vue";
 import RinDialog from "./RinDialog.vue";
@@ -100,10 +100,7 @@ const mergedLabels = computed<RinAvatarUploadLabels>(() => ({
   ...props.labels,
 }));
 const isExternalUrl = computed(() => /^https?:\/\/.+/i.test(props.modelValue.trim()));
-const isRelativeUrl = computed(() => {
-  const raw = props.modelValue.trim();
-  return raw.startsWith("/") && !raw.startsWith("//");
-});
+const isRelativeUrl = computed(() => isSafeRelativeUrl(props.modelValue.trim()));
 
 const {
   fileInputRef,

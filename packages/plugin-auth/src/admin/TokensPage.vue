@@ -72,9 +72,13 @@ const {
           :rest-curl-snippet="restCurlSnippet"
           @copy="copyText"
         />
-        <RinPopover v-model:open="popoverOpen" align="end">
-          <template #trigger>
-            <RinButton size="sm">
+        <RinPopover
+          v-model:open="popoverOpen"
+          align="end"
+          :aria-label="t('adminTokens.generateHeading')"
+        >
+          <template #trigger="{ triggerAttrs }">
+            <RinButton size="sm" v-bind="triggerAttrs">
               <KeyRound :size="14" />
               <span>{{ t("adminTokens.generateHeading") }}</span>
             </RinButton>

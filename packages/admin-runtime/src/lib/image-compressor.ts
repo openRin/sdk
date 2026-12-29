@@ -140,9 +140,43 @@ export async function compressBlobToVariants(blob: Blob): Promise<CompressedMedi
   }
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isSafeRelativeUrl(raw: string): boolean {
+  return (
+    raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\") && !hasControlChar(raw)
+  );
+}
+
 export async function compressUrlToVariants(url: string): Promise<CompressedMediaResult | null> {
-  const isRelative = url.startsWith("/") && !url.startsWith("//");
-  const res = await fetch(url, isRelative ? { credentials: "same-origin" } : { mode: "cors" });
+  const raw = url.trim();
+  if (!raw || raw.includes("\\") || hasControlChar(raw)) {
+    throw new Error("INVALID_URL");
+  }
+  const isRelative = isSafeRelativeUrl(raw);
+  let fetchTarget = raw;
+  if (!isRelative) {
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw new Error("INVALID_URL");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("INVALID_URL");
+    }
+    fetchTarget = parsed.toString();
+  }
+  const res = await fetch(
+    fetchTarget,
+    isRelative ? { credentials: "same-origin" } : { mode: "cors" },
+  );
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
