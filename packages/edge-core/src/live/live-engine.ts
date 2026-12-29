@@ -42,6 +42,53 @@ function defaultSanitizeHtml(html: string): string {
     .replace(/'/g, "&#39;");
 }
 
+export function serveLiveBootScript(): Response {
+  return new Response(CF_LIVE_BOOT_SCRIPT, {
+    status: 200,
+    headers: {
+      "content-type": "application/javascript; charset=utf-8",
+      "cache-control": "public, max-age=3600",
+    },
+  });
+}
+
+async function readRequestTextWithLimit(req: Request, maxBytes: number): Promise<string | null> {
+  const contentLength = req.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return null;
+    }
+  }
+  if (!req.body) {
+    return "";
+  }
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("Payload too large");
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 function decodeBase64UrlUtf8(encoded: string): string {
   const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
   const pad = normalized.length % 4;
@@ -94,13 +141,7 @@ export class LiveEngineService {
   }
 
   serveBootScript(): Response {
-    return new Response(CF_LIVE_BOOT_SCRIPT, {
-      status: 200,
-      headers: {
-        "content-type": "application/javascript; charset=utf-8",
-        "cache-control": "public, max-age=3600",
-      },
-    });
+    return serveLiveBootScript();
   }
 
   async executeBatch(
@@ -117,6 +158,20 @@ export class LiveEngineService {
 
     const results = await Promise.all(
       items.slice(0, MAX_LIVE_BATCH_ITEMS).map(async (item): Promise<LiveBatchItemResult> => {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          Array.isArray(item) ||
+          typeof item.id !== "string" ||
+          typeof item.name !== "string"
+        ) {
+          allCacheable = false;
+          const safeId =
+            item && typeof item === "object" && !Array.isArray(item) && typeof item.id === "string"
+              ? item.id
+              : "";
+          return { id: safeId, status: "error" };
+        }
         const def = this.fragments.get(item.name);
         if (!def) {
           allCacheable = false;
@@ -165,17 +220,42 @@ export class LiveEngineService {
     }
 
     if (req.method === "POST" && url.pathname === "/_live/batch") {
-      let body: { url?: string; items?: LiveBatchItemInput[] };
+      const rawText = await readRequestTextWithLimit(req, MAX_LIVE_QUERY_BYTES);
+      if (rawText === null) {
+        return new Response(JSON.stringify({ error: "Batch payload too large" }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      let parsed: unknown;
       try {
-        body = (await req.json()) as { url?: string; items?: LiveBatchItemInput[] };
+        parsed = JSON.parse(rawText);
       } catch {
         return new Response(JSON.stringify({ error: "Invalid JSON" }), {
           status: 400,
           headers: { "content-type": "application/json" },
         });
       }
-      const items = Array.isArray(body.items) ? body.items : [];
-      const { results } = await this.executeBatch(req, body.url ?? url.pathname, items);
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        typeof (parsed as Record<string, unknown>).url !== "string" ||
+        !Array.isArray((parsed as Record<string, unknown>).items)
+      ) {
+        return new Response(JSON.stringify({ error: "Invalid batch payload" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const body = parsed as { url: string; items: LiveBatchItemInput[] };
+      if (body.items.length > MAX_LIVE_BATCH_ITEMS) {
+        return new Response(JSON.stringify({ error: "Too many batch items" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      const { results } = await this.executeBatch(req, body.url, body.items);
       return new Response(JSON.stringify({ items: results }), {
         status: 200,
         headers: {

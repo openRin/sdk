@@ -1,6 +1,6 @@
 import type { RinD1Database } from "@openrin/contracts/lite";
 import { fetchSiteContextFast } from "@openrin/core";
-import { LiveEngineService } from "@openrin/edge-core/live";
+import { LiveEngineService, serveLiveBootScript } from "@openrin/edge-core/live";
 import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
 import type { RinEnv } from "@openrin/server";
 import { resolveEffectiveSite } from "../lib/render-context.ts";
@@ -38,6 +38,9 @@ export async function createWebLiveEngine(env: RinEnv): Promise<LiveEngineServic
 }
 
 export async function handleLiveRequest(request: Request, env: RinEnv): Promise<Response> {
+  if (request.method === "GET" && new URL(request.url).pathname === "/_live/boot.js") {
+    return serveLiveBootScript();
+  }
   const live = await createWebLiveEngine(env);
   const res = await live.handleRequest(request);
   return res ?? new Response("Not Found", { status: 404 });

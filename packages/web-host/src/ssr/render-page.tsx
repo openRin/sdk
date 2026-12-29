@@ -4,7 +4,7 @@ import type { RinEnv } from "@openrin/server";
 import { createFieldTraceProxy, wrapD1ForReadTrace } from "@openrin/server/input-provenance";
 import { ensurePrivatePluginPrefixesRegistered } from "../lib/provenance.ts";
 import { applyPublicPageHeaders } from "../lib/render-context.ts";
-import { loadRoute, tryLoadRawPluginPage } from "../lib/route-loader.ts";
+import { type LoadRouteOptions, loadRoute, tryLoadRawPluginPage } from "../lib/route-loader.ts";
 import { getWorkerAppConfig } from "../runtime-config.ts";
 import { renderThemeRoute } from "./page-registry.tsx";
 
@@ -36,7 +36,7 @@ export interface SsrRequestOptions {
 export async function handleSsrRequest(
   request: Request,
   env: RinEnv,
-  _ctx?: ExecutionContext,
+  ctx?: ExecutionContext,
   options?: SsrRequestOptions,
 ): Promise<Response> {
   if (!env?.DB) {
@@ -54,7 +54,7 @@ export async function handleSsrRequest(
   if (config.themes.length === 0) {
     if (config.ssrPlugins.length > 0) {
       try {
-        const rawRes = await tryLoadRawPluginPage(url, env, bookmark);
+        const rawRes = await tryLoadRawPluginPage(url, env, bookmark, undefined, ctx);
         if (rawRes) return rawRes;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -76,13 +76,15 @@ export async function handleSsrRequest(
   const tracedEnv = options?.traceDeps
     ? { ...env, DB: wrapD1ForReadTrace(env.DB, options.traceDeps) }
     : env;
-  const loadOpts =
+  const baseLoadOpts: LoadRouteOptions | undefined =
+    options || ctx ? { ...options, ...(ctx ? { execCtx: ctx } : {}) } : undefined;
+  const loadOpts: LoadRouteOptions | undefined =
     options?.traceDeps && options.preloadedSite
       ? {
-          ...options,
+          ...baseLoadOpts,
           preloadedSite: createFieldTraceProxy(options.preloadedSite, "site", options.traceDeps),
         }
-      : options;
+      : baseLoadOpts;
   try {
     route = await loadRoute(url, tracedEnv, bookmark, undefined, loadOpts);
   } catch (err) {

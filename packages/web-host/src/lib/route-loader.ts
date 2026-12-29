@@ -1,6 +1,7 @@
 import type { PublicSiteConfig } from "@openrin/contracts/lite";
 import { DEFAULT_PUBLIC_SITE_CONFIG } from "@openrin/core";
 import { resolveLocaleFromPath } from "@openrin/i18n/routing";
+import type { SsrExecutionContext } from "@openrin/plugin-kernel/ssr";
 import { fetchSiteContextWithConfig } from "../runtime-config.ts";
 import {
   captureCacheVersion,
@@ -70,6 +71,7 @@ async function fetchRawRouteData(
   preloadedSite: PublicSiteConfig,
   ssrHost: SsrPluginHost,
   locale?: PublicSiteConfig["i18n"]["defaultLocale"],
+  execCtx?: SsrExecutionContext,
 ): Promise<{ site: PublicSiteConfig; page: Page }> {
   const matchedPluginPage = await ssrHost.matchAndLoadPage(
     path,
@@ -77,6 +79,7 @@ async function fetchRawRouteData(
     db,
     preloadedSite as unknown as Record<string, unknown>,
     locale,
+    execCtx ? { execCtx } : undefined,
   );
   if (matchedPluginPage) {
     return {
@@ -93,6 +96,7 @@ export type LoadedRoute = Awaited<ReturnType<typeof loadRoute>>;
 export interface LoadRouteOptions {
   preloadedSite?: PublicSiteConfig;
   traceDeps?: Set<string>;
+  execCtx?: SsrExecutionContext;
 }
 
 export async function loadRoute(
@@ -130,6 +134,7 @@ export async function loadRoute(
       ctx.site,
       ssrHost,
       ctx.siteViewModel.locale,
+      options?.execCtx,
     );
     return { ...ctx, site: raw.site, ...raw.page, ssrHost };
   }
@@ -156,7 +161,10 @@ export async function loadRoute(
     db,
     undefined,
     speculativeLocale.locale,
-    { siteHint: speculativeEffective as unknown as Record<string, unknown> },
+    {
+      siteHint: speculativeEffective as unknown as Record<string, unknown>,
+      execCtx: options?.execCtx,
+    },
   );
 
   if (matchedPluginPage?.loaded.site) {
@@ -195,6 +203,7 @@ export async function loadRoute(
       ctx.site,
       ssrHost,
       ctx.siteViewModel.locale,
+      options?.execCtx,
     );
     return { ...ctx, site: raw.site, ...raw.page, ssrHost };
   }
@@ -216,6 +225,7 @@ export async function loadRoute(
     ctx.site,
     ssrHost,
     ctx.siteViewModel.locale,
+    options?.execCtx,
   );
   return { ...ctx, site: raw.site, ...raw.page, ssrHost };
 }
@@ -225,6 +235,7 @@ export async function tryLoadRawPluginPage(
   workerEnv: WorkerRenderEnv,
   d1Bookmark?: string,
   ssrHost: SsrPluginHost = getSsrPluginHost(),
+  execCtx?: SsrExecutionContext,
 ): Promise<Response | null> {
   if (ssrHost.reconciler.getRegisteredIds().length === 0) return null;
   const db =
@@ -244,6 +255,7 @@ export async function tryLoadRawPluginPage(
     db,
     effectiveSite as unknown as Record<string, unknown>,
     locale.locale,
+    execCtx ? { execCtx } : undefined,
   );
   const raw = matched?.loaded.rawResponse;
   if (!raw) return null;
