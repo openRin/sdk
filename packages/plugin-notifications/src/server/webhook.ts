@@ -1,6 +1,12 @@
 import { isBlockedRemoteHost, readResponseBytesLimited } from "@openrin/server/utils";
 
 const MAX_WEBHOOK_ERROR_BYTES = 16 * 1024;
+export const RESERVED_WEBHOOK_HEADERS = new Set([
+  "content-type",
+  "x-rin-event",
+  "user-agent",
+  "x-rin-signature",
+]);
 const textDecoder = new TextDecoder();
 
 export interface WebhookConfig {
@@ -84,8 +90,16 @@ export async function sendWebhookRequest(
     "Content-Type": "application/json",
     "X-Rin-Event": options.event,
     "User-Agent": "Rin-Webhook/1.0",
-    ...(options.extraHeaders ?? {}),
   };
+  if (options.extraHeaders) {
+    for (const [key, value] of Object.entries(options.extraHeaders)) {
+      const trimmedKey = key.trim();
+      if (!trimmedKey || RESERVED_WEBHOOK_HEADERS.has(trimmedKey.toLowerCase())) {
+        continue;
+      }
+      headers[trimmedKey] = value;
+    }
+  }
 
   const secret = options.secret?.trim();
   if (secret) {

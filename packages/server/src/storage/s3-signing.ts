@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { StoredStorageConfig } from "../infra/settings-store.ts";
-import { readResponseBytesLimited } from "../infra/utils.ts";
+import { isCloudMetadataHost, readResponseBytesLimited } from "../infra/utils.ts";
 import { encodeStorageKey, normalizeHttpUrl } from "./headers.ts";
 
 const MAX_S3_ERROR_BYTES = 16 * 1024;
@@ -79,6 +79,14 @@ export function buildS3Target(
   const baseEndpoint = normalizeHttpUrl(cfg.s3Endpoint);
   const encodedKey = objectKey ? encodeStorageKey(objectKey) : "";
   const ep = new URL(baseEndpoint);
+  if (
+    (ep.protocol !== "https:" && ep.protocol !== "http:") ||
+    ep.username ||
+    ep.password ||
+    isCloudMetadataHost(ep.hostname)
+  ) {
+    throw new Error("S3 endpoint URL is not allowed");
+  }
   const epPath = ep.pathname.replace(/\/+$/, "");
 
   const baseUrl = cfg.s3ForcePathStyle
@@ -92,6 +100,16 @@ export function buildS3Target(
       .map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(queryParams[k]!)}`)
       .join("&");
     requestUrl = `${baseUrl}?${qs}`;
+  }
+
+  const finalUrl = new URL(requestUrl);
+  if (
+    (finalUrl.protocol !== "https:" && finalUrl.protocol !== "http:") ||
+    finalUrl.username ||
+    finalUrl.password ||
+    isCloudMetadataHost(finalUrl.hostname)
+  ) {
+    throw new Error("S3 target URL is not allowed");
   }
 
   const accessHost = normalizeHttpUrl(cfg.s3AccessHost);

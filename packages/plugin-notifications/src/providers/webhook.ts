@@ -1,5 +1,9 @@
 import type { NotificationProviderDefinition } from "@openrin/plugin-kernel/server";
-import { sendWebhookRequest, validateWebhookUrl } from "../server/webhook.ts";
+import {
+  RESERVED_WEBHOOK_HEADERS,
+  sendWebhookRequest,
+  validateWebhookUrl,
+} from "../server/webhook.ts";
 
 export const webhookProvider: NotificationProviderDefinition = {
   id: "webhook",
@@ -79,8 +83,13 @@ export const webhookProvider: NotificationProviderDefinition = {
         const extra = JSON.parse(rawHeaders) as unknown;
         if (extra && typeof extra === "object" && !Array.isArray(extra)) {
           for (const [k, v] of Object.entries(extra as Record<string, unknown>)) {
-            if (typeof v === "string" && k.trim()) {
-              extraHeaders[k.trim()] = v;
+            const name = k.trim();
+            if (
+              typeof v === "string" &&
+              name &&
+              !RESERVED_WEBHOOK_HEADERS.has(name.toLowerCase())
+            ) {
+              extraHeaders[name] = v;
             }
           }
         }

@@ -39,7 +39,15 @@ function isSafeRedirectLocation(raw: string, requestPath?: string): boolean {
       return false;
     }
   }
-  return /^https?:\/\//i.test(raw);
+  if (!/^https?:\/\//i.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getDefaultEdgeCache(): Cache | null {
@@ -86,7 +94,8 @@ function attachBuiltinMetaRoutes(app: Router<ServerEnv>): Router<ServerEnv> {
     const { favicon: siteFavicon, s3 } = await readCachedFaviconAndOptionalS3(c.env.DB, needS3);
 
     if (siteFavicon.startsWith("/blob/")) {
-      const key = decodeBlobKey(siteFavicon);
+      const faviconPath = siteFavicon.split(/[?#]/, 1)[0] ?? "";
+      const key = decodeBlobKey(faviconPath);
       if (key) {
         try {
           const blobRes = await serveBlobKey(key, method, c.env, FAVICON_CACHE_CONTROL, s3);
