@@ -120,16 +120,51 @@ const D1_QUOTA_ERROR_RE =
   /\bD1_ERROR\b.*(?:daily row (?:write|read) limit|exceeded.*(?:quota|limit)|storage limit|free tier)/i;
 const D1_READONLY_ERROR_RE =
   /attempt to write a readonly database|SQLITE_READONLY|database is read-only|cannot write/i;
+const MAX_ERROR_CAUSE_DEPTH = 16;
 
-export function isD1QuotaError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  return D1_QUOTA_ERROR_RE.test(msg);
+function extractErrorMessage(node: unknown): string {
+  if (node instanceof Error) return node.message;
+  if (typeof node === "object" && node !== null && "message" in node) {
+    const msg = (node as { message?: unknown }).message;
+    if (typeof msg === "string") return msg;
+  }
+  try {
+    return String(node ?? "");
+  } catch {
+    return "";
+  }
 }
 
+function matchesErrorChain(err: unknown, predicate: (message: string) => boolean): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = err;
+  for (let depth = 0; depth < MAX_ERROR_CAUSE_DEPTH && current != null; depth += 1) {
+    if (typeof current === "object") {
+      if (seen.has(current)) return false;
+      seen.add(current);
+    }
+    if (predicate(extractErrorMessage(current))) {
+      return true;
+    }
+    if (typeof current !== "object" || !("cause" in current)) {
+      return false;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Returns whether `err` or any entry in its `.cause` chain indicates a D1 quota error. */
+export function isD1QuotaError(err: unknown): boolean {
+  return matchesErrorChain(err, (msg) => D1_QUOTA_ERROR_RE.test(msg));
+}
+
+/** Returns whether `err` or any entry in its `.cause` chain indicates a D1 quota or read-only error. */
 export function isD1ReadOnlyOrQuotaError(err: unknown): boolean {
-  if (isD1QuotaError(err)) return true;
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  return D1_READONLY_ERROR_RE.test(msg);
+  return matchesErrorChain(
+    err,
+    (msg) => D1_QUOTA_ERROR_RE.test(msg) || D1_READONLY_ERROR_RE.test(msg),
+  );
 }
 
 export async function handleAppError(err: Error, c: RouterContext<EnvSpec>): Promise<Response> {

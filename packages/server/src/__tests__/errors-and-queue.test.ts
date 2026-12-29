@@ -461,4 +461,251 @@ describe("D1 quota error detection and handling", () => {
       console.error = origErr;
     }
   });
+
+  test("isD1QuotaError and isD1ReadOnlyOrQuotaError traverse .cause chains safely", () => {
+    const quotaCause = new Error(D1_WRITE_QUOTA_MSG);
+    const wrappedQuota = new Error("D1 batch failed", { cause: quotaCause });
+    const deepWrappedQuota = new Error("outer wrapper", {
+      cause: new Error("middle wrapper", { cause: wrappedQuota }),
+    });
+    expect(isD1QuotaError(wrappedQuota)).toBe(true);
+    expect(isD1QuotaError(deepWrappedQuota)).toBe(true);
+    expect(isD1ReadOnlyOrQuotaError(wrappedQuota)).toBe(true);
+    expect(isD1ReadOnlyOrQuotaError(deepWrappedQuota)).toBe(true);
+
+    const readonlyCause = new Error("SQLITE_READONLY: attempt to write a readonly database");
+    const wrappedReadonly = new Error("D1 batch failed", { cause: readonlyCause });
+    expect(isD1QuotaError(wrappedReadonly)).toBe(false);
+    expect(isD1ReadOnlyOrQuotaError(wrappedReadonly)).toBe(true);
+
+    // String and plain-object causes
+    expect(isD1QuotaError(new Error("wrapped", { cause: D1_WRITE_QUOTA_MSG }))).toBe(true);
+    expect(
+      isD1ReadOnlyOrQuotaError({
+        message: "outer",
+        cause: { message: "attempt to write a readonly database" },
+      }),
+    ).toBe(true);
+    expect(isD1QuotaError(Object.create(null))).toBe(false);
+
+    // Cyclic .cause chain must terminate safely without infinite recursion
+    const cyclicA: Error & { cause?: unknown } = new Error("cyclic A");
+    const cyclicB: Error & { cause?: unknown } = new Error("cyclic B", { cause: cyclicA });
+    cyclicA.cause = cyclicB;
+    expect(isD1QuotaError(cyclicA)).toBe(false);
+    expect(isD1ReadOnlyOrQuotaError(cyclicA)).toBe(false);
+
+    // Non-matching transient errors with primitive/null causes
+    expect(
+      isD1ReadOnlyOrQuotaError(
+        new Error("Transient network reset", { cause: new Error("ECONNRESET") }),
+      ),
+    ).toBe(false);
+    expect(isD1ReadOnlyOrQuotaError(new Error("oops", { cause: null }))).toBe(false);
+    expect(isD1ReadOnlyOrQuotaError(new Error("oops", { cause: 42 }))).toBe(false);
+  });
+
+  test("handleAppError returns 503 common.d1QuotaExceeded for .cause-wrapped D1 quota/readonly errors", async () => {
+    const app = new Router<ServerEnv>();
+    app.onError(handleAppError);
+    app.get("/wrapped-quota", () => {
+      throw new Error("D1 batch failed", { cause: new Error(D1_WRITE_QUOTA_MSG) });
+    });
+    app.get("/wrapped-readonly", () => {
+      throw new Error("D1 session failed", {
+        cause: new Error("SQLITE_READONLY: attempt to write a readonly database"),
+      });
+    });
+
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      for (const path of ["/wrapped-quota", "/wrapped-readonly"]) {
+        const res = await app.fetch(
+          new Request(`https://rin.example${path}`, {
+            headers: { "Accept-Language": "en-US" },
+          }),
+          { DB: {} as D1Database } as RinEnv,
+        );
+        expect(res.status).toBe(503);
+        const body = (await res.json()) as {
+          error: { code: string; message: string; messageKey: string };
+        };
+        expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+        expect(body.error.messageKey).toBe("common.d1QuotaExceeded");
+      }
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  test("handleQueue and handleScheduled handle .cause-wrapped D1 quota errors during execution, provenance lookup, and bumpCacheEpoch", async () => {
+    const wrappedQuotaErr = () =>
+      new Error("D1 batch failed", { cause: new Error(D1_WRITE_QUOTA_MSG) });
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      // 1. handleQueue during task execution
+      let taskAcked = 0;
+      let taskRetried = 0;
+      const taskQuotaDb = {
+        prepare: () => ({
+          bind: function () {
+            return this;
+          },
+          first: async () => ({ id: "job-c1", type: "demo:task", status: "queued", generation: 1 }),
+          all: async () => ({ success: true, results: [], meta: {} }),
+          run: async () => {
+            throw wrappedQuotaErr();
+          },
+        }),
+        batch: async () => {
+          throw wrappedQuotaErr();
+        },
+      } as unknown as D1Database;
+      const taskRes = await handleQueue(
+        {
+          queue: "rin-demo-tasks",
+          messages: [
+            {
+              id: "m-cause-task",
+              timestamp: new Date(),
+              attempts: 1,
+              body: { type: "demo:task", data: {}, _job: { id: "job-c1", generation: 1 } },
+              ack: () => {
+                taskAcked += 1;
+              },
+              retry: () => {
+                taskRetried += 1;
+              },
+            },
+          ],
+          ackAll: () => {},
+          retryAll: () => {},
+        } as unknown as MessageBatch<unknown>,
+        { DB: taskQuotaDb } as RinEnv,
+        { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext,
+      );
+      expect(taskRes.invalidated).toBe(false);
+      expect(taskAcked).toBe(1);
+      expect(taskRetried).toBe(0);
+
+      // 2. handleQueue post-batch provenance lookup and bumpCacheEpoch
+      let lookupCalls = 0;
+      let bumpCalls = 0;
+      const mkPostBatchQueueDb = (mode: "lookup-fail" | "bump-fail") =>
+        ({
+          prepare: (sql: string) => {
+            let params: unknown[] = [];
+            const stmt = {
+              bind: (...values: unknown[]) => {
+                params = values;
+                return stmt;
+              },
+              first: async () => {
+                if (sql.includes("INSERT INTO site_settings") && params.includes("cache.epoch")) {
+                  bumpCalls += 1;
+                  if (mode === "bump-fail") throw wrappedQuotaErr();
+                  return { value_json: "2" };
+                }
+                if (sql.includes("site_settings")) return { value_json: "1" };
+                return null;
+              },
+              all: async () => {
+                if (sql.includes("page_input_deps")) {
+                  lookupCalls += 1;
+                  if (mode === "lookup-fail") throw wrappedQuotaErr();
+                }
+                if (sql.includes("INSERT INTO site_settings") && params.includes("cache.epoch")) {
+                  bumpCalls += 1;
+                  if (mode === "bump-fail") throw wrappedQuotaErr();
+                  return { success: true, results: [{ value_json: "2" }], meta: {} };
+                }
+                return { success: true, results: [], meta: {} };
+              },
+              run: async () => ({ success: true, results: [], meta: { changes: 1 } }),
+            };
+            return stmt;
+          },
+          batch: async () => [],
+        }) as unknown as D1Database;
+
+      const mutatingQueueHost = {
+        reconcileForQueue: async () => {},
+        dispatchQueueTask: async (_type: string, _data: unknown, ctx: { db: D1Database }) => {
+          await ctx.db
+            .prepare("UPDATE site_settings SET value_json = ? WHERE key = ?")
+            .bind('"Updated"', "site.name")
+            .run();
+          return true;
+        },
+      };
+
+      for (const mode of ["lookup-fail", "bump-fail"] as const) {
+        let acked = 0;
+        let retried = 0;
+        const prevLookup = lookupCalls;
+        const prevBump = bumpCalls;
+        const qRes = await handleQueue(
+          {
+            queue: "rin-demo-tasks",
+            messages: [
+              {
+                id: `m-${mode}`,
+                timestamp: new Date(),
+                attempts: 1,
+                body: { type: "demo:task", data: {} },
+                ack: () => {
+                  acked += 1;
+                },
+                retry: () => {
+                  retried += 1;
+                },
+              },
+            ],
+            ackAll: () => {},
+            retryAll: () => {},
+          } as unknown as MessageBatch<unknown>,
+          { DB: mkPostBatchQueueDb(mode) } as RinEnv,
+          { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext,
+          [],
+          [],
+          mutatingQueueHost as never,
+        );
+        expect(qRes.invalidated).toBe(false);
+        expect(acked).toBe(1);
+        expect(retried).toBe(0);
+        expect(lookupCalls).toBeGreaterThan(prevLookup);
+        if (mode === "bump-fail") expect(bumpCalls).toBeGreaterThan(prevBump);
+      }
+
+      // 3. handleScheduled post-cron provenance lookup & bumpCacheEpoch with .cause-wrapped quota error
+      const mutatingCronHost = {
+        reconcileForCron: async () => {},
+        runCronAll: async (ctx: { db: D1Database }) => {
+          await ctx.db
+            .prepare("UPDATE site_settings SET value_json = ? WHERE key = ?")
+            .bind('"Updated"', "site.name")
+            .run();
+        },
+      };
+      for (const mode of ["lookup-fail", "bump-fail"] as const) {
+        const prevLookup = lookupCalls;
+        const prevBump = bumpCalls;
+        const sRes = await handleScheduled(
+          {} as ScheduledController,
+          { DB: mkPostBatchQueueDb(mode) } as RinEnv,
+          {} as ExecutionContext,
+          [],
+          [],
+          mutatingCronHost as never,
+        );
+        expect(sRes.invalidated).toBe(false);
+        expect(lookupCalls).toBeGreaterThan(prevLookup);
+        if (mode === "bump-fail") expect(bumpCalls).toBeGreaterThan(prevBump);
+      }
+    } finally {
+      console.error = origErr;
+    }
+  });
 });
