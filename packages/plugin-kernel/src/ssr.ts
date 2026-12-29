@@ -87,6 +87,10 @@ export interface SsrProseEmbedProvider {
   render(ctx: SsrProseEmbedRenderContext): unknown;
 }
 
+export interface SsrExecutionContext {
+  passThroughOnException?(): void;
+}
+
 export interface SsrPageMatchContext {
   readonly path: string;
   readonly url: URL;
@@ -95,6 +99,7 @@ export interface SsrPageMatchContext {
   readonly preloadedSite: Record<string, unknown> | undefined;
   readonly siteHint?: Record<string, unknown>;
   readonly locale?: string;
+  readonly execCtx?: SsrExecutionContext;
   readonly getBatchContributors?: (kind: SsrPageBatchKind) => unknown[];
   readonly loadProseEmbeds?: (
     html: string,

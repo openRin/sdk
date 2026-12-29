@@ -4,6 +4,7 @@ import { parseProseEmbedPlaceholders, replaceProseEmbedPlaceholders } from "@ope
 import { createKernel, type Kernel, PluginReconciler } from "@openrin/plugin-kernel";
 import type {
   SsrEnhancerPredicateContext,
+  SsrExecutionContext,
   SsrLiveFragmentDefinition,
   SsrLoadedProseEmbeds,
   SsrMirrorPathsContext,
@@ -190,7 +191,7 @@ export class SsrPluginHost {
     db: D1Database,
     site: Record<string, unknown> | undefined,
     locale?: string,
-    options?: { siteHint?: Record<string, unknown> },
+    options?: { siteHint?: Record<string, unknown>; execCtx?: SsrExecutionContext },
   ): Promise<MatchedSsrPage | null> {
     const orderedPages = this.getOrderedPages();
     const resolvedSite = site ?? options?.siteHint ?? {};
@@ -208,6 +209,7 @@ export class SsrPluginHost {
           preloadedSite: site,
           siteHint,
           locale,
+          execCtx: options?.execCtx,
           getBatchContributors: (kind) => this.getBatchContributors(kind),
           loadProseEmbeds: (html, opts) =>
             this.loadProseEmbeds(html, {

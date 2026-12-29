@@ -3,6 +3,7 @@ import {
   LiveEngineService,
   MAX_LIVE_BATCH_ITEMS,
   MAX_LIVE_QUERY_BYTES,
+  serveLiveBootScript,
 } from "../live/live-engine.ts";
 
 describe("LiveEngineService (<cf-live>)", () => {
@@ -106,5 +107,134 @@ describe("LiveEngineService (<cf-live>)", () => {
       new Request(`https://example.com/_live/f?b=${encoded}`),
     );
     expect(batchRes?.status).toBe(400);
+  });
+
+  it("matches serveLiveBootScript() response status, headers, and body", async () => {
+    const live = new LiveEngineService();
+    const directRes = serveLiveBootScript();
+    const routeRes = await live.handleRequest(new Request("https://example.com/_live/boot.js"));
+    expect(routeRes?.status).toBe(directRes.status);
+    expect(routeRes?.headers.get("content-type")).toBe(directRes.headers.get("content-type"));
+    expect(routeRes?.headers.get("cache-control")).toBe(directRes.headers.get("cache-control"));
+    expect(await routeRes?.text()).toBe(await directRes.text());
+  });
+
+  it("enforces body limit, payload schema, and batch count on POST /_live/batch", async () => {
+    const live = new LiveEngineService();
+    live.fragment("gb:stats", { cacheable: true, maxAge: 30, render: () => "ok" });
+
+    // Oversized via Content-Length header
+    const clOversized = await live.handleRequest(
+      new Request("https://example.com/_live/batch", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(MAX_LIVE_QUERY_BYTES + 1),
+        },
+        body: JSON.stringify({ url: "/", items: [] }),
+      }),
+    );
+    expect(clOversized?.status).toBe(413);
+
+    // Oversized streamed body without Content-Length header
+    const chunk = new TextEncoder().encode("x".repeat(MAX_LIVE_QUERY_BYTES + 64));
+    const streamBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(chunk.slice(0, 1024));
+        controller.enqueue(chunk.slice(1024));
+        controller.close();
+      },
+    });
+    const streamOversized = await live.handleRequest(
+      new Request("https://example.com/_live/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: streamBody,
+      }),
+    );
+    expect(streamOversized?.status).toBe(413);
+
+    // Invalid JSON
+    const badJson = await live.handleRequest(
+      new Request("https://example.com/_live/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+      }),
+    );
+    expect(badJson?.status).toBe(400);
+
+    // Non-object / null / array / primitive / missing url / non-array items
+    for (const payload of [
+      null,
+      [],
+      "str",
+      42,
+      { items: [] },
+      { url: 123, items: [] },
+      { url: "/", items: "not-array" },
+    ]) {
+      const res = await live.handleRequest(
+        new Request("https://example.com/_live/batch", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      );
+      expect(res?.status).toBe(400);
+    }
+
+    // Too many items rejected with 400 (no silent truncation)
+    const tooMany = Array.from({ length: MAX_LIVE_BATCH_ITEMS + 1 }, (_, i) => ({
+      id: `i${i}`,
+      name: "gb:stats",
+    }));
+    const tooManyRes = await live.handleRequest(
+      new Request("https://example.com/_live/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: "/", items: tooMany }),
+      }),
+    );
+    expect(tooManyRes?.status).toBe(400);
+  });
+
+  it("handles null and malformed elements inside items without throwing", async () => {
+    const live = new LiveEngineService();
+    live.fragment("gb:stats", { cacheable: true, maxAge: 30, render: () => "ok" });
+
+    const mixedItems = [null, 42, [], { id: "bad", name: 123 }, { id: "ok", name: "gb:stats" }];
+    const postRes = await live.handleRequest(
+      new Request("https://example.com/_live/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: "/gb", items: mixedItems }),
+      }),
+    );
+    expect(postRes?.status).toBe(200);
+    const postJson = (await postRes?.json()) as {
+      items: Array<{ id: string; status: string; html?: string; maxAge?: number }>;
+    };
+    expect(postJson.items).toEqual([
+      { id: "", status: "error" },
+      { id: "", status: "error" },
+      { id: "", status: "error" },
+      { id: "bad", status: "error" },
+      { id: "ok", status: "ok", html: "ok", maxAge: 30 },
+    ]);
+
+    const encoded = btoa(JSON.stringify({ url: "/gb", items: [null] }))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const getRes = await live.handleRequest(
+      new Request(`https://example.com/_live/f?b=${encoded}`),
+    );
+    expect(getRes?.status).toBe(200);
+    expect(getRes?.headers.get("cache-control")).toBe("private, no-store");
+    const getJson = (await getRes?.json()) as {
+      items: Array<{ id: string; status: string }>;
+    };
+    expect(getJson.items).toEqual([{ id: "", status: "error" }]);
   });
 });

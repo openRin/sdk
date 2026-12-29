@@ -5,8 +5,8 @@ import { defineTheme } from "@openrin/theme-sdk";
 import { setWorkerAppConfig } from "../../runtime-config.ts";
 import { handleSsrRequest } from "../../ssr/render-page.tsx";
 import { invalidateIsolateCaches } from "../isolate-cache.ts";
-import { loadRoute } from "../route-loader.ts";
-import { SsrPluginHost } from "../ssr-kernel.ts";
+import { loadRoute, tryLoadRawPluginPage } from "../route-loader.ts";
+import { getSsrPluginHost, SsrPluginHost } from "../ssr-kernel.ts";
 
 function createTestSite(siteName: string): PublicSiteConfig {
   return {
@@ -355,5 +355,123 @@ describe("loadRoute & handleSsrRequest preloadedSite option", () => {
       },
     });
     expect(enabledLocalesCase.calls).toHaveLength(2);
+  });
+
+  test("forwards execCtx from handleSsrRequest, loadRoute, and tryLoadRawPluginPage to def.load", async () => {
+    invalidateIsolateCaches();
+    const site = createTestSite("ExecCtx Site");
+    const execCtx = {
+      waitUntil() {},
+      passThroughOnException() {},
+    } as unknown as ExecutionContext;
+    const seen: unknown[] = [];
+
+    setWorkerAppConfig({
+      themes: [dummyTheme],
+      themeMetadata: [
+        {
+          id: "test-theme",
+          name: "Test Theme",
+          version: "1.0.0",
+          description: "Test",
+          settingsSchema: [],
+        },
+      ],
+      serverPlugins: [],
+      ssrPlugins: [],
+      featureManifests: [],
+      forcedModuleIds: [],
+      aotDispatch: undefined,
+      siteContextFetcher: async () => site,
+    });
+
+    const host = getSsrPluginHost();
+    const ssr = host.kernel.services.get("ssr");
+    if (!ssr) throw new Error("ssr service missing");
+    const dispose = ssr.addPage({
+      id: "exec-ctx-test-page",
+      mode: "custom",
+      match: (path) => (path === "/exec-ctx-check" ? {} : null),
+      async load(matchCtx) {
+        seen.push(matchCtx.execCtx);
+        return {
+          data: { ok: true },
+          site: site as unknown as Record<string, unknown>,
+          rawResponse: { body: "ok", contentType: "text/plain; charset=utf-8" },
+        };
+      },
+      render: () => "ok",
+    });
+
+    try {
+      // 1. Cold/speculative handleSsrRequest path
+      const coldRes = await handleSsrRequest(
+        new Request("https://example.test/exec-ctx-check"),
+        { DB: dummyDb } as RinEnv,
+        execCtx,
+      );
+      expect(coldRes.status).toBe(200);
+      expect(seen[0]).toBe(execCtx);
+
+      // 2. Preloaded/warm handleSsrRequest path
+      const warmRes = await handleSsrRequest(
+        new Request("https://example.test/exec-ctx-check"),
+        { DB: dummyDb } as RinEnv,
+        execCtx,
+        { preloadedSite: site },
+      );
+      expect(warmRes.status).toBe(200);
+      expect(seen[1]).toBe(execCtx);
+
+      // 3. Direct loadRoute path with execCtx option
+      const loaded = await loadRoute(
+        new URL("https://example.test/exec-ctx-check"),
+        { DB: dummyDb },
+        undefined,
+        host,
+        { preloadedSite: site, execCtx },
+      );
+      expect(loaded.mode).toBe("plugin");
+      expect(seen[2]).toBe(execCtx);
+
+      // 4. tryLoadRawPluginPage path
+      const rawHost = new SsrPluginHost([
+        {
+          id: "raw-exec",
+          load: () => ({
+            id: "raw-exec",
+            inject: { required: ["ssr"] },
+            apply(ctx) {
+              ctx.onDispose(
+                ctx.require("ssr").addPage({
+                  id: "raw-exec-page",
+                  match: (path) => (path === "/raw-exec" ? {} : null),
+                  async load(matchCtx) {
+                    seen.push(matchCtx.execCtx);
+                    return {
+                      data: null,
+                      rawResponse: { body: "raw", contentType: "text/plain; charset=utf-8" },
+                    };
+                  },
+                  render: () => "raw",
+                }),
+              );
+            },
+          }),
+        },
+      ]);
+      const rawRes = await tryLoadRawPluginPage(
+        new URL("https://example.test/raw-exec"),
+        { DB: dummyDb },
+        undefined,
+        rawHost,
+        execCtx,
+      );
+      expect(rawRes?.status).toBe(200);
+      expect(seen[3]).toBe(execCtx);
+    } finally {
+      dispose();
+      invalidateIsolateCaches();
+    }
   });
 });
