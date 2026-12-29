@@ -12,6 +12,7 @@ import { handleApiRequest } from "../../handlers/api.ts";
 import {
   handleMcpFastRequest,
   invalidateMcpFastAuthCache,
+  MAX_MCP_REQUEST_BYTES,
   shouldTouchPat,
 } from "../../handlers/mcp-fast.ts";
 import { invalidateIsolateCaches } from "../../lib/isolate-cache.ts";
@@ -609,5 +610,61 @@ describe("api.ts + plugin-auth cache invalidation preserves cacheScope=none and 
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: number; message: string } };
     expect(body.error.code).toBe(-32600);
+  });
+
+  test("mcp-fast rejects oversized request bodies with HTTP 413 (Content-Length and streamed)", async () => {
+    const env = { DB: {} as D1Database } as RinEnv;
+    const authHeaders: Record<string, string>[] = [
+      { Authorization: "Bearer rin_pat_oversize_test" },
+      { Authorization: "Bearer oauth_token_oversize" },
+      { Cookie: "rin_session=abc123" },
+    ];
+
+    for (const extraHeader of authHeaders) {
+      // 1) Declared Content-Length exceeding MAX_MCP_REQUEST_BYTES
+      const declaredRes = await handleMcpFastRequest(
+        new Request("https://example.test/mcp", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": String(MAX_MCP_REQUEST_BYTES + 1),
+            ...extraHeader,
+          },
+          body: "{}",
+        }),
+        env,
+      );
+      expect(declaredRes.status).toBe(413);
+      const declaredBody = (await declaredRes.json()) as { error: { code: number } };
+      expect(declaredBody.error.code).toBe(-32600);
+
+      // 2) Streamed body exceeding MAX_MCP_REQUEST_BYTES without Content-Length header
+      let canceled = false;
+      let sent = 0;
+      const chunk = new Uint8Array(256 * 1024);
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent > MAX_MCP_REQUEST_BYTES + chunk.byteLength) {
+            controller.close();
+            return;
+          }
+          sent += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          canceled = true;
+        },
+      });
+      const streamRes = await handleMcpFastRequest(
+        new Request("https://example.test/mcp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...extraHeader },
+          body: stream,
+        }),
+        env,
+      );
+      expect(streamRes.status).toBe(413);
+      expect(canceled).toBe(true);
+    }
   });
 });

@@ -24,8 +24,14 @@ import { resolveAuthMiddleware } from "../middleware/auth.ts";
 import { dynamicCorsMiddleware } from "../middleware/cors.ts";
 import { handleQueue } from "../runtime.ts";
 import { buildSafeBlobHeaders } from "../storage/headers.ts";
+import { listStorageObjects, MAX_S3_LIST_XML_BYTES } from "../storage/list.ts";
 import { MAX_S3_UPLOAD_BYTES, putStorageObjectStream } from "../storage/operations.ts";
-import { signAndFetchS3 } from "../storage/s3-signing.ts";
+import {
+  buildS3Target,
+  createPresignedS3PutUrl,
+  executeSignedS3,
+  signAndFetchS3,
+} from "../storage/s3-signing.ts";
 
 function createFailingDb(message: string): D1Database {
   const err = new Error(message);
@@ -555,6 +561,98 @@ describe("HTTP security headers & CORS CSRF guard", () => {
         ),
       ).rejects.toThrow(/unexpected redirect \(302\)/);
       expect(seenRedirect).toBe("manual");
+      expect(canceled).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("S3 signing/target helpers reject cloud metadata hosts and credentials before fetch", async () => {
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response("should not be called", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    try {
+      const blockedConfigs = [
+        { s3Endpoint: "http://169.254.169.254", s3Bucket: "latest", s3ForcePathStyle: true },
+        {
+          s3Endpoint: "https://metadata.google.internal",
+          s3Bucket: "computeMetadata",
+          s3ForcePathStyle: true,
+        },
+        { s3Endpoint: "http://[fd00:ec2::254]", s3Bucket: "meta", s3ForcePathStyle: true },
+        { s3Endpoint: "http://100.100.100.200", s3Bucket: "meta", s3ForcePathStyle: true },
+        {
+          s3Endpoint: "http://google.internal",
+          s3Bucket: "metadata",
+          s3ForcePathStyle: false,
+        },
+        {
+          s3Endpoint: "https://user:pass@s3.example.com",
+          s3Bucket: "media",
+          s3ForcePathStyle: true,
+        },
+      ];
+      for (const partial of blockedConfigs) {
+        const cfg = {
+          s3Region: "auto",
+          s3AccessHost: "",
+          s3AccessKeyId: "AKIA",
+          s3SecretAccessKey: "SECRET",
+          ...partial,
+        };
+        expect(() => buildS3Target(cfg, "uploads/a.png")).toThrow(/not allowed/i);
+        await expect(executeSignedS3(cfg, "GET", "uploads/a.png")).rejects.toThrow(/not allowed/i);
+        await expect(createPresignedS3PutUrl(cfg, "uploads/a.png", "image/png")).rejects.toThrow(
+          /not allowed/i,
+        );
+      }
+      expect(fetchCalls).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("listStorageObjects rejects oversized S3 ListObjectsV2 XML and cancels stream", async () => {
+    const originalFetch = globalThis.fetch;
+    let canceled = false;
+    const chunkSize = 1024 * 1024;
+    let sent = 0;
+    globalThis.fetch = (async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent > MAX_S3_LIST_XML_BYTES + chunkSize) {
+            controller.close();
+            return;
+          }
+          sent += chunkSize;
+          controller.enqueue(new Uint8Array(chunkSize).fill(65));
+        },
+        cancel() {
+          canceled = true;
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "application/xml" },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      await expect(
+        listStorageObjects({} as RinEnv, {
+          s3Endpoint: "https://s3.example.com",
+          s3Bucket: "media",
+          s3Region: "auto",
+          s3AccessHost: "",
+          s3AccessKeyId: "AKIA",
+          s3SecretAccessKey: "SECRET",
+          s3ForcePathStyle: true,
+        }),
+      ).rejects.toThrow(/maximum allowed size/i);
       expect(canceled).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;

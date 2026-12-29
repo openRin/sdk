@@ -9,6 +9,7 @@ import { cloudflareEmailProvider } from "../providers/cloudflare-email.ts";
 import { resendEmailProvider } from "../providers/resend.ts";
 import { webhookProvider } from "../providers/webhook.ts";
 import { renderNotificationTemplate } from "../server/templates.ts";
+import { sendWebhookRequest } from "../server/webhook.ts";
 import { createSqliteD1Mock } from "./d1-mock.ts";
 import { createMockTaskQueue, drainMockTaskQueue, TEST_BUILTIN_PLUGINS } from "./test-helpers.ts";
 
@@ -826,5 +827,67 @@ describe("notifications admin CRUD, extensibility, and queue dispatch", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("webhookProvider and sendWebhookRequest ignore reserved headers case-insensitively", async () => {
+    const capturedCalls: Array<Record<string, string>> = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      capturedCalls.push(Object.fromEntries(new Headers(init?.headers).entries()));
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    const { d1 } = setupNotificationsDb();
+    const providerRes = await webhookProvider.send({
+      event: "entry.published",
+      payload: { id: 1 },
+      channelConfig: {
+        url: "https://hooks.example.com/rin",
+        secret: "top-secret",
+        headersJson: JSON.stringify({
+          "content-type": "text/plain",
+          "X-RIN-EVENT": "spoofed.event",
+          "user-agent": "EvilBot/9.9",
+          "x-rin-signature": "sha256=deadbeef",
+          "X-Custom-Allowed": "keep-me",
+        }),
+      },
+      rendered: { subject: "s", html: "<p>hi</p>", text: "hi" },
+      env: {},
+      db: d1 as never,
+      siteName: "Rin",
+      siteOrigin: "https://blog.example",
+    });
+    expect(providerRes.ok).toBe(true);
+
+    const directRes = await sendWebhookRequest({
+      url: "https://hooks.example.com/rin",
+      event: "comment.created",
+      body: '{"ok":true}',
+      secret: "direct-secret",
+      extraHeaders: {
+        "CONTENT-TYPE": "application/xml",
+        "x-rin-event": "spoofed.direct",
+        "User-Agent": "SpoofAgent",
+        "X-Rin-Signature": "sha256=0000",
+        "X-Trace": "trace-123",
+      },
+    });
+    expect(directRes.ok).toBe(true);
+
+    expect(capturedCalls).toHaveLength(2);
+    const [first, second] = capturedCalls as [Record<string, string>, Record<string, string>];
+    expect(first["content-type"]).toBe("application/json");
+    expect(first["x-rin-event"]).toBe("entry.published");
+    expect(first["user-agent"]).toBe("Rin-Webhook/1.0");
+    expect(first["x-rin-signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(first["x-rin-signature"]).not.toBe("sha256=deadbeef");
+    expect(first["x-custom-allowed"]).toBe("keep-me");
+
+    expect(second["content-type"]).toBe("application/json");
+    expect(second["x-rin-event"]).toBe("comment.created");
+    expect(second["user-agent"]).toBe("Rin-Webhook/1.0");
+    expect(second["x-rin-signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(second["x-rin-signature"]).not.toBe("sha256=0000");
+    expect(second["x-trace"]).toBe("trace-123");
   });
 });

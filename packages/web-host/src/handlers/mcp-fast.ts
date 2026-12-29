@@ -9,6 +9,7 @@ import { getWorkerAppConfig } from "../runtime-config.ts";
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 const MAX_MCP_BATCH_SIZE = 20;
+export const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
 const PAT_LAST_USED_THROTTLE_MS = 60_000;
 const MAX_PAT_LAST_USED_ENTRIES = 256;
 const MCP_AUTH_CACHE_TTL_MS = 15_000;
@@ -16,6 +17,7 @@ const MAX_MCP_AUTH_CACHE_ENTRIES = 256;
 const patLastUsedByDb = new WeakMap<D1Database, Map<number, number>>();
 let mcpAuthCacheByDb = new WeakMap<D1Database, Map<string, CachedMcpAuthEntry>>();
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 interface CachedMcpAuthEntry {
   readonly tokenId: number;
@@ -197,6 +199,54 @@ function jsonRes(data: unknown, status: number, headers?: Record<string, string>
   });
 }
 
+function payloadTooLargeRes(): Response {
+  return jsonRes(
+    { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request body too large" } },
+    413,
+  );
+}
+
+async function readRequestTextWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<string | null> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await request.body?.cancel("Payload too large").catch(() => {});
+      return null;
+    }
+  }
+  if (!request.body) {
+    return "";
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("Payload too large").catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return decoder.decode(merged);
+}
+
 async function fallbackToApi(
   request: Request,
   bodyText: string,
@@ -228,7 +278,8 @@ export async function handleMcpFastRequest(
   const authHeader = request.headers.get("Authorization");
   if (!authHeader) {
     if (request.headers.get("cookie")?.includes("rin_session=")) {
-      const bodyText = await request.text();
+      const bodyText = await readRequestTextWithLimit(request, MAX_MCP_REQUEST_BYTES);
+      if (bodyText === null) return payloadTooLargeRes();
       return fallbackToApi(request, bodyText, env, ctx);
     }
     return jsonRes({ error: { code: "UNAUTHORIZED", message: "Authentication required" } }, 401, {
@@ -236,11 +287,13 @@ export async function handleMcpFastRequest(
     });
   }
   if (!authHeader.startsWith("Bearer rin_pat_")) {
-    const bodyText = await request.text();
+    const bodyText = await readRequestTextWithLimit(request, MAX_MCP_REQUEST_BYTES);
+    if (bodyText === null) return payloadTooLargeRes();
     return fallbackToApi(request, bodyText, env, ctx);
   }
 
-  const bodyText = await request.text();
+  const bodyText = await readRequestTextWithLimit(request, MAX_MCP_REQUEST_BYTES);
+  if (bodyText === null) return payloadTooLargeRes();
   let payload: unknown;
   try {
     payload = JSON.parse(bodyText);

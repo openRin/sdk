@@ -7,6 +7,7 @@ import { buildPublicBlobUrl } from "./headers.ts";
 import { executeSignedS3, signAndFetchS3 } from "./s3-signing.ts";
 
 const MAX_S3_ERROR_BYTES = 16 * 1024;
+export const MAX_S3_LIST_XML_BYTES = 4 * 1024 * 1024;
 const decoder = new TextDecoder();
 
 export interface StorageObjectInfo {
@@ -127,7 +128,11 @@ export async function listStorageObjects(
         const text = errBytes ? decoder.decode(errBytes) : "";
         throw new Error(`S3 LIST failed (${response.status}): ${text.slice(0, 200)}`);
       }
-      const xml = await response.text();
+      const xmlBytes = await readResponseBytesLimited(response, MAX_S3_LIST_XML_BYTES);
+      if (!xmlBytes) {
+        throw new Error("S3 LIST response exceeds maximum allowed size");
+      }
+      const xml = decoder.decode(xmlBytes);
       const parsed = parseS3ListXml(xml);
       for (const obj of parsed.objects) {
         items.push({

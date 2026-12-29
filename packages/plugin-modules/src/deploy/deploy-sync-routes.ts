@@ -246,20 +246,32 @@ export function registerSyncRoutes(app: Router<ServerEnv>): void {
       return c.json({ lastDeploy: cfg.lastDeploy });
     }
 
-    const token = await createInstallationAccessToken(
-      cfg.app.id,
-      cfg.app.privateKeyPem,
-      cfg.installation.id,
-    );
-    const latestRun = await getLatestWorkflowRun(
-      token,
-      cfg.installation.repoFullName,
-      cfg.installation.workflowFile,
-      cfg.installation.defaultBranch,
-    );
+    let latestRun: StoredPluginDeployConfig["lastDeploy"];
+    try {
+      const token = await createInstallationAccessToken(
+        cfg.app.id,
+        cfg.app.privateKeyPem,
+        cfg.installation.id,
+      );
+      latestRun = await getLatestWorkflowRun(
+        token,
+        cfg.installation.repoFullName,
+        cfg.installation.workflowFile,
+        cfg.installation.defaultBranch,
+      );
+    } catch (err) {
+      return c.json({
+        lastDeploy: cfg.lastDeploy,
+        syncError: err instanceof Error ? err.message : "Failed to fetch deploy status",
+      });
+    }
     if (latestRun && JSON.stringify(latestRun) !== JSON.stringify(cfg.lastDeploy)) {
       cfg.lastDeploy = latestRun;
-      await saveDeployConfig(db, cfg);
+      try {
+        await saveDeployConfig(db, cfg);
+      } catch (saveErr) {
+        if (!isD1ReadOnlyOrQuotaError(saveErr)) throw saveErr;
+      }
     }
     return c.json({ lastDeploy: latestRun ?? cfg.lastDeploy });
   });

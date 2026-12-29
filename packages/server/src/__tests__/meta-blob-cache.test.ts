@@ -420,6 +420,53 @@ describe("public /blob/* PoP edge caching via caches.default", () => {
     const backslashRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
     expect(backslashRes.status).toBe(404);
 
+    // Reject malformed URLs and URLs containing embedded credentials
+    for (const badRemote of [
+      "https://[invalid",
+      "https://",
+      "https://user:pass@example.com/icon.png",
+      "https://user@example.com/icon.png",
+      "http://:pass@example.com/icon.png",
+      "javascript:alert(1)",
+    ]) {
+      setFavicon(badRemote);
+      const res = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+      expect(res.status).toBe(404);
+    }
+
+    // Valid remote https URL redirects cleanly
+    setFavicon("https://cdn.example.com/favicon.png");
+    const validRemoteRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+    expect(validRemoteRes.status).toBe(302);
+    expect(validRemoteRes.headers.get("location")).toBe("https://cdn.example.com/favicon.png");
+
+    // /blob/* favicon with ?query and/or #hash resolves cleanly instead of 404
+    sqlite.exec(
+      "CREATE TABLE site_assets (key TEXT PRIMARY KEY, content_type TEXT NOT NULL, data_base64 TEXT NOT NULL, size_bytes INTEGER NOT NULL)",
+    );
+    sqlite
+      .prepare(
+        "INSERT INTO site_assets (key, content_type, data_base64, size_bytes) VALUES (?, ?, ?, ?)",
+      )
+      .run(
+        "_site/logo.png",
+        "image/png",
+        Buffer.from(TINY_PNG).toString("base64"),
+        TINY_PNG.byteLength,
+      );
+
+    for (const favWithSuffix of [
+      "/blob/_site/logo.png?v=1",
+      "/blob/_site/logo.png#blurhash=abc123",
+      "/blob/_site/logo.png?v=2#blurhash=xyz",
+    ]) {
+      setFavicon(favWithSuffix);
+      const blobFavRes = await meta.fetch(new Request("https://example.test/favicon.ico"), env);
+      expect(blobFavRes.status).toBe(200);
+      expect(blobFavRes.headers.get("content-type")).toBe("image/png");
+      expect(new Uint8Array(await blobFavRes.arrayBuffer())).toEqual(TINY_PNG);
+    }
+
     sqlite.close();
   });
 });
