@@ -26,6 +26,12 @@ export {
   type TableViewerLabels,
   type TableViewerOptions,
 } from "./dom/table-viewer.ts";
+export {
+  createTurnstileWidget,
+  type TurnstileWidgetHandle,
+  type TurnstileWidgetOptions,
+  type TurnstileWidgetState,
+} from "./dom/turnstile.ts";
 export { type DomChild, el, lucideSvg };
 
 export type ToastTone = "default" | "success" | "error" | "info";
@@ -149,64 +155,6 @@ export function createDialog(options: {
     close,
     setTitle: (title: string) => {
       titleEl.textContent = title;
-    },
-  };
-}
-
-interface TurnstileApi {
-  render: (container: HTMLElement, opts: Record<string, unknown>) => string;
-  reset: (widgetId?: string) => void;
-  remove: (widgetId?: string) => void;
-}
-
-let turnstileScriptPromise: Promise<TurnstileApi | null> | null = null;
-
-function loadTurnstileApi(): Promise<TurnstileApi | null> {
-  const win = window as unknown as { turnstile?: TurnstileApi };
-  if (win.turnstile) return Promise.resolve(win.turnstile);
-  if (!turnstileScriptPromise) {
-    turnstileScriptPromise = new Promise((resolve) => {
-      const script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.defer = true;
-      script.onload = () => resolve(win.turnstile ?? null);
-      script.onerror = () => resolve(null);
-      document.head.append(script);
-    });
-  }
-  return turnstileScriptPromise;
-}
-
-export function createTurnstileWidget(siteKey: string, onToken: (token: string) => void) {
-  const container = el("div", { class: "rin-turnstile" });
-  let widgetId: string | null = null;
-  let destroyed = false;
-
-  void loadTurnstileApi().then((api) => {
-    if (destroyed || !api) return;
-    widgetId = api.render(container, {
-      sitekey: siteKey,
-      callback: (token: string) => onToken(token),
-      "expired-callback": () => onToken(""),
-      "error-callback": () => onToken(""),
-    });
-  });
-
-  return {
-    element: container,
-    reset() {
-      onToken("");
-      const win = window as unknown as { turnstile?: TurnstileApi };
-      if (widgetId && win.turnstile) win.turnstile.reset(widgetId);
-    },
-    destroy() {
-      destroyed = true;
-      const win = window as unknown as { turnstile?: TurnstileApi };
-      if (widgetId && win.turnstile) {
-        win.turnstile.remove(widgetId);
-        widgetId = null;
-      }
     },
   };
 }
