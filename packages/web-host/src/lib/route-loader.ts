@@ -167,48 +167,25 @@ export async function loadRoute(
     },
   );
 
-  if (matchedPluginPage?.loaded.site) {
-    const freshRawSite = matchedPluginPage.loaded.site as unknown as PublicSiteConfig;
-    setWarmSite(freshRawSite, cacheVer);
-    const freshEffective = await resolveEffectiveSite(freshRawSite, workerEnv, ssrHost);
+  if (matchedPluginPage?.loaded.rawResponse?.cacheControl && !matchedPluginPage.loaded.site) {
     const ctx = await buildRenderContextFromSite(
       url.pathname,
-      freshEffective,
+      speculativeEffective,
       workerEnv,
       ssrHost,
       true,
     );
-    if (
-      checkSpeculativeInvariants(
-        speculativeEffective,
-        freshEffective,
-        matchedPluginPage.def.mode,
-        ssrHost,
-      )
-    ) {
-      return {
-        ...ctx,
-        site: freshRawSite,
-        mode: "plugin" as const,
-        pluginPage: matchedPluginPage,
-        ssrHost,
-      };
-    }
-
-    // Invariant mismatch -> 2-RTT fallback reload with fresh site.
-    const raw = await fetchRawRouteData(
-      db,
-      ctx.resolvedLocale.strippedPath,
-      url,
-      ctx.site,
+    return {
+      ...ctx,
+      mode: "plugin" as const,
+      pluginPage: matchedPluginPage,
       ssrHost,
-      ctx.siteViewModel.locale,
-      options?.execCtx,
-    );
-    return { ...ctx, site: raw.site, ...raw.page, ssrHost };
+    };
   }
 
-  const freshRawSite = await fetchSiteContextWithConfig(db);
+  const freshRawSite = matchedPluginPage?.loaded.site
+    ? (matchedPluginPage.loaded.site as unknown as PublicSiteConfig)
+    : await fetchSiteContextWithConfig(db);
   setWarmSite(freshRawSite, cacheVer);
   const freshEffective = await resolveEffectiveSite(freshRawSite, workerEnv, ssrHost);
   const ctx = await buildRenderContextFromSite(
@@ -218,6 +195,28 @@ export async function loadRoute(
     ssrHost,
     true,
   );
+
+  if (
+    matchedPluginPage &&
+    (matchedPluginPage.loaded.rawResponse ||
+      (matchedPluginPage.loaded.site &&
+        checkSpeculativeInvariants(
+          speculativeEffective,
+          freshEffective,
+          matchedPluginPage.def.mode,
+          ssrHost,
+        )))
+  ) {
+    return {
+      ...ctx,
+      site: freshRawSite,
+      mode: "plugin" as const,
+      pluginPage: matchedPluginPage,
+      ssrHost,
+    };
+  }
+
+  // Invariant mismatch or non-rawResponse page without embedded site -> 2-RTT reload with fresh site.
   const raw = await fetchRawRouteData(
     db,
     ctx.resolvedLocale.strippedPath,
