@@ -1,6 +1,6 @@
 {
   "name": "@openrin/server",
-  "version": "1.2.17",
+  "version": "1.2.18-dev",
   "description": "Empty-shell Cloudflare Workers API/runtime kernel for Rin apps and plugins.",
   "license": "MIT",
   "repository": {
